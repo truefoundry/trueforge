@@ -8,7 +8,7 @@ import { ROLE_GRANT_MAX_RESOURCE_IDS, RoleSchema, type RoleResourceType } from '
 // Grants and revokes together lock at most ROLE_GRANT_MAX_RESOURCE_IDS resources.
 const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = ROLE_GRANT_MAX_RESOURCE_IDS / 2;
 
-const ROLE_ASSIGNMENT_RESOURCE_TYPES = ['artifact'] as const satisfies readonly RoleResourceType[];
+const ROLE_ASSIGNMENT_RESOURCE_TYPES = ['artifact', 'agent'] as const satisfies readonly RoleResourceType[];
 
 export const RoleAssignmentSubjectSchema = SubjectSchema.omit({ subject_display_name: true })
   .extend({

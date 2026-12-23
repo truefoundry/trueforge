@@ -1864,7 +1864,7 @@ client.models.list()
 </details>
 
 ## RoleAssignments
-<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L34-L83">list</a>(...) -> ListRoleAssignmentsResponse</code></summary>
+<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L35-L93">list</a>(...) -> ListRoleAssignmentsResponse</code></summary>
 <dl>
 <dd>
 
@@ -1891,7 +1891,7 @@ List the subjects granted a role on a resource, oldest grant first. Requires rea
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge
+from trueforge_sdk import TrueForge, RoleAssignmentResourceType
 
 client = TrueForge(
     token="<token>",
@@ -1899,6 +1899,7 @@ client = TrueForge(
 )
 
 client.role_assignments.list(
+    resource_type=RoleAssignmentResourceType.ARTIFACT,
     resource_id="resource_id",
 )
 
@@ -1960,7 +1961,7 @@ client.role_assignments.list(
 </dl>
 </details>
 
-<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L85-L122">update</a>(...) -> UpdateRoleAssignmentsResponse</code></summary>
+<details><summary><code>client.role_assignments.<a href="src/trueforge_sdk/role_assignments/client.py#L95-L132">update</a>(...) -> UpdateRoleAssignmentsResponse</code></summary>
 <dl>
 <dd>
 

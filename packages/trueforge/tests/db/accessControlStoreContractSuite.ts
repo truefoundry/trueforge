@@ -130,6 +130,53 @@ export function runAccessControlStoreContractSuite<TTransaction>(
     expect(await subjectIds('s1')).toEqual(['alice']);
   });
 
+  it('lists the resources granted to a subject with one of the given roles', async () => {
+    const { store } = getEnv();
+    const roleGrant = (resource_id: string, role: 'agent-access' | 'agent-session-viewer' | 'agent-manager') => ({
+      resource_type: 'agent',
+      resource_id,
+      subject: user('alice'),
+      role,
+    });
+    await store.createRoleGrants({
+      tenant_id: TENANT,
+      grants: [
+        roleGrant('a1', 'agent-access'),
+        roleGrant('a2', 'agent-session-viewer'),
+        roleGrant('a3', 'agent-manager'),
+      ],
+    });
+
+    const granted = (roles: ('agent-session-viewer' | 'agent-manager')[], subject = user('alice')) =>
+      store.listGrantedResourceIdsByRoles({ tenant_id: TENANT, resource_type: 'agent', roles, subjects: [subject] });
+
+    expect(await granted(['agent-session-viewer'])).toEqual(['a2']);
+    expect((await granted(['agent-session-viewer', 'agent-manager'])).sort()).toEqual(['a2', 'a3']);
+    expect(await granted([])).toEqual([]);
+    expect(await granted(['agent-manager'], user('bob'))).toEqual([]);
+  });
+
+  it('lists the agents granted to a subject with a role that allows the action', async () => {
+    const { store } = getEnv();
+    const roleGrant = (resource_id: string, role: 'agent-access' | 'agent-manager') => ({
+      resource_type: 'agent',
+      resource_id,
+      subject: user('alice'),
+      role,
+    });
+    await store.createRoleGrants({
+      tenant_id: TENANT,
+      grants: [roleGrant('a1', 'agent-access'), roleGrant('a2', 'agent-manager')],
+    });
+
+    const granted = (action: 'USE' | 'MANAGE', subject = user('alice')) =>
+      store.listGrantedResourceIds({ tenant_id: TENANT, resource_type: 'agent', action, subjects: [subject] });
+
+    expect((await granted('USE')).sort()).toEqual(['a1', 'a2']);
+    expect(await granted('MANAGE')).toEqual(['a2']);
+    expect(await granted('USE', user('bob'))).toEqual([]);
+  });
+
   describe('listAccessGrants filters', () => {
     beforeEach(async () => {
       const { seedSession } = getEnv();

@@ -119,9 +119,17 @@ export function distinctRoleGrantResourceIds(resource_ids: readonly string[]): s
 
 export interface ListGrantedResourceIdsInput {
   tenant_id: string;
-  resource_type: Extract<RoleResourceType, 'artifact'>;
+  resource_type: Extract<RoleResourceType, 'artifact' | 'agent'>;
   /** Only grants whose role allows this action. */
   action: ResolvedPermission;
+  subjects: readonly RoleGrantSubject[];
+}
+
+export interface ListGrantedResourceIdsByRolesInput {
+  tenant_id: string;
+  resource_type: string;
+  /** Only grants of these roles. */
+  roles: readonly Role[];
   subjects: readonly RoleGrantSubject[];
 }
 
@@ -155,6 +163,10 @@ export interface IAccessControlStore<TTransaction = never> {
     input: ListSubjectRoleGrantsInput,
     transaction: TTransaction,
   ): Promise<RoleGrantRecord[]>;
+  /** Ids of `resource_type` resources granted to any of `subjects` with one of `roles`. */
+  listGrantedResourceIdsByRoles(input: ListGrantedResourceIdsByRolesInput): Promise<string[]>;
+  /** Ids of `resource_type` resources granted to any of `subjects` with a role allowing `action`. */
+  listGrantedResourceIds(input: ListGrantedResourceIdsInput): Promise<string[]>;
   /** Grants on one resource, oldest first. */
   listResourceRoleGrants(
     input: ListResourceRoleGrantsInput,

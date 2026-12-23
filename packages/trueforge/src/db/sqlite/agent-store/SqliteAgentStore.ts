@@ -29,6 +29,7 @@ import {
   type ListAgentsInput,
   type UpdateAgentInput,
 } from '../../agentStore';
+import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
 import { isUniqueViolation } from '../client';
 import { jsonbBind, jsonText, nowIso } from '../sqlExpressions';
 import type { Database } from '../types';
@@ -158,6 +159,23 @@ export class SqliteAgentStore implements IAgentStore<Transaction<Database>> {
     return rows.map(row => row.id);
   }
 
+  async getCreatorIds(
+    input: GetCreatorIdsInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ReadonlyMap<string, string>> {
+    if (input.resource_ids.length === 0) {
+      return new Map();
+    }
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('agent')
+      .select(['id', sql<string>`json_extract(created_by_subject, '$.subject_id')`.as('creator_id')])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', [...input.resource_ids])
+      .execute();
+    return new Map(rows.map(row => [row.id, row.creator_id]));
+  }
+
   async getExternalIdsByIds(
     input: GetExternalIdsByIdsInput,
     transaction?: Transaction<Database>,
@@ -253,8 +271,17 @@ export class SqliteAgentStore implements IAgentStore<Transaction<Database>> {
   }
 
   async deleteAgent(input: DeleteAgentInput, transaction?: Transaction<Database>): Promise<void> {
-    const db = transaction ?? this.#db;
-    await db.deleteFrom('agent').where('tenant_id', '=', input.tenant_id).where('id', '=', input.id).execute();
+    if (transaction === undefined) {
+      await this.#db.transaction().execute(trx => this.deleteAgent(input, trx));
+      return;
+    }
+    await transaction
+      .deleteFrom('access_control')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resource_type', '=', 'agent')
+      .where('resource_id', '=', input.id)
+      .execute();
+    await transaction.deleteFrom('agent').where('tenant_id', '=', input.tenant_id).where('id', '=', input.id).execute();
   }
 
   async listAgentCatalogUsage(

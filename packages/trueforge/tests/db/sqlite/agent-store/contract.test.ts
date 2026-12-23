@@ -1,3 +1,4 @@
+import { SqliteAccessControlStore } from '../../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { runAgentStoreContractSuite } from '../../agentStoreContractSuite';
 import { createSqliteTestDatabase, type SqliteTestDatabase } from '../testDatabase';
@@ -13,5 +14,8 @@ describe('SqliteAgentStore (IAgentStore contract)', () => {
     await env?.teardown();
   });
 
-  runAgentStoreContractSuite(() => new SqliteAgentStore(env.db));
+  runAgentStoreContractSuite({
+    getStore: () => new SqliteAgentStore(env.db),
+    getAccessControlStore: () => new SqliteAccessControlStore(env.db),
+  });
 });

@@ -36,8 +36,11 @@ interface GetPermissionsBase {
   resourceIds: readonly string[];
 }
 
+/** The agent reads agent permissions need. */
+export type AgentPermissionsStore = Pick<IAgentStore, 'getOwnedIds' | 'getExternalIdsByIds'>;
+
 export type GetPermissionsInput =
-  | (GetPermissionsBase & { resourceType: 'agent'; store: IAgentStore })
+  | (GetPermissionsBase & { resourceType: 'agent'; store: AgentPermissionsStore })
   | (GetPermissionsBase & { resourceType: 'schedule'; store: IScheduleStore })
   | (GetPermissionsBase & { resourceType: 'sandbox_environment'; store: ISandboxEnvironmentStore })
   | (GetPermissionsBase & {
@@ -166,8 +169,8 @@ export async function resolveSessionPermissions(
   });
 }
 
-/** Artifact grant subjects matching the caller: the tenant, plus the user and their teams, or the virtual account. */
-export async function callerArtifactRoleGrantSubjects(input: {
+/** Role grant subjects matching the caller, for artifacts and agents: the tenant, plus the user and their teams, or the virtual account. */
+export async function callerRoleGrantSubjects(input: {
   requestContext: RequestContext;
   teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
 }): Promise<RoleGrantSubject[]> {
@@ -190,7 +193,7 @@ export async function resolveArtifactPermissions(
   return resolveRoleGrantPermissions({
     ...input,
     ownerPermissions: ARTIFACT_OWNER_PERMISSIONS,
-    subjects: await callerArtifactRoleGrantSubjects(input),
+    subjects: await callerRoleGrantSubjects(input),
   });
 }
 

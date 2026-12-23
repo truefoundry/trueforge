@@ -1,6 +1,7 @@
 import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
 import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
+import type { IAgentStore } from '../db/agentStore';
 import type { IResourceOwnershipStore } from '../db/resourceOwnershipStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
@@ -16,19 +17,31 @@ import type {
   UpdateRoleAssignmentsRequestRevocation,
 } from '../schemas/roleAssignment';
 import { ROLE_SUBJECT_TYPES, ROLES, RoleSchema, type RoleResourceType } from '../schemas/roles';
-import type { Authorizer } from './authorizer';
+import type { AgentPermissionsStore, Authorizer } from './authorizer';
 import type { RequestContext } from './identity';
 
 export interface RoleGrantDeps<TTransaction> {
   authorizer: Authorizer;
   accessControlStore: IAccessControlStore<TTransaction>;
   /** Roles can be assigned only on resource types with a store here. */
-  resourceStores: Partial<Record<RoleResourceType, IResourceOwnershipStore>>;
+  resourceStores: RoleResourceStores;
   teamStore: ITeamStore;
   userStore: IUserStore;
   virtualAccountStore: IVirtualAccountStore;
   withTransaction: WithTransaction<TTransaction>;
 }
+
+export interface RoleResourceStores {
+  session?: IResourceOwnershipStore;
+  artifact?: IResourceOwnershipStore;
+  /** The authorizer reads agents through the full agent store. */
+  agent?: IAgentStore;
+}
+
+/** A resource type with its store; the authorizer needs the agent store for agents. */
+type RoleResourceTarget =
+  | { resource_type: 'agent'; store: AgentPermissionsStore }
+  | { resource_type: 'session' | 'artifact'; store: Pick<IResourceOwnershipStore, 'getOwnedIds'> };
 
 /** A role assignment resource of any role resource type. */
 interface RoleResource extends Omit<RoleAssignmentResource, 'resource_type'> {
@@ -40,22 +53,34 @@ export interface RoleGrant extends Omit<UpdateRoleAssignmentsRequestGrant, 'reso
   resource: RoleResource;
 }
 
-const ROLE_RESOURCE_TYPES = [
-  ...new Set(ROLES.flatMap(role => (role.resource_type === 'agent' ? [] : [role.resource_type]))),
-];
+const ROLE_RESOURCE_TYPES = [...new Set(ROLES.map(role => role.resource_type))];
+
+/** The store of `resource_type`, undefined when roles cannot be assigned on it. */
+function resourceTargetOf(input: {
+  resourceStores: RoleResourceStores;
+  resource_type: RoleResourceType;
+}): (RoleResourceTarget & { store: IResourceOwnershipStore }) | undefined {
+  const { resourceStores, resource_type } = input;
+  if (resource_type === 'agent') {
+    const store = resourceStores.agent;
+    return store === undefined ? undefined : { resource_type, store };
+  }
+  const store = resourceStores[resource_type];
+  return store === undefined ? undefined : { resource_type, store };
+}
 
 /** The store of `resource_type`; 422 when roles cannot be assigned on it. */
-function resourceStoreOf(input: {
-  resourceStores: RoleGrantDeps<unknown>['resourceStores'];
+function requireResourceTarget(input: {
+  resourceStores: RoleResourceStores;
   resource_type: RoleResourceType;
-}): IResourceOwnershipStore {
-  const store = input.resourceStores[input.resource_type];
-  if (store === undefined) {
+}): RoleResourceTarget & { store: IResourceOwnershipStore } {
+  const target = resourceTargetOf(input);
+  if (target === undefined) {
     throw new HTTPException(422, {
       message: `Role assignments are not supported on resource type ${input.resource_type}.`,
     });
   }
-  return store;
+  return target;
 }
 
 /** The caller's permissions on resources of `resource_type`. */
@@ -63,33 +88,25 @@ export async function resourcePermissions(input: {
   deps: {
     authorizer: Authorizer;
     accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>;
-    resourceStore: Pick<IResourceOwnershipStore, 'getOwnedIds'>;
     teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
   };
   context: RequestContext;
-  resource_type: RoleResourceType;
+  target: RoleResourceTarget;
   resource_ids: readonly string[];
 }): Promise<Record<string, ResolvedPermission[]>> {
-  const { deps } = input;
-  const { permissions } = await deps.authorizer.getPermissions({
+  const { deps, target } = input;
+  const base = {
     requestContext: input.context,
     resourceIds: input.resource_ids,
     accessControlStore: deps.accessControlStore,
-    resourceType: input.resource_type,
-    store: deps.resourceStore,
     teamStore: deps.teamStore,
-  });
+  };
+  const { permissions } = await deps.authorizer.getPermissions(
+    target.resource_type === 'agent'
+      ? { ...base, resourceType: target.resource_type, store: target.store }
+      : { ...base, resourceType: target.resource_type, store: target.store },
+  );
   return permissions;
-}
-
-/** Map key for one subject on one resource. */
-function grantKey(input: { resource_type: string; resource_id: string; subject_type: string; subject_id: string }) {
-  return JSON.stringify([input.resource_type, input.resource_id, input.subject_type, input.subject_id]);
-}
-
-/** Map key for one subject on one resource id. */
-function revocationKey(input: UpdateRoleAssignmentsRequestRevocation) {
-  return JSON.stringify([input.resource_id, input.subject_id]);
 }
 
 /** 404 when a resource is not visible to the caller, 403 when it is visible without MANAGE. */
@@ -105,18 +122,14 @@ function requireManage(input: { permissions: Record<string, ResolvedPermission[]
   }
 }
 
-/**
- * Rejects grants on an unsupported resource type, with a role or subject type foreign to the resource type,
- * a foreign tenant, or two roles for one subject.
- */
+/** Rejects grants on an unsupported resource type, with a role or subject type foreign to the resource type, or a foreign tenant. */
 function validateGrants(input: {
   context: RequestContext;
-  resourceStores: RoleGrantDeps<unknown>['resourceStores'];
+  resourceStores: RoleResourceStores;
   grants: readonly RoleGrant[];
 }): void {
-  const rolesBySubjectResource = new Map<string, string>();
   for (const { subject, role, resource } of input.grants) {
-    resourceStoreOf({ resourceStores: input.resourceStores, resource_type: resource.resource_type });
+    requireResourceTarget({ resourceStores: input.resourceStores, resource_type: resource.resource_type });
     if (!ROLES.some(definition => definition.name === role && definition.resource_type === resource.resource_type)) {
       throw new HTTPException(422, {
         message: `Role ${role} cannot be granted on resource type ${resource.resource_type}.`,
@@ -130,17 +143,12 @@ function validateGrants(input: {
     if (subject.subject_type === 'tenant' && subject.subject_id !== input.context.tenant_id) {
       throw new HTTPException(422, { message: 'A tenant subject must be your own tenant.' });
     }
-    const key = grantKey({ ...resource, ...subject });
-    if ((rolesBySubjectResource.get(key) ?? role) !== role) {
-      throw new HTTPException(422, { message: 'A subject can be granted only one role per resource.' });
-    }
-    rolesBySubjectResource.set(key, role);
   }
 }
 
 /**
  * Revokes then grants roles atomically; the caller must hold MANAGE on every resource touched.
- * Changing a subject's role needs a revoke of the existing one in the same call.
+ * A revocation removes every role the subject holds on the resource.
  */
 export async function updateRoleGrants<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
@@ -159,17 +167,17 @@ export async function updateRoleGrants<TTransaction>(input: {
   const targets = (
     await Promise.all(
       ROLE_RESOURCE_TYPES.map(async resource_type => {
-        const store = deps.resourceStores[resource_type];
+        const target = resourceTargetOf({ resourceStores: deps.resourceStores, resource_type });
         const grantedIds = grants.flatMap(({ resource }) =>
           resource.resource_type === resource_type ? [resource.resource_id] : [],
         );
         const lookupIds = [...new Set([...grantedIds, ...revokedIds])];
-        if (store === undefined || lookupIds.length === 0) {
+        if (target === undefined || lookupIds.length === 0) {
           return [];
         }
-        const creatorIds = await store.getCreatorIds({ tenant_id, resource_ids: lookupIds });
+        const creatorIds = await target.store.getCreatorIds({ tenant_id, resource_ids: lookupIds });
         const resource_ids = [...new Set([...grantedIds, ...revokedIds.filter(id => creatorIds.has(id))])];
-        return resource_ids.length === 0 ? [] : [{ resource_type, store, resource_ids, creatorIds }];
+        return resource_ids.length === 0 ? [] : [{ resource_type, target, resource_ids, creatorIds }];
       }),
     )
   ).flat();
@@ -179,24 +187,38 @@ export async function updateRoleGrants<TTransaction>(input: {
     throw new HTTPException(404, { message: `Resource not found: ${missingId}` });
   }
 
+  // The authorizer cannot tell a missing resource from one the caller may use, so existence is checked here.
+  for (const { resource_ids, creatorIds } of targets) {
+    const missingGrantedId = resource_ids.find(id => !creatorIds.has(id));
+    if (missingGrantedId !== undefined) {
+      throw new HTTPException(404, { message: `Resource not found: ${missingGrantedId}` });
+    }
+  }
+
   // Ownership and team membership are read once; only role grants are re-read under the lock.
   let callerTeamIds: Promise<string[]> | undefined;
   const teamStore = {
     getCallerTeamIds: (teamInput: { context: RequestContext }) =>
       (callerTeamIds ??= deps.teamStore.getCallerTeamIds(teamInput)),
   };
-  const checks = targets.map(({ resource_type, store, resource_ids }) => {
+  const checks = targets.map(({ target, resource_ids }) => {
+    // Read once, so the recheck under the lock makes no store call inside the transaction.
     let ownedIds: Promise<readonly string[]> | undefined;
-    const resourceStore = {
-      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= store.getOwnedIds(ownedInput)),
+    const store = {
+      getOwnedIds: (ownedInput: GetOwnedIdsInput) => (ownedIds ??= target.store.getOwnedIds(ownedInput)),
     };
+    const checkedTarget: RoleResourceTarget =
+      target.resource_type === 'agent' ? target : { resource_type: target.resource_type, store };
     return {
       resource_ids,
+      // Agent permissions do not come from role grants yet and resolve through a remote call, which must
+      // not run inside the transaction. Recheck them under the lock once they resolve from role grants locally.
+      recheckUnderLock: target.resource_type !== 'agent',
       permissions: (accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants'>) =>
         resourcePermissions({
-          deps: { authorizer: deps.authorizer, accessControlStore, resourceStore, teamStore },
+          deps: { authorizer: deps.authorizer, accessControlStore, teamStore },
           context,
-          resource_type,
+          target: checkedTarget,
           resource_ids,
         }),
     };
@@ -250,46 +272,27 @@ export async function updateRoleGrants<TTransaction>(input: {
     throw new HTTPException(422, { message: 'The resource creator already has access.' });
   }
 
-  // Index the update so existing roles can be checked under lock.
-  const revokedKeys = new Set(revocations.map(revocationKey));
-  const grantedRoles = new Map(
-    grants.map(({ subject, role, resource }) => [grantKey({ ...resource, ...subject }), role]),
-  );
-
   await deps.withTransaction(async transaction => {
     // Locks every touched resource, even for revoke-only updates, so a revoke cannot miss a concurrent grant.
     // Types are locked one after another in a fixed order so overlapping updates cannot deadlock.
-    const existing = [];
     for (const { resource_type, resource_ids } of targets) {
-      const subjects = grants.flatMap(({ subject, resource }) =>
-        resource.resource_type === resource_type ? [subject] : [],
-      );
-      const records = await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
-        { tenant_id, resource_type, resource_ids, subjects },
+      await deps.accessControlStore.listSubjectRoleGrantsForUpdate(
+        { tenant_id, resource_type, resource_ids, subjects: [] },
         transaction,
       );
-      existing.push(...records.map(record => ({ ...record, resource_type })));
     }
     // Recheck under the lock so a revocation committed since the first check is honored.
     const lockedAccessControlStore = {
       listSubjectRoleGrants: (grantsInput: ListSubjectRoleGrantsInput) =>
         deps.accessControlStore.listSubjectRoleGrantsForUpdate(grantsInput, transaction),
     };
-    for (const check of checks) {
+    for (const check of checks.filter(({ recheckUnderLock }) => recheckUnderLock)) {
       requireManage({
         permissions: await check.permissions(lockedAccessControlStore),
         resource_ids: check.resource_ids,
       });
     }
-    for (const record of existing) {
-      const role = grantedRoles.get(grantKey(record));
-      if (role !== undefined && role !== record.role && !revokedKeys.has(revocationKey(record))) {
-        throw new HTTPException(409, {
-          message: `${record.subject_id} already holds ${record.role} on ${record.resource_id}; revoke it to change the role.`,
-        });
-      }
-    }
-    // Apply revocations before grants so a role change replaces the old role.
+    // Apply revocations before grants so a revoke and grant of one subject replaces its roles.
     await deps.accessControlStore.deleteRoleGrants({ tenant_id, revocations }, transaction);
     await deps.accessControlStore.createRoleGrants(
       { tenant_id, grants: grants.map(({ subject, role, resource }) => ({ ...resource, subject, role })) },
@@ -298,7 +301,10 @@ export async function updateRoleGrants<TTransaction>(input: {
   });
 }
 
-/** Subjects granted a role on the resource. Needs READ; 404 without access, 403 without READ. */
+/**
+ * Subjects granted a role on the resource. Needs READ (USE on an agent, which has no READ action);
+ * 404 without access, 403 without it.
+ */
 export async function listRoleAssignments<TTransaction>(input: {
   deps: RoleGrantDeps<TTransaction>;
   context: RequestContext;
@@ -309,17 +315,17 @@ export async function listRoleAssignments<TTransaction>(input: {
 }): Promise<ListRoleAssignmentsResponse> {
   const { deps, context, resource_type, resource_id } = input;
   const { tenant_id } = context;
-  const permissions = await resourcePermissions({
-    deps: { ...deps, resourceStore: resourceStoreOf({ resourceStores: deps.resourceStores, resource_type }) },
-    context,
-    resource_type,
-    resource_ids: [resource_id],
-  });
+  const target = requireResourceTarget({ resourceStores: deps.resourceStores, resource_type });
+  const creatorIds = await target.store.getCreatorIds({ tenant_id, resource_ids: [resource_id] });
+  if (!creatorIds.has(resource_id)) {
+    throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
+  }
+  const permissions = await resourcePermissions({ deps, context, target, resource_ids: [resource_id] });
   const actions = permissions[resource_id] ?? [];
   if (actions.length === 0) {
     throw new HTTPException(404, { message: `Resource not found: ${resource_id}` });
   }
-  if (!actions.includes('READ')) {
+  if (!actions.includes(resource_type === 'agent' ? 'USE' : 'READ')) {
     throw new HTTPException(403, { message: `You cannot list role assignments on ${resource_id}.` });
   }
 

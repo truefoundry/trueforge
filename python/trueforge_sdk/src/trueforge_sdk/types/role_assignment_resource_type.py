@@ -2,7 +2,37 @@
 
 import typing
 
-RoleAssignmentResourceType = typing.Literal["artifact"]
-"""
-Kind of resource the roles are granted on.
-"""
+from ..core import enum
+
+T_Result = typing.TypeVar("T_Result")
+
+
+class RoleAssignmentResourceType(enum.StrEnum):
+    """
+    Kind of resource the roles are granted on.
+    """
+
+    ARTIFACT = "artifact"
+    AGENT = "agent"
+    _UNKNOWN = "__ROLEASSIGNMENTRESOURCETYPE_UNKNOWN__"
+    """
+    This member is used for forward compatibility. If the value is not recognized by the enum, it will be stored here, and the raw value is accessible through `.value`.
+    """
+
+    @classmethod
+    def _missing_(cls, value: typing.Any) -> "RoleAssignmentResourceType":
+        unknown = cls._UNKNOWN
+        unknown._value_ = value
+        return unknown
+
+    def visit(
+        self,
+        artifact: typing.Callable[[], T_Result],
+        agent: typing.Callable[[], T_Result],
+        _unknown_member: typing.Callable[[str], T_Result],
+    ) -> T_Result:
+        if self is RoleAssignmentResourceType.ARTIFACT:
+            return artifact()
+        if self is RoleAssignmentResourceType.AGENT:
+            return agent()
+        return _unknown_member(self._value_)

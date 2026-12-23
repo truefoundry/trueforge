@@ -383,7 +383,7 @@ describe('sessions HTTP agent binding', () => {
     expect(sessionsChart.data.graphs[0]?.graph_lines[0]?.values.reduce((sum, point) => sum + point.value, 0)).toBe(2);
   });
 
-  it('lets an agent manager read named sessions, events, and metrics but not mutate them', async () => {
+  it('lets a holder of an agent session role read named sessions and events, and a manager read metrics, but not mutate them', async () => {
     const agent = await agentStore.createAgent({
       tenant_id: 'default',
       created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
@@ -401,6 +401,17 @@ describe('sessions HTTP agent binding', () => {
       metadata: {},
       external_id: null,
       source: null,
+    });
+    await sessionDeps.accessControlStore.createRoleGrants({
+      tenant_id: 'default',
+      grants: [
+        {
+          resource_type: 'agent',
+          resource_id: agent.id,
+          subject: { subject_type: 'user', subject_id: STANDALONE_REQUEST_CONTEXT.subject.id },
+          role: 'agent-session-viewer',
+        },
+      ],
     });
     const managerAuthorizer: Authorizer = {
       listAgentAccess: input =>
@@ -420,6 +431,7 @@ describe('sessions HTTP agent binding', () => {
       ...sessionDeps,
       requestReplyRouter: new RequestReplyRouter(),
       authorizer: managerAuthorizer,
+      agentRolesEnabled: true,
     };
     const managerApp = new OpenAPIHono();
     managerApp.route('/', createSessionsRouter(managerDeps));
@@ -470,6 +482,118 @@ describe('sessions HTTP agent binding', () => {
     expect((await managerApp.request('/managed-session', jsonInit('PATCH', {}))).status).toBe(403);
     expect((await managerApp.request('/managed-session', { method: 'DELETE' })).status).toBe(403);
     expect((await managerApp.request('/managed-session/cancel', { method: 'POST' })).status).toBe(403);
+  });
+
+  it('does not let an agent-access role or a manager grant from the authorizer read other users sessions', async () => {
+    const agent = await agentStore.createAgent({
+      tenant_id: 'default',
+      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
+      name: 'access-only-agent',
+      description: 'Test agent.',
+      manifest: inlineSpec,
+      external_id: 'access-only-external',
+    });
+    await sessionStore.createSession({
+      tenant_id: 'default',
+      session_id: 'access-only-session',
+      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
+      agent: { type: 'reference', id: agent.id, name: agent.name },
+      custom: null,
+      metadata: {},
+      external_id: null,
+      source: null,
+    });
+    await sessionDeps.accessControlStore.createRoleGrants({
+      tenant_id: 'default',
+      grants: [
+        {
+          resource_type: 'agent',
+          resource_id: agent.id,
+          subject: { subject_type: 'user', subject_id: STANDALONE_REQUEST_CONTEXT.subject.id },
+          role: 'agent-access',
+        },
+      ],
+    });
+    const managerOnlyAuthorizer: Authorizer = {
+      listAgentAccess: () =>
+        Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: ['access-only-external'] }),
+      canAccessAgent: () => Promise.resolve(true),
+      getPermissions: async ({ resourceType, resourceIds }) => ({
+        type: resourceType,
+        permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
+      }),
+    };
+    const restrictedApp = new OpenAPIHono();
+    restrictedApp.route(
+      '/',
+      createSessionsRouter({
+        ...sessionDeps,
+        requestReplyRouter: new RequestReplyRouter(),
+        authorizer: managerOnlyAuthorizer,
+        agentRolesEnabled: true,
+      }),
+    );
+
+    expect((await restrictedApp.request('/access-only-session')).status).toBe(403);
+    const listed = await restrictedApp.request('/');
+    expect(ListSessionsResponseSchema.parse(await listed.json()).data.map(session => session.id)).not.toContain(
+      'access-only-session',
+    );
+  });
+
+  it('keeps the manager check for session reads while agent roles are off', async () => {
+    const agent = await agentStore.createAgent({
+      tenant_id: 'default',
+      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
+      name: 'flag-off-agent',
+      description: 'Test agent.',
+      manifest: inlineSpec,
+      external_id: 'flag-off-external',
+    });
+    await sessionStore.createSession({
+      tenant_id: 'default',
+      session_id: 'flag-off-session',
+      created_by_subject: { subject_id: 'owner', subject_type: 'user', subject_display_name: 'Owner' },
+      agent: { type: 'reference', id: agent.id, name: agent.name },
+      custom: null,
+      metadata: {},
+      external_id: null,
+      source: null,
+    });
+    await sessionDeps.accessControlStore.createRoleGrants({
+      tenant_id: 'default',
+      grants: [
+        {
+          resource_type: 'agent',
+          resource_id: agent.id,
+          subject: { subject_type: 'user', subject_id: STANDALONE_REQUEST_CONTEXT.subject.id },
+          role: 'agent-session-viewer',
+        },
+      ],
+    });
+    const router = (authorizer: Authorizer) => {
+      const flagOffApp = new OpenAPIHono();
+      flagOffApp.route(
+        '/',
+        createSessionsRouter({ ...sessionDeps, requestReplyRouter: new RequestReplyRouter(), authorizer }),
+      );
+      return flagOffApp;
+    };
+    const base: Authorizer = {
+      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+      canAccessAgent: () => Promise.resolve(false),
+      getPermissions: async ({ resourceType, resourceIds }) => ({
+        type: resourceType,
+        permissions: Object.fromEntries(resourceIds.map(id => [id, []])),
+      }),
+    };
+
+    expect((await router(base).request('/flag-off-session')).status).toBe(403);
+    const manager: Authorizer = {
+      ...base,
+      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: ['flag-off-external'] }),
+    };
+    expect((await router(manager).request('/flag-off-session')).status).toBe(200);
   });
 
   it('hides tenant-wide metrics from a caller with no manage grant', async () => {

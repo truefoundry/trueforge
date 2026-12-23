@@ -12,7 +12,6 @@ from ..core.request_options import RequestOptions
 from ..core.serialization import convert_and_respect_annotation_metadata
 from ..core.unchecked_base_model import construct_type
 from ..errors.bad_request_error import BadRequestError
-from ..errors.conflict_error import ConflictError
 from ..errors.forbidden_error import ForbiddenError
 from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
@@ -20,6 +19,7 @@ from ..errors.unprocessable_entity_error import UnprocessableEntityError
 from ..types.list_role_assignments_response import ListRoleAssignmentsResponse
 from ..types.list_role_assignments_response_item import ListRoleAssignmentsResponseItem
 from ..types.request_error_response import RequestErrorResponse
+from ..types.role_assignment_resource_type import RoleAssignmentResourceType
 from ..types.update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
 from ..types.update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
 from ..types.update_role_assignments_response import UpdateRoleAssignmentsResponse
@@ -36,6 +36,7 @@ class RawRoleAssignmentsClient:
     def list(
         self,
         *,
+        resource_type: RoleAssignmentResourceType,
         resource_id: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
@@ -46,6 +47,9 @@ class RawRoleAssignmentsClient:
 
         Parameters
         ----------
+        resource_type : RoleAssignmentResourceType
+            Kind of resource the roles are granted on.
+
         resource_id : str
             ID of the resource.
 
@@ -67,7 +71,7 @@ class RawRoleAssignmentsClient:
             "api/v1/role-assignments",
             method="GET",
             params={
-                "resource_type": "artifact",
+                "resource_type": resource_type,
                 "resource_id": resource_id,
                 "limit": limit,
                 "page_token": page_token,
@@ -90,6 +94,7 @@ class RawRoleAssignmentsClient:
                     _parsed_next = _parsed_response.pagination.next_page_token
                     _has_next = _parsed_next is not None and _parsed_next != ""
                     _get_next = lambda: self.list(
+                        resource_type=resource_type,
                         resource_id=resource_id,
                         limit=limit,
                         page_token=_parsed_next,
@@ -248,17 +253,6 @@ class RawRoleAssignmentsClient:
                         ),
                     ),
                 )
-            if _response.status_code == 409:
-                raise ConflictError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
             if _response.status_code == 422:
                 raise UnprocessableEntityError(
                     headers=dict(_response.headers),
@@ -287,6 +281,7 @@ class AsyncRawRoleAssignmentsClient:
     async def list(
         self,
         *,
+        resource_type: RoleAssignmentResourceType,
         resource_id: str,
         limit: typing.Optional[int] = 25,
         page_token: typing.Optional[str] = None,
@@ -297,6 +292,9 @@ class AsyncRawRoleAssignmentsClient:
 
         Parameters
         ----------
+        resource_type : RoleAssignmentResourceType
+            Kind of resource the roles are granted on.
+
         resource_id : str
             ID of the resource.
 
@@ -318,7 +316,7 @@ class AsyncRawRoleAssignmentsClient:
             "api/v1/role-assignments",
             method="GET",
             params={
-                "resource_type": "artifact",
+                "resource_type": resource_type,
                 "resource_id": resource_id,
                 "limit": limit,
                 "page_token": page_token,
@@ -343,6 +341,7 @@ class AsyncRawRoleAssignmentsClient:
 
                     async def _get_next():
                         return await self.list(
+                            resource_type=resource_type,
                             resource_id=resource_id,
                             limit=limit,
                             page_token=_parsed_next,
@@ -493,17 +492,6 @@ class AsyncRawRoleAssignmentsClient:
                 )
             if _response.status_code == 404:
                 raise NotFoundError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 409:
-                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

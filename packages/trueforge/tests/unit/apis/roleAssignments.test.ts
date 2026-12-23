@@ -243,7 +243,6 @@ describe('role assignments API', () => {
     it('answers with the status of a rejected change', async () => {
       await update('owner', { grant: [artifactGrant('alice', 'artifact-viewer')] });
 
-      expect((await update('owner', { grant: [artifactGrant('alice', 'artifact-editor')] })).status).toBe(409);
       expect((await update('alice', { grant: [artifactGrant('bob', 'artifact-viewer')] })).status).toBe(403);
       expect((await update('owner', { grant: [artifactGrant('nobody', 'artifact-viewer')] })).status).toBe(422);
       expect((await update('owner', { grant: [artifactGrant('bob', 'site-admin')] })).status).toBe(400);

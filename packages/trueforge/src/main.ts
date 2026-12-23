@@ -28,6 +28,7 @@ import { setCachedLocalSandboxSupport } from './sandbox/localRuntime';
 let configuration: typeof import('./config').default;
 let isOidcConfigured: typeof import('./config').isOidcConfigured;
 let isTrueFoundryModeEnabled: typeof import('./config').isTrueFoundryModeEnabled;
+let isAgentRbacEnabled: typeof import('./config').isAgentRbacEnabled;
 let getTrueForgeAuthMode: typeof import('./config').getTrueForgeAuthMode;
 let getPublicUiBasePath: typeof import('./config').getPublicUiBasePath;
 let TrueForgeAuthMode: typeof import('./config').TrueForgeAuthMode;
@@ -38,6 +39,7 @@ try {
     default: configuration,
     isOidcConfigured,
     isTrueFoundryModeEnabled,
+    isAgentRbacEnabled,
     getTrueForgeAuthMode,
     getPublicUiBasePath,
     TrueForgeAuthMode,
@@ -98,6 +100,7 @@ import type { Logger } from 'winston';
 
 import type { ListModelProviderCatalog } from './apis/catalog';
 import { createServerApp } from './app';
+import { AgentRoleGrantAuthorizer } from './auth/agentRoleGrantAuthorizer';
 import { TrueForgeAuthorizer, type Authorizer } from './auth/authorizer';
 import { createAuthenticator } from './auth/createAuthenticator';
 import type { RequestContext } from './auth/identity';
@@ -697,6 +700,10 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
     virtualAccountStore = new EmptyVirtualAccountStore();
+  }
+
+  if (isAgentRbacEnabled(configuration)) {
+    authorizer = new AgentRoleGrantAuthorizer({ inner: authorizer, accessControlStore, agentStore, teamStore });
   }
 
   // Standalone owns the control loops in-process; they hand off via HTTP loopback
