@@ -65,7 +65,17 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
-  if (view.status === 'error' || view.status === 'unavailable') {
+  // Binary, empty, or oversized files: the header already names the file, so only the icon and reason show.
+  if (view.status === 'unavailable') {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+        <Icon name="file" size={48} className="text-text-secondary" />
+        <span className="text-sm text-text-secondary">{view.message}</span>
+      </div>
+    );
+  }
+
+  if (view.status === 'error') {
     return (
       <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">
         {view.message}

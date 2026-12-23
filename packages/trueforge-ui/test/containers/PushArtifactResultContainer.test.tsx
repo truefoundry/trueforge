@@ -377,6 +377,46 @@ describe('PushArtifactResultContainer', () => {
     });
   });
 
+  it('shows a static file card with type and download for a binary artifact', async () => {
+    const artifact = sampleArtifact({
+      name: 'Trueforge landing',
+      filesMetadata: { isDir: false, sizeBytes: 4, entryPoint: 'landing.zip' },
+    });
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['PK\0\0']),
+      }),
+    });
+
+    expect(await screen.findByText('ZIP')).toBeInTheDocument();
+    expect(screen.queryByText('Artifact saved')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /preview/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Download ${artifact.name}` })).toBeInTheDocument();
+  });
+
+  it('keeps a folder artifact openable when its entry file has no preview', async () => {
+    const artifact = sampleArtifact({
+      name: 'site',
+      filesMetadata: { isDir: true, sizeBytes: 4, entryPoint: 'bundle.zip' },
+    });
+    renderPushArtifact({
+      result: { artifact_id: artifact.id, name: artifact.name },
+      artifacts: createMockArtifactServer({
+        getArtifact: async () => artifact,
+        readArtifactFile: async () => new Blob(['PK\0\0']),
+      }),
+    });
+
+    expect(await screen.findByText('ZIP')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `Download ${artifact.name}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Enlarge preview of ${artifact.name}` }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Preview target')).toHaveTextContent(artifact.name);
+    });
+  });
+
   it('downloads the artifact entry file', async () => {
     const artifact = sampleArtifact();
     const blob = new Blob(['hello']);
@@ -464,7 +504,7 @@ describe('PushArtifactResultContainer', () => {
     expect(screen.queryByRole('button', { name: `Save ${artifact.name}` })).not.toBeInTheDocument();
   });
 
-  it('keeps the chip when the artifact entry file fails to load', async () => {
+  it('shows a static file card when the artifact entry file fails to load', async () => {
     const artifact = sampleArtifact({
       name: 'notes.txt',
       filesMetadata: { isDir: false, sizeBytes: 12, entryPoint: 'notes.txt' },
@@ -479,9 +519,9 @@ describe('PushArtifactResultContainer', () => {
       }),
     });
 
-    expect(await screen.findByRole('button', { name: `Preview ${artifact.name}` })).toBeInTheDocument();
+    expect(await screen.findByText('TXT')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `Enlarge preview of ${artifact.name}` })).not.toBeInTheDocument();
-    expect(screen.getByText('Artifact saved')).toBeInTheDocument();
+    expect(screen.queryByText('Artifact saved')).not.toBeInTheDocument();
   });
 
   it('falls back to the tool card when push_artifact fails', () => {
