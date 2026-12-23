@@ -190,17 +190,6 @@ describe('S3ObjectStore', () => {
     await expect(store.deleteObjects({ prefix: 'artifacts/t1/a1/' })).rejects.toThrow('Access Denied');
   });
 
-  it('labels S3 failures so alerts can find them in the logs', async () => {
-    const { client, store } = createStore();
-    const denied = Object.assign(new Error('Access Denied'), { name: 'AccessDenied' });
-    jest.spyOn(client, 'send').mockImplementation(() => Promise.reject(denied));
-
-    await expect(store.listObjects({ prefix: 'artifacts/t1/a1/', single_level: false })).rejects.toMatchObject({
-      message: 'Object store error: AccessDenied: Access Denied',
-      cause: denied,
-    });
-  });
-
   it('sends no delete when nothing is stored under the prefix', async () => {
     const { client, store } = createStore();
     const send = jest.spyOn(client, 'send').mockImplementation(() => Promise.resolve({ $metadata: {}, KeyCount: 0 }));

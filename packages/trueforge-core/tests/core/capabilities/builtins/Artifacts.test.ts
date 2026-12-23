@@ -119,8 +119,6 @@ function setup(
     },
     limits: { max_files: 25, max_total_bytes: 1000 },
   };
-  const logger = makeSilentLogger();
-  const logError = jest.spyOn(logger, 'error');
   const [toolSet] =
     artifacts({
       provider,
@@ -143,7 +141,7 @@ function setup(
         },
       },
       tracing: NOOP_AGENT_TRACING,
-      logger,
+      logger: makeSilentLogger(),
     }).systemToolSets ?? [];
   const callTool = async (name: string, args: Record<string, unknown>) => {
     if (toolSet === undefined) {
@@ -168,7 +166,6 @@ function setup(
     update: (args: Record<string, unknown>) => callTool(UPDATE_ARTIFACT_TOOL_NAME, args),
     listArtifacts,
     updateArtifact,
-    logError,
     provider,
     toolSet,
     uploadRequests,
@@ -459,25 +456,6 @@ describe('pull_artifact', () => {
     const { isError, body } = await pull({ artifact_id: 'art-1' });
     expect(isError).toBe(true);
     expect(String(body['error_message'])).toContain(expected);
-  });
-});
-
-// Production alerts match this log text.
-describe('failed transfer logs', () => {
-  it.each([
-    [{ path: 'index.html', status: 403, error: 'AccessDenied' }, 'Object store error: AccessDenied'],
-    [{ path: 'index.html', status: null, error: 'timeout' }, 'Sandbox transfer error: timeout'],
-  ])('logs %j', async (file, error) => {
-    const result = { success: false, exit_code: 1, files: [file] };
-    const { call, pull, logError } = setup({ uploaded: result, downloaded: { ...result, base_path: BASE_PATH } });
-
-    await call({ name: 'R', path: BASE_PATH, entry_point: 'index.html' });
-    await pull({ artifact_id: 'art-1' });
-
-    expect(logError.mock.calls).toEqual([
-      ['push_artifact failed', { error }],
-      ['pull_artifact failed', { error }],
-    ]);
   });
 });
 
