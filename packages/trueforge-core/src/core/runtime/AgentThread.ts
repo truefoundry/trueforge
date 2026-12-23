@@ -647,12 +647,6 @@ export class AgentThread {
     for (const message of messages) {
       const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted, this.attachmentResolver);
       contextMessages.push(result.message);
-      for (const { attachment_id, error } of result.attachmentErrors) {
-        this.logger.warn('Attachment could not be downloaded into the sandbox', {
-          attachment_id,
-          ...extractErrorLogFields(error),
-        });
-      }
       if (result.sandboxCreated) {
         sandboxCreatedEvents.push(buildSandboxCreatedEvent(result.sandboxCreated));
       }

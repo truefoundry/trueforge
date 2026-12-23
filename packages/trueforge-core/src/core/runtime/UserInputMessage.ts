@@ -1,6 +1,10 @@
-import { ulid } from 'ulid';
 import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
-import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
+import {
+  AgentSandboxRequiredError,
+  AttachmentDownloadError,
+  InvalidAgentSendInputError,
+  InvalidFileInputError,
+} from '../errors';
 import {
   type ArtifactContentPart,
   EventType,
@@ -12,7 +16,7 @@ import {
   type UserMessage,
 } from '../events/schema';
 import type { LLMUserMessage } from '../llm/LLMTypes';
-import { ArtifactTransferError, type HarnessSandbox, type SandboxInfo } from '../sandbox/Sandbox';
+import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
 import type { AgentSendInput } from './AgentThread.types';
 import { internalSystemTag } from './contextUtils';
 
@@ -175,7 +179,6 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
 export interface ProcessAgentUserInputResult {
   message: LLMUserMessage;
   sandboxCreated?: SandboxInfo | undefined;
-  attachmentErrors: { attachment_id: string; error: unknown }[];
 }
 
 export async function processAgentUserInput(
@@ -185,13 +188,13 @@ export async function processAgentUserInput(
   attachmentResolver?: IAttachmentReader,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
-    return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined, attachmentErrors: [] };
+    return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
   }
 
   const { fileParts, textParts, artifactParts, storedFileParts } = partitionContent(msg.content);
 
   if (fileParts.length === 0 && artifactParts.length === 0 && storedFileParts.length === 0) {
-    return { message: { role: 'user', content: textParts }, sandboxCreated: undefined, attachmentErrors: [] };
+    return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
   }
 
   // Attached artifacts are only readable through pull_artifact.
@@ -203,7 +206,6 @@ export async function processAgentUserInput(
 
   const modelParts: Exclude<LLMUserMessage['content'], string> = [];
   const filesToUploadToSandbox: { filename: string; buffer: Buffer; mime: string }[] = [];
-  const attachmentErrors: { attachment_id: string; error: unknown }[] = [];
 
   for (const filePart of fileParts) {
     const filename = filePart.name.replace(/^\/+/, '');
@@ -295,37 +297,26 @@ export async function processAgentUserInput(
         throw new Error('Attachment storage is not configured for this execution');
       }
       const presignedUrl = await attachmentResolver.getDownloadUrl({ attachment_id: storedFile.attachment_id });
-      const downloaded = await sandbox.downloadArtifactFiles({
-        requestId: ulid().toLowerCase(),
-        artifactId: storedFile.attachment_id,
-        request: {
-          files: [
-            {
-              relative_path: filename,
-              url: presignedUrl,
-            },
-          ],
-        },
+      const downloaded = await sandbox.downloadUserFiles({
+        attachmentId: storedFile.attachment_id,
+        files: [{ relative_path: filename, url: presignedUrl }],
       });
       if (downloaded.sandboxCreated) {
-        sandboxCreated = downloaded.sandboxInfo;
-      }
-      const [file] = downloaded.result.files;
-      if (!downloaded.result.success || file?.error !== null) {
-        throw new Error(file?.error ?? 'Attachment download failed');
+        sandboxCreated = downloaded.sandboxCreated;
       }
       modelParts.push({
         type: 'text',
-        text: buildUploadedFilesAnnouncement([
-          { filename, path: file.path, mime: storedFile.mime_type, size: storedFile.size_bytes },
-        ]),
+        text: buildUploadedFilesAnnouncement(
+          downloaded.filePaths.map(path => ({
+            filename,
+            path,
+            mime: storedFile.mime_type,
+            size: storedFile.size_bytes,
+          })),
+        ),
       });
     } catch (error) {
-      if (error instanceof ArtifactTransferError && error.sandboxCreated) {
-        sandboxCreated = error.sandboxInfo;
-      }
-      attachmentErrors.push({ attachment_id: storedFile.attachment_id, error });
-      modelParts.push({ type: 'text', text: `[Attachment unavailable: ${filename}]` });
+      throw new AttachmentDownloadError(filename, { cause: error });
     }
   }
 
@@ -335,5 +326,5 @@ export async function processAgentUserInput(
 
   modelParts.push(...textParts);
 
-  return { message: { role: 'user', content: modelParts }, sandboxCreated, attachmentErrors };
+  return { message: { role: 'user', content: modelParts }, sandboxCreated };
 }

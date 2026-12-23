@@ -19,7 +19,7 @@ export class AttachmentContentCache implements IAttachmentContentCache {
   #loadTail: Promise<void> = Promise.resolve();
 
   constructor(input: { resolver: AttachmentObjectReader; max_bytes: number }) {
-    if (!Number.isSafeInteger(input.max_bytes) || input.max_bytes < 0) {
+    if (!Number.isSafeInteger(input.max_bytes) || input.max_bytes <= 0) {
       throw new RangeError('max_bytes must be a non-negative safe integer');
     }
     this.#resolver = input.resolver;

@@ -1466,6 +1466,7 @@ export function getTurnExecutionError(error: unknown): TurnExecutionError | unde
         return { status: 400, message: error.message };
       case 'invalid_send_input':
       case 'agent_sandbox_required':
+      case 'attachment_download_failed':
       case 'tool_name_collision':
       case 'auto_model_unavailable':
         return { status: 422, message: error.message };
