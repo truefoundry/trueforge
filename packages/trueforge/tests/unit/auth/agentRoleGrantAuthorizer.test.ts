@@ -206,7 +206,8 @@ describe('AgentRoleGrantAuthorizer', () => {
     });
 
     expect(permissions['s-viewed']).toEqual(['READ']);
-    expect(permissions['s-edited']?.sort()).toEqual(['MANAGE', 'READ']);
+    // Session mutations stay creator-only, so the editor role is reported for reads only.
+    expect(permissions['s-edited']).toEqual(['READ']);
     expect(permissions['s-access-only']).toEqual([]);
     expect(permissions['s-inline']).toEqual([]);
     expect(permissions['missing']).toEqual([]);

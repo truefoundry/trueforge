@@ -20,6 +20,12 @@ const RESOLVED_ACTION_BY_AGENT_ACTION: Record<AgentAction, ResolvedPermission> =
   delete: 'DELETE',
 };
 
+/**
+ * Session actions agent roles are reported for. Session mutations (resume, edit, cancel, share) stay
+ * creator-only, so `agent-session-editor`'s MANAGE is not reported until those routes honor it.
+ */
+const ENFORCED_SESSION_ACTIONS: readonly ResolvedPermission[] = ['READ'];
+
 /** An agent's creator holds the `agent-manager` role on it by default, without a grant. */
 const CREATOR_ACTIONS = roleActions({ role: 'agent-manager', resource_type: 'agent' });
 
@@ -127,7 +133,8 @@ export class AgentRoleGrantAuthorizer implements Authorizer {
         const agentId = agentIdBySessionId.get(sessionId);
         const fromRoles = grants
           .filter(grant => grant.resource_id === agentId)
-          .flatMap(grant => agentRoleSessionActions(grant.role));
+          .flatMap(grant => agentRoleSessionActions(grant.role))
+          .filter(action => ENFORCED_SESSION_ACTIONS.includes(action));
         return [sessionId, [...new Set([...actions, ...fromRoles])]];
       }),
     );
