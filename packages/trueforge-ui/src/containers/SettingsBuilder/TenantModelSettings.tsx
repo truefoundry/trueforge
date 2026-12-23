@@ -9,6 +9,7 @@ import { Skeleton } from '@/atoms/primitives/Skeleton.js';
 import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
 import AutoTurnOnBar from '@/containers/SettingsBuilder/AutoTurnOnBar.js';
 import {
+  availableModelsByFullName,
   providersFromGatewayAccounts,
   toTenantProviderGroups,
 } from '@/containers/SettingsBuilder/configuredModelGroups.js';
@@ -34,7 +35,7 @@ type TenantModelSettingsProps = {
  * provider row per account, and configures Auto routing on those same rows.
  */
 const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) => {
-  const tenant = useTenantModels({ enabled: true, withModels: showAutoMode && auto.switchedOn });
+  const tenant = useTenantModels({ enabled: true });
   const decisionModelServer = useDecisionModelServer();
   const listboxId = useId();
   const [query, setQuery] = useState('');
@@ -54,7 +55,10 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     }
     return selectedNames.length > 0 ? new Set(selectedNames) : undefined;
   }, [gatewayProviders, selectedNames, unrestricted]);
-  const modelsByFullName = useMemo(() => new Map(tenant.models.map(model => [model.name, model])), [tenant.models]);
+  const modelsByFullName = useMemo(
+    () => availableModelsByFullName(unrestricted ? gatewayProviders : (tenant.providers ?? [])),
+    [gatewayProviders, tenant.providers, unrestricted],
+  );
   const { columns: autoColumns, turnOn } = useAutoSelection({
     auto,
     modelsByFullName,
@@ -68,12 +72,10 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     () =>
       toTenantProviderGroups({
         providers: listGatewayModels ? gatewayProviders : (tenant.providers ?? []),
-        models: tenant.models,
-        modelsLoading: !tenant.modelsReady,
         query,
         removable: !listGatewayModels,
       }),
-    [gatewayProviders, listGatewayModels, tenant.providers, tenant.models, tenant.modelsReady, query],
+    [gatewayProviders, listGatewayModels, tenant.providers, query],
   );
 
   const loadError = tenant.loadError;
@@ -160,7 +162,6 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
               </div>
               <ConfiguredModelProviders
                 groups={groups}
-                modelsLoading={!tenant.modelsReady}
                 busy={tenant.saving}
                 guardAutoRemoval={false}
                 onRemoveModel={handleRemoveModel}

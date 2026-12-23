@@ -693,11 +693,13 @@ export interface ModelEntry {
   name: string;
   /** False when the platform no longer offers a selected model; omitted when the host does not report it. */
   available?: boolean;
-  /**
-   * Limits saved on the provider; lets a settings list show them without the resolved model listing.
-   * Auto routing is read from the model listing instead: catalog rows are not configured, so they have no `enabled`.
-   */
-  properties?: Omit<ModelProperties, 'autoRouting'>;
+  /** Limits and Auto routing support; lets a settings list show them without the resolved model listing. */
+  properties?: Omit<ModelProperties, 'autoRouting'> & {
+    /** Omitted when the host does not report it. `enabled` is absent on catalog rows, which are not configured yet. */
+    autoRouting?:
+      | { supported: true; enabled?: boolean; categories: AutoRoutingCategory[] }
+      | { supported: false; unsupportedReason: string };
+  };
 }
 
 /**

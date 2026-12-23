@@ -106,7 +106,6 @@ function renderTenant({
 
   const rendered = renderAutoSettings({
     autoModelRouting,
-    models: catalogModels.filter(model => model.available !== false),
     manageProviders: true,
     catalog,
     providers: rows,
@@ -134,7 +133,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     expect(screen.queryByRole('button', { name: 'Remove sonnet' })).toBeNull();
     expect(screen.getByText('acct')).toBeInTheDocument();
     expect(screen.getByText('other')).toBeInTheDocument();
-    // The resolved listing only feeds Auto, so it is not fetched while the Auto switch is off.
     expect(getModels).not.toHaveBeenCalled();
     expect(listModelProviders).toHaveBeenCalled();
   });
@@ -143,7 +141,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     let resolveList: (value: ModelProviderBase[]) => void = () => undefined;
     renderAutoSettings({
       autoModelRouting: { status: 'enabled' },
-      models: platform,
       catalog: catalogFromModels(platform),
       listModelProviders: () =>
         new Promise<ModelProviderBase[]>(resolve => {
@@ -182,9 +179,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
     (await autoSwitch()).click();
 
-    // The rows stay visible while the listing loads; their switches enable once the tiers arrive.
-    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
+    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled();
     expect(screen.getByRole('switch', { name: 'Use other/mini in Auto' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull();
 
@@ -201,7 +196,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
   it('keeps a model load error visible when Auto also failed', async () => {
     renderAutoSettings({
       autoModelRouting: { status: 'enabled' },
-      models: platform,
       catalog: catalogFromModels(platform),
       listModelProviders: async () => {
         throw new Error('Could not load the saved models');
@@ -458,7 +452,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
   describe('Auto routing on the same rows', () => {
     it('holds Use-in-Auto while the allow-list save is in flight', async () => {
       const updateConfiguration = echoing();
-      const { deleteModel } = renderTenant({
+      const { deleteModel, getModels } = renderTenant({
         selected: covering,
         config: configuration({ candidates: covering }),
         updateConfiguration,
@@ -486,6 +480,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
       release();
       await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
+      expect(getModels).not.toHaveBeenCalled();
     });
 
     it('saves the candidate list when a Use-in-Auto switch flips', async () => {
@@ -543,8 +538,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       expect(turnOn).toBeDisabled();
       expect(updateConfiguration).not.toHaveBeenCalled();
 
-      // Turning Auto on is what loads the tiers, so the switches enable once the listing arrives.
-      await waitFor(() => expect(screen.getByRole('switch', { name: `Use ${covering[0]} in Auto` })).toBeEnabled());
       for (const name of covering) fireEvent.click(screen.getByRole('switch', { name: `Use ${name} in Auto` }));
       expect(screen.getByText('4 of 10 selected')).toBeInTheDocument();
       expect(turnOn).toBeEnabled();

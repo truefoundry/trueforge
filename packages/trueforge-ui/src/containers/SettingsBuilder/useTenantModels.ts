@@ -1,23 +1,18 @@
 'use client';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
-import {
-  useCatalogServer,
-  useOptionalRefreshServerCapabilities,
-  useOptionalServer,
-} from '../../server/ServerContext.js';
+import { useCatalogServer, useOptionalRefreshServerCapabilities } from '../../server/ServerContext.js';
 import type {
   ModelCatalogServer,
   ModelEntry,
   ModelProviderBase,
   ModelProviderCatalogEntry,
-  ModelSelection,
 } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { useToasterOptional } from '../ToasterContainer.js';
@@ -26,7 +21,6 @@ import { useModelProviderCatalogQuery, useModelProvidersQuery } from './useModel
 
 const NO_PROVIDERS: ModelProviderBase[] = [];
 const NO_ACCOUNTS: ModelProviderCatalogEntry[] = [];
-const NO_MODELS: ModelSelection[] = [];
 
 export type UseTenantModels = {
   /** Selected TrueFoundry provider rows, undefined until the list loads. Empty means every gateway model is reachable. */
@@ -35,9 +29,6 @@ export type UseTenantModels = {
   accounts: readonly ModelProviderCatalogEntry[];
   /** `account/model` names currently stored on the selection rows. */
   selectedNames: readonly string[];
-  /** Selected models with Auto tiers and limits. */
-  models: readonly ModelSelection[];
-  modelsReady: boolean;
   loading: boolean;
   loadError: string | null;
   saving: boolean;
@@ -146,20 +137,9 @@ async function writeSelection({
   });
 }
 
-/**
- * The tenant's TrueFoundry model selection: gateway accounts from the catalog, stored rows from model providers, and
- * Auto tiers from the model listing.
- */
-export function useTenantModels({
-  enabled,
-  withModels,
-}: {
-  enabled: boolean;
-  /** Only Auto tiers need the resolved listing; without it rows show the limits saved on each provider. */
-  withModels: boolean;
-}): UseTenantModels {
+/** The tenant's TrueFoundry model selection: gateway accounts from the catalog and stored rows from model providers. */
+export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantModels {
   const { modelCatalog } = useCatalogServer();
-  const server = useOptionalServer();
   const refreshCapabilities = useOptionalRefreshServerCapabilities();
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
@@ -171,15 +151,6 @@ export function useTenantModels({
   const tenantProviders = useMemo(
     () => providersData?.filter(provider => provider.type === 'truefoundry'),
     [providersData],
-  );
-
-  const modelsQuery = useQuery(
-    {
-      queryKey: queryKeys.catalog.models(),
-      queryFn: () => (server == null ? Promise.reject(new Error('Server is not configured.')) : server.getModels()),
-      enabled: enabled && server != null && withModels,
-    },
-    queryClient,
   );
 
   const providers = tenantProviders;
@@ -212,11 +183,8 @@ export function useTenantModels({
       onSuccess: async (_saved, names) => {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() }),
-          // With Auto off nothing here reads the listing, so it is only marked stale for pickers to refetch on mount.
-          queryClient.invalidateQueries({
-            queryKey: queryKeys.catalog.models(),
-            refetchType: withModels ? 'active' : 'none',
-          }),
+          // Nothing here reads the model listing, so it is only marked stale for pickers to refetch on mount.
+          queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models(), refetchType: 'none' }),
           queryClient.invalidateQueries({ queryKey: queryKeys.settings.configuration() }),
         ]);
         refreshCapabilities?.();
@@ -234,9 +202,7 @@ export function useTenantModels({
     ? getErrorMessage(providersQuery.error, 'Failed to load the model settings')
     : catalogQuery.isError
       ? getErrorMessage(catalogQuery.error, 'Failed to load models')
-      : withModels && modelsQuery.isError
-        ? getErrorMessage(modelsQuery.error, 'Failed to load models')
-        : null;
+      : null;
 
   const saveSelection = async (names: string[]) => {
     await saveMutation.mutateAsync(names);
@@ -246,8 +212,6 @@ export function useTenantModels({
     providers: tenantProviders ?? (providersQuery.isSuccess ? NO_PROVIDERS : undefined),
     accounts,
     selectedNames,
-    models: withModels ? (modelsQuery.data ?? NO_MODELS) : NO_MODELS,
-    modelsReady: !withModels || modelsQuery.isSuccess,
     loading: enabled && (providersQuery.isPending || catalogQuery.isPending),
     loadError,
     saving: saveMutation.isPending,
