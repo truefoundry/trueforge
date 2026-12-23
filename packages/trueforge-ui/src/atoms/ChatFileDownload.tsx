@@ -8,6 +8,7 @@ import {
   useOptionalFilePreview,
   type SandboxFilePreviewTarget,
 } from '../filePreview/FilePreviewContext.js';
+import { fileTypeLabel } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { Icon } from '../icons/Icon.js';
@@ -151,15 +152,19 @@ function VisualSandboxFile({
     return { name, path, turnId, load: () => loadFile(path) };
   }, [loadFile, name, path, turnId]);
   const loaded = useLoadedFilePreview(target, 0);
+  const typeLabel = fileTypeLabel({ name, path });
+  // A sandbox file with no preview has nothing in the panel beyond Download, so its card stays a plain row.
+  const hasPreview = loaded.view.status !== 'unavailable' && loaded.view.status !== 'error';
 
   return (
     <InlineFilePreviewCard
       name={name}
       view={loaded.view}
       enlarged={enlarged}
-      onEnlarge={onEnlarge}
+      {...(hasPreview ? { onEnlarge } : {})}
       {...(showSave ? { onSave, saveDisabled } : {})}
       downloadBusy={downloadBusy}
+      {...(typeLabel != null ? { typeLabel } : {})}
       {...(onDownload != null ? { onDownload } : {})}
       {...(downloadHref != null ? { downloadHref } : {})}
     />

@@ -67,7 +67,7 @@ export type ReadFilePreviewResult =
 
 const EMPTY_FILE_MESSAGE = 'This file is empty.';
 const TOO_LARGE_MESSAGE = 'This file is too large to preview. Download it to open it locally.';
-const BINARY_MESSAGE = "This file can't be previewed here. Download it to open it locally.";
+const BINARY_MESSAGE = 'No preview available';
 
 export function fileExtension(name: string): string {
   const base = name.split('/').pop() ?? name;
@@ -104,6 +104,12 @@ export function languageForFileName(name: string): string | undefined {
  */
 export function previewExtension({ name, path }: { name: string; path: string }): string {
   return fileExtension(path) || fileExtension(name);
+}
+
+/** Upper-case extension badge (`ZIP`) for files with no inline preview; undefined when the path has none. */
+export function fileTypeLabel(source: { name: string; path: string }): string | undefined {
+  const extension = previewExtension(source);
+  return extension.length > 0 ? extension.toUpperCase() : undefined;
 }
 
 /** Media / document kind used for type labels; chat cards are shown for every file when preview is available. */
