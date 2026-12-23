@@ -32,10 +32,12 @@ vi.mock('react-chartjs-2', () => {
     role?: string;
     'aria-label'?: string;
   }) {
-    const handleMouseMove = (event: { nativeEvent: Event }) => {
+    const handlePointerMove = (event: { nativeEvent: Event }) => {
       options?.onHover?.({ native: event.nativeEvent }, [{ index: 0 }]);
     };
-    return <canvas role={role} aria-label={ariaLabel} onMouseMove={handleMouseMove} />;
+    return (
+      <canvas role={role} aria-label={ariaLabel} onMouseMove={handlePointerMove} onTouchMove={handlePointerMove} />
+    );
   }
   return { Line: SparklineLine };
 });
@@ -1137,6 +1139,9 @@ describe('AgentsLibraryButton', () => {
     }).format(new Date('2026-10-01T00:00:00.000Z'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(utcDay);
     expect(screen.getByRole('tooltip')).toHaveTextContent('1 session');
+    fireEvent.mouseLeave(sparkline);
+    fireEvent.touchMove(sparkline, { touches: [{ clientX: 4, clientY: 8 }] });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('1 session');
     expect(listSessions).not.toHaveBeenCalledWith(expect.objectContaining({ agentId: 'metrics-agent', limit: 1 }));
   });
 

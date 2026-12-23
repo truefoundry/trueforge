@@ -24,6 +24,17 @@ const SPARKLINE_HOVER_RADIUS = 2.5;
 /** Keeps the hover marker from clipping at the chart edge. */
 const SPARKLINE_LAYOUT_PADDING = 4;
 
+/** Chart.js hover can arrive as a mouse event or a touch event on mobile cards. */
+export function sparklinePointerClient(native: Event | null): { clientX: number; clientY: number } | null {
+  if (native instanceof MouseEvent) return { clientX: native.clientX, clientY: native.clientY };
+  if (typeof TouchEvent !== 'undefined' && native instanceof TouchEvent) {
+    const touch = native.touches[0] ?? native.changedTouches[0];
+    if (touch == null) return null;
+    return { clientX: touch.clientX, clientY: touch.clientY };
+  }
+  return null;
+}
+
 export function sparklineFillGradient(context: ScriptableContext<'line'>): string | CanvasGradient {
   const { ctx, chartArea } = context.chart;
   // Chart.js asks for the fill before layout; fall back until the plot area exists.
@@ -52,7 +63,8 @@ export function agentLibrarySparklineData({
         pointHoverBackgroundColor: SPARKLINE_LINE,
         pointHoverBorderWidth: 0,
         pointHoverRadius: SPARKLINE_HOVER_RADIUS,
-        // Daily counts jump from quiet days to spikes; this rounds those peaks.
+        // Daily counts jump from quiet days to spikes; monotone keeps the curve inside those samples.
+        cubicInterpolationMode: 'monotone',
         tension: 0.3,
       },
     ],

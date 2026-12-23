@@ -4,7 +4,11 @@ import type { ActiveElement, ChartEvent } from 'chart.js';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Line } from 'react-chartjs-2';
 
-import { agentLibrarySparklineData, agentLibrarySparklineOptions } from './lib/agentLibrarySparklineChart.js';
+import {
+  agentLibrarySparklineData,
+  agentLibrarySparklineOptions,
+  sparklinePointerClient,
+} from './lib/agentLibrarySparklineChart.js';
 import {
   AGENT_LIBRARY_SPARKLINE_DAYS,
   type AgentLibraryDailyPoint,
@@ -87,14 +91,14 @@ function AgentLibrarySparkline({
   } | null>(null);
 
   const handleSparklineHover = useCallback((event: ChartEvent, activeElements: ActiveElement[]) => {
-    const native = event.native;
+    const pointer = sparklinePointerClient(event.native);
     const index = activeElements[0]?.index;
     // Chart.js can fire hover without a pointer event or an indexed day.
-    if (!(native instanceof MouseEvent) || index == null) {
+    if (pointer == null || index == null) {
       setHover(null);
       return;
     }
-    setHover({ index, clientX: native.clientX, clientY: native.clientY });
+    setHover({ index, clientX: pointer.clientX, clientY: pointer.clientY });
   }, []);
 
   const handleSparklineLeave = useCallback(() => {
@@ -145,7 +149,12 @@ function AgentLibrarySparkline({
         )
       }
     >
-      <div className="h-7 w-full min-w-0 cursor-crosshair" onMouseLeave={handleSparklineLeave}>
+      <div
+        className="h-7 w-full min-w-0 cursor-crosshair"
+        onMouseLeave={handleSparklineLeave}
+        onTouchEnd={handleSparklineLeave}
+        onTouchCancel={handleSparklineLeave}
+      >
         <Line
           data={chartData}
           options={chartOptions}
