@@ -27,9 +27,7 @@ function makeToolResult(toolSet: IToolSet, name: string): ToolCallResult {
     },
     failure: false,
     isStructuredContent: false,
-    startedAt: new Date().toISOString(),
     completedAt: new Date().toISOString(),
-    execDurationMs: null,
   };
 }
 

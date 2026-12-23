@@ -4,12 +4,8 @@ export interface ToolResponseEvent {
     content: string;
     /** ISO 8601 event timestamp. */
     createdAt: string;
-    /** Milliseconds spent in the sandbox exec command. Setup and approval waits are excluded. */
-    execDurationMs?: number;
     /** Unique identifier for the event (monotonic ULID). */
     id: string;
-    /** ISO 8601 time when this tool call was dispatched. Absent on events recorded before this field existed. */
-    startedAt?: string;
     /** Thread that owns the tool call. */
     threadId: string;
     /** Id of the tool call this message responds to. */

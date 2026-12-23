@@ -13,7 +13,6 @@ export const MESSAGE_CUSTOM_KEY = {
   TOOL_RESPONSE_THREAD_ID: 'toolResponseThreadId',
   TURN_ID: 'turnId',
   AGENT_STEP_REASONING_TIMES: 'agentStepReasoningTimes',
-  TOOL_CALL_SERVER_TIMING: 'toolCallServerTiming',
 } as const;
 
 /** Wire cancel reason from `turn.done` — UI reads this for the cancelled banner. */
@@ -25,24 +24,12 @@ export type ParallelToolGroups = Record<string, string>;
 /** Maps the toolCallId of a call a Code Mode script made to the toolCallId of the sandbox exec that ran it, so the UI can nest it under that exec. */
 export type CodeModeParents = Record<string, string>;
 
-/** Saved server times for one finished tool call. */
-export interface ToolCallServerTiming {
-  startedAt: string;
-  completedAt: string;
-  execDurationMs?: number;
-}
-
-/** Maps toolCallId to the server-recorded times on its `tool.response`. */
-export type ToolCallServerTimings = Record<string, ToolCallServerTiming>;
-
 /** Tool-call relationships the UI needs to lay out one assistant message. */
 export interface ToolCallGrouping {
   parallelToolGroups: ParallelToolGroups;
   codeModeParents: CodeModeParents;
   /** Model-message start times for reasoning parts, in the order those parts appear. */
   reasoningStartedAtMs: number[];
-  /** Dispatch, finish, and sandbox exec times copied from saved `tool.response` events. */
-  toolCallServerTimings: ToolCallServerTimings;
 }
 
 /** Keys written to `ThreadMessage.metadata.custom` by this runtime adapter. */
@@ -58,8 +45,6 @@ export interface TrueForgeMessageCustomMetadata {
   [MESSAGE_CUSTOM_KEY.CODE_MODE_PARENTS]?: CodeModeParents;
   /** Start time of each reasoning part, used to include thinking in the Agent steps total. */
   [MESSAGE_CUSTOM_KEY.AGENT_STEP_REASONING_TIMES]?: number[];
-  /** Server-recorded tool-call times, so a finished sandbox card shows the same numbers on every visit. */
-  [MESSAGE_CUSTOM_KEY.TOOL_CALL_SERVER_TIMING]?: ToolCallServerTimings;
   [CANCELLATION_REASON_CUSTOM_KEY]?: string;
   [MESSAGE_CUSTOM_KEY.TOOL_APPROVAL_THREAD_ID]?: string;
   [MESSAGE_CUSTOM_KEY.TOOL_RESPONSE_THREAD_ID]?: string;

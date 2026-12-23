@@ -1658,8 +1658,6 @@ export class AgentThread {
         id: newEventId(),
         created_at: t.completedAt,
         thread_id: this.threadId,
-        started_at: t.startedAt,
-        ...(t.execDurationMs != null ? { exec_duration_ms: t.execDurationMs } : {}),
       };
     });
     for (const msg of agentToolMessages) {

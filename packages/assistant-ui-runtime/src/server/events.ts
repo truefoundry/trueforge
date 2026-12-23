@@ -151,10 +151,6 @@ export interface ToolResponseEvent {
   toolCallId: string;
   content: string;
   createdAt: string;
-  /** ISO 8601 dispatch time. Absent on events recorded before this field existed. */
-  startedAt?: string;
-  /** Sandbox exec milliseconds, excluding setup and approval waits. Absent for other tools. */
-  execDurationMs?: number;
 }
 
 export interface ToolApprovalRequiredEvent {

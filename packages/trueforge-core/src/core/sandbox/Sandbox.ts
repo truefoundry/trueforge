@@ -42,13 +42,7 @@ import {
 import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
-import {
-  ensureExecSuccess,
-  shellEscape,
-  type ExecResult,
-  type SandboxExecParams,
-  type SandboxProvider,
-} from './provider/Provider';
+import { ensureExecSuccess, shellEscape, type SandboxProvider } from './provider/Provider';
 import { SandboxNotAvailableError, validateNoPathTraversal } from './SandboxErrors';
 import { formatSandboxId, rawSandboxId } from './sandboxRef';
 import { sandboxScripts } from './sandboxScripts.gen';
@@ -708,13 +702,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
   }
 
-  /** Times only `provider.exec`, so the card can show command runtime apart from init and approval waits. */
-  private async timedProviderExec(params: SandboxExecParams): Promise<{ result: ExecResult; execDurationMs: number }> {
-    const startedMs = performance.now();
-    const result = await this.provider.exec(params);
-    return { result, execDurationMs: Math.max(0, Math.round(performance.now() - startedMs)) };
-  }
-
   private async handleExec(input: SandboxExecInput, sandboxToolCallId: string): Promise<CallToolResponse> {
     let sandboxInfo: SandboxInfo;
     let sandboxCreated: SandboxInfo | undefined;
@@ -753,7 +740,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const env = { ...mcpClientEnv, ...gitAuthEnv };
 
     try {
-      const { result, execDurationMs } = await this.timedProviderExec({
+      const result = await this.provider.exec({
         sandboxId: rawId,
         command: input.command,
         cwd: input.cwd,
@@ -769,7 +756,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         newConnectionInfo: undefined,
         sandboxCreated: sandboxCreatedFlag,
         sandboxInfo,
-        execDurationMs,
       };
     } catch (error) {
       if (!(error instanceof SandboxNotAvailableError) || sandboxCreated !== undefined) {
@@ -791,7 +777,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           ? buildGitCredentialHelperEnv(this.provider.getGitCredentialsPath(recreatedRawId))
           : {}),
       };
-      const { result: retryResult, execDurationMs } = await this.timedProviderExec({
+      const retryResult = await this.provider.exec({
         sandboxId: recreatedRawId,
         command: input.command,
         cwd: input.cwd,
@@ -806,7 +792,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         newConnectionInfo: undefined,
         sandboxCreated: true,
         sandboxInfo: recreated.sandboxInfo,
-        execDurationMs,
       };
     }
   }

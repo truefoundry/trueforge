@@ -353,8 +353,6 @@ function cloneThreadBucket(bucket: ThreadBucket): ThreadBucket {
     modelMessageIds: [...bucket.modelMessageIds],
     toolResults: new Map(bucket.toolResults),
     toolResultCreatedAt: new Map(bucket.toolResultCreatedAt),
-    toolResultStartedAt: new Map(bucket.toolResultStartedAt),
-    toolExecDurationMs: new Map(bucket.toolExecDurationMs),
     pendingApprovals: new Map(bucket.pendingApprovals),
     approvalDecisions: new Map(bucket.approvalDecisions),
     pendingResponses: new Map(bucket.pendingResponses),
@@ -390,8 +388,6 @@ export function prependFoldState(older: PeerThreadFoldState, newer: PeerThreadFo
       modelMessageIds: [...olderBucket.modelMessageIds, ...newerBucket.modelMessageIds],
       toolResults: new Map([...olderBucket.toolResults, ...newerBucket.toolResults]),
       toolResultCreatedAt: new Map([...olderBucket.toolResultCreatedAt, ...newerBucket.toolResultCreatedAt]),
-      toolResultStartedAt: new Map([...olderBucket.toolResultStartedAt, ...newerBucket.toolResultStartedAt]),
-      toolExecDurationMs: new Map([...olderBucket.toolExecDurationMs, ...newerBucket.toolExecDurationMs]),
       pendingApprovals: new Map([...olderBucket.pendingApprovals, ...newerBucket.pendingApprovals]),
       approvalDecisions: new Map([...olderBucket.approvalDecisions, ...newerBucket.approvalDecisions]),
       pendingResponses: new Map([...olderBucket.pendingResponses, ...newerBucket.pendingResponses]),
@@ -1208,15 +1204,7 @@ function withToolCallGrouping(update: TurnStreamUpdate, grouping: ToolCallGroupi
     grouping.reasoningStartedAtMs.length > 0
       ? { [MESSAGE_CUSTOM_KEY.AGENT_STEP_REASONING_TIMES]: grouping.reasoningStartedAtMs }
       : {};
-  const serverTimings =
-    Object.keys(grouping.toolCallServerTimings).length > 0
-      ? { [MESSAGE_CUSTOM_KEY.TOOL_CALL_SERVER_TIMING]: grouping.toolCallServerTimings }
-      : {};
-  if (
-    Object.keys(groups).length === 0 &&
-    Object.keys(reasoningTimes).length === 0 &&
-    Object.keys(serverTimings).length === 0
-  ) {
+  if (Object.keys(groups).length === 0 && Object.keys(reasoningTimes).length === 0) {
     return update;
   }
   return {
@@ -1227,7 +1215,6 @@ function withToolCallGrouping(update: TurnStreamUpdate, grouping: ToolCallGroupi
         ...update.metadata?.custom,
         ...groups,
         ...reasoningTimes,
-        ...serverTimings,
       },
     },
   };
@@ -1836,8 +1823,6 @@ function stripDroppedTurnsFromFold(fold: PeerThreadFoldState, droppedMessageIds:
     root.approvalDecisions.delete(toolCallId);
     root.toolResults.delete(toolCallId);
     root.toolResultCreatedAt.delete(toolCallId);
-    root.toolResultStartedAt.delete(toolCallId);
-    root.toolExecDurationMs.delete(toolCallId);
   }
 }
 

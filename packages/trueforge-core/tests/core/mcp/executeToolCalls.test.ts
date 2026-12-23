@@ -82,61 +82,6 @@ describe('executeToolCalls', () => {
     expect(toolCallResults[0]?.failure).toBe(false);
   });
 
-  it('records started_at and copies sandbox exec_duration_ms without changing tool content', async () => {
-    const toolSet = makeMockIMCPServer({ name: 'sandbox', preload: true });
-    toolSet.toolCallInfo = jest.fn(() =>
-      Promise.resolve({
-        type: 'trueforge-system',
-        mcp_server_id: 'sandbox',
-        mcp_server_name: 'sandbox',
-        original_tool_name: 'exec',
-      }),
-    );
-    toolSet.callTool = jest.fn(() =>
-      Promise.resolve({
-        ...toolResultResponse({ text: '{"success":true}' }),
-        execDurationMs: 3200,
-      }),
-    );
-    const toolMapping = new Map<string, MappedMCPTool>([['exec', { toolSet, originalToolName: 'exec' }]]);
-
-    const { toolCallResults } = await executeToolCalls({
-      assistantMessage: {
-        role: 'assistant',
-        content: null,
-        tool_calls: [
-          {
-            id: 'call_exec',
-            type: 'function',
-            function: { name: 'exec', arguments: '{}' },
-            tool_info: {
-              type: 'trueforge-system',
-              mcp_server_id: 'sandbox',
-              mcp_server_name: 'sandbox',
-              original_tool_name: 'exec',
-            },
-          },
-        ],
-      },
-      toolMapping,
-      threadId: 'thread-1',
-      approvalDecisions: new Map(),
-    });
-
-    expect(toolCallResults).toHaveLength(1);
-    const result = toolCallResults[0];
-    expect(result).toBeDefined();
-    if (result === undefined) {
-      throw new Error('expected a tool result');
-    }
-    expect(Number.isFinite(Date.parse(result.startedAt))).toBe(true);
-    expect(Date.parse(result.startedAt)).toBeLessThanOrEqual(Date.parse(result.completedAt));
-    expect(result.execDurationMs).toBe(3200);
-    expect(result.message.content).toBe('{"success":true}');
-    expect(result.message.content).not.toContain('exec_duration_ms');
-    expect(result.message.content).not.toContain('started_at');
-  });
-
   it('refuses a call whose recorded destination no longer matches the tool', async () => {
     const toolSet = makeMockIMCPServer({ name: 'srv', preload: true });
     toolSet.toolCallInfo = jest.fn(() =>

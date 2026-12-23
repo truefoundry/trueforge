@@ -14,19 +14,9 @@ class ToolResponseEvent(UncheckedBaseModel):
     ISO 8601 event timestamp.
     """
 
-    exec_duration_ms: typing.Optional[int] = pydantic.Field(default=None)
-    """
-    Milliseconds spent in the sandbox exec command. Setup and approval waits are excluded.
-    """
-
     id: str = pydantic.Field()
     """
     Unique identifier for the event (monotonic ULID).
-    """
-
-    started_at: typing.Optional[str] = pydantic.Field(default=None)
-    """
-    ISO 8601 time when this tool call was dispatched. Absent on events recorded before this field existed.
     """
 
     thread_id: str = pydantic.Field()

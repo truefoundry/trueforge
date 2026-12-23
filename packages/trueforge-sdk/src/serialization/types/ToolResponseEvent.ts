@@ -10,9 +10,7 @@ export const ToolResponseEvent: core.serialization.ObjectSchema<
 > = core.serialization.object({
     content: core.serialization.string(),
     createdAt: core.serialization.property("created_at", core.serialization.string()),
-    execDurationMs: core.serialization.property("exec_duration_ms", core.serialization.number().optional()),
     id: core.serialization.string(),
-    startedAt: core.serialization.property("started_at", core.serialization.string().optional()),
     threadId: core.serialization.property("thread_id", core.serialization.string()),
     toolCallId: core.serialization.property("tool_call_id", core.serialization.string()),
     type: core.serialization.stringLiteral("tool.response"),
@@ -22,9 +20,7 @@ export declare namespace ToolResponseEvent {
     export interface Raw {
         content: string;
         created_at: string;
-        exec_duration_ms?: number | null;
         id: string;
-        started_at?: string | null;
         thread_id: string;
         tool_call_id: string;
         type: "tool.response";

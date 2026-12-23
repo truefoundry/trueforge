@@ -35,9 +35,7 @@ export interface ToolCallResult {
   info?: MappedMCPTool | undefined;
   failure: boolean;
   isStructuredContent: boolean;
-  startedAt: string;
   completedAt: string;
-  execDurationMs: number | null;
 }
 
 export interface ExecuteToolCallsResult {
@@ -138,8 +136,6 @@ export async function executeToolCalls({
   }
 
   const toolCallPromises = assistantMessage.tool_calls.map(async toolCall => {
-    // Stamp dispatch on the server so a later visit can show the same call length without the browser clock.
-    const startedAt = new Date().toISOString();
     const metrics = getOperationMetrics();
     const startedMs = metrics === undefined ? undefined : performance.now();
     const record = (outcome: ToolCallOutcome, serverClass: ToolCallServerClass): void => {
@@ -157,7 +153,6 @@ export async function executeToolCalls({
         toolInfo,
         response: toolResultResponse({ text: `Tool ${toolCall.function.name} not found in tool mapping` }),
         failure: true,
-        startedAt,
         completedAt: new Date().toISOString(),
       };
     }
@@ -177,7 +172,6 @@ export async function executeToolCalls({
           isError: true,
         }),
         failure: true,
-        startedAt,
         completedAt: new Date().toISOString(),
       };
     }
@@ -200,7 +194,6 @@ export async function executeToolCalls({
             isError: true,
           }),
           failure: true,
-          startedAt,
           completedAt: new Date().toISOString(),
         };
       }
@@ -212,7 +205,7 @@ export async function executeToolCalls({
         { approvalDecision: approvalDecisions.get(toolCall.id), toolCallId: toolCall.id, threadId },
       );
       record(toolCallOutcome(response), serverClass);
-      return { toolCall, toolInfo, response, failure: false, startedAt, completedAt: new Date().toISOString() };
+      return { toolCall, toolInfo, response, failure: false, completedAt: new Date().toISOString() };
     } catch (error) {
       record('thrown', serverClass);
       return {
@@ -223,14 +216,13 @@ export async function executeToolCalls({
           isError: true,
         }),
         failure: true,
-        startedAt,
         completedAt: new Date().toISOString(),
       };
     }
   });
 
   const results = await Promise.all(toolCallPromises);
-  for (const { toolCall, toolInfo, response, failure, startedAt, completedAt } of results) {
+  for (const { toolCall, toolInfo, response, failure, completedAt } of results) {
     if (isCallToolResponseCreateSubAgent(response)) {
       createThreadEvents.push({
         type: InternalEventType.AGENT_CREATE_SUBAGENT,
@@ -254,9 +246,7 @@ export async function executeToolCalls({
         failure: true,
         info: toolInfo,
         isStructuredContent: false,
-        startedAt,
         completedAt,
-        execDurationMs: null,
       });
       continue;
     }
@@ -295,9 +285,7 @@ export async function executeToolCalls({
       failure,
       info: toolInfo,
       isStructuredContent,
-      startedAt,
       completedAt,
-      execDurationMs: isCallToolResponseResult(response) ? (response.execDurationMs ?? null) : null,
     });
     if (newConnectionInfo) {
       initializationInfo.push(newConnectionInfo);

@@ -4,6 +4,7 @@ import {
   MessagePartPrimitive,
   MessagePrimitive,
   useAuiState,
+  useToolCallElapsed,
   type PartState,
   type ToolCallMessagePartComponent,
   type ToolCallMessagePartProps,
@@ -28,6 +29,7 @@ import {
   MCP_META_TOOLS,
   SANDBOX_TOOL_NAMES,
   SUB_AGENT_TOOL_NAME,
+  formatDuration,
   getAskUserAnswerResult,
   getJsonDisplayValue,
   getToolResultContent,
@@ -41,7 +43,6 @@ import {
   toStatus,
   toolResultIndicatesError,
 } from '../utils/toolCallParsing.js';
-import { readToolCallServerTimings, totalCallDurationMs } from '../utils/toolCallServerTiming.js';
 import { useRegisterApprovalExpand } from './approvalFocus.js';
 import { AssistantLeafPartContainer } from './AssistantLeafPartContainer.js';
 import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
@@ -183,7 +184,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   const SubAgentCard = useSlot('SubAgentCard');
   const AskUserPrompt = useSlot('AskUserPrompt');
   const isSessionReplay = useSessionReplay();
-  const serverTimings = useAuiState(s => readToolCallServerTimings(s.message.metadata.custom));
+  const elapsedMs = useToolCallElapsed();
   const isRequiresAction = part.status?.type === 'requires-action';
   const isSubAgent = part.toolName === SUB_AGENT_TOOL_NAME;
   const isSandbox = SANDBOX_TOOL_NAMES.has(part.toolName);
@@ -196,6 +197,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
 
   const showApproval = isRequiresAction && hasPendingToolApproval(part.approval);
 
+  const durationText = elapsedMs === undefined ? undefined : formatDuration(elapsedMs);
   const status = part.isError === true || toolResultIndicatesError(part.result) ? 'error' : toStatus(part.status?.type);
   const onToggle = () => setExpanded(prev => !prev);
   const expandSubAgent = useCallback(() => setExpanded(true), []);
@@ -257,6 +259,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
           status={status}
           expanded={expanded}
           onToggle={onToggle}
+          durationText={durationText}
           activityText={resolveActivityLabel(part.messages?.[part.messages.length - 1]?.content ?? [])}
           agentName={agentName}
           instruction={instruction}
@@ -285,8 +288,10 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   if (isSandbox) {
     const { command, intent, argsJson } = parseSandboxArgs(part.argsText);
     const { exitCode, resultText, resultJson } = parseSandboxResult(resultString);
-    const savedTiming = status === 'running' ? undefined : serverTimings?.[part.toolCallId];
-    const totalDurationMs = savedTiming == null ? undefined : totalCallDurationMs(savedTiming);
+    // A live message keeps the time its model request began, so a finished call would also count the
+    // model's writing time. Saved messages are stamped after that, so only replay shows a final time.
+    // A denied call never ran, so it has no time to show.
+    const showDuration = status === 'running' || (isSessionReplay && part.approval?.approved !== false);
     return (
       <SandboxToolCallContainer
         name={part.toolName}
@@ -294,8 +299,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         status={status}
         expanded={expanded}
         onToggle={onToggle}
-        execDurationMs={savedTiming?.execDurationMs}
-        totalDurationMs={totalDurationMs}
+        durationText={showDuration ? durationText : undefined}
         command={command}
         exitCode={exitCode}
         argsJson={argsJson}
@@ -325,7 +329,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
           onToggle={onToggle}
           status={status}
           awaiting={status === 'running'}
-          awaitingText="Awaiting Response…"
+          awaitingText={durationText ?? 'Awaiting Response…'}
           showResponseLine={status !== 'running' && !!resultDisplay.data}
           mcpServerName={mcpServer}
           {...slots}
@@ -349,7 +353,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         onToggle={onToggle}
         status={status}
         awaiting={status === 'running'}
-        awaitingText="Awaiting Response…"
+        awaitingText={durationText ?? 'Awaiting Response…'}
         showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
         mcpServerName={mcpServer}
         {...slots}
@@ -373,7 +377,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
       onToggle={onToggle}
       status={status}
       awaiting={status === 'running'}
-      awaitingText="Awaiting Response…"
+      awaitingText={durationText ?? 'Awaiting Response…'}
       showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
       {...slots}
       approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}

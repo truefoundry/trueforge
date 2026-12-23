@@ -33,7 +33,6 @@ import {
   type ParallelToolGroups,
   type SubAgentMessageCustomMetadata,
   type ToolCallGrouping,
-  type ToolCallServerTimings,
 } from './messageCustomMetadata.js';
 import {
   buildAssistantContent,
@@ -92,10 +91,6 @@ export interface ThreadBucket {
   toolResults: Map<string, string>;
   /** Server time of the tool result, used to measure how long the call took. */
   toolResultCreatedAt: Map<string, string>;
-  /** Server dispatch time saved on `tool.response`, so a revisit can show the same call length. */
-  toolResultStartedAt: Map<string, string>;
-  /** Sandbox exec milliseconds saved on `tool.response`. */
-  toolExecDurationMs: Map<string, number>;
   pendingApprovals: Map<string, PendingApprovalRef>;
   approvalDecisions: Map<string, ApprovalDecisionRef>;
   pendingResponses: Map<string, PendingResponseRef>;
@@ -169,8 +164,6 @@ export class PeerThreadFoldState {
         modelMessageIds: [],
         toolResults: new Map(),
         toolResultCreatedAt: new Map(),
-        toolResultStartedAt: new Map(),
-        toolExecDurationMs: new Map(),
         pendingApprovals: new Map(),
         approvalDecisions: new Map(),
         pendingResponses: new Map(),
@@ -268,12 +261,6 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
   if (message.type === EVENT_TYPE.TOOL_RESPONSE) {
     bucket.toolResults.set(message.toolCallId, message.content);
     bucket.toolResultCreatedAt.set(message.toolCallId, message.createdAt);
-    if (message.startedAt != null && message.startedAt.length > 0) {
-      bucket.toolResultStartedAt.set(message.toolCallId, message.startedAt);
-    }
-    if (message.execDurationMs != null && Number.isFinite(message.execDurationMs) && message.execDurationMs >= 0) {
-      bucket.toolExecDurationMs.set(message.toolCallId, message.execDurationMs);
-    }
     bucket.pendingResponses.delete(message.toolCallId);
     // A call that produced a result is no longer waiting on anyone. Code Mode decisions are
     // settled by the host and never echoed as `user.tool_approval`, so the outcome is the only
@@ -760,24 +747,6 @@ function resolveAskUserQuestionFromBucket(
   return parseAskUserQuestionArgs(toolCall.function.arguments);
 }
 
-/** Saved `tool.response` times, so a finished sandbox card can show the same length on every visit. */
-function toolCallServerTimingsFromBucket(bucket: ThreadBucket): ToolCallServerTimings {
-  const timings: ToolCallServerTimings = {};
-  for (const [toolCallId, startedAt] of bucket.toolResultStartedAt) {
-    const completedAt = bucket.toolResultCreatedAt.get(toolCallId);
-    if (completedAt == null || completedAt.length === 0) {
-      continue;
-    }
-    const execDurationMs = bucket.toolExecDurationMs.get(toolCallId);
-    timings[toolCallId] = {
-      startedAt,
-      completedAt,
-      ...(execDurationMs != null ? { execDurationMs } : {}),
-    };
-  }
-  return timings;
-}
-
 /** First time this call appeared, so a later replay after approval keeps the original start. */
 function toolCallStartedAtById(bucket: ThreadBucket): Map<string, string> {
   const startedAt = new Map<string, string>();
@@ -1075,13 +1044,7 @@ function buildThreadAssistantFold(
 ): { parts: AssistantContentPart[] } & ToolCallGrouping {
   const bucket = state.threads.get(threadId);
   if (bucket == null) {
-    return {
-      parts: [],
-      parallelToolGroups: {},
-      codeModeParents: {},
-      reasoningStartedAtMs: [],
-      toolCallServerTimings: {},
-    };
+    return { parts: [], parallelToolGroups: {}, codeModeParents: {}, reasoningStartedAtMs: [] };
   }
 
   const scopedModelIds = threadId === ROOT_THREAD_ID && modelMessageIds != null ? new Set(modelMessageIds) : null;
@@ -1228,7 +1191,6 @@ function buildThreadAssistantFold(
     parallelToolGroups,
     codeModeParents,
     reasoningStartedAtMs,
-    toolCallServerTimings: toolCallServerTimingsFromBucket(bucket),
   };
 }
 
@@ -1249,9 +1211,6 @@ function buildSubThreadMessages(state: PeerThreadFoldState, threadId: string): T
     ...toolCallGroupingCustom(grouping),
     ...(grouping.reasoningStartedAtMs.length > 0
       ? { [MESSAGE_CUSTOM_KEY.AGENT_STEP_REASONING_TIMES]: grouping.reasoningStartedAtMs }
-      : {}),
-    ...(Object.keys(grouping.toolCallServerTimings).length > 0
-      ? { [MESSAGE_CUSTOM_KEY.TOOL_CALL_SERVER_TIMING]: grouping.toolCallServerTimings }
       : {}),
     ...(bucket.pendingApprovals.size > 0 ? toolApprovalMessageCustom(threadId) : {}),
     ...(bucketHasUnresolvedPendingResponses(bucket) ? toolResponseMessageCustom(threadId) : {}),

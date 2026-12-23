@@ -313,18 +313,6 @@ export const ToolResponseEventSchema = LLMToolMessageSchema.omit({ role: true })
     id: EventIdSchema,
     thread_id: z.string().describe('Thread that owns the tool call.'),
     created_at: z.string().describe('ISO 8601 event timestamp.'),
-    started_at: z
-      .string()
-      .optional()
-      .describe(
-        'ISO 8601 time when this tool call was dispatched. Absent on events recorded before this field existed.',
-      ),
-    exec_duration_ms: z
-      .number()
-      .int()
-      .nonnegative()
-      .optional()
-      .describe('Milliseconds spent in the sandbox exec command. Setup and approval waits are excluded.'),
   })
   .openapi('ToolResponseEvent');
 

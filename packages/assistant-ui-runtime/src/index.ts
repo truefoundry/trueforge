@@ -67,8 +67,6 @@ export type {
   SandboxMessageCustomMetadata,
   SubAgentMessageCustomMetadata,
   ToolApprovalMessageCustomMetadata,
-  ToolCallServerTiming,
-  ToolCallServerTimings,
   ToolResponseMessageCustomMetadata,
   TrueForgeMessageCustomMetadata,
 } from './messageCustomMetadata.js';
