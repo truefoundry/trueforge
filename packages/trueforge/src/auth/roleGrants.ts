@@ -209,7 +209,7 @@ export async function updateRoleGrants<TTransaction>(input: {
     requireManage(check);
   }
 
-  // Granted users, teams, and virtual accounts must exist in the tenant.
+  // Granted subjects with a store must exist in the tenant.
   const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) => [
     ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []))),
   ];

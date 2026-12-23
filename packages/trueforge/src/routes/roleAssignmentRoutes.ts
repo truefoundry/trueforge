@@ -92,7 +92,7 @@ export const updateRoleAssignmentsRoute = createRoute({
     },
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid role, subject or user.',
+      description: 'Invalid role or subject.',
     },
   },
 });

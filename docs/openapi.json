@@ -4917,6 +4917,7 @@
           "user",
           "team",
           "virtual_account",
+          "agent",
           "tenant"
         ],
         "type": "string"
@@ -11381,7 +11382,7 @@
                 }
               }
             },
-            "description": "Invalid role, subject or user."
+            "description": "Invalid role or subject."
           }
         },
         "summary": "Update role assignments",

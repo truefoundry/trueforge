@@ -5,6 +5,7 @@ export const RoleAssignmentSubjectType = {
     User: "user",
     Team: "team",
     VirtualAccount: "virtual_account",
+    Agent: "agent",
     Tenant: "tenant",
 } as const;
 export type RoleAssignmentSubjectType = (typeof RoleAssignmentSubjectType)[keyof typeof RoleAssignmentSubjectType];

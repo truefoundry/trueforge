@@ -1,21 +1,19 @@
 /** Role assignment wire schemas. */
 import { z } from '@hono/zod-openapi';
 import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
+import { ACCESS_CONTROL_SUBJECT_TYPES } from '../db/accessControlStore';
 import { PAGE_LIMIT } from './common';
 import { ROLE_GRANT_MAX_RESOURCE_IDS, RoleSchema, type RoleResourceType } from './roles';
 
 // Grants and revokes together lock at most ROLE_GRANT_MAX_RESOURCE_IDS resources.
 const ROLE_ASSIGNMENT_MAX_CHANGES_PER_LIST = ROLE_GRANT_MAX_RESOURCE_IDS / 2;
 
-// Agents are stored but not yet assignable through the API.
-const ROLE_ASSIGNMENT_SUBJECT_TYPES = ['user', 'team', 'virtual_account', 'tenant'] as const;
-
 const ROLE_ASSIGNMENT_RESOURCE_TYPES = ['artifact'] as const satisfies readonly RoleResourceType[];
 
 export const RoleAssignmentSubjectSchema = SubjectSchema.omit({ subject_display_name: true })
   .extend({
     subject_type: z
-      .enum(ROLE_ASSIGNMENT_SUBJECT_TYPES)
+      .enum([...ACCESS_CONTROL_SUBJECT_TYPES, 'tenant'])
       .describe('Kind of subject. A `tenant` subject is everyone in the tenant.')
       .openapi('RoleAssignmentSubjectType'),
     subject_id: SubjectSchema.shape.subject_id

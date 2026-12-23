@@ -1,5 +1,6 @@
 ---
 '@truefoundry/trueforge': patch
+'@truefoundry/trueforge-sdk': patch
 ---
 
-Allow agent identities as `access_control` role grant subjects in the Postgres and SQLite stores.
+Allow agents as role assignment subjects: `agent` is now a valid `subject_type` when granting, listing and revoking artifact roles.
