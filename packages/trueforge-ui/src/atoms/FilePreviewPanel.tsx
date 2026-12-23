@@ -8,11 +8,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  type SyntheticEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
+import { svgIntrinsicSize } from '../filePreview/svgIntrinsicSize.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
@@ -21,6 +23,7 @@ import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
 import { Spinner } from './primitives/Spinner.js';
 import { LightTooltip } from './primitives/Tooltip.js';
+import { ZoomPanViewport } from './primitives/ZoomPanViewport.js';
 
 export type FilePreviewView =
   | { status: 'loading' }
@@ -52,6 +55,45 @@ export type FilePreviewPanelProps = {
   fullPageEdgeToEdge?: boolean;
 };
 
+function ZoomableImage({ name, objectUrl }: { name: string; objectUrl: string }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+
+  const handleLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth, naturalHeight } = event.currentTarget;
+    setSize(naturalWidth > 0 && naturalHeight > 0 ? { width: naturalWidth, height: naturalHeight } : null);
+  };
+
+  // The viewport needs the natural size to fit the image, which is only known after load.
+  return size ? (
+    <ZoomPanViewport contentSize={size}>
+      <img src={objectUrl} alt={name} draggable={false} className="h-full w-full" />
+    </ZoomPanViewport>
+  ) : (
+    <div className="flex h-full items-center justify-center p-4">
+      <img src={objectUrl} alt={name} className="max-h-full max-w-full object-contain" onLoad={handleLoad} />
+    </div>
+  );
+}
+
+// Injected so the frame's default body margin and inline baseline gap do not clip the SVG.
+const SVG_FRAME_RESET = '<style>html,body{margin:0}svg{display:block}</style>';
+
+function ZoomableSvg({ name, text }: { name: string; text: string }) {
+  return (
+    <ZoomPanViewport contentSize={svgIntrinsicSize(text)}>
+      <iframe
+        title={name}
+        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
+        sandbox=""
+        referrerPolicy="no-referrer"
+        srcDoc={SVG_FRAME_RESET + text}
+        // The wrapper owns pan and zoom gestures, so the frame must not swallow pointer events.
+        className="pointer-events-none h-full w-full border-0 bg-white"
+      />
+    </ZoomPanViewport>
+  );
+}
+
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const Markdown = useSlot('Markdown');
@@ -75,11 +117,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
 
   if (view.status === 'media') {
     if (view.media === 'image') {
-      return (
-        <div className="flex h-full items-center justify-center p-4">
-          <img src={view.objectUrl} alt={name} className="max-h-full max-w-full object-contain" />
-        </div>
-      );
+      return <ZoomableImage name={name} objectUrl={view.objectUrl} />;
     }
     return (
       <iframe
@@ -91,16 +129,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'svg') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
-        sandbox=""
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
+    return <ZoomableSvg name={name} text={view.text} />;
   }
 
   if (view.status === 'html') {

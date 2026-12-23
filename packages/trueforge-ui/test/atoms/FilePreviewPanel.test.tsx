@@ -44,7 +44,8 @@ describe('FilePreviewPanel', () => {
     expect(frame).toHaveAttribute('sandbox', '');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
-    expect(frame).toHaveAttribute('srcdoc', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(frame.getAttribute('srcdoc')).toContain('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(frame).toHaveClass('pointer-events-none');
     expect(frame).not.toHaveAttribute('src');
   });
 

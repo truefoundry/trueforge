@@ -1,0 +1,61 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { ZoomPanViewport } from '@/atoms/primitives/ZoomPanViewport.js';
+
+function renderViewport() {
+  render(
+    <ZoomPanViewport contentSize={{ width: 100, height: 50 }} maxZoom={2}>
+      <span>content</span>
+    </ZoomPanViewport>,
+  );
+  const content = screen.getByText('content').parentElement;
+  if (!content) throw new Error('content wrapper missing');
+  return content;
+}
+
+// jsdom has no PointerEvent, so pointerId and coordinates would be dropped from fired events.
+class TestPointerEvent extends MouseEvent {
+  readonly pointerId: number;
+  constructor(type: string, init: MouseEventInit & { pointerId?: number } = {}) {
+    super(type, init);
+    this.pointerId = init.pointerId ?? 0;
+  }
+}
+
+describe('ZoomPanViewport', () => {
+  beforeAll(() => {
+    vi.stubGlobal('PointerEvent', TestPointerEvent);
+  });
+
+  it('zooms with the controls, clamps to the max, and resets', () => {
+    const content = renderViewport();
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('100%');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('125%');
+    expect(content.style.transform).toContain('scale(1.25)');
+
+    for (let i = 0; i < 5; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('200%');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset zoom' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('100%');
+  });
+
+  it('pans while dragging and supports keyboard shortcuts', () => {
+    const content = renderViewport();
+    const frame = screen.getByRole('group', { name: 'Zoomable preview' });
+    frame.setPointerCapture = () => undefined;
+
+    fireEvent.pointerDown(frame, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(frame, { pointerId: 1, clientX: 30, clientY: 25 });
+    fireEvent.pointerUp(frame, { pointerId: 1 });
+    expect(content.style.transform).toContain('translate(20px, 15px)');
+
+    fireEvent.keyDown(frame, { key: '+' });
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('125%');
+    fireEvent.keyDown(frame, { key: '0' });
+    expect(content.style.transform).toContain('translate(0px, 0px)');
+  });
+});
