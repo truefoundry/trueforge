@@ -731,6 +731,8 @@ export interface ModelEntry {
   name: string;
   /** False when the platform no longer offers a selected model; omitted when the host does not report it. */
   available?: boolean;
+  /** Limits saved on the provider; lets a settings list show them without the resolved model listing. */
+  properties?: ModelProperties;
 }
 
 /**

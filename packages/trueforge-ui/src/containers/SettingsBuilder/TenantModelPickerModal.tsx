@@ -9,6 +9,7 @@ import { auiInputClass } from '../../atoms/lib/inputClasses.js';
 import { Button } from '../../atoms/primitives/Button.js';
 import { CenteredModal } from '../../atoms/primitives/CenteredModal.js';
 import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import { Spinner } from '../../atoms/primitives/Spinner.js';
 import type { ModelEntry, ModelProviderCatalogEntry } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import TenantModelPickerOption, { type PickerModel } from './TenantModelPickerOption.js';
@@ -192,6 +193,7 @@ const TenantModelPickerModal = ({
             )}
           </div>
           <Button.Primary type="button" disabled={saving || unchanged} onClick={requestSave}>
+            {saving ? <Spinner size={14} className="mr-1.5" aria-hidden role="presentation" /> : null}
             Save
           </Button.Primary>
         </div>

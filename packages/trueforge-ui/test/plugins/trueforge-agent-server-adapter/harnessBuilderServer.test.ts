@@ -3,7 +3,6 @@ import { describe, it } from 'vitest';
 
 import {
   createHarnessBuilderServer,
-  modelProviderLogosByName,
   toModelSelection,
 } from '@/plugins/trueforge-agent-server-adapter/builderServer.js';
 import { allSettingsSections } from '../../server/settingsCapabilityFixture.js';
@@ -18,25 +17,7 @@ function isAgentsCollectionUrl(url: string): boolean {
 }
 
 describe('harnessBuilderServer', () => {
-  it('modelProviderLogosByName maps well-known catalog logos by type', () => {
-    const logos = modelProviderLogosByName([
-      {
-        type: 'openai',
-        logo: 'https://assets.example/openai.svg',
-        models: [{ modelId: 'gpt', name: 'gpt', properties: {} }],
-      },
-      {
-        type: 'anthropic',
-        models: [{ modelId: 'claude', name: 'claude', properties: {} }],
-      },
-      { type: 'custom', supportedReasoningEfforts: ['low'] },
-    ]);
-    assert.equal(logos.get('openai'), 'https://assets.example/openai.svg');
-    assert.equal(logos.has('anthropic'), false);
-    assert.equal(logos.has('custom'), false);
-  });
-
-  it('toModelSelection maps nested provider + properties and optional logo', () => {
+  it('toModelSelection maps nested provider + properties', () => {
     assert.deepEqual(
       toModelSelection({
         model: {
@@ -52,12 +33,11 @@ describe('harnessBuilderServer', () => {
           },
           warning: "Reasoning effort is not configured for this model, which may affect TrueForge's performance.",
         },
-        logo: 'https://assets.example/openai.svg',
       }),
       {
         id: 'o3',
         name: 'openai/o3',
-        provider: { name: 'openai', logo: 'https://assets.example/openai.svg' },
+        provider: { name: 'openai' },
         properties: {
           contextLength: 200_000,
           maxOutputTokens: 100_000,
@@ -90,9 +70,11 @@ describe('harnessBuilderServer', () => {
     );
   });
 
-  it('getModels joins catalog logos onto provider', async () => {
+  it('getModels maps the models list without calling the catalog', async () => {
+    const requested: string[] = [];
     const fetchMock: typeof fetch = async input => {
       const url = input instanceof Request ? input.url : String(input);
+      requested.push(new URL(url).pathname);
       if (url.endsWith('/api/v1/models')) {
         return Response.json({
           data: [
@@ -111,56 +93,6 @@ describe('harnessBuilderServer', () => {
           ],
         });
       }
-      if (url.endsWith('/api/v1/catalogs/model-providers')) {
-        return Response.json({
-          data: [
-            {
-              type: 'openai',
-              logo: 'https://assets.example/openai.svg',
-              models: [{ model_id: 'gpt-5.6-sol', name: 'gpt-5-6-sol', properties: {} }],
-            },
-            { type: 'custom', supported_reasoning_efforts: ['low'] },
-          ],
-        });
-      }
-      return new Response(`Unexpected request: ${url}`, { status: 500 });
-    };
-
-    const builder = createHarnessBuilderServer({ fetch: fetchMock });
-    assert.deepEqual(await builder.getModels(), [
-      {
-        id: 'gpt-5-6-sol',
-        name: 'openai/gpt-5-6-sol',
-        provider: { name: 'openai', logo: 'https://assets.example/openai.svg' },
-        properties: { autoRouting: SUPPORTED_UI },
-      },
-      {
-        id: 'local-llama',
-        name: 'internal/local-llama',
-        provider: { name: 'internal' },
-        properties: { autoRouting: UNSUPPORTED_UI },
-      },
-    ]);
-  });
-
-  it('getModels still returns models when the catalog request fails', async () => {
-    const fetchMock: typeof fetch = async input => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (url.endsWith('/api/v1/models')) {
-        return Response.json({
-          data: [
-            {
-              model_id: 'gpt-5-6-sol',
-              name: 'openai/gpt-5-6-sol',
-              provider: { name: 'openai' },
-              properties: { auto_routing: SUPPORTED_WIRE },
-            },
-          ],
-        });
-      }
-      if (url.endsWith('/api/v1/catalogs/model-providers')) {
-        return new Response('catalog unavailable', { status: 500 });
-      }
       return new Response(`Unexpected request: ${url}`, { status: 500 });
     };
 
@@ -172,7 +104,14 @@ describe('harnessBuilderServer', () => {
         provider: { name: 'openai' },
         properties: { autoRouting: SUPPORTED_UI },
       },
+      {
+        id: 'local-llama',
+        name: 'internal/local-llama',
+        provider: { name: 'internal' },
+        properties: { autoRouting: UNSUPPORTED_UI },
+      },
     ]);
+    assert.deepEqual(requested, ['/api/v1/models']);
   });
 
   it('getMcpConnector loads the live per-user auth status', async () => {
