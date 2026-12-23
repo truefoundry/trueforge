@@ -1,13 +1,19 @@
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatFileDownload } from '@/atoms/ChatFileDownload.js';
 import { FilePreviewLoaderScope, FilePreviewProvider, FilePreviewTurnScope } from '@/filePreview/FilePreviewContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
-import { createMockAgentUIServer, createMockArtifactServer, tenantSessionSharing } from '../server/mockServer.js';
+import { ShellModeProvider } from '@/server/ShellModeContext.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSessionsServer, AgentSpec } from '@/server/types.js';
+import {
+  createMockAgentSessionsServer,
+  createMockAgentUIServer,
+  createMockArtifactServer,
+  tenantSessionSharing,
+} from '../server/mockServer.js';
 
 const specState = vi.hoisted(() => ({
   agentSpec: {
@@ -38,6 +44,27 @@ function WithArtifacts({ children, artifactsEnabled = true }: { children: ReactN
   return (
     <ServerProvider server={server} capabilities={enabledCapabilities}>
       {children}
+    </ServerProvider>
+  );
+}
+
+function WithNamedChat({
+  children,
+  getAgent,
+  capabilities = enabledCapabilities,
+}: {
+  children: ReactNode;
+  getAgent: AgentSessionsServer['getAgent'];
+  capabilities?: AgentBuilderCapabilitiesResponse['data'];
+}) {
+  specState.agentSpec = null;
+  const server = createMockAgentUIServer({
+    artifacts: createMockArtifactServer(),
+    sessions: createMockAgentSessionsServer({ getAgent }),
+  });
+  return (
+    <ServerProvider server={server} capabilities={capabilities}>
+      <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>{children}</ShellModeProvider>
     </ServerProvider>
   );
 }
@@ -226,6 +253,63 @@ describe('ChatFileDownload', () => {
       </WithRuntime>,
     );
 
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('hides Save on a named chat while the published agent lookup is pending', () => {
+    const getAgent = vi.fn(() => new Promise<never>(() => undefined));
+    render(
+      <WithRuntime>
+        <WithNamedChat getAgent={getAgent}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithNamedChat>
+      </WithRuntime>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('shows Save on a named chat when the published agent lookup fails', async () => {
+    const getAgent = vi.fn(async () => {
+      throw new Error('temporary lookup failure');
+    });
+    render(
+      <WithRuntime>
+        <WithNamedChat getAgent={getAgent}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithNamedChat>
+      </WithRuntime>,
+    );
+
+    await waitFor(() => expect(getAgent).toHaveBeenCalled());
+    expect(await screen.findByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('hides Save on a named chat when lookup fails and tenant artifacts are disabled', async () => {
+    const getAgent = vi.fn(async () => {
+      throw new Error('temporary lookup failure');
+    });
+    render(
+      <WithRuntime>
+        <WithNamedChat getAgent={getAgent} capabilities={{ ...enabledCapabilities, artifacts: { status: 'disabled' } }}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithNamedChat>
+      </WithRuntime>,
+    );
+
+    await waitFor(() => expect(getAgent).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
   });

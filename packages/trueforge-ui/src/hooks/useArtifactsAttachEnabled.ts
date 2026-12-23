@@ -19,6 +19,7 @@ import type { AgentSessionsServer, AgentSpec, AgentUIServer } from '../server/ty
 type SpecArtifactsAttach = {
   enabled: boolean;
   settled: boolean;
+  lookupFailed: boolean;
 };
 
 type NamedChatIdentity = {
@@ -124,27 +125,31 @@ export function useSpecArtifactsAttach(): SpecArtifactsAttach {
 
   // When a resumed draft is still loading, agentSpec is the in-memory seed, not the stored session setting.
   if (isSpecLoading) {
-    return { enabled: false, settled: false };
+    return { enabled: false, settled: false, lookupFailed: false };
   }
   if (agentSpec != null) {
-    return { enabled: specArtifactsEnabled(agentSpec), settled: true };
+    return { enabled: specArtifactsEnabled(agentSpec), settled: true, lookupFailed: false };
   }
   // This happens when a mutable draft has not loaded its spec yet, so hide artifact actions rather than flash them.
   if (shell?.mode?.status === 'active' && shell.mode.isMutable) {
-    return { enabled: false, settled: false };
+    return { enabled: false, settled: false, lookupFailed: false };
   }
   if (fetchNamed) {
-    if (namedQuery.data == null) {
-      // A lookup miss or transient error is not a settled Artifacts refusal.
-      return { enabled: false, settled: false };
+    if (namedQuery.isError) {
+      // A failed published-agent lookup cannot confirm Artifacts is off, so Save stays available.
+      return { enabled: false, settled: false, lookupFailed: true };
     }
-    return { enabled: specArtifactsEnabled(namedQuery.data.agentSpec), settled: true };
+    if (namedQuery.data == null) {
+      // A lookup miss or still-pending read is not a settled Artifacts refusal.
+      return { enabled: false, settled: false, lookupFailed: false };
+    }
+    return { enabled: specArtifactsEnabled(namedQuery.data.agentSpec), settled: true, lookupFailed: false };
   }
-  return { enabled: true, settled: true };
+  return { enabled: true, settled: true, lookupFailed: false };
 }
 
 /** True when tenant artifacts chrome is on and the current chat/agent has Artifacts enabled. */
-export function useArtifactsAttachEnabled(): { enabled: boolean; settled: boolean } {
+export function useArtifactsAttachEnabled(): { enabled: boolean; settled: boolean; lookupFailed: boolean } {
   const artifactServer = useOptionalArtifactServer();
   const capabilities = useServerCapabilities();
   const specAttach = useSpecArtifactsAttach();
@@ -152,5 +157,6 @@ export function useArtifactsAttachEnabled(): { enabled: boolean; settled: boolea
   return {
     enabled: chromeEnabled && specAttach.enabled,
     settled: capabilities != null && specAttach.settled,
+    lookupFailed: chromeEnabled && specAttach.lookupFailed,
   };
 }

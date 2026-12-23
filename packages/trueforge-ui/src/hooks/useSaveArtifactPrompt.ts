@@ -26,8 +26,9 @@ export function useSaveArtifactPrompt({ path }: { path: string }): {
   const saveDisabled = useAuiState(s => (hasThread ? s.thread.isRunning : false));
   const isSessionReplay = useSessionReplay();
   const canManageSession = useActiveSessionCanManage();
-  const { enabled: artifactsEnabled } = useArtifactsAttachEnabled();
-  const showSave = hasThread && !isSessionReplay && canManageSession && artifactsEnabled;
+  const { enabled: artifactsEnabled, lookupFailed } = useArtifactsAttachEnabled();
+  // When named-agent lookup fails, Artifacts may still be on, so keep Save available instead of treating that as off.
+  const showSave = hasThread && !isSessionReplay && canManageSession && (artifactsEnabled || lookupFailed);
 
   const onSave = useCallback(() => {
     if (!showSave || saveDisabled || path.length === 0) return;
