@@ -224,8 +224,8 @@ export function SandboxToolCallCard({
       onToggle={onToggle}
       awaiting={awaiting}
       awaitingText="Running…"
-      // The saved times also cover sandbox startup and approval waits, so this is not labelled as exec time.
-      finishedText={durationText == null ? undefined : `Tool call: ${durationText}`}
+      // Saved times also cover sandbox startup and approval waits, so the card shows only the duration.
+      finishedText={durationText}
       showResponseLine={false}
       status={awaiting ? undefined : status}
       exitCode={exitCode}
