@@ -36,12 +36,18 @@ function autoFields({ selection, modelsLoading }: { selection: ModelSelection | 
   };
 }
 
-function limitsSublabel(selection: ModelSelection | undefined): string | null {
+/** Prefers the resolved listing; when it is not loaded (Auto off), falls back to the limits saved on the provider. */
+function limitsSublabel({
+  selection,
+  model,
+}: {
+  selection: ModelSelection | undefined;
+  model: ModelEntry;
+}): string | null {
+  const limits = selection?.properties ?? model.properties;
   return contextSublabel({
-    ...(selection?.properties.contextLength === undefined ? {} : { contextLength: selection.properties.contextLength }),
-    ...(selection?.properties.maxOutputTokens === undefined
-      ? {}
-      : { maxOutputTokens: selection.properties.maxOutputTokens }),
+    ...(limits?.contextLength === undefined ? {} : { contextLength: limits.contextLength }),
+    ...(limits?.maxOutputTokens === undefined ? {} : { maxOutputTokens: limits.maxOutputTokens }),
   });
 }
 
@@ -64,7 +70,7 @@ export function toProviderModelRow({
     key: model.id,
     fullName: fullModelName({ provider, model }),
     label: model.name,
-    sublabel: limitsSublabel(selection),
+    sublabel: limitsSublabel({ selection, model }),
     categories,
     ...(unsupportedReason === undefined ? {} : { unsupportedReason }),
     removable,
@@ -93,7 +99,7 @@ function toTenantModelRow({
     key: fullModelName({ provider, model }),
     fullName: fullModelName({ provider, model }),
     label: model.name,
-    sublabel: limitsSublabel(selection),
+    sublabel: limitsSublabel({ selection, model }),
     categories,
     ...(unsupportedReason === undefined ? {} : { unsupportedReason }),
     ...(unavailable ? { unavailableReason: UNAVAILABLE_IN_TRUEFOUNDRY } : {}),
