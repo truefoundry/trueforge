@@ -1,5 +1,11 @@
 # @truefoundry/trueforge
 
+## 0.191.0-rc.3
+
+### Patch Changes
+
+- 02cb247: Stop the Models settings tab from fetching the model providers list and catalog several times on load and after each edit or delete.
+
 ## 0.191.0-rc.2
 
 ### Patch Changes
