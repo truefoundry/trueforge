@@ -17,7 +17,7 @@ import { ComposerLeftSection, ComposerRightSection, ComposerSendButton } from '@
 import { useServerQueryClient } from '@/server/queryClient.js';
 import { queryKeys } from '@/server/queryKeys.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import { ShellModeProvider } from '@/server/ShellModeContext.js';
+import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type { AgentBuilderCapabilitiesResponse, AgentSessionsServer, AgentSpec } from '@/server/types.js';
 import { RuntimeHarness } from '../containers/RuntimeHarness.js';
 import {
@@ -30,6 +30,7 @@ import {
 const specState = vi.hoisted(() => ({
   agentSpec: null as AgentSpec | null,
   isSpecLoading: false,
+  specLoadFailed: false,
   draftSessionId: undefined as string | undefined,
 }));
 
@@ -38,6 +39,7 @@ vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => (
   useTrueForgeAgentSpec: () => ({
     agentSpec: specState.agentSpec,
     isSpecLoading: specState.isSpecLoading,
+    specLoadFailed: specState.specLoadFailed,
     draftSessionId: specState.draftSessionId,
   }),
 }));
@@ -114,6 +116,18 @@ function AttachmentProbe() {
   );
 }
 
+function OpenUnnamedHistorySession() {
+  const shell = useShellMode();
+  const openUnnamedSession = () => {
+    shell.openHistorySession({ sessionId: 'session-1', isMutable: false });
+  };
+  return (
+    <button type="button" onClick={openUnnamedSession}>
+      Open unnamed session
+    </button>
+  );
+}
+
 function RefreshNamedChat() {
   const queryClient = useServerQueryClient();
   const refreshNamedChat = () => {
@@ -160,6 +174,7 @@ describe('ComposerLeftSection', () => {
   beforeEach(() => {
     specState.agentSpec = null;
     specState.isSpecLoading = false;
+    specState.specLoadFailed = false;
     specState.draftSessionId = undefined;
   });
 
@@ -331,6 +346,38 @@ describe('ComposerLeftSection', () => {
     expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
   });
 
+  it('hides Add artifact on an unnamed immutable session without an agent to confirm Artifacts with', async () => {
+    const getAgent = vi.fn(async () => ({
+      agentId: 'support',
+      name: 'support',
+      agentSpec: {
+        model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+        config: { artifacts: { enabled: true } },
+      },
+    }));
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'AgentLibrary' }}>
+            <OpenUnnamedHistorySession />
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open unnamed session' }));
+
+    expect(screen.getByRole('button', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    expect(getAgent).not.toHaveBeenCalled();
+  });
+
   it('resolves a named chat by agent name before loading the published Artifacts setting', async () => {
     const onAttach = vi.fn();
     specState.agentSpec = null;
@@ -497,6 +544,33 @@ describe('ComposerLeftSection', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
     expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+  });
+
+  it('hides Add artifact and keeps staged chips when the resumed draft spec failed to load', async () => {
+    specState.agentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
+      config: { artifacts: { enabled: true } },
+    };
+    specState.draftSessionId = 'draft-1';
+    specState.specLoadFailed = true;
+    const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+
+    render(
+      <AttachmentRuntimeHarness>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          <AttachmentProbe />
+        </ServerProvider>
+      </AttachmentRuntimeHarness>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stage attachments' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
+    });
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Composer attachments')).toHaveTextContent('Q4 brief');
   });
 

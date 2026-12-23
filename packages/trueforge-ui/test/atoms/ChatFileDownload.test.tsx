@@ -8,7 +8,7 @@ import { FilePreviewLoaderScope, FilePreviewProvider, FilePreviewTurnScope } fro
 import { useServerQueryClient } from '@/server/queryClient.js';
 import { queryKeys } from '@/server/queryKeys.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import { ShellModeProvider } from '@/server/ShellModeContext.js';
+import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
 import type { AgentBuilderCapabilitiesResponse, AgentSessionsServer, AgentSpec } from '@/server/types.js';
 import {
   createMockAgentSessionsServer,
@@ -22,11 +22,18 @@ const specState = vi.hoisted(() => ({
     model: { type: 'fixed', name: 'openai/gpt-4.1' },
     config: { artifacts: { enabled: true } },
   } as AgentSpec | null,
+  specLoadFailed: false,
+  draftSessionId: undefined as string | undefined,
 }));
 
 vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
   ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
-  useTrueForgeAgentSpec: () => ({ agentSpec: specState.agentSpec, isSpecLoading: false }),
+  useTrueForgeAgentSpec: () => ({
+    agentSpec: specState.agentSpec,
+    isSpecLoading: false,
+    specLoadFailed: specState.specLoadFailed,
+    draftSessionId: specState.draftSessionId,
+  }),
 }));
 
 const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
@@ -96,6 +103,42 @@ function namedAgent({ artifactsEnabled }: { artifactsEnabled: boolean }) {
   };
 }
 
+function OpenUnnamedHistorySession() {
+  const shell = useShellMode();
+  const openUnnamedSession = () => {
+    shell.openHistorySession({ sessionId: 'session-1', isMutable: false });
+  };
+  return (
+    <button type="button" onClick={openUnnamedSession}>
+      Open unnamed session
+    </button>
+  );
+}
+
+function WithUnnamedSession({
+  children,
+  getAgent,
+}: {
+  children: ReactNode;
+  getAgent: AgentSessionsServer['getAgent'];
+}) {
+  specState.agentSpec = null;
+  specState.specLoadFailed = false;
+  specState.draftSessionId = undefined;
+  const server = createMockAgentUIServer({
+    artifacts: createMockArtifactServer(),
+    sessions: createMockAgentSessionsServer({ getAgent }),
+  });
+  return (
+    <ServerProvider server={server} capabilities={enabledCapabilities}>
+      <ShellModeProvider agentConfig={{ mode: 'AgentLibrary' }}>
+        <OpenUnnamedHistorySession />
+        {children}
+      </ShellModeProvider>
+    </ServerProvider>
+  );
+}
+
 /** ChatFileDownload save actions need an assistant runtime; download tests share the same wrapper. */
 function WithRuntime({ children }: { children: ReactNode }) {
   const runtime = useExternalStoreRuntime({
@@ -126,6 +169,8 @@ describe('ChatFileDownload', () => {
       model: { type: 'fixed', name: 'openai/gpt-4.1' },
       config: { artifacts: { enabled: true } },
     };
+    specState.specLoadFailed = false;
+    specState.draftSessionId = undefined;
   });
 
   it('renders direct download links with singular and plural summaries', () => {
@@ -389,6 +434,67 @@ describe('ChatFileDownload', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh named agent' }));
     await waitFor(() => expect(getAgent).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
+  });
+
+  it('hides Save when the resumed draft spec failed to load', () => {
+    specState.specLoadFailed = true;
+    specState.draftSessionId = 'draft-1';
+    render(
+      <WithRuntime>
+        <WithArtifacts>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithArtifacts>
+      </WithRuntime>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('hides Save on an unnamed immutable session without an agent to confirm Artifacts with', () => {
+    const getAgent = vi.fn(async () => namedAgent({ artifactsEnabled: true }));
+    render(
+      <WithRuntime>
+        <WithUnnamedSession getAgent={getAgent}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithUnnamedSession>
+      </WithRuntime>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open unnamed session' }));
+
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+    expect(getAgent).not.toHaveBeenCalled();
+  });
+
+  it('hides Save without shell mode when there is no agent identity to confirm Artifacts with', () => {
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async () => namedAgent({ artifactsEnabled: true }));
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+    });
+    render(
+      <WithRuntime>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </ServerProvider>
+      </WithRuntime>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+    expect(getAgent).not.toHaveBeenCalled();
   });
 
   it('shows per-file progress and suppresses duplicate artifact downloads', async () => {

@@ -101,7 +101,7 @@ function specArtifactsEnabled(spec: AgentSpec): boolean {
  * hosts without agent-detail keep the tenant capability gate only.
  */
 export function useSpecArtifactsAttach(): SpecArtifactsAttach {
-  const { agentSpec, isSpecLoading } = useTrueForgeAgentSpec();
+  const { agentSpec, isSpecLoading, specLoadFailed } = useTrueForgeAgentSpec();
   const shell = useOptionalShellMode();
   const server = useOptionalServer();
   const sessions = useOptionalAgentSessionsServer();
@@ -127,6 +127,11 @@ export function useSpecArtifactsAttach(): SpecArtifactsAttach {
   if (isSpecLoading) {
     return { enabled: false, settled: false, lookupFailed: false };
   }
+  // This happens when a resumed draft's stored spec failed to load, so the in-memory spec is still the seed.
+  // A later sync failure keeps the live spec, so only load failures are treated as unconfirmed here.
+  if (specLoadFailed) {
+    return { enabled: false, settled: false, lookupFailed: false };
+  }
   if (agentSpec != null) {
     return { enabled: specArtifactsEnabled(agentSpec), settled: true, lookupFailed: false };
   }
@@ -144,6 +149,13 @@ export function useSpecArtifactsAttach(): SpecArtifactsAttach {
       return { enabled: false, settled: false, lookupFailed: true };
     }
     // A still-pending read is not a settled Artifacts refusal.
+    return { enabled: false, settled: false, lookupFailed: false };
+  }
+  // This happens when the host provides agent-detail but this chat has no live spec and no agent
+  // identity to look up: a saved immutable session opened without an agent name, or a host without
+  // shell mode. Artifacts cannot be confirmed, so hide artifact actions rather than assume on.
+  // Hosts without agent-detail (no sessions server) keep the tenant capability gate only below.
+  if (lookupKey == null && sessions != null) {
     return { enabled: false, settled: false, lookupFailed: false };
   }
   return { enabled: true, settled: true, lookupFailed: false };
