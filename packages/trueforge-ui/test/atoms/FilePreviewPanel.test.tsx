@@ -70,6 +70,61 @@ describe('FilePreviewPanel', () => {
     expect(open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer');
   });
 
+  it('keeps the first preview link when another message arrives during confirm', () => {
+    render(
+      <FilePreviewPanel
+        name="report.html"
+        placement="side"
+        view={{ status: 'html', text: '<a href="https://example.com/docs">Docs</a>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('report.html');
+    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { previewLink: 'https://example.com/docs' }, source: frame.contentWindow }),
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { previewLink: 'https://evil.example/phish' },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+
+    expect(screen.getByTestId('aui-external-url-confirm-url')).toHaveTextContent('https://example.com/docs');
+    expect(screen.queryByText('https://evil.example/phish')).not.toBeInTheDocument();
+  });
+
+  it('dismisses the link confirm on Escape without closing the preview', () => {
+    const onClose = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="report.html"
+        placement="side"
+        view={{ status: 'html', text: '<a href="https://example.com/docs">Docs</a>' }}
+        onClose={onClose}
+        onDownload={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('report.html');
+    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { previewLink: 'https://example.com/docs' }, source: frame.contentWindow }),
+      );
+    });
+
+    const dialog = screen.getByRole('dialog', { name: 'Open external link' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('complementary', { name: 'Preview of report.html' })).toBeInTheDocument();
+  });
+
   it('renders svg in a script-free sandboxed frame without an object url', () => {
     render(
       <FilePreviewPanel

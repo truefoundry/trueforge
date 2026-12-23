@@ -320,6 +320,11 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
+    // A nested prompt (link confirm) owns Escape; closing the preview would drop the user's place.
+    if (event.target instanceof Element && event.target.closest('dialog') != null) {
+      event.stopPropagation();
+      return;
+    }
     // preventDefault so a parent modal <dialog> does not also cancel (drawer close) on the same Escape.
     event.preventDefault();
     event.stopPropagation();

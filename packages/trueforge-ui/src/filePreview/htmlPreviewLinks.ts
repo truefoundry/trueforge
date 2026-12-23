@@ -10,11 +10,24 @@ function linkScript(appOrigin: string): string {
       return node.localName === 'a' && node.hasAttribute('href');
     });
     if (!link) return;
-    event.preventDefault();
     var href = link.getAttribute('href').trim();
     // Followed normally, a # link would load the app here, because the preview borrows the app's base address.
-    if (href.charAt(0) === '#') location.replace(location.href.split('#')[0] + href);
-    else parent.postMessage({ previewLink: href }, ${JSON.stringify(appOrigin)});
+    // Jump only after the page's handlers, so a canceled placeholder (href="#") stays put.
+    if (href.charAt(0) === '#') {
+      var pageCanceled = false;
+      var prevent = event.preventDefault.bind(event);
+      event.preventDefault = function () {
+        pageCanceled = true;
+        prevent();
+      };
+      prevent();
+      queueMicrotask(function () {
+        if (!pageCanceled) location.replace(location.href.split('#')[0] + href);
+      });
+      return;
+    }
+    event.preventDefault();
+    parent.postMessage({ previewLink: href }, ${JSON.stringify(appOrigin)});
   }
   window.addEventListener('click', onClick, true);
   window.addEventListener('auxclick', onClick, true); // middle click
