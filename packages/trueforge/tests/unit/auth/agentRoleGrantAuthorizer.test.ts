@@ -8,6 +8,8 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteScheduleStore } from '../../../src/db/sqlite/schedule-store/SqliteScheduleStore';
+import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import type { Database } from '../../../src/db/sqlite/types';
 import type { ITeamStore } from '../../../src/db/teamStore';
 import type { Role } from '../../../src/schemas/roles';
@@ -39,7 +41,9 @@ const inner: Authorizer = {
     }
     return Promise.resolve({
       type: resourceType,
-      permissions: Object.fromEntries(resourceIds.map(id => [id, ['MANAGE' as const]])),
+      permissions: Object.fromEntries(
+        resourceIds.map(id => [id, resourceType === 'schedule' ? ['MANAGE' as const] : []]),
+      ),
     });
   },
 };
@@ -48,6 +52,7 @@ describe('AgentRoleGrantAuthorizer', () => {
   let db: Kysely<Database>;
   let accessControlStore: SqliteAccessControlStore;
   let agentStore: SqliteAgentStore;
+  let sessionStore: SqliteSessionStore;
   let authorizer: AgentRoleGrantAuthorizer;
 
   async function createAgent(name: string, external_id: string, creator = 'creator'): Promise<AgentRecord> {
@@ -77,7 +82,8 @@ describe('AgentRoleGrantAuthorizer', () => {
     await migrateSqliteToLatest(db);
     accessControlStore = new SqliteAccessControlStore(db);
     agentStore = new SqliteAgentStore(db);
-    authorizer = new AgentRoleGrantAuthorizer({ inner, accessControlStore, teamStore });
+    sessionStore = new SqliteSessionStore(db);
+    authorizer = new AgentRoleGrantAuthorizer({ inner, accessControlStore, teamStore, sessionStore });
   });
 
   afterEach(async () => {
@@ -144,11 +150,65 @@ describe('AgentRoleGrantAuthorizer', () => {
     });
 
     expect(permissions[agent.id]?.sort()).toEqual(['READ', 'USE']);
-    expect(permissions[created.id]?.sort()).toEqual(['DELETE', 'MANAGE', 'USE']);
+    expect(permissions[created.id]?.sort()).toEqual(['DELETE', 'MANAGE', 'READ', 'USE']);
     expect(permissions['missing']).toEqual([]);
     expect(
-      (await authorizer.getPermissions({ ...base, resourceType: 'schedule', resourceIds: ['s1'], store: {} as never }))
-        .permissions,
+      (
+        await authorizer.getPermissions({
+          ...base,
+          resourceType: 'schedule',
+          resourceIds: ['s1'],
+          store: new SqliteScheduleStore(db),
+        })
+      ).permissions,
     ).toEqual({ s1: ['MANAGE'] });
+  });
+
+  it("adds the session actions of the caller's agent role to the sessions of that agent", async () => {
+    const viewed = await createAgent('viewed', 'ag_1');
+    const edited = await createAgent('edited', 'ag_2');
+    const accessOnly = await createAgent('access-only', 'ag_3');
+    await grant({
+      agent: viewed,
+      role: 'agent-session-viewer',
+      subject: { subject_type: 'user', subject_id: 'alice' },
+    });
+    await grant({ agent: edited, role: 'agent-session-editor', subject: { subject_type: 'team', subject_id: 'eng' } });
+    await grant({ agent: accessOnly, role: 'agent-access', subject: { subject_type: 'user', subject_id: 'alice' } });
+    const bind = (session_id: string, agent: AgentRecord | undefined) =>
+      sessionStore.createSession({
+        tenant_id: TENANT,
+        session_id,
+        created_by_subject: CREATOR,
+        agent:
+          agent === undefined
+            ? {
+                type: 'inline',
+                spec: AgentSpecSchema.parse({ model: { type: 'fixed', name: 'anthropic/claude-sonnet-4-6' } }),
+              }
+            : { type: 'reference', id: agent.id, name: agent.name },
+        custom: null,
+        metadata: {},
+        external_id: null,
+        source: null,
+      });
+    await bind('s-viewed', viewed);
+    await bind('s-edited', edited);
+    await bind('s-access-only', accessOnly);
+    await bind('s-inline', undefined);
+
+    const { permissions } = await authorizer.getPermissions({
+      requestContext: contextFor('alice'),
+      resourceType: 'session',
+      resourceIds: ['s-viewed', 's-edited', 's-access-only', 's-inline', 'missing'],
+      store: sessionStore,
+      accessControlStore,
+    });
+
+    expect(permissions['s-viewed']).toEqual(['READ']);
+    expect(permissions['s-edited']?.sort()).toEqual(['MANAGE', 'READ']);
+    expect(permissions['s-access-only']).toEqual([]);
+    expect(permissions['s-inline']).toEqual([]);
+    expect(permissions['missing']).toEqual([]);
   });
 });

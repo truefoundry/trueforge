@@ -703,7 +703,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   }
 
   if (isAgentRbacEnabled(configuration)) {
-    authorizer = new AgentRoleGrantAuthorizer({ inner: authorizer, accessControlStore, teamStore });
+    authorizer = new AgentRoleGrantAuthorizer({ inner: authorizer, accessControlStore, teamStore, sessionStore });
   }
 
   // Standalone owns the control loops in-process; they hand off via HTTP loopback

@@ -24,6 +24,7 @@ import type {
   CreateTurnInput,
   DeleteSessionInput,
   FreezeAndGetTurnInput,
+  GetAgentIdsByIdsInput,
   GetOwnedIdsInput,
   GetSessionByExternalIdInput,
   GetSessionByIdInput,
@@ -282,6 +283,18 @@ export class InMemorySessionStore<
   async getSessionById(input: GetSessionByIdInput): Promise<SessionRecord<TSessionCustom> | undefined> {
     const stored = this.sessions.get(sessionKey(input.session_id));
     return stored === undefined ? undefined : deepCopy(stored.record);
+  }
+
+  async getAgentIdsByIds(input: GetAgentIdsByIdsInput): Promise<ReadonlyMap<string, string>> {
+    const wanted = new Set(input.ids);
+    const agentIds = new Map<string, string>();
+    for (const stored of this.sessions.values()) {
+      const { record } = stored;
+      if (record.tenant_id === input.tenant_id && wanted.has(record.session_id) && record.agent.type === 'reference') {
+        agentIds.set(record.session_id, record.agent.id);
+      }
+    }
+    return agentIds;
   }
 
   async getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]> {

@@ -1,8 +1,9 @@
+import type { ISessionStore } from '@truefoundry/trueforge-core/agent-session';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord } from '../db/agentStore';
 import type { ITeamStore } from '../db/teamStore';
-import { AGENT_OWNER_PERMISSIONS, type ResolvedPermission, type ResolvedPermissions } from '../schemas/permissions';
-import { roleActions } from '../schemas/roles';
+import type { ResolvedPermission, ResolvedPermissions } from '../schemas/permissions';
+import { agentRoleSessionActions, roleActions } from '../schemas/roles';
 import {
   callerRoleGrantSubjects,
   type AgentAction,
@@ -19,24 +20,32 @@ const RESOLVED_ACTION_BY_AGENT_ACTION: Record<AgentAction, ResolvedPermission> =
   delete: 'DELETE',
 };
 
+/** An agent's creator holds the `agent-manager` role on it by default, without a grant. */
+const CREATOR_ACTIONS = roleActions({ role: 'agent-manager', resource_type: 'agent' });
+
 /**
  * Agent access from TrueForge's own agent role grants, used while agent RBAC is on. The caller may act
- * on an agent they created, on any agent as an admin, and as their agent role grants allow. `inner`
- * is not asked about agents; it still answers for every other resource type.
+ * on an agent they created (as its `agent-manager` by default), on any agent as an admin, and as their agent
+ * role grants allow. `inner`
+ * is not asked about agents; it still answers for every other resource type. Session permissions add
+ * what the caller's role on the session's agent allows (`agent-session-viewer`, `agent-session-editor`).
  */
 export class AgentRoleGrantAuthorizer implements Authorizer {
   readonly #inner: Authorizer;
   readonly #accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants' | 'listGrantedResourceIds'>;
   readonly #teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
+  readonly #sessionStore: Pick<ISessionStore, 'getAgentIdsByIds'>;
 
   constructor(input: {
     inner: Authorizer;
     accessControlStore: Pick<IAccessControlStore, 'listSubjectRoleGrants' | 'listGrantedResourceIds'>;
     teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
+    sessionStore: Pick<ISessionStore, 'getAgentIdsByIds'>;
   }) {
     this.#inner = input.inner;
     this.#accessControlStore = input.accessControlStore;
     this.#teamStore = input.teamStore;
+    this.#sessionStore = input.sessionStore;
   }
 
   async listAgentsWithAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess> {
@@ -55,14 +64,21 @@ export class AgentRoleGrantAuthorizer implements Authorizer {
 
   async canAccessAgent(input: { context: RequestContext; action: AgentAction; agent: AgentRecord }): Promise<boolean> {
     const { context, agent } = input;
-    if (hasAdminRole(context) || agent.created_by_subject.subject_id === context.subject.id) {
+    if (hasAdminRole(context)) {
+      return true;
+    }
+    const action = RESOLVED_ACTION_BY_AGENT_ACTION[input.action];
+    if (agent.created_by_subject.subject_id === context.subject.id && CREATOR_ACTIONS.includes(action)) {
       return true;
     }
     const grants = await this.#grantedActions({ context, agentIds: [agent.id] });
-    return grants[agent.id]?.includes(RESOLVED_ACTION_BY_AGENT_ACTION[input.action]) ?? false;
+    return grants[agent.id]?.includes(action) ?? false;
   }
 
   async getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions> {
+    if (input.resourceType === 'session') {
+      return this.#withAgentRoleSessionPermissions({ input, resolved: await this.#inner.getPermissions(input) });
+    }
     if (input.resourceType !== 'agent') {
       return this.#inner.getPermissions(input);
     }
@@ -81,10 +97,41 @@ export class AgentRoleGrantAuthorizer implements Authorizer {
     const permissions = Object.fromEntries(
       resourceIds.map((id): [string, ResolvedPermission[]] => [
         id,
-        [...new Set([...(owned.has(id) ? AGENT_OWNER_PERMISSIONS : []), ...(grants[id] ?? [])])],
+        [...new Set([...(owned.has(id) ? CREATOR_ACTIONS : []), ...(grants[id] ?? [])])],
       ]),
     );
     return { type: 'agent', permissions };
+  }
+
+  /** `resolved` session permissions plus what the caller's role on each session's agent allows. */
+  async #withAgentRoleSessionPermissions(args: {
+    input: Extract<GetPermissionsInput, { resourceType: 'session' }>;
+    resolved: ResolvedPermissions;
+  }): Promise<ResolvedPermissions> {
+    const { input, resolved } = args;
+    const { requestContext, resourceIds } = input;
+    const { tenant_id } = requestContext;
+    const agentIdBySessionId = await this.#sessionStore.getAgentIdsByIds({ tenant_id, ids: resourceIds });
+    const agentIds = [...new Set(agentIdBySessionId.values())];
+    if (agentIds.length === 0) {
+      return resolved;
+    }
+    const grants = await this.#accessControlStore.listSubjectRoleGrants({
+      tenant_id,
+      resource_type: 'agent',
+      resource_ids: agentIds,
+      subjects: await this.#subjects(requestContext),
+    });
+    const permissions = Object.fromEntries(
+      Object.entries(resolved.permissions).map(([sessionId, actions]): [string, ResolvedPermission[]] => {
+        const agentId = agentIdBySessionId.get(sessionId);
+        const fromRoles = grants
+          .filter(grant => grant.resource_id === agentId)
+          .flatMap(grant => agentRoleSessionActions(grant.role));
+        return [sessionId, [...new Set([...actions, ...fromRoles])]];
+      }),
+    );
+    return { type: resolved.type, permissions };
   }
 
   #subjects(context: RequestContext) {
