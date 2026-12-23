@@ -322,7 +322,7 @@ export async function prepareStoredAttachments(input: {
         continue;
       }
       if (!shouldStoreFiles) {
-        content.push(part);
+        content.push({ ...part, data_type: 'raw_bytes' });
         continue;
       }
       const storedFile = storedFiles.get(part);
