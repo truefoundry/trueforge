@@ -56,15 +56,13 @@ describe('withPreviewLinkHandler', () => {
     expect(post).toHaveBeenCalledOnce();
   });
 
-  it('scrolls to a section instead of sending it', () => {
+  it.each(['#costs', '#caf%C3%A9'])('jumps to %s inside the page instead of sending it', href => {
     const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
-    const section = document.createElement('section');
-    section.id = 'costs';
-    section.scrollIntoView = vi.fn();
-    document.body.append(section);
+    const historyLength = window.history.length;
 
-    expect(click(addLink('#costs')).defaultPrevented).toBe(true);
-    expect(section.scrollIntoView).toHaveBeenCalledOnce();
+    expect(click(addLink(href)).defaultPrevented).toBe(true);
+    expect(window.location.hash).toBe(href);
+    expect(window.history.length).toBe(historyLength);
     expect(post).not.toHaveBeenCalled();
   });
 });

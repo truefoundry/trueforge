@@ -14,7 +14,8 @@ function linkScript(appOrigin: string): string {
     if (!link) return;
     event.preventDefault();
     var href = link.getAttribute('href').trim();
-    if (href.charAt(0) === '#') (document.getElementById(href.slice(1)) || document.body).scrollIntoView();
+    // Followed normally, a # link would load the app here, because the preview borrows the app's base address.
+    if (href.charAt(0) === '#') location.replace(location.href.split('#')[0] + href);
     else parent.postMessage({ previewLink: href }, ${JSON.stringify(appOrigin)});
   }
   window.addEventListener('click', onClick, true);
