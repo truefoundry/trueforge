@@ -151,12 +151,18 @@ function WithRuntime({ children }: { children: ReactNode }) {
 }
 
 /** Enables inline previews, so image, PDF and HTML artifacts render as preview cards. */
-function WithPreviews({ children }: { children: ReactNode }) {
+function WithPreviews({
+  children,
+  load = async () => new Blob(['x']),
+}: {
+  children: ReactNode;
+  load?: () => Promise<Blob>;
+}) {
   return (
     <WithRuntime>
       <FilePreviewProvider>
         <FilePreviewTurnScope turnId="turn-1">
-          <FilePreviewLoaderScope load={async () => new Blob(['x'])}>{children}</FilePreviewLoaderScope>
+          <FilePreviewLoaderScope load={load}>{children}</FilePreviewLoaderScope>
         </FilePreviewTurnScope>
       </FilePreviewProvider>
     </WithRuntime>
@@ -290,6 +296,23 @@ describe('ChatFileDownload', () => {
     expect(screen.getByRole('button', { name: 'Enlarge preview of script.js' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save script.js' })).toBeInTheDocument();
+  });
+
+  it('keeps a sandbox file card static when the file has no preview', async () => {
+    render(
+      <WithPreviews load={async () => new Blob(['PK\0\0'])}>
+        <WithArtifacts>
+          <ChatFileDownload
+            files={[{ name: 'bundle.zip', path: '/bundle.zip' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithArtifacts>
+      </WithPreviews>,
+    );
+
+    expect(await screen.findByText('ZIP')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enlarge preview of bundle.zip' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download bundle.zip' })).toBeInTheDocument();
   });
 
   it('hides Save when the chat has Artifacts turned off', () => {
