@@ -1,45 +1,39 @@
+import { openExternalHttpUrl } from '../atoms/externalUrlTrust.js';
+
 /**
- * A srcdoc page resolves `#section` and `page2.html` against the host app, so following them would load the app.
- * In-page links scroll here instead, web and email links get their own tab, and every other link does nothing.
- * Listens on `window` so the page's own handlers run first and can cancel the click.
+ * The preview cannot open tabs, so a clicked link is sent to the app instead of being followed.
+ * Listens in the capture phase so the page's own handlers cannot swallow the click first.
  */
-const LINK_HANDLER = `<script>(function () {
-  function findSection(id) {
-    return document.getElementById(id) || document.getElementsByName(id)[0];
-  }
-  function scrollToSection(id) {
-    var section = findSection(id);
-    if (!section) {
-      try { section = findSection(decodeURIComponent(id)); } catch (error) {}
-    }
-    if (section) section.scrollIntoView();
-    else if (id === '' || id.toLowerCase() === 'top') window.scrollTo(0, 0);
-  }
-  function onActivate(event) {
-    if (event.defaultPrevented || event.button > 1) return;
-    var link = event.target.closest && event.target.closest('a[href], area[href]');
+function linkScript(appOrigin: string): string {
+  return `<script>(function () {
+  function onClick(event) {
+    if (event.button > 1) return; // right click
+    var link = event.composedPath().find(function (node) {
+      return node.localName === 'a' && node.hasAttribute('href');
+    });
     if (!link) return;
-    var href = link.getAttribute('href').trim();
-    if (/^(https?:|mailto:|\\/\\/)/i.test(href)) {
-      link.setAttribute('target', '_blank');
-      link.setAttribute('rel', 'noopener noreferrer');
-      return;
-    }
     event.preventDefault();
-    if (href.charAt(0) === '#') scrollToSection(href.slice(1));
+    var href = link.getAttribute('href').trim();
+    if (href.charAt(0) === '#') (document.getElementById(href.slice(1)) || document.body).scrollIntoView();
+    else parent.postMessage({ previewLink: href }, ${JSON.stringify(appOrigin)});
   }
-  window.addEventListener('click', onActivate);
-  window.addEventListener('auxclick', onActivate);
+  window.addEventListener('click', onClick, true);
+  window.addEventListener('auxclick', onClick, true); // middle click
 })();</script>`;
+}
 
-/** Whitespace and comments may precede a doctype without triggering quirks mode. */
-const DOCTYPE_PROLOGUE = /^(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<!doctype[^>]*>/i;
-
-/**
- * Adds the link handler to an HTML preview. It goes right after the doctype: any earlier would switch the page to
- * quirks mode, and at the end an unclosed tag or comment in the page could swallow it.
- */
+/** The doctype comes first so the page stays in standards mode with the script ahead of its own markup. */
 export function withPreviewLinkHandler(html: string): string {
-  const prologue = DOCTYPE_PROLOGUE.exec(html)?.[0] ?? '';
-  return `${prologue}${LINK_HANDLER}${html.slice(prologue.length)}`;
+  return `<!doctype html>${linkScript(window.location.origin)}${html}`;
+}
+
+/** The sender is untrusted HTML: accept only this frame, and open only web and email links. */
+export function openPreviewLink({ event, frame }: { event: MessageEvent; frame: Window | null }): void {
+  if (frame === null || event.source !== frame) return;
+  const data: unknown = event.data;
+  if (typeof data !== 'object' || data === null || !('previewLink' in data)) return;
+  const href = data.previewLink;
+  if (typeof href !== 'string') return;
+  if (/^(https?:)?\/\//i.test(href)) openExternalHttpUrl(href);
+  else if (/^mailto:/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
 }

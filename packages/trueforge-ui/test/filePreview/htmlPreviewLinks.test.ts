@@ -1,30 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { withPreviewLinkHandler } from '@/filePreview/htmlPreviewLinks.js';
+import { openPreviewLink, withPreviewLinkHandler } from '@/filePreview/htmlPreviewLinks.js';
 
 function parse(html: string): Document {
   return new DOMParser().parseFromString(withPreviewLinkHandler(html), 'text/html');
-}
-
-function handlerSource(html: string): string {
-  return parse(html).querySelector('script')?.textContent ?? '';
-}
-
-beforeAll(() => {
-  // jsdom does not run scripts from parsed markup, so the handler is evaluated once against this window.
-  new Function(handlerSource(''))();
-});
-
-afterEach(() => {
-  document.body.replaceChildren();
-  vi.restoreAllMocks();
-});
-
-function click(link: Element, { type = 'click', button = 0 }: { type?: string; button?: number } = {}): MouseEvent {
-  const event = new MouseEvent(type, { bubbles: true, cancelable: true, button });
-  link.dispatchEvent(event);
-  return event;
 }
 
 function addLink(href: string): HTMLAnchorElement {
@@ -34,78 +14,78 @@ function addLink(href: string): HTMLAnchorElement {
   return link;
 }
 
-describe('withPreviewLinkHandler', () => {
-  it.each([
-    '<!doctype html><html><body><h1>Hi</h1></body></html>',
-    '\n<!-- report --><!-- v2 -->\n<!DOCTYPE html><html><body><h1>Hi</h1></body></html>',
-  ])('keeps the page in standards mode: %j', html => {
-    const page = parse(html);
-    expect(page.compatMode).toBe('CSS1Compat');
-    expect(page.querySelector('h1')?.textContent).toBe('Hi');
-  });
+function click(link: Element): MouseEvent {
+  const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+  link.dispatchEvent(event);
+  return event;
+}
 
-  it.each(['<p>Hi</p><script>var a = 1;', '<p>Hi</p><!-- cut off', '<p>Hi</p><textarea>', '<p>Hi</p><a href="x'])(
-    'survives markup left open at the end: %j',
-    html => {
-      expect(handlerSource(html)).toBe(handlerSource(''));
-    },
-  );
+beforeAll(() => {
+  // jsdom does not run scripts from parsed markup, so the handler is evaluated once against this window.
+  new Function(parse('').querySelector('script')?.textContent ?? '')();
 });
 
-describe('preview link handler', () => {
-  it.each(['https://example.com/docs', 'HTTP://example.com', '//example.com', 'mailto:dev@example.com'])(
-    'opens %s in a new tab',
-    href => {
-      const link = addLink(href);
-      // The page chose its own target; the preview still must not be navigated away.
-      link.target = '_self';
-      let prevented: boolean | undefined;
-      const stopNavigation = (event: Event) => {
-        prevented = event.defaultPrevented;
-        event.preventDefault();
-      };
-      window.addEventListener('click', stopNavigation, { once: true });
-      click(link);
-      expect(prevented).toBe(false);
-      expect(link.target).toBe('_blank');
-      expect(link.rel).toBe('noopener noreferrer');
-    },
-  );
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
 
-  it.each(['page2.html', './page2.html', '/docs', '', 'javascript:alert(1)', 'data:text/html,hi'])(
-    'does nothing for %j',
-    href => {
-      const link = addLink(href);
-      expect(click(link).defaultPrevented).toBe(true);
-      expect(click(link, { type: 'auxclick', button: 1 }).defaultPrevented).toBe(true);
-      expect(link.hasAttribute('target')).toBe(false);
-    },
-  );
+describe('withPreviewLinkHandler', () => {
+  it('keeps the page in standards mode and survives markup left open at the end', () => {
+    const page = parse('<!-- report --><!doctype html><h1>Hi</h1><!-- cut off');
 
-  it.each([
-    ['#costs', 'costs'],
-    ['#total%20cost', 'total cost'],
-  ])('scrolls to the section for %s', (href, id) => {
+    expect(page.compatMode).toBe('CSS1Compat');
+    expect(page.querySelector('h1')?.textContent).toBe('Hi');
+    expect(page.querySelector('script')).not.toBeNull();
+  });
+
+  it.each(['https://example.com', 'mailto:dev@example.com', 'page2.html'])('sends %s to the app', href => {
+    const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
+
+    expect(click(addLink(href)).defaultPrevented).toBe(true);
+    expect(post).toHaveBeenCalledWith({ previewLink: href }, window.location.origin);
+  });
+
+  it('sends the link even when the page stops the click', () => {
+    const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
+    const link = addLink('https://example.com');
+    link.addEventListener('click', event => event.stopPropagation());
+
+    click(link);
+
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it('scrolls to a section instead of sending it', () => {
+    const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
     const section = document.createElement('section');
-    section.id = id;
+    section.id = 'costs';
     section.scrollIntoView = vi.fn();
     document.body.append(section);
-    expect(click(addLink(href)).defaultPrevented).toBe(true);
+
+    expect(click(addLink('#costs')).defaultPrevented).toBe(true);
     expect(section.scrollIntoView).toHaveBeenCalledOnce();
+    expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('openPreviewLink', () => {
+  function send(previewLink: string, { fromFrame = true } = {}) {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const event = new MessageEvent('message', { data: { previewLink }, source: window });
+    openPreviewLink({ event, frame: fromFrame ? window : null });
+    return open;
+  }
+
+  it.each(['https://example.com/', 'mailto:dev@example.com'])('opens %s in a new tab', href => {
+    expect(send(href)).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer');
   });
 
-  it('scrolls to the top for a bare #', () => {
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
-    expect(click(addLink('#')).defaultPrevented).toBe(true);
-    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  it.each(['page2.html', '/docs', 'javascript:alert(1)', 'data:text/html,hi'])('ignores %s', href => {
+    expect(send(href)).not.toHaveBeenCalled();
   });
 
-  it('leaves right-clicks and clicks the page cancelled alone', () => {
-    const link = addLink('https://example.com');
-    const cancel = (event: Event) => event.preventDefault();
-    document.addEventListener('click', cancel, { once: true });
-    click(link);
-    expect(link.hasAttribute('target')).toBe(false);
-    expect(click(addLink('page2.html'), { type: 'auxclick', button: 2 }).defaultPrevented).toBe(false);
+  it('ignores messages that are not from the preview frame', () => {
+    expect(send('https://example.com/', { fromFrame: false })).not.toHaveBeenCalled();
   });
 });

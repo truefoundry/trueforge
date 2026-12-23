@@ -24,7 +24,7 @@ describe('FilePreviewPanel', () => {
 
     const frame = screen.getByTitle('dashboard.html');
     expect(frame.tagName).toBe('IFRAME');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
     expect(frame).toHaveAttribute('srcdoc', withPreviewLinkHandler('<h1>Dashboard</h1>'));
 

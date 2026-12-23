@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { withPreviewLinkHandler } from '../filePreview/htmlPreviewLinks.js';
+import { openPreviewLink, withPreviewLinkHandler } from '../filePreview/htmlPreviewLinks.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
@@ -52,6 +52,30 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+function HtmlPreviewFrame({ name, html }: { name: string; html: string }) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  // A link clicked inside the sandboxed page arrives here as a message, because only the app can open a tab.
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) =>
+      openPreviewLink({ event, frame: frameRef.current?.contentWindow ?? null });
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, []);
+
+  return (
+    <iframe
+      ref={frameRef}
+      title={name}
+      // Popups stay off, and same-origin is omitted so the page cannot read the chat.
+      sandbox="allow-scripts allow-forms"
+      referrerPolicy="no-referrer"
+      srcDoc={withPreviewLinkHandler(html)}
+      className="absolute inset-0 h-full w-full border-0 bg-white"
+    />
+  );
+}
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -105,17 +129,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'html') {
-    return (
-      <iframe
-        title={name}
-        // A clicked link needs its own tab, so popups are allowed and escape the sandbox to load as a normal site.
-        // Same-origin stays omitted so the page cannot read the chat.
-        sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
-        referrerPolicy="no-referrer"
-        srcDoc={withPreviewLinkHandler(view.text)}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
+    return <HtmlPreviewFrame name={name} html={view.text} />;
   }
 
   if (view.status === 'markdown') {
