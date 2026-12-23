@@ -240,6 +240,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        agent_rbac_enabled: false,
       },
     });
   });
@@ -315,6 +316,36 @@ describe('capabilities routers', () => {
       data: { settings: { memory_providers: { enabled: true, manage_providers: true } } },
     });
     expect(body).not.toHaveProperty('data.memory');
+  });
+
+  describe('agent RBAC', () => {
+    const keys = ['STANDALONE', 'AGENT_RBAC_ENABLED'] as const;
+    let previous: Map<(typeof keys)[number], unknown> | undefined;
+
+    function setRbacConfig({ standalone, enabled }: { standalone: boolean; enabled: boolean }) {
+      previous = new Map(keys.map(key => [key, Reflect.get(configuration, key)]));
+      Reflect.set(configuration, 'STANDALONE', standalone);
+      Reflect.set(configuration, 'AGENT_RBAC_ENABLED', enabled);
+    }
+
+    afterEach(() => {
+      for (const [key, value] of previous ?? []) {
+        Reflect.set(configuration, key, value);
+      }
+      previous = undefined;
+    });
+
+    it.each([
+      { standalone: false, enabled: true, expected: true },
+      { standalone: false, enabled: false, expected: false },
+      { standalone: true, enabled: true, expected: false },
+    ])('reports $expected for standalone $standalone and flag $enabled', async input => {
+      disableOidcAuth();
+      setRbacConfig(input);
+      const response = await makeRouter().request('/');
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveProperty('data.agent_rbac_enabled', input.expected);
+    });
   });
 
   describe('artifacts', () => {
@@ -621,6 +652,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        agent_rbac_enabled: false,
       },
     });
   });
@@ -642,6 +674,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        agent_rbac_enabled: false,
       },
     });
   });
@@ -888,6 +921,7 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          agent_rbac_enabled: false,
         },
       });
 
@@ -911,6 +945,7 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          agent_rbac_enabled: false,
         },
       });
     });

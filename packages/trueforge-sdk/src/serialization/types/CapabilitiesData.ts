@@ -16,6 +16,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
     serializers.CapabilitiesData.Raw,
     TrueForge.CapabilitiesData
 > = core.serialization.object({
+    agentRbacEnabled: core.serialization.property("agent_rbac_enabled", core.serialization.boolean()),
     artifacts: ArtifactsCapability,
     autoModelRouting: core.serialization.property("auto_model_routing", AutoCapability),
     memory: MemoryCapability.optional(),
@@ -28,6 +29,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
 
 export declare namespace CapabilitiesData {
     export interface Raw {
+        agent_rbac_enabled: boolean;
         artifacts: ArtifactsCapability.Raw;
         auto_model_routing: AutoCapability.Raw;
         memory?: MemoryCapability.Raw | null;

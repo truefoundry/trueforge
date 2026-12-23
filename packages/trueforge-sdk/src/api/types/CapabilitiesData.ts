@@ -3,6 +3,8 @@
 import type * as TrueForge from "../index.js";
 
 export interface CapabilitiesData {
+    /** Whether agent roles control access to agents and their sessions. */
+    agentRbacEnabled: boolean;
     artifacts: TrueForge.ArtifactsCapability;
     autoModelRouting: TrueForge.AutoCapability;
     memory?: TrueForge.MemoryCapability;

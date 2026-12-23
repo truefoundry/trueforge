@@ -16,6 +16,11 @@ from .web_search_capability import WebSearchCapability
 
 
 class CapabilitiesData(UncheckedBaseModel):
+    agent_rbac_enabled: bool = pydantic.Field()
+    """
+    Whether agent roles control access to agents and their sessions.
+    """
+
     artifacts: ArtifactsCapability
     auto_model_routing: AutoCapability
     memory: typing.Optional[MemoryCapability] = None

@@ -489,6 +489,8 @@ export interface AgentTable {
   /** AgentSpec document; replaced whole on every upsert */
   manifest: JSONColumnType<AgentSpec, AgentSpec, AgentSpec>;
   external_id: string | null;
+  /** When the agent's ServiceFoundry roles were copied into `access_control`; null until then. */
+  roles_migrated_at: Date | null;
   created_by_subject: JSONColumnType<Subject, Subject, Subject>;
   created_at: Date;
   updated_at: Date;

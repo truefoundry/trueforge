@@ -331,6 +331,8 @@ export interface AgentTable {
   /** AgentSpec document; replaced whole on every upsert */
   manifest: JsonbColumn<AgentSpec>;
   external_id: string | null;
+  /** Mirrors Postgres; always null, since ServiceFoundry roles exist only in TrueFoundry mode. */
+  roles_migrated_at: string | null;
   created_by_subject: JsonbColumn<Subject>;
   created_at: string;
   updated_at: string;

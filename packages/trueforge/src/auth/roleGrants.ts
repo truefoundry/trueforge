@@ -40,7 +40,9 @@ export interface RoleGrant extends Omit<UpdateRoleAssignmentsRequestGrant, 'reso
   resource: RoleResource;
 }
 
-const ROLE_RESOURCE_TYPES = [...new Set(ROLES.map(role => role.resource_type))];
+const ROLE_RESOURCE_TYPES = [
+  ...new Set(ROLES.flatMap(role => (role.resource_type === 'agent' ? [] : [role.resource_type]))),
+];
 
 /** The store of `resource_type`; 422 when roles cannot be assigned on it. */
 function resourceStoreOf(input: {
