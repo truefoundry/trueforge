@@ -123,6 +123,15 @@ export function toHarnessModelProvider(req: {
   return { type: req.type, auth, models };
 }
 
+/** A listed provider as the API takes it back. A TrueFoundry one is only a selection of model names. */
+function toUnchangedProvider(
+  manifest: TrueForgeApi.ModelProviderManifestOutput,
+): TrueForgeApi.ModelProviderManifestInput {
+  return manifest.type === 'truefoundry'
+    ? { type: manifest.type, name: manifest.name, models: manifest.models.map(({ name }) => ({ name })) }
+    : manifest;
+}
+
 /** Settings model-catalog port for `createTrueForgeServer`. */
 export function createModelProviderCatalog(
   client: TrueForge,
@@ -167,7 +176,9 @@ export function createModelProviderCatalog(
       const apiKey = req.apiKey.trim() || (storedKey ?? '');
       const edited = toHarnessModelProvider({ ...req, name: req.id, apiKey });
       const body = await client.settings.modelProviders.createOrUpdate({
-        manifest: listed.data.map(provider => (provider === existing ? edited : provider.manifest)),
+        manifest: listed.data.map(provider =>
+          provider === existing ? edited : toUnchangedProvider(provider.manifest),
+        ),
       });
       const saved = body.data.find(provider => provider.name === req.id);
       if (saved === undefined) {

@@ -288,7 +288,7 @@ describe('createModelProviderCatalog writes', () => {
     },
   ];
 
-  function setup() {
+  function setup(data: { name: string; manifest: object }[] = stored) {
     const requests: { method: string; path: string; body: unknown }[] = [];
     const client = new TrueForge({
       baseUrl: 'http://trueforge.test',
@@ -300,7 +300,7 @@ describe('createModelProviderCatalog writes', () => {
           path: new URL(request.url).pathname,
           body: text === '' ? undefined : JSON.parse(text),
         });
-        return Response.json(request.method === 'DELETE' ? {} : { data: stored });
+        return Response.json(request.method === 'DELETE' ? {} : { data });
       },
     });
     return { catalog: createModelProviderCatalog(client), requests };
@@ -333,6 +333,34 @@ describe('createModelProviderCatalog writes', () => {
           auth: { api_key: 'redacted-local' },
           models: [{ model_id: 'llama-2', name: 'llama-2', properties: {} }],
         },
+      ],
+    });
+  });
+
+  it('updates one TrueFoundry account while another is configured', async () => {
+    const account = (name: string) => ({
+      name,
+      manifest: {
+        type: 'truefoundry',
+        name,
+        base_url: 'https://gateway.example',
+        models: [{ ...wireModel('m'), model_id: `${name}/m` }],
+      },
+    });
+    const { catalog, requests } = setup([account('a'), account('b')]);
+
+    await catalog.updateModelProvider({
+      id: 'a',
+      type: 'truefoundry',
+      name: 'a',
+      apiKey: '',
+      models: [{ id: 'a/n', name: 'n' }],
+    });
+
+    assert.deepEqual(requests[1]?.body, {
+      manifest: [
+        { type: 'truefoundry', name: 'a', models: [{ name: 'n' }] },
+        { type: 'truefoundry', name: 'b', models: [{ name: 'm' }] },
       ],
     });
   });
