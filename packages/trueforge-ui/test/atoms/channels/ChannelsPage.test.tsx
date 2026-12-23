@@ -96,12 +96,11 @@ function renderPage({
 }
 
 describe('ChannelsPage', () => {
-  it('lists the agent Slack channel by app and workspace id', async () => {
+  it('lists the agent Slack channel', async () => {
     renderPage();
 
-    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
-    expect(screen.getByText('T07ABC12345')).toBeInTheDocument();
-    expect(screen.getByText('Slack')).toBeInTheDocument();
+    expect(await screen.findByText('Slack')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Channel' })).toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
   });
 
@@ -114,17 +113,17 @@ describe('ChannelsPage', () => {
 
     expect(screen.getByRole('status', { name: 'Loading channels' })).toBeInTheDocument();
     release?.({ data: [live] });
-    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(await screen.findByText('Slack')).toBeInTheDocument();
   });
 
   it('filters by app id search', async () => {
     renderPage();
 
-    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(await screen.findByText('Slack')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Search chat channels'), { target: { value: 'missing' } });
 
     await waitFor(() => {
-      expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
+      expect(screen.queryByText('Slack')).not.toBeInTheDocument();
     });
     expect(screen.getByText('No Chat Channels Found')).toBeInTheDocument();
   });
@@ -137,7 +136,7 @@ describe('ChannelsPage', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Paused' }));
 
     await waitFor(() => {
-      expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
+      expect(screen.queryByText('Slack')).not.toBeInTheDocument();
     });
     expect(screen.getByText('No Chat Channels Found')).toBeInTheDocument();
   });
@@ -160,7 +159,7 @@ describe('ChannelsPage', () => {
   it('disables New Chat Channel once a Slack channel exists', async () => {
     renderPage();
 
-    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(await screen.findByText('Slack')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New Chat Channel' })).toBeDisabled();
   });
 
@@ -237,7 +236,7 @@ describe('ChannelsPage', () => {
     const updateChannel = vi.fn(async req => ({ ...live, status: req.status }));
     renderPage({ updateChannel });
 
-    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(await screen.findByText('Slack')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Actions for A0123PROD01' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Pause' }));
 
@@ -254,7 +253,7 @@ describe('ChannelsPage', () => {
     const deleteChannel = vi.fn(async () => undefined);
     renderPage({ deleteChannel });
 
-    expect(await screen.findByText('A0123PROD01')).toBeInTheDocument();
+    expect(await screen.findByText('Slack')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Actions for A0123PROD01' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));

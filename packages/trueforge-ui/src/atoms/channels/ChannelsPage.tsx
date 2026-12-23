@@ -241,22 +241,8 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
   const columns: ColumnDef<Channel>[] = (() => {
     const cols: ColumnDef<Channel>[] = [
       {
-        id: 'channel',
-        header: 'Channel',
-        sortingFn: 'alphanumeric',
-        sortDescFirst: false,
-        accessorFn: row => row.manifest.appId,
-        meta: { cellClassName: 'w-48 max-w-48' },
-        cell: ({ row }) => (
-          <span className="flex min-w-0 flex-col">
-            <span className="text-text-primary block truncate font-medium">{row.original.manifest.appId}</span>
-            <span className="text-text-secondary mt-0.5 block truncate text-xs">{row.original.manifest.teamId}</span>
-          </span>
-        ),
-      },
-      {
         id: 'type',
-        header: 'Type',
+        header: 'Channel',
         enableSorting: false,
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-1.5 text-sm">

@@ -1266,8 +1266,8 @@ describe('AgentsLibraryButton', () => {
       await screen.findByRole('button', { name: 'Open chat channel A0123PROD01 for alpha-agent' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open chat channel A0456PROD02 for alpha-agent' })).toBeInTheDocument();
-    expect(screen.getByText('A0123PROD01')).toBeInTheDocument();
-    expect(screen.getByText('A0456PROD02')).toBeInTheDocument();
+    expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
+    expect(screen.queryByText('A0456PROD02')).not.toBeInTheDocument();
   });
 
   it('hides + Add when the caller cannot manage the agent', async () => {

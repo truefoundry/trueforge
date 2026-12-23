@@ -5,6 +5,7 @@ import CompareIcon from './compare.svg';
 import EmptyIcon from './empty.svg';
 import McpServerIcon from './mcp-server.svg';
 import MessageAi3LineIcon from './message-ai-3-line.svg';
+import MicrosoftTeamsIcon from './microsoft-teams.svg';
 import SearchGlobeIcon from './search-globe.svg';
 import SlackIcon from './slack.svg';
 import TrueForgeLogomarkDarkIcon from './trueforge-logomark-dark.svg';
@@ -255,6 +256,7 @@ const defaults: Record<string, IconEntry> = {
   'trueforge-logomark-light': TrueForgeLogomarkLightIcon,
   'trueforge-logomark-dark': TrueForgeLogomarkDarkIcon,
   slack: SlackIcon,
+  'microsoft-teams': MicrosoftTeamsIcon,
   layers: Layers,
   'library-big': LibraryBig,
   'book-text': BookText,

@@ -4,7 +4,9 @@ import { useId, useState } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { auiInputClass } from '../lib/inputClasses.js';
+import { Button } from '../primitives/Button.js';
 import { Switch } from '../primitives/Switch.js';
+import { SLACK_APPS_URL, slackAppManifest } from './slackAppManifest.js';
 
 export type ChannelFormValues = {
   teamId: string;
@@ -12,6 +14,7 @@ export type ChannelFormValues = {
   signingSecret: string;
   botToken: string;
   continuesConversation: boolean;
+  selfSubscribe: boolean;
   status: 'active' | 'paused';
 };
 
@@ -21,6 +24,12 @@ export type ChannelFormFieldsProps = {
   mode: 'create' | 'edit';
   webhookUrl?: string;
 };
+
+const APP_OPTIONS = [
+  { id: 'slack', label: 'Slack', icon: 'slack', available: true },
+  { id: 'teams', label: 'Teams', icon: 'microsoft-teams', available: false },
+  { id: 'other', label: 'Other', icon: 'radio', available: false },
+] as const;
 
 const KEEP_SECRET_PLACEHOLDER = 'Leave blank to keep the current secret';
 
@@ -35,6 +44,7 @@ export function defaultChannelFormValues(): ChannelFormValues {
     signingSecret: '',
     botToken: '',
     continuesConversation: true,
+    selfSubscribe: false,
     status: 'active',
   };
 }
@@ -45,8 +55,10 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
   const signingSecretField = useId();
   const botTokenField = useId();
   const continuesField = useId();
+  const selfSubscribeField = useId();
   const webhookField = useId();
   const [copied, setCopied] = useState(false);
+  const [manifestCopied, setManifestCopied] = useState(false);
   const live = values.status === 'active';
 
   const set = <K extends keyof ChannelFormValues>(key: K, value: ChannelFormValues[K]) => {
@@ -61,8 +73,75 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
     });
   };
 
+  const handleCopyManifest = () => {
+    void navigator.clipboard.writeText(slackAppManifest({ webhookUrl })).then(() => {
+      setManifestCopied(true);
+      window.setTimeout(() => setManifestCopied(false), 2000);
+    });
+  };
+
+  const handleOpenSlack = () => {
+    window.open(SLACK_APPS_URL, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      <section className="flex flex-col gap-2.5" aria-label="Choose an app">
+        <h4 className="text-sm font-semibold text-text-primary">Choose an app</h4>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Choose an app">
+          {APP_OPTIONS.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={option.available}
+              disabled={!option.available}
+              className={
+                option.available
+                  ? 'flex h-11 items-center gap-2 rounded-md border border-primary-button-bg bg-primary-button-bg/10 px-3 text-left text-sm font-medium text-text-primary'
+                  : 'flex h-11 items-center gap-2 rounded-md border border-border bg-secondary-bg px-3 text-left opacity-60'
+              }
+            >
+              <Icon name={option.icon} className="size-4 shrink-0" />
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-medium text-text-primary">{option.label}</span>
+                {option.available ? null : <span className="text-text-secondary text-[0.6875rem]">Coming soon</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {mode === 'create' ? (
+        <div className="flex items-start gap-2.5 rounded-[0.625rem] border border-primary-button-bg/30 bg-primary-button-bg/10 p-3">
+          <Icon name="info" className="text-primary-button-bg mt-0.5 size-4 shrink-0" />
+          <div className="text-primary-button-bg flex min-w-0 flex-1 flex-col text-xs">
+            <p>
+              <span className="font-semibold">Create the Slack app from our manifest.</span> It sets every permission
+              and event the agent needs, so you don’t have to pick scopes by hand.
+            </p>
+            <ol className="list-decimal pt-2 pl-4">
+              <li>
+                Go to api.slack.com/apps → <strong>Create New App</strong> → <strong>From a manifest</strong>.
+              </li>
+              <li className="pt-1">
+                Pick your workspace, paste the manifest, create it, then click <strong>Install to Workspace</strong>.
+              </li>
+            </ol>
+            <div className="flex gap-1.5 pt-2">
+              <Button.Secondary type="button" size="small" onClick={handleCopyManifest}>
+                <Icon name={manifestCopied ? 'check' : 'copy'} className="size-3" />
+                {manifestCopied ? 'Copied' : 'Copy manifest'}
+              </Button.Secondary>
+              <Button.Secondary type="button" size="small" onClick={handleOpenSlack}>
+                Open Slack
+                <Icon name="external-link" className="size-3" />
+              </Button.Secondary>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-secondary-bg px-3 py-2.5">
         <p className="text-sm text-text-primary">
           {live
@@ -151,9 +230,14 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
       ) : null}
 
       <div className="flex items-center justify-between gap-3">
-        <label className="text-sm font-medium text-text-primary" htmlFor={continuesField}>
-          Keep replying in threads
-        </label>
+        <div className="flex min-w-0 flex-col">
+          <label className="text-sm font-medium text-text-primary" htmlFor={continuesField}>
+            Keep replying in threads
+          </label>
+          <p className="text-xs text-text-secondary">
+            After the bot is mentioned in a thread, keep replying there without another mention.
+          </p>
+        </div>
         <Switch
           id={continuesField}
           checked={values.continuesConversation}
@@ -161,6 +245,21 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
           aria-label="Keep replying in threads"
         />
       </div>
+
+      {/* <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col">
+          <label className="text-sm font-medium text-text-primary" htmlFor={selfSubscribeField}>
+            Listen to threads the agent starts
+          </label>
+          <p className="text-xs text-text-secondary">When the agent posts a new message on its own, replies to it reach the agent.</p>
+        </div>
+        <Switch
+          id={selfSubscribeField}
+          checked={values.selfSubscribe}
+          onCheckedChange={checked => set('selfSubscribe', checked)}
+          aria-label="Listen to threads the agent starts"
+        />
+      </div> */}
     </div>
   );
 }

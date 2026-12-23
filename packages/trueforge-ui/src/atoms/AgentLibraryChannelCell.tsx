@@ -29,14 +29,14 @@ export function AgentLibraryChannelCell({
   if (summary === undefined) return null;
   if (summary == null) {
     return (
-      <span className="text-text-secondary text-sm" aria-label={`Chat channel unavailable for ${agentName}`}>
+      <span className="text-text-secondary text-sm" aria-label={`Chat channels not available for ${agentName}`}>
         —
       </span>
     );
   }
   if (summary.channels.length > 0) {
     return (
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         {summary.channels.map(channel => {
           const live = channel.status === 'active';
           const label =
@@ -53,7 +53,6 @@ export function AgentLibraryChannelCell({
               disabled={onOpen == null}
             >
               <Icon name={channelTypeIcon(channel.manifest.type)} className="size-3.5 shrink-0" />
-              <span className="max-w-28 truncate text-sm text-text-primary">{channel.manifest.appId}</span>
               <span
                 aria-hidden
                 className={`size-1.5 shrink-0 rounded-full ${live ? 'bg-emerald-500' : 'bg-amber-500'}`}

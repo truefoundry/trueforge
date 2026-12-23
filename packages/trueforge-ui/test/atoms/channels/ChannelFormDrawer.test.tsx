@@ -100,6 +100,22 @@ describe('ChannelFormDrawer', () => {
     expect(screen.getByLabelText('Slack Request URL')).toBeInTheDocument();
   });
 
+  it('offers Slack, Teams and Other and copies the manifest on create', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderDrawer({ mode: 'create' });
+
+    expect(screen.getByRole('radio', { name: 'Slack' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Teams/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Other/ })).toBeDisabled();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Slack' }));
+    expect(open).toHaveBeenCalledWith('https://api.slack.com/apps', '_blank', 'noopener,noreferrer');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy manifest' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('display_information:')));
+  });
+
   it('creates a channel from the form', async () => {
     const createChannel = vi.fn(async req => ({
       ...existing,
@@ -154,6 +170,24 @@ describe('ChannelFormDrawer', () => {
           selfSubscribe: false,
         },
       });
+    });
+  });
+
+  it('sends selfSubscribe when the toggle is turned on during create', async () => {
+    const createChannel = vi.fn(async req => ({ ...existing, manifest: req.manifest }));
+    renderDrawer({ mode: 'create', createChannel });
+
+    fireEvent.change(screen.getByLabelText('Workspace ID'), { target: { value: 'T07ABC12345' } });
+    fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
+    fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
+    fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Listen to threads the agent starts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(createChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ manifest: expect.objectContaining({ selfSubscribe: true }) }),
+      );
     });
   });
 

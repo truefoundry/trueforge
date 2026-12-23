@@ -43,7 +43,6 @@ export function AgentOverviewChannelCard({ agentId }: AgentOverviewChannelCardPr
         {channels.map(channel => (
           <li key={channel.id} className="flex min-w-0 items-center gap-1.5 text-xs">
             <Icon name={channelTypeIcon(channel.manifest.type)} className="size-3.5 shrink-0" />
-            <span className="min-w-0 truncate text-text-primary">{channel.manifest.appId}</span>
             <ChannelStatusBadge status={channel.status} />
           </li>
         ))}

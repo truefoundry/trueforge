@@ -30,6 +30,7 @@ function valuesFromChannel(channel: Channel): ChannelFormValues {
     signingSecret: '',
     botToken: '',
     continuesConversation: channel.manifest.continuesConversation ?? true,
+    selfSubscribe: channel.manifest.selfSubscribe ?? false,
     status: channel.status,
   };
 }
@@ -63,8 +64,7 @@ function manifestFromForm({
       mode,
     }),
     continuesConversation: values.continuesConversation,
-    // The form does not edit this; keep the stored value so a save does not reset it.
-    selfSubscribe: channel?.manifest.selfSubscribe ?? false,
+    selfSubscribe: values.selfSubscribe,
   };
 }
 

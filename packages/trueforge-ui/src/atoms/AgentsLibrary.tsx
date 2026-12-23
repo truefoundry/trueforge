@@ -932,7 +932,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       ? [
           {
             id: 'channels',
-            header: 'Chat Channel',
+            header: 'Chat Channels',
             enableSorting: false,
           } satisfies ColumnDef<AgentLibraryEntry>,
         ]

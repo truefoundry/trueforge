@@ -57,7 +57,7 @@ describe('AgentOverview chat channel card', () => {
     renderOverview([live]);
 
     expect(await screen.findByText('Chat Channel')).toBeInTheDocument();
-    expect(screen.getByText('A0123PROD01')).toBeInTheDocument();
+    expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
   });
 
@@ -73,8 +73,6 @@ describe('AgentOverview chat channel card', () => {
     ]);
 
     expect(await screen.findByRole('heading', { name: 'Chat Channel (2)' })).toBeInTheDocument();
-    expect(screen.getByText('A0123PROD01')).toBeInTheDocument();
-    expect(screen.getByText('A0456PROD02')).toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
     expect(screen.getByText('Paused')).toBeInTheDocument();
   });
