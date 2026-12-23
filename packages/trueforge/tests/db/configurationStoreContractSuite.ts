@@ -22,7 +22,6 @@ function manifest({ webSearch, memory }: { webSearch: boolean; memory: boolean }
     web_search: { enabled: webSearch },
     memory: { enabled: memory },
     auto_model_routing: { enabled: false, candidate_models: [] },
-    models: { names: [] },
   };
 }
 
@@ -31,7 +30,6 @@ const SEEDED = {
   web_search: { enabled: false },
   memory: { enabled: true },
   auto_model_routing: { enabled: false, candidate_models: [] },
-  models: { names: [] },
 };
 
 export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationStoreContractEnv): void {
@@ -77,7 +75,6 @@ export function runConfigurationStoreContractSuite(getEnv: () => ConfigurationSt
       web_search: { enabled: true },
       memory: { enabled: true },
       auto_model_routing: { enabled: false, candidate_models: [] },
-      models: { names: [] },
     };
     expect((await store.getConfiguration('toggle-only'))?.manifest).toEqual(expected);
     expect(await readRawManifest('toggle-only')).toEqual(expected);

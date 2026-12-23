@@ -384,6 +384,33 @@ describe('AgentConfigPanel', () => {
     });
   });
 
+  it('keeps the preload tooltips from capturing pointer events over the toggle', () => {
+    const registrySpec = {
+      ...spec,
+      skills: [{ id: 'agent-skill:acme/team-a/echo:2', name: 'Echo' }],
+    };
+    render(
+      <SlotsProvider>
+        <AgentConfigPanel
+          spec={registrySpec}
+          model={model}
+          {...catalogProps}
+          skillsAvailable
+          instructions={registrySpec.instructions ?? ''}
+          onOpenEditor={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Preload skill Echo' }));
+    expect(screen.getByText('Preload skill').closest('[role="tooltip"]')).toHaveClass('pointer-events-none');
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'Preload skill Echo' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Preload tools for GitHub' }));
+    expect(screen.getByText('Preload tools').closest('[role="tooltip"]')).toHaveClass('pointer-events-none');
+  });
+
   it('leaves keyboard activation of chip controls to the chip', () => {
     const onOpenEditor = vi.fn();
     render(

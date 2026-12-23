@@ -19,6 +19,8 @@ export interface TrueForgeDraftRuntimeExtras {
   isSpecLoading: boolean;
   isSpecSyncing: boolean;
   specError: unknown;
+  /** True when the stored draft spec failed to load, so agentSpec is only the seed. */
+  specLoadFailed: boolean;
   updateAgentSpec: (update: AgentSpecUpdate) => void;
   flushAgentSpec: () => Promise<void>;
   adoptAgentSpec: (request: { agentSpec: AgentSpec; updatedAt?: string }) => void;
@@ -70,6 +72,7 @@ export const EMPTY_DRAFT_EXTRAS: TrueForgeDraftRuntimeExtras = {
   isSpecLoading: false,
   isSpecSyncing: false,
   specError: null,
+  specLoadFailed: false,
   updateAgentSpec: () => {
     throw new Error('Draft agent extras are only available in draft mode.');
   },

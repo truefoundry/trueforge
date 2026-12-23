@@ -348,12 +348,13 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
 export { artifactFilesPrefix, isSafeRelativePath } from './artifacts/artifactPath';
-export type {
-  ArtifactFile,
-  ArtifactPushLimits,
-  IArtifactsProvider,
-  IObjectStore,
-  ObjectStoreEntry,
+export {
+  OBJECT_STORE_ERROR,
+  type ArtifactFile,
+  type ArtifactPushLimits,
+  type IArtifactsProvider,
+  type IObjectStore,
+  type ObjectStoreEntry,
 } from './artifacts/ArtifactsProvider';
 
 // Channels
