@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { withPreviewLinkHandler } from '../filePreview/htmlPreviewLinks.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
@@ -111,8 +112,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
         // Same-origin stays omitted so the page cannot read the chat.
         sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
-        // Appended, not prepended: markup before the doctype would switch the page to quirks mode.
-        srcDoc={`${view.text}<base target="_blank">`}
+        srcDoc={withPreviewLinkHandler(view.text)}
         className="absolute inset-0 h-full w-full border-0 bg-white"
       />
     );

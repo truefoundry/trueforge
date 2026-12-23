@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
+import { withPreviewLinkHandler } from '@/filePreview/htmlPreviewLinks.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,8 +26,7 @@ describe('FilePreviewPanel', () => {
     expect(frame.tagName).toBe('IFRAME');
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
-    // Links open in a new tab, and the base tag trails the page so its doctype still comes first.
-    expect(frame).toHaveAttribute('srcdoc', '<h1>Dashboard</h1><base target="_blank">');
+    expect(frame).toHaveAttribute('srcdoc', withPreviewLinkHandler('<h1>Dashboard</h1>'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
