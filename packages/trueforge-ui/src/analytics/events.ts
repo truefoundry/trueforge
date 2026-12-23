@@ -19,6 +19,7 @@ export const AnalyticsEvents = {
     ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
     ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
     CONNECTORS_SELECT_ALL: 'trueforge.composer.connectors_select_all',
+    SKILLS_SELECT_ALL: 'trueforge.composer.skills_select_all',
   },
 
   Session: {

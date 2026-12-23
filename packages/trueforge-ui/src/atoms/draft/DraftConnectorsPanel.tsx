@@ -7,7 +7,6 @@ import { isSettingsSectionEnabled } from '../../server/serverChrome.js';
 import { useOptionalCatalogServer, useServerCapabilities } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { ConnectorState } from '../../server/types.js';
-import { Checkbox } from '../primitives/Checkbox.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
 import {
   ARTIFACTS_BUILTIN_DESCRIPTION,
@@ -28,6 +27,7 @@ import {
   isUnauthenticatedDcrConnector,
   RowNote,
   SectionHeading,
+  type CatalogBulkToggle,
 } from './DraftCatalogRow.js';
 import type { DraftMount } from './draftMounts.js';
 import { connectorsWithSelectedStubs } from './mcpConnectorStubs.js';
@@ -157,6 +157,14 @@ export function DraftConnectorsPanel({
     );
   };
 
+  const bulkToggle: CatalogBulkToggle | undefined = showBulkAction
+    ? {
+        label: 'Select all connectors',
+        checked: allVisibleSelected,
+        indeterminate: someSelected && !allVisibleSelected,
+        onToggle: handleSelectAll,
+      }
+    : undefined;
   const openSettings = () => {
     onClose();
     shell?.setSettingsOpen(true, 'connectors');
@@ -181,22 +189,6 @@ export function DraftConnectorsPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 py-4">
       <CatalogSearchField value={query} onChange={setQuery} placeholder="Search connectors..." />
-      {showBulkAction ? (
-        <button
-          type="button"
-          role="menuitemcheckbox"
-          aria-label="Select all connectors"
-          aria-checked={allVisibleSelected ? true : someSelected ? 'mixed' : false}
-          className="hover:bg-ghost-button-hover border-border mb-1 flex w-full cursor-pointer items-center gap-2 rounded-md border-b px-2 py-2 text-left"
-          onClick={handleSelectAll}
-        >
-          <span className="text-text-primary flex-1 text-sm font-medium">Select all connectors</span>
-          <span className="text-text-secondary text-xs">
-            {selectedFilteredConnectors.length} of {filteredConnectors.length} selected
-          </span>
-          <Checkbox checked={allVisibleSelected} indeterminate={someSelected && !allVisibleSelected} />
-        </button>
-      ) : null}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {showTrueforgeBuiltin || showWebSearchBuiltin || showArtifactsBuiltin ? (
           <>
@@ -238,13 +230,17 @@ export function DraftConnectorsPanel({
         ) : null}
         {pinnedSelectedConnectors.length > 0 ? (
           <>
-            <SectionHeading label="Selected" count={pinnedSelectedConnectors.length} />
+            <SectionHeading
+              label="Selected"
+              count={pinnedSelectedConnectors.length}
+              bulkToggle={pinnedAvailableConnectors.length === 0 ? bulkToggle : undefined}
+            />
             {pinnedSelectedConnectors.map(renderConnector)}
           </>
         ) : null}
         {pinnedAvailableConnectors.length > 0 ? (
           <>
-            <SectionHeading label="Available" count={pinnedAvailableConnectors.length} />
+            <SectionHeading label="Available" count={pinnedAvailableConnectors.length} bulkToggle={bulkToggle} />
             {pinnedAvailableConnectors.map(renderConnector)}
           </>
         ) : null}

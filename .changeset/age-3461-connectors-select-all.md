@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Add a Select all / Deselect all button to the composer connectors menu.
+Add a Select all checkbox beside the search box in the composer connectors and skills menus.

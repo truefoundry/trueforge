@@ -159,6 +159,31 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     scheduleFlush();
   };
 
+  const setSkillsSelected = ({ skills, selected }: { skills: AgentSkill[]; selected: boolean }) => {
+    const families = new Set(skills.map(skill => skillFamilyId(skill.id)));
+    setLocalSkills(previous =>
+      selected
+        ? [
+            ...previous,
+            ...skills
+              .filter(skill => !previous.some(item => skillFamilyId(item.id) === skillFamilyId(skill.id)))
+              .map(skill => ({ id: skill.id, name: skill.name })),
+          ]
+        : previous.filter(item => !families.has(skillFamilyId(item.id))),
+    );
+    if (selected && skills.length > 0 && capabilities?.sandbox.enabled === true) {
+      updateAgentSpec?.({
+        config: {
+          ...agentSpec?.config,
+          sandbox: { ...agentSpec?.config?.sandbox, enabled: true },
+        },
+      });
+    }
+    track(AnalyticsEvents.Composer.SKILLS_SELECT_ALL, { selected, count: skills.length });
+    dirtyRef.current = true;
+    scheduleFlush();
+  };
+
   const trackMenuItem = (item: string) => {
     track(AnalyticsEvents.Composer.ADD_MENU_ITEM_SELECTED, { item });
   };
@@ -199,7 +224,14 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             label: 'Skills',
             icon: 'scroll-text',
             onSelect: () => trackMenuItem('skills'),
-            submenu: <DraftSkillsPanel selected={selectedSkills} onToggleSkill={toggleSkill} onClose={closeMenu} />,
+            submenu: (
+              <DraftSkillsPanel
+                selected={selectedSkills}
+                onToggleSkill={toggleSkill}
+                onSetSkillsSelected={setSkillsSelected}
+                onClose={closeMenu}
+              />
+            ),
           },
           ...(environmentsCapabilityEnabled
             ? [

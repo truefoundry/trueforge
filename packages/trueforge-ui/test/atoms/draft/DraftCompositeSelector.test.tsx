@@ -242,9 +242,9 @@ describe('DraftCompositeSelector', () => {
     renderSelector({ track });
     openAddMenu();
     openSubmenu(/Connectors/);
-    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' });
+    await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' });
     expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
-    expect(selectAll).toHaveTextContent('1 of 2 selected');
     fireEvent.click(selectAll);
 
     expect(screen.getByRole('menuitemcheckbox', { name: /GitHub/ })).toHaveAttribute('aria-checked', 'true');
@@ -325,10 +325,10 @@ describe('DraftCompositeSelector', () => {
     });
     openAddMenu();
     openSubmenu(/Connectors/);
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' }));
+    await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' }));
     const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' });
     expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
-    expect(selectAll).toHaveTextContent('2 of 3 selected');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -478,6 +478,30 @@ describe('DraftCompositeSelector', () => {
 
     expect(setSettingsOpen).toHaveBeenCalledWith(true, 'connectors');
     expect(screen.queryByRole('menuitem', { name: /Connectors/ })).not.toBeInTheDocument();
+  });
+
+  it('selects and clears every visible skill with Select all', async () => {
+    const track = vi.fn();
+    renderSelector({
+      track,
+      getSkills: async () => [
+        { id: 'research', name: 'Research' },
+        { id: 'writer', name: 'Writer' },
+      ],
+    });
+    openAddMenu();
+    openSubmenu(/Skills/);
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    fireEvent.click(selectAll);
+
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute('aria-checked', 'true');
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SKILLS_SELECT_ALL, { selected: true, count: 2 });
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
   });
 
   it('opens settings from the empty skills state', async () => {

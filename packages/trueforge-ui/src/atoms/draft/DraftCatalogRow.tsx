@@ -12,10 +12,40 @@ import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Checkbox } from '../primitives/Checkbox.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 
-export function SectionHeading({ label, count }: { label: string; count?: number }) {
+export type CatalogBulkToggle = {
+  /** Tooltip and accessible name, for example "Select all connectors". */
+  label: string;
+  checked: boolean;
+  indeterminate: boolean;
+  onToggle: () => void;
+};
+
+export function SectionHeading({
+  label,
+  count,
+  bulkToggle,
+}: {
+  label: string;
+  count?: number;
+  bulkToggle?: CatalogBulkToggle;
+}) {
   return (
-    <div className="text-text-secondary pt-2 pb-1 text-[0.6875rem] font-medium tracking-wide uppercase">
-      {count == null ? label : `${label} (${count})`}
+    <div className="text-text-secondary flex items-center justify-between pt-2 pb-1 pr-2 text-[0.6875rem] font-medium tracking-wide uppercase">
+      <span>{count == null ? label : `${label} (${count})`}</span>
+      {bulkToggle ? (
+        <Tooltip content={bulkToggle.label} side="top">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-label={bulkToggle.label}
+            aria-checked={bulkToggle.checked ? true : bulkToggle.indeterminate ? 'mixed' : false}
+            className="hover:bg-ghost-button-hover -my-1 -mr-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md"
+            onClick={bulkToggle.onToggle}
+          >
+            <Checkbox checked={bulkToggle.checked} indeterminate={bulkToggle.indeterminate} />
+          </button>
+        </Tooltip>
+      ) : null}
     </div>
   );
 }
