@@ -64,9 +64,12 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onSetSkillsSelected,
   const allSelected = filteredSkills.length > 0 && selectedFilteredSkills.length === filteredSkills.length;
   const someSelected = selectedFilteredSkills.length > 0;
 
+  // With nothing addable (skills disabled), every addable skill is vacuously selected, so the click clears mounted ones.
+  const deselecting = someSelected && bulkSelectableSkills.every(s => selectedFamilyIds.has(skillFamilyId(s.id)));
+
   const handleSelectAll = () => {
     onSetSkillsSelected(
-      allSelected
+      deselecting
         ? { skills: selectedFilteredSkills, selected: false }
         : { skills: bulkSelectableSkills, selected: true },
     );

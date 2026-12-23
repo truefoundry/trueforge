@@ -504,6 +504,37 @@ describe('DraftCompositeSelector', () => {
     );
   });
 
+  it('clears mounted skills with Select all when skills are disabled', async () => {
+    agentSpec = { ...agentSpec, skills: [{ id: 'research', name: 'Research' }] };
+    renderSelector({
+      getCapabilities: async () => ({
+        data: {
+          sandbox: { enabled: true, environments: { enabled: true } },
+          skill: { enabled: false, reason: 'Skills are off' },
+          autoModelRouting: { status: 'not_supported' },
+          sessionSharing: tenantSessionSharing,
+        },
+      }),
+      getSkills: async () => [
+        { id: 'research', name: 'Research' },
+        { id: 'writer', name: 'Writer' },
+      ],
+    });
+    openAddMenu();
+    openSubmenu(/Skills/);
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    fireEvent.click(selectAll);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(screen.getByRole('menuitemcheckbox', { name: /Research/ })).toHaveAttribute('aria-checked', 'false');
+    // Nothing can be added while skills are disabled, so the control goes away once the last one is cleared.
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Select all skills' })).not.toBeInTheDocument();
+    expect(updateAgentSpec).toHaveBeenCalledWith({ mcpServers: [{ id: 'slack', name: 'Slack' }], skills: [] });
+  });
+
   it('opens settings from the empty skills state', async () => {
     renderSelector({ getSkills: async () => [] });
     openAddMenu();
