@@ -1,4 +1,4 @@
-import { SessionAttachmentResolver } from '../../../src/core/attachments/SessionAttachmentResolver';
+import { SessionAttachmentResolver } from '../../../src/attachments/SessionAttachmentResolver';
 
 describe('SessionAttachmentResolver', () => {
   const metadata = { size_bytes: 5, content_type: 'text/plain', metadata: { attachment_id: 'a1' } };

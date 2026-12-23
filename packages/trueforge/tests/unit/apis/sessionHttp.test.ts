@@ -1,6 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { AgentSpecSchema, Sessions, type TurnHandle } from '@truefoundry/trueforge-core/agent-session';
-import { sessionAttachmentsPrefix, type IObjectStore } from '@truefoundry/trueforge-core/core';
+import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Transaction } from 'kysely';
 import { createClient } from 'redis';
@@ -13,6 +13,7 @@ import {
   type SessionsRouterDeps,
 } from '../../../src/apis/sessions';
 import { createTurnsRouter } from '../../../src/apis/turns';
+import { sessionAttachmentsPrefix } from '../../../src/attachments/attachmentPath';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import configuration from '../../../src/config';

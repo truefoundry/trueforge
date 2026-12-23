@@ -1,10 +1,15 @@
-import type { IObjectStore, ObjectStoreObject, ObjectStoreObjectMetadata } from '../artifacts/ArtifactsProvider';
+import type {
+  IAttachmentReader,
+  IObjectStore,
+  ObjectStoreObject,
+  ObjectStoreObjectMetadata,
+} from '@truefoundry/trueforge-core/core';
 import { attachmentObjectKey } from './attachmentPath';
 
 type AttachmentReadStore = Pick<IObjectStore, 'headObject' | 'presignGet'>;
 
 /** Reads attachments only from the tenant and session fixed at construction. */
-export class SessionAttachmentResolver {
+export class SessionAttachmentResolver implements IAttachmentReader {
   readonly #objectStore: AttachmentReadStore;
   readonly #tenantId: string;
   readonly #sessionId: string;

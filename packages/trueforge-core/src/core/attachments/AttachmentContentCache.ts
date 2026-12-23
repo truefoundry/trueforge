@@ -1,7 +1,13 @@
 import { type ObjectStoreObject, ObjectStoreObjectTooLargeError } from '../artifacts/ArtifactsProvider';
-import type { SessionAttachmentResolver } from './SessionAttachmentResolver';
 
-type AttachmentObjectReader = Pick<SessionAttachmentResolver, 'getObject'>;
+/** Attachment reads already bound by the host to one session. */
+export interface IAttachmentReader {
+  /** Undefined when the attachment does not exist; rejects when it is larger than `max_bytes`. */
+  getObject(input: { attachment_id: string; max_bytes: number }): Promise<ObjectStoreObject | undefined>;
+  getDownloadUrl(input: { attachment_id: string }): Promise<string>;
+}
+
+type AttachmentObjectReader = Pick<IAttachmentReader, 'getObject'>;
 
 /**
  * Keeps attachment bytes for one execution, serializing first reads so concurrent

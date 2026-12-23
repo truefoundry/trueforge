@@ -82,9 +82,6 @@ export class S3ObjectStore implements IObjectStore {
         new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }),
       );
       const metadata = objectMetadata(response);
-      if (metadata.size_bytes > max_bytes) {
-        throw new ObjectStoreObjectTooLargeError({ size_bytes: metadata.size_bytes, max_bytes });
-      }
       if (response.Body === undefined) {
         throw new Error('Object-store response did not include a body');
       }

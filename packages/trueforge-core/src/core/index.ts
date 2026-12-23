@@ -243,7 +243,7 @@ export type {
 } from './observability/operationMetrics';
 
 // Errors / utils
-export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
+export { AgentHarnessError, InvalidFileInputError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
 export {
@@ -369,15 +369,7 @@ export type {
 
 // Attachments
 export { AttachmentContentCache } from './attachments/AttachmentContentCache';
-export {
-  attachmentObjectKey,
-  isSafeObjectKeySegment,
-  sanitizeFilename,
-  sessionAttachmentsPrefix,
-} from './attachments/attachmentPath';
-export { decodeFileDataUri } from './attachments/dataUri';
-export type { DecodedDataUri } from './attachments/dataUri';
-export { SessionAttachmentResolver } from './attachments/SessionAttachmentResolver';
+export type { IAttachmentReader } from './attachments/AttachmentContentCache';
 
 // Channels
 export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';

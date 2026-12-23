@@ -50,8 +50,6 @@ import type {
 import {
   AgentHarnessError,
   AttachmentContentCache,
-  attachmentObjectKey,
-  decodeFileDataUri,
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
@@ -61,8 +59,6 @@ import {
   rawSandboxId,
   redisKey,
   SandboxError,
-  sanitizeFilename,
-  SessionAttachmentResolver,
   VercelAILLM,
   withTimeout,
 } from '@truefoundry/trueforge-core/core';
@@ -87,6 +83,9 @@ import {
   resolveTurnArtifactsProvider,
   type ArtifactResolvedUserMessage,
 } from '../artifacts/turnArtifacts';
+import { attachmentObjectKey, sanitizeFilename } from '../attachments/attachmentPath';
+import { decodeFileDataUri } from '../attachments/dataUri';
+import { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';

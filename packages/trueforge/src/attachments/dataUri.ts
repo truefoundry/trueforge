@@ -1,6 +1,6 @@
-import { InvalidFileInputError } from '../errors';
+import { InvalidFileInputError } from '@truefoundry/trueforge-core/core';
 
-export interface DecodedDataUri {
+interface DecodedDataUri {
   body: Uint8Array;
   mime_type: string;
 }

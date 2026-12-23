@@ -1,5 +1,5 @@
 import { ulid } from 'ulid';
-import type { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
+import type { IAttachmentReader } from '../attachments/AttachmentContentCache';
 import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,
@@ -182,7 +182,7 @@ export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
   artifactToolsMounted: boolean,
-  attachmentResolver?: SessionAttachmentResolver,
+  attachmentResolver?: IAttachmentReader,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined, attachmentErrors: [] };

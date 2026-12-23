@@ -7,7 +7,7 @@ import {
   type CreateTurnUserMessage,
   type TurnStreamingEvent,
 } from '@truefoundry/trueforge-core/agent-session';
-import { attachmentObjectKey, type IObjectStore } from '@truefoundry/trueforge-core/core';
+import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Kysely } from 'kysely';
 import { createHash } from 'node:crypto';
@@ -30,6 +30,7 @@ import {
   prepareStoredAttachments,
   turnStreamId,
 } from '../../../src/apis/turns';
+import { attachmentObjectKey } from '../../../src/attachments/attachmentPath';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';

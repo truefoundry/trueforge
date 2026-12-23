@@ -1,7 +1,6 @@
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import type { AttachmentContentCache } from '../attachments/AttachmentContentCache';
-import type { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
+import type { AttachmentContentCache, IAttachmentReader } from '../attachments/AttachmentContentCache';
 import type { AgentCapability, CapabilityState, JsonValue } from '../capabilities/AgentCapability';
 import type { RegisteredPassthroughEvent, WithRegisteredPassthrough } from '../events/PassthroughEvents';
 import {
@@ -250,7 +249,7 @@ export interface AgentThreadConstructorInput {
   /** Restores a wait on `user.mcp_auth_continue` when the thread is rebuilt from a snapshot. */
   pendingMCPAuth?: boolean | undefined;
   sandbox?: HarnessSandbox | undefined;
-  attachmentResolver?: SessionAttachmentResolver | undefined;
+  attachmentResolver?: IAttachmentReader | undefined;
   attachmentContentCache?: AttachmentContentCache | undefined;
   capabilities?: readonly AgentCapability[] | undefined;
   /**

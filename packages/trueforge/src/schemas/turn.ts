@@ -1,7 +1,7 @@
 /** Server-only turn wire schemas (SSE resume / cancel / list). Core turn schemas live in agent-session. */
 import { z } from '@hono/zod-openapi';
 import { SessionEventSchema, TokenPaginationSchema, TurnSchema } from '@truefoundry/trueforge-core/agent-session';
-import { isSafeObjectKeySegment } from '@truefoundry/trueforge-core/core';
+import { isSafeObjectKeySegment } from '../attachments/attachmentPath';
 import { EventsPageLimitQuerySchema, PAGE_LIMIT, parseCommaSeparatedQuery } from './common';
 
 export { CreateTurnRequestSchema, TurnSchema } from '@truefoundry/trueforge-core/agent-session';
