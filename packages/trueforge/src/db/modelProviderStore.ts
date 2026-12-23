@@ -13,6 +13,8 @@ export interface ModelProviderRecord {
   manifest: ModelProviderManifest;
   /** TrueFoundry only: selected model names the gateway no longer offers. */
   unavailable_models?: string[];
+  /** TrueFoundry only: the token this request invokes the gateway with. Never stored or returned by the API. */
+  gateway_token?: string;
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */

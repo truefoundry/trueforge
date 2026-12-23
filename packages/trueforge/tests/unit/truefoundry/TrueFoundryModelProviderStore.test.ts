@@ -4,6 +4,7 @@ import type { AgentRecord } from '../../../src/db/agentStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
+import { getModelDetails } from '../../../src/runtime/sessionResources';
 import { ACTOR_AUTHORIZATION_HEADER, createTrueFoundryRequestContext } from '../../../src/truefoundry/accessToken';
 import { X_TFY_CONVERSATION_ID, X_TFY_METADATA } from '../../../src/truefoundry/gatewayMetadata';
 import { TrueFoundryModelProviderStore } from '../../../src/truefoundry/TrueFoundryModelProviderStore';
@@ -70,9 +71,12 @@ describe('TrueFoundryModelProviderStore authorization', () => {
     expect(provider?.manifest).toMatchObject({
       type: 'truefoundry',
       base_url: 'https://gateway.example',
-      auth: { api_key: CALLER_TOKEN },
     });
+    expect(provider?.manifest).not.toHaveProperty('auth');
     expect(provider?.manifest).not.toHaveProperty('headers');
+    expect(provider?.gateway_token).toBe(CALLER_TOKEN);
+    const { providerConfig } = await getModelDetails({ tenant_id: TENANT, name: 'openai-main/gpt-4', store });
+    expect(providerConfig.apiKey).toBe(CALLER_TOKEN);
 
     if (provider === undefined) {
       throw new Error('expected a provider');
@@ -91,7 +95,7 @@ describe('TrueFoundryModelProviderStore authorization', () => {
     expect(client.vendToken).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the subject token as api_key and sends no actor header when exchanged', async () => {
+  it('uses the subject token as the gateway token and sends no actor header when exchanged', async () => {
     const client = {
       listProviderIntegrations: jest.fn().mockResolvedValue([
         {
@@ -121,7 +125,7 @@ describe('TrueFoundryModelProviderStore authorization', () => {
 
     const provider = await store.getProvider({ tenant_id: TENANT, name: 'openai-main', model_name: 'gpt-4' });
     expect(client.listProviderIntegrations).toHaveBeenCalledWith(expect.objectContaining({ accessToken: ACTOR_TOKEN }));
-    expect(provider?.manifest).toMatchObject({ auth: { api_key: SUBJECT_TOKEN } });
+    expect(provider?.gateway_token).toBe(SUBJECT_TOKEN);
     if (provider === undefined) {
       throw new Error('expected a provider');
     }

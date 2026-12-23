@@ -5,32 +5,11 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .model_properties_input import ModelPropertiesInput
 from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
 class TrueFoundryConfiguredModelInput(UncheckedBaseModel):
-    canonical_model: typing.Optional[str] = pydantic.Field(default=None)
-    """
-    Provider-neutral model id, e.g. "openai/gpt-5-4-mini".
-    """
-
-    model_id: str = pydantic.Field()
-    """
-    Upstream, provider-specific identifier sent to the provider API.
-    """
-
     name: TrueFoundryGatewayName
-    properties: ModelPropertiesInput
-    unavailable: typing.Optional[bool] = pydantic.Field(default=None)
-    """
-    Set by the server; ignored on writes.
-    """
-
-    warning: typing.Optional[str] = pydantic.Field(default=None)
-    """
-    Set by the server; ignored on writes.
-    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

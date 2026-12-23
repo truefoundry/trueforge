@@ -350,8 +350,8 @@ describe('createModelProviderCatalog writes', () => {
     assert.equal(requests.length, 1);
     assert.deepEqual(requests[0]?.body, {
       manifest: [
-        { type: 'truefoundry', name: 'a', models: [{ model_id: 'a/m', name: 'm', properties: {} }] },
-        { type: 'truefoundry', name: 'b', models: [{ model_id: 'b/n', name: 'n', properties: {} }] },
+        { type: 'truefoundry', name: 'a', models: [{ name: 'm' }] },
+        { type: 'truefoundry', name: 'b', models: [{ name: 'n' }] },
       ],
     });
   });

@@ -115,9 +115,9 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
           type: 'truefoundry',
           name: record.manifest.name,
           base_url: gateway.gatewayUrl,
-          auth: { api_key: gateway.accessToken },
           models,
         },
+        gateway_token: gateway.accessToken,
         ...(unavailableModels.length > 0 ? { unavailable_models: unavailableModels } : {}),
       };
     });
@@ -272,12 +272,8 @@ function toRecords(input: {
   return groupModelsByAccount(input.models).map(([accountName, models]) => ({
     tenant_id: input.tenant_id,
     name: accountName,
-    manifest: toManifest({
-      accountName,
-      models,
-      gatewayUrl: input.gatewayUrl,
-      accessToken: input.accessToken,
-    }),
+    manifest: toManifest({ accountName, models, gatewayUrl: input.gatewayUrl }),
+    gateway_token: input.accessToken,
     created_at: now,
     updated_at: now,
   }));
@@ -318,13 +314,11 @@ function toManifest(input: {
   accountName: string;
   models: TrueFoundryEnabledModel[];
   gatewayUrl: string;
-  accessToken: string;
 }): ModelProviderManifest {
   return {
     type: 'truefoundry',
     name: input.accountName,
     base_url: input.gatewayUrl,
-    auth: { api_key: input.accessToken },
     models: input.models.map(model => ({
       name: model.modelName,
       model_id: `${model.accountName}/${model.modelName}`,

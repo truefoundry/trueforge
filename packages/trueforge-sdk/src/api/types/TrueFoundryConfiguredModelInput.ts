@@ -3,14 +3,5 @@
 import type * as TrueForge from "../index.js";
 
 export interface TrueFoundryConfiguredModelInput {
-    /** Provider-neutral model id, e.g. "openai/gpt-5-4-mini". */
-    canonicalModel?: string;
-    /** Upstream, provider-specific identifier sent to the provider API. */
-    modelId: string;
     name: TrueForge.TrueFoundryGatewayName;
-    properties: TrueForge.ModelPropertiesInput;
-    /** Set by the server; ignored on writes. */
-    unavailable?: boolean;
-    /** Set by the server; ignored on writes. */
-    warning?: string;
 }

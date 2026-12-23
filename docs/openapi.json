@@ -7538,37 +7538,13 @@
         "type": "object"
       },
       "TrueFoundryConfiguredModelInput": {
-        "additionalProperties": false,
         "properties": {
-          "canonical_model": {
-            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
-            "minLength": 1,
-            "type": "string"
-          },
-          "model_id": {
-            "description": "Upstream, provider-specific identifier sent to the provider API.",
-            "minLength": 1,
-            "type": "string"
-          },
           "name": {
             "$ref": "#/components/schemas/TrueFoundryGatewayName"
-          },
-          "properties": {
-            "$ref": "#/components/schemas/ModelPropertiesInput"
-          },
-          "unavailable": {
-            "description": "Set by the server; ignored on writes.",
-            "type": "boolean"
-          },
-          "warning": {
-            "description": "Set by the server; ignored on writes.",
-            "type": "string"
           }
         },
         "required": [
-          "model_id",
-          "name",
-          "properties"
+          "name"
         ],
         "type": "object"
       },
@@ -7613,16 +7589,7 @@
         "type": "object"
       },
       "TrueFoundryModelProviderInput": {
-        "additionalProperties": false,
         "properties": {
-          "auth": {
-            "$ref": "#/components/schemas/ModelProviderAuth"
-          },
-          "base_url": {
-            "description": "Base URL of the TrueFoundry AI gateway the models are invoked against.",
-            "format": "uri",
-            "type": "string"
-          },
           "models": {
             "description": "Models selected from this gateway account (at least one).",
             "items": {
@@ -7642,18 +7609,15 @@
           }
         },
         "required": [
-          "models",
           "type",
-          "name"
+          "name",
+          "models"
         ],
         "type": "object"
       },
       "TrueFoundryModelProviderOutput": {
         "additionalProperties": false,
         "properties": {
-          "auth": {
-            "$ref": "#/components/schemas/ModelProviderAuth"
-          },
           "base_url": {
             "description": "Base URL of the TrueFoundry AI gateway the models are invoked against.",
             "format": "uri",
@@ -7677,9 +7641,9 @@
           }
         },
         "required": [
-          "models",
           "type",
-          "name"
+          "name",
+          "models"
         ],
         "type": "object"
       },

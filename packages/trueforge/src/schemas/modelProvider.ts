@@ -19,8 +19,8 @@ export const ReasoningEffortSchema = z.enum(SUPPORTED_REASONING_EFFORTS).openapi
 
 export type ReasoningEffort = z.infer<typeof ReasoningEffortSchema>;
 
-// Where a type has two versions, `Input` is what a client sends and `Output` is what the API returns: the same fields
-// plus the ones only the server sets (`auto_routing`, `warning`, `unavailable`).
+// Where a type has two versions, `Input` is what a client sends and `Output` is what the API returns, which includes
+// what only the server knows (such as `auto_routing`, `warning` and `unavailable`).
 const modelPropertyFields = {
   context_length: z.number().int().positive().optional().describe('Maximum context window size in tokens.'),
   max_output_tokens: z.number().int().positive().optional().describe('Maximum output tokens the model can generate.'),
@@ -126,10 +126,9 @@ export const ConfiguredModelInputSchema = z
   .strict()
   .openapi('ConfiguredModelInput');
 
-/** A gateway model: a configured model named the way the gateway spells it. */
-export const TrueFoundryConfiguredModelInputSchema = z
-  .object({ ...ConfiguredModelInputSchema.shape, name: TrueFoundryGatewayNameSchema })
-  .strict()
+/** A gateway model is selected by name alone. Not strict, so anything else a client sends is stripped. */
+const TrueFoundryConfiguredModelInputSchema = z
+  .object({ name: TrueFoundryGatewayNameSchema })
   .openapi('TrueFoundryConfiguredModelInput');
 
 /** A model as the catalog offers it. Its name is loose because gateway names are. */
@@ -158,10 +157,13 @@ export const ConfiguredModelOutputSchema = z
   .openapi('ConfiguredModelOutput');
 
 /** Adds issues when two models share a `model_id` or a `name`. */
-export function refineUniqueModels(models: { model_id: string; name: string }[], ctx: z.RefinementCtx): void {
+export function refineUniqueModels(models: { model_id?: string; name: string }[], ctx: z.RefinementCtx): void {
   uniqueNames(models, ctx);
   const seenModelIds = new Set<string>();
   for (const model of models) {
+    if (model.model_id === undefined) {
+      continue;
+    }
     if (seenModelIds.has(model.model_id)) {
       ctx.addIssue({
         code: 'custom',
@@ -252,20 +254,19 @@ const AlibabaModelProviderInputSchema = wellKnownProviderSchema({
 }).openapi('AlibabaModelProviderInput');
 
 /**
- * TrueFoundry gateway provider account. Stored rows hold only `name` and selected `models`;
- * `base_url` and `auth` are populated from the gateway at read time and never persisted.
+ * TrueFoundry gateway provider account: a client only picks models. `base_url` and each model's details come from the
+ * gateway at read time, and models are invoked with the request's own token. Not strict, so a provider that was read
+ * can be sent straight back.
  */
-const TrueFoundryModelProviderInputSchema = ModelProviderManifestBaseSchema.extend({
-  type: z.literal('truefoundry'),
-  name: TrueFoundryGatewayNameSchema,
-  models: z
-    .array(TrueFoundryConfiguredModelInputSchema)
-    .min(1)
-    .describe('Models selected from this gateway account (at least one).'),
-  base_url: z.url().optional().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
-  auth: ModelProviderAuthSchema.optional(),
-})
-  .strict()
+const TrueFoundryModelProviderInputSchema = z
+  .object({
+    type: z.literal('truefoundry'),
+    name: TrueFoundryGatewayNameSchema,
+    models: z
+      .array(TrueFoundryConfiguredModelInputSchema)
+      .min(1)
+      .describe('Models selected from this gateway account (at least one).'),
+  })
   .openapi('TrueFoundryModelProviderInput');
 
 /** The one type a caller names, because only it supplies its own endpoint. */
@@ -279,7 +280,7 @@ const CustomModelProviderInputSchema = ModelProviderManifestBaseSchema.extend({
   .openapi('CustomModelProviderInput');
 
 export function refineModelProviderManifest(
-  manifest: { models: { model_id: string; name: string }[] },
+  manifest: { models: { model_id?: string; name: string }[] },
   ctx: z.RefinementCtx,
 ): void {
   refineUniqueModels(manifest.models, ctx);
@@ -346,7 +347,12 @@ export const ModelProviderManifestOutputSchema = z
       .strict()
       .openapi('AlibabaModelProviderOutput'),
     z
-      .object({ ...TrueFoundryModelProviderInputSchema.shape, ...outputModels })
+      .object({
+        type: z.literal('truefoundry'),
+        name: TrueFoundryGatewayNameSchema,
+        base_url: z.url().optional().describe('Base URL of the TrueFoundry AI gateway the models are invoked against.'),
+        ...outputModels,
+      })
       .strict()
       .openapi('TrueFoundryModelProviderOutput'),
     z
@@ -357,8 +363,20 @@ export const ModelProviderManifestOutputSchema = z
   .openapi('ModelProviderManifestOutput');
 
 /** The row's key: `custom` and `truefoundry` carry a name of their own. */
-export function modelProviderName(provider: ModelProviderManifest): ResourceName {
+export function modelProviderName(provider: ModelProviderManifest | ModelProviderManifestInput): ResourceName {
   return provider.type === 'custom' || provider.type === 'truefoundry' ? provider.name : provider.type;
+}
+
+/** A request's provider in the server's shape. A TrueFoundry selection names its models and nothing else. */
+export function toModelProviderManifest(input: ModelProviderManifestInput): ModelProviderManifest {
+  if (input.type !== 'truefoundry') {
+    return input;
+  }
+  return {
+    type: input.type,
+    name: input.name,
+    models: input.models.map(({ name }) => ({ name, model_id: `${input.name}/${name}`, properties: {} })),
+  };
 }
 
 /** Settings wire item: identity column plus nested manifest. */
@@ -433,8 +451,11 @@ export const ListAvailableModelsResponseSchema = z
   })
   .openapi('ListAvailableModelsResponse');
 
+type ModelProviderManifestInput = z.infer<typeof ModelProviderManifestInputSchema>;
 /** The provider document as the server handles and stores it. */
-export type ModelProviderManifest = z.infer<typeof ModelProviderManifestInputSchema>;
+export type ModelProviderManifest =
+  | Exclude<ModelProviderManifestInput, { type: 'truefoundry' }>
+  | { type: 'truefoundry'; name: string; base_url?: string | undefined; models: ConfiguredModelInput[] };
 export type ConfiguredModelInput = z.infer<typeof ConfiguredModelInputSchema>;
 export type ConfiguredModelOutput = z.infer<typeof ConfiguredModelOutputSchema>;
 export type ConfiguredModelProvider = z.infer<typeof ConfiguredModelProviderSchema>;

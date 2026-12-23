@@ -3,9 +3,6 @@
 import type * as TrueForge from "../index.js";
 
 export interface TrueFoundryModelProviderInput {
-    auth?: TrueForge.ModelProviderAuth;
-    /** Base URL of the TrueFoundry AI gateway the models are invoked against. */
-    baseUrl?: string;
     /** Models selected from this gateway account (at least one). */
     models: TrueForge.TrueFoundryConfiguredModelInput[];
     name: TrueForge.TrueFoundryGatewayName;

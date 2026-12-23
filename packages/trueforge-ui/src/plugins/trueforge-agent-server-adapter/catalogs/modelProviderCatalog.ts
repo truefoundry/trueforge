@@ -96,7 +96,7 @@ export function toHarnessModelProvider(req: {
 }): TrueForgeApi.ModelProviderManifestInput {
   const models = req.models.map(toHarnessModelEntry);
   if (req.type === 'truefoundry') {
-    return { type: 'truefoundry', name: req.name, models };
+    return { type: 'truefoundry', name: req.name, models: models.map(({ name }) => ({ name })) };
   }
   if (!isProviderType(req.type)) {
     throw new Error(`Unsupported model provider type: ${req.type}`);
@@ -163,7 +163,8 @@ export function createModelProviderCatalog(
         throw new Error(`Model provider "${req.id}" not found`);
       }
       // A blank key keeps the stored one: its redacted value tells the API to leave it alone.
-      const apiKey = req.apiKey.trim() || (existing.manifest.auth?.apiKey ?? '');
+      const storedKey = 'auth' in existing.manifest ? existing.manifest.auth?.apiKey : undefined;
+      const apiKey = req.apiKey.trim() || (storedKey ?? '');
       const edited = toHarnessModelProvider({ ...req, name: req.id, apiKey });
       const body = await client.settings.modelProviders.createOrUpdate({
         manifest: listed.data.map(provider => (provider === existing ? edited : provider.manifest)),

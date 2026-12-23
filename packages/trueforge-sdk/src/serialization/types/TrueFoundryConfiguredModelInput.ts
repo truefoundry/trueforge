@@ -3,28 +3,17 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ModelPropertiesInput } from "./ModelPropertiesInput.js";
 import { TrueFoundryGatewayName } from "./TrueFoundryGatewayName.js";
 
 export const TrueFoundryConfiguredModelInput: core.serialization.ObjectSchema<
     serializers.TrueFoundryConfiguredModelInput.Raw,
     TrueForge.TrueFoundryConfiguredModelInput
 > = core.serialization.object({
-    canonicalModel: core.serialization.property("canonical_model", core.serialization.string().optional()),
-    modelId: core.serialization.property("model_id", core.serialization.string()),
     name: TrueFoundryGatewayName,
-    properties: ModelPropertiesInput,
-    unavailable: core.serialization.boolean().optional(),
-    warning: core.serialization.string().optional(),
 });
 
 export declare namespace TrueFoundryConfiguredModelInput {
     export interface Raw {
-        canonical_model?: string | null;
-        model_id: string;
         name: TrueFoundryGatewayName.Raw;
-        properties: ModelPropertiesInput.Raw;
-        unavailable?: boolean | null;
-        warning?: string | null;
     }
 }

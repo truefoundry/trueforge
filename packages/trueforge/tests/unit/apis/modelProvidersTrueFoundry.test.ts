@@ -8,6 +8,7 @@ import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { DEFAULT_CONFIGURATION_MANIFEST } from '../../../src/schemas/configuration';
+import { ListModelProvidersResponseSchema } from '../../../src/schemas/modelProvider';
 import { createTrueFoundryRequestContext } from '../../../src/truefoundry/accessToken';
 import { TrueFoundryModelProviderStore } from '../../../src/truefoundry/TrueFoundryModelProviderStore';
 import type { TrueFoundryServiceFoundryServerClient } from '../../../src/truefoundry/TrueFoundryServiceFoundryServerClient';
@@ -381,6 +382,34 @@ describe('TrueFoundry model provider responses and gateway calls', () => {
     const body = JSON.stringify(await (await router.request('/')).json());
     expect(body.match(/"unavailable"/g)).toHaveLength(1);
     expect(body.match(/"warning"/g)).toHaveLength(1);
+  });
+
+  it('the listed providers can be sent back unchanged', async () => {
+    const { router, inner } = await createRouter({ candidateModels: [], storedModels: ['gpt-4', UNAVAILABLE_MODEL] });
+    const before = (await inner.listProviders({ tenant_id: TENANT })).map(row => row.manifest);
+    const listed = ListModelProvidersResponseSchema.parse(await (await router.request('/')).json());
+    expect(listed.data[0]?.manifest).not.toHaveProperty('auth');
+
+    const response = await router.request(
+      '/',
+      jsonInit(
+        'PUT',
+        listed.data.map(({ manifest }) => manifest),
+      ),
+    );
+
+    expect(await response.json()).toEqual(listed);
+    expect(response.status).toBe(200);
+    expect((await inner.listProviders({ tenant_id: TENANT })).map(row => row.manifest)).toEqual(before);
+  });
+
+  it('PUT needs only the account and model names', async () => {
+    const { router, inner } = await createRouter({ candidateModels: [] });
+    const manifest = [{ type: 'truefoundry', name: OTHER_ACCOUNT, models: [{ name: 'claude' }] }];
+
+    expect((await router.request('/', jsonInit('PUT', manifest))).status).toBe(200);
+    const [row] = await inner.listProviders({ tenant_id: TENANT });
+    expect(row?.manifest.models).toEqual([claude]);
   });
 
   it('a catalog model can be sent back as it was read', async () => {

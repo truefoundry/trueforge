@@ -25,6 +25,7 @@ import {
 import { describeAutoRouting } from '../runtime/autoModelRouting';
 import {
   modelProviderName,
+  toModelProviderManifest,
   type ConfiguredModelInput,
   type ConfiguredModelOutput,
   type ConfiguredModelProvider,
@@ -43,7 +44,7 @@ export interface ModelProvidersRouterDeps<TTransaction> {
 }
 
 function redactModelProvider(manifest: ModelProviderManifest): ModelProviderManifest {
-  if (manifest.auth === undefined) {
+  if (!('auth' in manifest) || manifest.auth === undefined) {
     return manifest;
   }
   return {
@@ -276,7 +277,8 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
 
   const createHandler: RouteHandler<typeof createModelProviderRoute> = async c => {
     const store = deps.resolveModelProviderStore(c);
-    const { manifest: provider }: CreateModelProviderRequest = c.req.valid('json');
+    const body: CreateModelProviderRequest = c.req.valid('json');
+    const provider = toModelProviderManifest(body.manifest);
     const { tenant_id } = deps.resolveRequestContext(c);
     const name = modelProviderName(provider);
     const added = qualifiedModelNames({ name, manifest: provider });
@@ -321,7 +323,8 @@ export function createModelProvidersRouter<TTransaction>(deps: ModelProvidersRou
 
   const putHandler: RouteHandler<typeof putModelProviderRoute> = async c => {
     const store = deps.resolveModelProviderStore(c);
-    const { manifest: manifests }: UpdateModelProviderRequest = c.req.valid('json');
+    const body: UpdateModelProviderRequest = c.req.valid('json');
+    const manifests = body.manifest.map(toModelProviderManifest);
     const { tenant_id } = deps.resolveRequestContext(c);
     const requestedByName = new Map(manifests.map(manifest => [modelProviderName(manifest), manifest]));
     const next = [...requestedByName].flatMap(([name, manifest]) => qualifiedModelNames({ name, manifest }));
