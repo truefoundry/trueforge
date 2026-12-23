@@ -35,7 +35,7 @@ describe('materializeAttachments', () => {
           ],
         },
       ],
-      cache: { getObject },
+      resolver: { getObject },
       onUnavailable,
     });
 
@@ -72,7 +72,7 @@ describe('materializeAttachments', () => {
           ],
         },
       ],
-      cache: { getObject: () => Promise.resolve(undefined) },
+      resolver: { getObject: () => Promise.resolve(undefined) },
       onUnavailable,
     });
 

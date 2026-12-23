@@ -356,11 +356,9 @@ export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifa
 export { artifactFilesPrefix, isSafeRelativePath } from './artifacts/artifactPath';
 export {
   OBJECT_STORE_ERROR,
-  ObjectStoreObjectTooLargeError,
   type ArtifactFile,
   type ArtifactPushLimits,
   type IArtifactsProvider,
-  type IAttachmentContentCache,
   type IAttachmentReader,
   type IObjectStore,
   type ObjectStoreEntry,

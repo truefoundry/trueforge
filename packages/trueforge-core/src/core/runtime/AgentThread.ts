@@ -1,6 +1,6 @@
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat';
 import type { Logger } from 'winston';
-import type { IAttachmentContentCache, IAttachmentReader } from '../artifacts/ArtifactsProvider';
+import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
 import type { AgentCapability, CapabilityState } from '../capabilities/AgentCapability';
 import type {
   AgentContextProcessorOutput,
@@ -529,7 +529,6 @@ export class AgentThread {
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
   private readonly attachmentResolver: IAttachmentReader | undefined;
-  private readonly attachmentContentCache: IAttachmentContentCache | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 
@@ -563,8 +562,6 @@ export class AgentThread {
     this.pendingMCPAuth = input.pendingMCPAuth ?? false;
     this.sandbox = input.sandbox;
     this.attachmentResolver = input.attachmentResolver;
-    this.attachmentContentCache = input.attachmentContentCache;
-
     const capabilities = input.capabilities ?? [];
     this.systemToolSets = capabilities.flatMap(c => c.systemToolSets ?? []);
     this.preLLMContextProcessors = capabilities.flatMap(c => c.preLLMProcessors ?? []);
@@ -1068,7 +1065,7 @@ export class AgentThread {
     const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
     const materializedContext = await materializeAttachments({
       messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
-      cache: this.attachmentContentCache,
+      resolver: this.attachmentResolver,
       onUnavailable: ({ attachment_id, error }) => {
         this.logger.warn('Attachment could not be materialized for the model', {
           attachment_id,

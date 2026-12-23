@@ -19,7 +19,7 @@ describe('SessionAttachmentResolver', () => {
     });
 
     await expect(resolver.getMetadata({ attachment_id: 'a1' })).resolves.toEqual(metadata);
-    await expect(resolver.getObject({ attachment_id: 'a1', max_bytes: 10 })).resolves.toEqual({
+    await expect(resolver.getObject({ attachment_id: 'a1' })).resolves.toEqual({
       ...metadata,
       body,
     });
@@ -27,7 +27,7 @@ describe('SessionAttachmentResolver', () => {
 
     expect(headObject).toHaveBeenCalledWith({ relative_path: 'attachments/t1/s1/a1' });
     expect(presignGet.mock.calls).toEqual([
-      [{ relative_path: 'attachments/t1/s1/a1', download: true, max_bytes: 10 }],
+      [{ relative_path: 'attachments/t1/s1/a1', download: true }],
       [{ relative_path: 'attachments/t1/s1/a1' }],
     ]);
   });

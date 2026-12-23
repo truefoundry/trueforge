@@ -82,10 +82,9 @@ import {
   resolveTurnArtifactsProvider,
   type ArtifactResolvedUserMessage,
 } from '../artifacts/turnArtifacts';
-import { AttachmentContentCache } from '../attachments/AttachmentContentCache';
 import { attachmentObjectKey, sanitizeFilename } from '../attachments/attachmentPath';
 import { decodeFileDataUri } from '../attachments/dataUri';
-import { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
+import { ATTACHMENT_TRANSFER_CONCURRENCY, SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
@@ -153,8 +152,6 @@ import { canReadAgentBoundResource, canReadSession } from './agentAccess';
 const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this session';
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
 const MAX_OWNERSHIP_ATTEMPTS = 3;
-const MAX_ATTACHMENT_CACHE_BYTES = 25 * 1024 * 1024;
-const ATTACHMENT_UPLOAD_CONCURRENCY = 3;
 const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 // This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
 const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
@@ -232,7 +229,7 @@ async function uploadStoredFiles(input: {
     }
   };
   const results = await Promise.allSettled(
-    Array.from({ length: Math.min(ATTACHMENT_UPLOAD_CONCURRENCY, input.files.length) }, uploadNext),
+    Array.from({ length: Math.min(ATTACHMENT_TRANSFER_CONCURRENCY, input.files.length) }, uploadNext),
   );
   for (const result of results) {
     if (result.status === 'rejected') {
@@ -653,7 +650,6 @@ function createTurnResolver(deps: {
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
   attachmentResolver: SessionAttachmentResolver | undefined;
-  attachmentContentCache: AttachmentContentCache | undefined;
   channelAdapter: IChannelAdapter | undefined;
 }): TurnResourceResolver {
   const {
@@ -675,7 +671,6 @@ function createTurnResolver(deps: {
     trueforgeMcp,
     artifactsProvider,
     attachmentResolver,
-    attachmentContentCache,
     channelAdapter,
   } = deps;
   const tenant_id = session.tenant_id;
@@ -684,7 +679,6 @@ function createTurnResolver(deps: {
   return new TurnResourceResolver({
     modelRouting,
     attachmentResolver,
-    attachmentContentCache,
     llm: async name => {
       const resolved = await getModelDetails({
         tenant_id,
@@ -1080,13 +1074,6 @@ async function prepareTurnExecution<TTransaction>(input: {
           tenant_id: input.session.tenant_id,
           session_id: input.session.session_id,
         });
-  const attachmentContentCache =
-    attachmentResolver === undefined
-      ? undefined
-      : new AttachmentContentCache({
-          resolver: attachmentResolver,
-          max_bytes: MAX_ATTACHMENT_CACHE_BYTES,
-        });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -1112,7 +1099,6 @@ async function prepareTurnExecution<TTransaction>(input: {
     trueforgeMcp,
     artifactsProvider,
     attachmentResolver,
-    attachmentContentCache,
     channelAdapter,
   });
   let executionTimer: NodeJS.Timeout | undefined;

@@ -13,7 +13,6 @@ import {
   type ObjectStoreEntry,
   type ObjectStoreGetInput,
   type ObjectStoreObjectMetadata,
-  ObjectStoreObjectTooLargeError,
   type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
@@ -90,10 +89,7 @@ export class S3ObjectStore implements IObjectStore {
     return response === undefined ? undefined : objectMetadata(response);
   }
 
-  async #download({ relative_path, max_bytes }: { relative_path: string; max_bytes: number }) {
-    if (!Number.isSafeInteger(max_bytes) || max_bytes < 0) {
-      throw new RangeError('max_bytes must be a non-negative safe integer');
-    }
+  async #download({ relative_path }: { relative_path: string }) {
     const response = await labelS3Error(
       undefinedIfNotFound(
         this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
@@ -107,9 +103,6 @@ export class S3ObjectStore implements IObjectStore {
       throw new Error(`${OBJECT_STORE_ERROR}: response did not include a body`);
     }
     const body = await labelS3Error(response.Body.transformToByteArray());
-    if (body.byteLength > max_bytes) {
-      throw new ObjectStoreObjectTooLargeError({ size_bytes: body.byteLength, max_bytes });
-    }
     return { ...metadata, body };
   }
 

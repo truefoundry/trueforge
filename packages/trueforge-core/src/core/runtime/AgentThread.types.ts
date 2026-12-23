@@ -1,6 +1,6 @@
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import type { IAttachmentContentCache, IAttachmentReader } from '../artifacts/ArtifactsProvider';
+import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
 import type { AgentCapability, CapabilityState, JsonValue } from '../capabilities/AgentCapability';
 import type { RegisteredPassthroughEvent, WithRegisteredPassthrough } from '../events/PassthroughEvents';
 import {
@@ -250,7 +250,6 @@ export interface AgentThreadConstructorInput {
   pendingMCPAuth?: boolean | undefined;
   sandbox?: HarnessSandbox | undefined;
   attachmentResolver?: IAttachmentReader | undefined;
-  attachmentContentCache?: IAttachmentContentCache | undefined;
   capabilities?: readonly AgentCapability[] | undefined;
   /**
    * Previous turn's capability_state for hydration. Optional — omit on first

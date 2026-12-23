@@ -24,9 +24,10 @@ export interface ObjectStorePutInput {
   metadata?: Record<string, string> | undefined;
 }
 
-export type ObjectStoreGetInput =
-  | { relative_path: string; download?: false | undefined }
-  | { relative_path: string; download: true; max_bytes: number };
+export interface ObjectStoreGetInput {
+  relative_path: string;
+  download?: boolean | undefined;
+}
 
 export interface ObjectStoreObjectMetadata {
   size_bytes: number;
@@ -36,13 +37,6 @@ export interface ObjectStoreObjectMetadata {
 
 export interface ObjectStoreObject extends ObjectStoreObjectMetadata {
   body: Uint8Array;
-}
-
-export class ObjectStoreObjectTooLargeError extends Error {
-  constructor({ size_bytes, max_bytes }: { size_bytes: number; max_bytes: number }) {
-    super(`Object is ${String(size_bytes)} bytes, exceeding the ${String(max_bytes)} byte limit`);
-    this.name = 'ObjectStoreObjectTooLargeError';
-  }
 }
 
 /** Starts the message of every object store failure. Production alerts count log lines with this text. */
@@ -69,14 +63,13 @@ export interface IObjectStore {
   deleteObjects(input: { prefix: string }): Promise<void>;
 }
 
-/** Attachment access already bound by the host to one session. */
+/** Attachment access already bound by the host to one session, shared by all threads of one execution. */
 export interface IAttachmentReader {
   getDownloadUrl(input: { attachment_id: string }): Promise<string>;
-}
-
-/** Attachment bytes shared by all threads of one execution; the host bounds the total size. */
-export interface IAttachmentContentCache {
-  /** Undefined when the attachment does not exist; rejects when it does not fit the host's limit. */
+  /**
+   * Undefined when the attachment does not exist; rejects when it cannot be read. Called before every model
+   * call, so the host should cache.
+   */
   getObject(input: { attachment_id: string }): Promise<ObjectStoreObject | undefined>;
 }
 
