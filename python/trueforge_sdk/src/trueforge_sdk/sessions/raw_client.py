@@ -591,7 +591,7 @@ class RawSessionsClient:
             Download URLs keyed by attachment id.
         """
         _response = self._client_wrapper.httpx_client.request(
-            f"api/v1/sessions/{encode_path_param(session_id)}/attachments/content",
+            f"api/v1/sessions/{encode_path_param(session_id)}/attachments",
             method="GET",
             params={
                 "attachment_ids": attachment_ids,
@@ -2597,7 +2597,7 @@ class AsyncRawSessionsClient:
             Download URLs keyed by attachment id.
         """
         _response = await self._client_wrapper.httpx_client.request(
-            f"api/v1/sessions/{encode_path_param(session_id)}/attachments/content",
+            f"api/v1/sessions/{encode_path_param(session_id)}/attachments",
             method="GET",
             params={
                 "attachment_ids": attachment_ids,

@@ -655,7 +655,7 @@ describe("SessionsClient", () => {
 
         server
             .mockEndpoint()
-            .get("/api/v1/sessions/session_id/attachments/content")
+            .get("/api/v1/sessions/session_id/attachments")
             .respondWith()
             .statusCode(200)
             .jsonBody(rawResponseBody)
@@ -679,7 +679,7 @@ describe("SessionsClient", () => {
 
         server
             .mockEndpoint()
-            .get("/api/v1/sessions/session_id/attachments/content")
+            .get("/api/v1/sessions/session_id/attachments")
             .respondWith()
             .statusCode(400)
             .jsonBody(rawResponseBody)
@@ -700,7 +700,7 @@ describe("SessionsClient", () => {
 
         server
             .mockEndpoint()
-            .get("/api/v1/sessions/session_id/attachments/content")
+            .get("/api/v1/sessions/session_id/attachments")
             .respondWith()
             .statusCode(403)
             .jsonBody(rawResponseBody)
@@ -721,7 +721,7 @@ describe("SessionsClient", () => {
 
         server
             .mockEndpoint()
-            .get("/api/v1/sessions/session_id/attachments/content")
+            .get("/api/v1/sessions/session_id/attachments")
             .respondWith()
             .statusCode(404)
             .jsonBody(rawResponseBody)

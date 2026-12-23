@@ -331,7 +331,7 @@ export const listSessionArtifactsRoute = createRoute({
 
 export const getAttachmentUrlsRoute = createRoute({
   method: 'get',
-  path: '/{session_id}/attachments/content',
+  path: '/{session_id}/attachments',
   tags: [OpenApiTag.AGENT_SESSIONS],
   summary: 'Get attachment download URLs',
   description:

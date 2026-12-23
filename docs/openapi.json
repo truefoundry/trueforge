@@ -13056,7 +13056,7 @@
         "x-fern-sdk-method-name": "list_artifacts"
       }
     },
-    "/api/v1/sessions/{session_id}/attachments/content": {
+    "/api/v1/sessions/{session_id}/attachments": {
       "get": {
         "description": "Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.",
         "parameters": [

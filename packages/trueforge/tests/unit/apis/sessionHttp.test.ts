@@ -252,7 +252,7 @@ describe('sessions HTTP agent binding', () => {
     const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
     const { data: session } = GetSessionResponseSchema.parse(await created.json());
 
-    const path = `/${session.id}/attachments/content?attachment_ids=`;
+    const path = `/${session.id}/attachments?attachment_ids=`;
     const key = { tenant_id: 'default', session_id: session.id };
 
     const response = await app.request(`${path}photo.png,report.pdf`);
@@ -671,7 +671,7 @@ describe('sessions HTTP agent binding', () => {
       ['/other-user-session/cancel', { method: 'POST' }],
       ['/other-user-session/events', undefined],
       ['/other-user-session/artifacts', undefined],
-      ['/other-user-session/attachments/content?attachment_ids=att-1', undefined],
+      ['/other-user-session/attachments?attachment_ids=att-1', undefined],
       [
         '/other-user-session/turns/any-turn/events',
         jsonInit('POST', {
