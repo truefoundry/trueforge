@@ -320,8 +320,9 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
-    // A nested prompt (link confirm) owns Escape; closing the preview would drop the user's place.
-    if (event.target instanceof Element && event.target.closest('dialog') != null) {
+    // A nested prompt (link confirm) owns Escape; a dialog that wraps the preview does not.
+    const nestedDialog = event.target instanceof Element ? event.target.closest('dialog') : null;
+    if (nestedDialog != null && event.currentTarget.contains(nestedDialog)) {
       event.stopPropagation();
       return;
     }

@@ -75,7 +75,6 @@ export function ExternalUrlConfirmProvider({ children }: { children: ReactNode }
   const requestLinkConfirm = useCallback((url: string) => {
     // A prompt already on screen keeps its URL, so a later preview message cannot swap the destination.
     setPending(current => current ?? { kind: 'link', url });
-    setDontAskAgain(false);
   }, []);
 
   const requestImageConfirm = useCallback((url: string) => {

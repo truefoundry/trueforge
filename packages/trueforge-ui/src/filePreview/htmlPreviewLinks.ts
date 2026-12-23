@@ -4,15 +4,26 @@
  */
 function linkScript(appOrigin: string): string {
   return `<script>(function () {
-  function onClick(event) {
-    if (event.button > 1) return; // right click
-    var link = event.composedPath().find(function (node) {
+  var pendingHash = null;
+  function findLink(event) {
+    return event.composedPath().find(function (node) {
       return node.localName === 'a' && node.hasAttribute('href');
     });
+  }
+  function finishHash() {
+    if (pendingHash == null) return;
+    var pending = pendingHash;
+    pendingHash = null;
+    pending.restore();
+    // Jump only when the page left the click uncanceled, including onclick return false.
+    if (!pending.canceled()) location.replace(location.href.split('#')[0] + pending.href);
+  }
+  function onClickCapture(event) {
+    if (event.button > 1) return; // right click
+    var link = findLink(event);
     if (!link) return;
     var href = link.getAttribute('href').trim();
     // Followed normally, a # link would load the app here, because the preview borrows the app's base address.
-    // Jump only after the page's handlers, so a canceled placeholder (href="#") stays put.
     if (href.charAt(0) === '#') {
       var pageCanceled = false;
       var prevent = event.preventDefault.bind(event);
@@ -20,17 +31,45 @@ function linkScript(appOrigin: string): string {
         pageCanceled = true;
         prevent();
       };
+      var returnValueDesc = Object.getOwnPropertyDescriptor(Event.prototype, 'returnValue');
+      if (returnValueDesc != null && returnValueDesc.set != null) {
+        Object.defineProperty(event, 'returnValue', {
+          configurable: true,
+          get: function () {
+            return returnValueDesc.get.call(event);
+          },
+          set: function (value) {
+            if (value === false) pageCanceled = true;
+            returnValueDesc.set.call(event, value);
+          },
+        });
+      }
+      var previousOnClick = link.onclick;
+      link.onclick = function (clickEvent) {
+        var result = previousOnClick == null ? undefined : previousOnClick.call(this, clickEvent);
+        if (result === false) pageCanceled = true;
+        return result;
+      };
       prevent();
-      queueMicrotask(function () {
-        if (!pageCanceled) location.replace(location.href.split('#')[0] + href);
-      });
+      pendingHash = {
+        href: href,
+        canceled: function () {
+          return pageCanceled;
+        },
+        restore: function () {
+          link.onclick = previousOnClick;
+        },
+      };
+      setTimeout(finishHash, 0);
       return;
     }
     event.preventDefault();
     parent.postMessage({ previewLink: href }, ${JSON.stringify(appOrigin)});
   }
-  window.addEventListener('click', onClick, true);
-  window.addEventListener('auxclick', onClick, true); // middle click
+  window.addEventListener('click', onClickCapture, true);
+  window.addEventListener('auxclick', onClickCapture, true); // middle click
+  window.addEventListener('click', finishHash);
+  window.addEventListener('auxclick', finishHash);
 })();</script>`;
 }
 

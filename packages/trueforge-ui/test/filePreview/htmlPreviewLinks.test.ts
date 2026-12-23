@@ -56,25 +56,44 @@ describe('withPreviewLinkHandler', () => {
     expect(post).toHaveBeenCalledOnce();
   });
 
-  it.each(['#costs', '#caf%C3%A9'])('jumps to %s inside the page instead of sending it', async href => {
+  it.each(['#costs', '#caf%C3%A9'])('jumps to %s inside the page instead of sending it', href => {
     const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
     const historyLength = window.history.length;
 
     expect(click(addLink(href)).defaultPrevented).toBe(true);
-    await Promise.resolve();
     expect(window.location.hash).toBe(href);
     expect(window.history.length).toBe(historyLength);
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('leaves a canceled hash placeholder where it is', async () => {
+  it.each([
+    [
+      'preventDefault',
+      (link: HTMLAnchorElement) => {
+        link.addEventListener('click', event => event.preventDefault());
+      },
+    ],
+    [
+      'returnValue',
+      (link: HTMLAnchorElement) => {
+        link.addEventListener('click', event => {
+          event.returnValue = false;
+        });
+      },
+    ],
+    [
+      'onclick returning false',
+      (link: HTMLAnchorElement) => {
+        link.onclick = () => false;
+      },
+    ],
+  ])('leaves a hash placeholder canceled with %s where it is', (_name, cancel) => {
     const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
     const link = addLink('#');
-    link.addEventListener('click', event => event.preventDefault());
+    cancel(link);
     const before = window.location.href;
 
     click(link);
-    await Promise.resolve();
 
     expect(window.location.href).toBe(before);
     expect(post).not.toHaveBeenCalled();

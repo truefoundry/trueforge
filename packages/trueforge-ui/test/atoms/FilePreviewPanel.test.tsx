@@ -97,6 +97,17 @@ describe('FilePreviewPanel', () => {
 
     expect(screen.getByTestId('aui-external-url-confirm-url')).toHaveTextContent('https://example.com/docs');
     expect(screen.queryByText('https://evil.example/phish')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { previewLink: 'https://evil.example/phish' },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
   });
 
   it('dismisses the link confirm on Escape without closing the preview', () => {
@@ -306,6 +317,26 @@ describe('FilePreviewPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onExitFullPage).toHaveBeenCalledTimes(2);
+  });
+
+  it('still leaves full page on Escape when the preview is inside a dialog', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const onExitFullPage = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="dashboard.html"
+        placement="full"
+        view={{ status: 'text', text: 'hello' }}
+        onClose={vi.fn()}
+        onExitFullPage={onExitFullPage}
+        fullPagePortalTarget={host}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('complementary', { name: 'Preview of dashboard.html' }), { key: 'Escape' });
+    expect(onExitFullPage).toHaveBeenCalledOnce();
+    host.remove();
   });
 
   it('shows the folder files beside a hint, with no download or reload until a file is open', () => {
