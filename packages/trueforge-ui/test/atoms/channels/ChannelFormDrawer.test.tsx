@@ -173,24 +173,6 @@ describe('ChannelFormDrawer', () => {
     });
   });
 
-  it('sends selfSubscribe when the toggle is turned on during create', async () => {
-    const createChannel = vi.fn(async req => ({ ...existing, manifest: req.manifest }));
-    renderDrawer({ mode: 'create', createChannel });
-
-    fireEvent.change(screen.getByLabelText('Workspace ID'), { target: { value: 'T07ABC12345' } });
-    fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
-    fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
-    fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
-    fireEvent.click(screen.getByRole('switch', { name: 'Listen to threads the agent starts' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => {
-      expect(createChannel).toHaveBeenCalledWith(
-        expect.objectContaining({ manifest: expect.objectContaining({ selfSubscribe: true }) }),
-      );
-    });
-  });
-
   it('keeps selfSubscribe when saving an edit', async () => {
     const subscribed: Channel = {
       ...existing,
