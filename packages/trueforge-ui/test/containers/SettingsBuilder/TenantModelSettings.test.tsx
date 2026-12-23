@@ -135,7 +135,8 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     expect(screen.queryByRole('button', { name: 'Remove sonnet' })).toBeNull();
     expect(screen.getByText('acct')).toBeInTheDocument();
     expect(screen.getByText('other')).toBeInTheDocument();
-    expect(getModels).toHaveBeenCalled();
+    // The resolved listing only feeds Auto, so it is not fetched while the Auto switch is off.
+    expect(getModels).not.toHaveBeenCalled();
     expect(listModelProviders).toHaveBeenCalled();
   });
 
@@ -182,7 +183,9 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
     (await autoSwitch()).click();
 
-    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled();
+    // The rows stay visible while the listing loads; their switches enable once the tiers arrive.
+    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
     expect(screen.getByRole('switch', { name: 'Use other/mini in Auto' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull();
 
@@ -528,6 +531,8 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       expect(turnOn).toBeDisabled();
       expect(updateConfiguration).not.toHaveBeenCalled();
 
+      // Turning Auto on is what loads the tiers, so the switches enable once the listing arrives.
+      await waitFor(() => expect(screen.getByRole('switch', { name: `Use ${covering[0]} in Auto` })).toBeEnabled());
       for (const name of covering) fireEvent.click(screen.getByRole('switch', { name: `Use ${name} in Auto` }));
       expect(screen.getByText('4 of 10 selected')).toBeInTheDocument();
       expect(turnOn).toBeEnabled();
