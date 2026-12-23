@@ -26,6 +26,9 @@ class TestPointerEvent extends MouseEvent {
 describe('ZoomPanViewport', () => {
   beforeAll(() => {
     vi.stubGlobal('PointerEvent', TestPointerEvent);
+    // jsdom has no layout, and the viewport hides content until its frame has a size.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
   });
 
   it('zooms with the controls, clamps to the max, and resets', () => {

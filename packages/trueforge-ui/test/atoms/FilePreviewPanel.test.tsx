@@ -18,6 +18,9 @@ class LoadedImage {
 describe('FilePreviewPanel', () => {
   beforeEach(() => {
     vi.stubGlobal('Image', LoadedImage);
+    // jsdom has no layout, and the viewport hides content until its frame has a size.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
   });
 
   it('renders html in a sandboxed frame and closes from the header', () => {

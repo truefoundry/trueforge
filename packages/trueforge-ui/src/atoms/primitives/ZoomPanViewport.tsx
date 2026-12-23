@@ -70,10 +70,11 @@ export function ZoomPanViewport({
     return () => observer.disconnect();
   }, []);
 
-  const fitScale =
-    frameSize && frameSize.width > 0 && frameSize.height > 0
-      ? Math.min(1, frameSize.width / contentSize.width, frameSize.height / contentSize.height)
-      : 1;
+  // A frame inside a not-yet-opened dialog measures 0x0, so content stays hidden until a real size arrives.
+  const measured = frameSize !== null && frameSize.width > 0 && frameSize.height > 0;
+  const fitScale = measured
+    ? Math.min(1, frameSize.width / contentSize.width, frameSize.height / contentSize.height)
+    : 1;
 
   // Zooming keeps the point under `anchor` (relative to the frame center) fixed on screen.
   const zoomBy = useCallback(
@@ -163,6 +164,7 @@ export function ZoomPanViewport({
           height: contentSize.height,
           marginLeft: -contentSize.width / 2,
           marginTop: -contentSize.height / 2,
+          visibility: measured ? 'visible' : 'hidden',
           transform: `translate(${view.x}px, ${view.y}px) scale(${scale})`,
         }}
       >
