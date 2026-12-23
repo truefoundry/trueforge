@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
-import { HTML_LINK_BRIDGE_MESSAGE_TYPE } from '@/filePreview/htmlLinkBridge.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -24,11 +23,10 @@ describe('FilePreviewPanel', () => {
 
     const frame = screen.getByTitle('dashboard.html');
     expect(frame.tagName).toBe('IFRAME');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
-    expect(frame.getAttribute('sandbox')).not.toContain('allow-popups');
+    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
-    expect(frame.getAttribute('srcdoc')).toContain('<h1>Dashboard</h1>');
-    expect(frame.getAttribute('srcdoc')).toContain(HTML_LINK_BRIDGE_MESSAGE_TYPE);
+    // Links open in a new tab, and the base tag trails the page so its doctype still comes first.
+    expect(frame).toHaveAttribute('srcdoc', '<h1>Dashboard</h1><base target="_blank">');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
@@ -254,88 +252,10 @@ describe('FilePreviewPanel', () => {
     const frame = screen.getByTitle('Site/index.html');
     expect(tree).toBeVisible();
     expect(frame.getAttribute('srcdoc')).toContain('<h1>Home</h1>');
-    expect(frame.getAttribute('srcdoc')).toContain(HTML_LINK_BRIDGE_MESSAGE_TYPE);
     expect(tree.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('Select a file to preview')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download Site/index.html' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload preview' })).toBeInTheDocument();
-  });
-
-  it('opens http(s) and mailto links from the html frame without changing the sandbox', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    render(
-      <FilePreviewPanel
-        name="dashboard.html"
-        placement="side"
-        view={{ status: 'html', text: '<a href="https://example.com">Docs</a>' }}
-        onClose={vi.fn()}
-        onDownload={vi.fn()}
-      />,
-    );
-
-    const frame = screen.getByTitle('dashboard.html');
-    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
-    expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
-    expect(frame.getAttribute('srcdoc')).toContain(JSON.stringify(window.location.origin));
-    expect(frame.getAttribute('srcdoc')).not.toContain(',"*"');
-
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { type: HTML_LINK_BRIDGE_MESSAGE_TYPE, href: 'https://example.com/docs' },
-        source: frame.contentWindow,
-      }),
-    );
-    expect(open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer');
-
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { type: HTML_LINK_BRIDGE_MESSAGE_TYPE, href: 'mailto:dev@example.com' },
-        source: frame.contentWindow,
-      }),
-    );
-    expect(open).toHaveBeenCalledWith('mailto:dev@example.com', '_blank', 'noopener,noreferrer');
-  });
-
-  it('ignores html frame messages that are not from the preview window or are unsafe', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    render(
-      <FilePreviewPanel
-        name="dashboard.html"
-        placement="side"
-        view={{ status: 'html', text: '<h1>Dashboard</h1>' }}
-        onClose={vi.fn()}
-        onDownload={vi.fn()}
-      />,
-    );
-
-    const frame = screen.getByTitle('dashboard.html');
-    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
-
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { type: HTML_LINK_BRIDGE_MESSAGE_TYPE, href: 'https://evil.example' },
-        source: window,
-      }),
-    );
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { type: HTML_LINK_BRIDGE_MESSAGE_TYPE, href: 'javascript:alert(1)' },
-        source: frame.contentWindow,
-      }),
-    );
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { type: HTML_LINK_BRIDGE_MESSAGE_TYPE, href: 'page2.html' },
-        source: frame.contentWindow,
-      }),
-    );
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { href: 'https://example.com' },
-        source: frame.contentWindow,
-      }),
-    );
-    expect(open).not.toHaveBeenCalled();
   });
 
   it('hides the file list when maximized on an open file, but not before one is picked', () => {
