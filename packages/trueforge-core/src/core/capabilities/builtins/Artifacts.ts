@@ -115,7 +115,7 @@ function pushArtifactToolDescription(limits: IArtifactsProvider['limits']): stri
     'Save a sandbox file or directory as an artifact the user can open and share: a new artifact, or an update to an existing one. Returns the artifact id and name.',
     '- The Agent must call this only after the sandbox files are final, never in parallel with commands that change them.',
     '- To create, omit artifact_id and set name; to update, set artifact_id.',
-    '- Other agents may edit a shared artifact. To update, the Agent must first pull it unless it pulled or pushed it in the last 3 turns, then reapply its edits to the pulled copy.',
+    '- Other agents may edit a shared artifact. To update, the Agent must first pull it unless it pulled or pushed it in the last 3 turns, then reapply only its own edits to the pulled copy, not its old files.',
     `- At most ${String(limits.max_files)} files and ${String(limits.max_total_bytes)} bytes in total; empty files are rejected, symlinks and special files are skipped, and a path containing a symlink is rejected.`,
     '- For a directory, set entry_point to the main file the user sees first.',
     "- A new artifact is private to the user until they share it from the artifact's Share menu.",
