@@ -1,6 +1,6 @@
 import type { TurnStreamData } from './server/events.js';
 import { EVENT_TYPE } from './server/events.js';
-import type { AgentChatServer, CreateTurnUserMessageContent, PreviousTurnIdInput } from './server/types.js';
+import type { AgentChatServer, PreviousTurnIdInput, UserMessageContent } from './server/types.js';
 
 import { streamTurnEvents } from './convertTurnMessages.js';
 import { earliestOpenModelMessageId, PeerThreadFoldState } from './foldPeerThreads.js';
@@ -11,7 +11,7 @@ import {
 } from './turnStreamUpdate.js';
 
 export interface StreamTurnOptions {
-  userMessage?: CreateTurnUserMessageContent;
+  userMessage?: UserMessageContent;
   /**
    * Branch anchor for createTurn. Omit for `"auto"`. Pass `"none"` for a fresh
    * root turn.

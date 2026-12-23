@@ -16,8 +16,6 @@ import { readSessionIsCreateAgent } from '../../atoms/lib/sessionCreateAgent.js'
 import type {
   AgentChatServer,
   CreateSessionRequest,
-  CreateTurnUserMessage,
-  CreateTurnUserMessageContent,
   ListResult,
   Model,
   Session,
@@ -25,6 +23,7 @@ import type {
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
+  UserMessage,
   UserMessageContent,
 } from '../../server/types.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
@@ -173,13 +172,12 @@ function sequenceNumberFromSseId(id: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function toHarnessContent(
-  content: CreateTurnUserMessageContent,
-): TrueForgeApi.CreateTurnSessionsStreamRequestInputItemContent {
+function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnSessionsStreamRequestInputItemContent {
   if (typeof content === 'string') return content;
   return content.map(part => {
     if (part.type === 'text') return part;
-    // When resending an edited turn the part carries the stored name; the server sets it, so only the id is sent.
+    // When a turn is edited or rerun, artifacts and stored files still carry their display details.
+    // The server looks those up itself, so only the id is sent.
     if (part.type === 'artifact') return { type: 'artifact', artifactId: part.artifactId };
     if (part.dataType === 'attachment_ref') {
       return { type: 'file', dataType: 'attachment_ref', attachmentId: part.attachmentId };
@@ -192,7 +190,7 @@ function toHarnessContent(
   });
 }
 
-function toHarnessInput(input: CreateTurnUserMessage[]): HarnessCreateTurnInput {
+function toHarnessInput(input: UserMessage[]): HarnessCreateTurnInput {
   return input.map(item => ({ ...item, content: toHarnessContent(item.content) }));
 }
 
@@ -287,7 +285,7 @@ export function createHarnessChatServer(
       headers,
     }: {
       sessionId: string;
-      input: CreateTurnUserMessage[];
+      input: UserMessage[];
       previousTurnId?: string;
       headers?: Record<string, string>;
     }) {

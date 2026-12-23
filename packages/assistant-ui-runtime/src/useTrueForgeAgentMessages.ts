@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  CreateTurnUserMessage,
-  CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
   TurnStateCancelled,
   UserMcpAuthContinueInputEvent,
+  UserMessageContent,
   UserToolApprovalInputEvent,
   UserToolApprovalPolicyInputEvent,
   UserToolResponseInputEvent,
@@ -80,7 +79,7 @@ export interface UseTrueForgeAgentMessagesOptions {
 }
 
 export interface SendTurnOptions {
-  userMessage: CreateTurnUserMessageContent;
+  userMessage: UserMessageContent;
   previousTurnId?: string | null;
   /** Invoked only when the user turn fails before the gateway registers it. */
   onPreTurnFailure?: () => void;
@@ -142,7 +141,7 @@ interface RunStreamOptions {
   reconnect: RunStreamReconnect;
 }
 
-function buildUserTurnInput(content: CreateTurnUserMessageContent): CreateTurnUserMessage {
+function buildUserTurnInput(content: UserMessageContent): TurnInputItem {
   return { type: EVENT_TYPE.USER_MESSAGE, content };
 }
 
@@ -493,10 +492,7 @@ async function resolveActiveSessionId(
   return remoteId;
 }
 
-function resolveTurnInput(
-  snapshot: SessionSnapshot,
-  turnId: string,
-): TurnInputItem[] | CreateTurnUserMessage[] | undefined {
+function resolveTurnInput(snapshot: SessionSnapshot, turnId: string): TurnInputItem[] | undefined {
   const turnRecord = snapshot.turns.find(turn => turn.id === turnId);
   if (turnRecord?.input != null) {
     return turnRecord.input;
@@ -1573,7 +1569,7 @@ export function useTrueForgeAgentMessages({
   }, [markResumeUnavailable, runStream, server, sessionId]);
 
   const branchFromTurn = useCallback(
-    async (turnId: string, userMessage: CreateTurnUserMessageContent) => {
+    async (turnId: string, userMessage: UserMessageContent) => {
       let committed: SessionSnapshot;
       let previousTurnId: string;
       let rewound: SessionSnapshot;

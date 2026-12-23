@@ -15,8 +15,6 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
-  CreateTurnUserMessage,
-  CreateTurnUserMessageContent,
   FileContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
@@ -971,7 +969,7 @@ function storedFileToAttachment(
 /** Projects gateway turn input onto an assistant-ui user message (text + attachments). */
 export function buildUserMessageFromTurnInput(
   turnId: string,
-  input: Turn['input'] | CreateTurnUserMessage[],
+  input: Turn['input'],
   createdAt: string | Date,
   options?: ProjectSessionMessagesOptions,
 ): ThreadMessage {
@@ -1002,7 +1000,7 @@ export function buildUserMessageFromTurnInput(
         case 'file':
           if (part.dataType !== 'attachment_ref') {
             attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
-          } else if ('name' in part) {
+          } else {
             attachments.push(
               storedFileToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
             );
@@ -2042,9 +2040,8 @@ export function getTurnMessageContent(message: AppendMessage): string {
   return text;
 }
 
-type UserMessageContentItem = Exclude<CreateTurnUserMessageContent, string>[number];
+type UserMessageContentItem = Exclude<UserMessageContent, string>[number];
 type TextContent = Extract<UserMessageContentItem, { type: 'text' }>;
-type StoredUserMessageContentItem = Exclude<UserMessageContent, string>[number];
 
 function toFileDataUri(data: string, mimeType: string): string {
   // FileContent expects a data URI (`data:<mime>;base64,<payload>`).
@@ -2071,7 +2068,7 @@ type ArtifactContent = Extract<UserMessageContentItem, { type: 'artifact' }>;
  * attachments as SDK `FileContent` / artifact parts. Mirrors how assistant-ui
  * surfaces attachment content on `message.attachments[].content`.
  */
-export function buildUserMessageContent(message: AppendMessage): CreateTurnUserMessageContent {
+export function buildUserMessageContent(message: AppendMessage): UserMessageContent {
   const items: UserMessageContentItem[] = [];
 
   for (const part of message.content) {
@@ -2135,7 +2132,7 @@ export function buildUserMessageContent(message: AppendMessage): CreateTurnUserM
 }
 
 /** Derives display text from gateway user-message content (drops file parts). */
-export function userMessageContentToText(content: UserMessageContent | CreateTurnUserMessageContent): string {
+export function userMessageContentToText(content: UserMessageContent): string {
   if (typeof content === 'string') {
     return content;
   }
@@ -2165,22 +2162,13 @@ export function extractEditedText(message: AppendMessage): string {
 }
 
 /** Original gateway user-message content from a turn record (for reset). */
-export function extractTurnUserMessageContent(
-  input: (TurnInputItem | CreateTurnUserMessage)[] | undefined,
-): CreateTurnUserMessageContent {
+export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined): UserMessageContent {
   for (const item of input ?? []) {
     if (item.type === EVENT_TYPE.USER_MESSAGE) {
-      return typeof item.content === 'string' ? item.content : item.content.map(toCreateTurnContentPart);
+      return item.content;
     }
   }
   return '';
-}
-
-function toCreateTurnContentPart(part: StoredUserMessageContentItem | UserMessageContentItem): UserMessageContentItem {
-  if (part.type === 'file' && part.dataType === 'attachment_ref') {
-    return { type: 'file', dataType: 'attachment_ref', attachmentId: part.attachmentId };
-  }
-  return part;
 }
 
 /**
@@ -2190,7 +2178,7 @@ function toCreateTurnContentPart(part: StoredUserMessageContentItem | UserMessag
 export function buildEditedUserMessageContent(
   editedText: string,
   originalInput: TurnInputItem[] | undefined,
-): CreateTurnUserMessageContent {
+): UserMessageContent {
   const attachedParts: UserMessageContentItem[] = [];
   for (const item of originalInput ?? []) {
     if (item.type !== EVENT_TYPE.USER_MESSAGE) {
@@ -2202,7 +2190,7 @@ export function buildEditedUserMessageContent(
     }
     for (const part of content) {
       if (part.type === 'file' || part.type === 'artifact') {
-        attachedParts.push(toCreateTurnContentPart(part));
+        attachedParts.push(part);
       }
     }
   }

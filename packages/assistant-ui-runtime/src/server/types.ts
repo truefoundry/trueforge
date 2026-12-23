@@ -359,12 +359,6 @@ export interface StoredFileContent {
   mimeType: string;
   sizeBytes: number;
 }
-/** Reuses a stored file on edit or rerun; the server fills in the name, type, and size. */
-export interface StoredFileReferenceContent {
-  type: 'file';
-  dataType: 'attachment_ref';
-  attachmentId: string;
-}
 /** Where to download a stored file; `id` is the `attachmentId` of its `StoredFileContent`. */
 export interface SessionAttachment {
   id: string;
@@ -372,19 +366,11 @@ export interface SessionAttachment {
   s3Url: string;
 }
 
-export type UserMessageContent =
-  string | (TextContent | FileContent | StoredFileContent | StoredFileReferenceContent | ArtifactContent)[];
-export type CreateTurnUserMessageContent =
-  string | (TextContent | FileContent | StoredFileReferenceContent | ArtifactContent)[];
+export type UserMessageContent = string | (TextContent | FileContent | StoredFileContent | ArtifactContent)[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;
   content: UserMessageContent;
-}
-
-export interface CreateTurnUserMessage {
-  type: typeof EVENT_TYPE.USER_MESSAGE;
-  content: CreateTurnUserMessageContent;
 }
 
 export type ApprovalDecision =
@@ -504,7 +490,7 @@ export interface Turn {
 
 export interface CreateTurnRequest {
   sessionId: string;
-  input: CreateTurnUserMessage[];
+  input: UserMessage[];
   previousTurnId?: PreviousTurnIdInput;
   abortSignal?: AbortSignal;
   headers?: Record<string, string>;

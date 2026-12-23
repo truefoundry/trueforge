@@ -10,7 +10,6 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
-  CreateTurnUserMessage,
   ApprovalDecision as ServerApprovalDecision,
   ToolApprovalPolicyAllowSession,
   ToolApprovalRequiredEvent,
@@ -30,10 +29,7 @@ export interface StoredApprovalDecision {
   reason?: string;
 }
 
-type TurnInput = Turn['input'] | CreateTurnUserMessage[];
-interface TurnWithInput {
-  input?: TurnInput | undefined;
-}
+type TurnWithInput = Pick<Turn, 'input'>;
 
 export interface RespondToToolApprovalOptions {
   approvalId: string;
@@ -276,7 +272,7 @@ export function mergeDecidedApprovalsIntoContent(
   return applyApprovalDecisionsToContent(incoming, decided);
 }
 
-export function extractToolApprovalsFromTurnInput(input: TurnInput | undefined): UserToolApprovalInputEvent[] {
+export function extractToolApprovalsFromTurnInput(input: Turn['input'] | undefined): UserToolApprovalInputEvent[] {
   const events: UserToolApprovalInputEvent[] = [];
   for (const item of input ?? []) {
     if (item.type === EVENT_TYPE.USER_TOOL_APPROVAL) {

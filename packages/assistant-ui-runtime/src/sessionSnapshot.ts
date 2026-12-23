@@ -1,11 +1,10 @@
 import type {
-  CreateTurnUserMessage,
-  CreateTurnUserMessageContent,
   McpAuthRequiredEvent,
   SessionEventItem,
   Turn,
   TurnCreatedEvent,
   TurnDoneEvent,
+  UserMessageContent,
 } from './server/index.js';
 import { TURN_STATUS } from './server/index.js';
 
@@ -54,9 +53,7 @@ export interface SessionHistoryPagination {
 }
 
 /** Turn metadata retained for cross-turn projection and subsequent required-action replay. */
-export type SessionTurnRecord = Pick<Turn, 'id' | 'createdAt' | 'state'> & {
-  /** Stored server input, or ID-only create input while a local turn is pending. */
-  input?: Turn['input'] | CreateTurnUserMessage[] | undefined;
+export type SessionTurnRecord = Pick<Turn, 'id' | 'createdAt' | 'state' | 'input'> & {
   /** Denormalized from `input` for user/assistant interleaving during projection. */
   userText?: string | undefined;
   /** Root-thread `model.message` ids ingested with this turn (for per-group projection). */
@@ -90,7 +87,7 @@ export interface ActiveStreamState {
 export interface PendingUserMessage {
   turnId: string;
   /** Gateway user.message content (text-only string or text/file parts). */
-  content: CreateTurnUserMessageContent;
+  content: UserMessageContent;
   createdAt: Date;
 }
 
