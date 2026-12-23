@@ -566,7 +566,8 @@ export function useTrueForgeAgentMessages({
   const lazilyCreatedSessionIdRef = useRef<string | undefined>(undefined);
   const initialLoadStartedForRef = useRef<string | undefined>(undefined);
   const skipInitialPromotionLoadForRef = useRef<string | undefined>(undefined);
-  // Counted, not a flag: an edit starts a branch and then a send, and the sync must wait for both.
+  // Counted, not a flag: an edit runs sendTurn inside branchFromTurn, so a flag cleared by the
+  // inner call would let the sync run while the outer call is still going.
   const clientTurnDepthRef = useRef(0);
   const loadInFlightRef = useRef(false);
   const syncInFlightRef = useRef(false);
@@ -956,6 +957,9 @@ export function useTrueForgeAgentMessages({
     if (loadedForRef.current?.sessionId !== sessionId || loadedForRef.current.server !== server) {
       loadedForRef.current = { sessionId, server };
       hasLoadedRef.current = false;
+      // Turn ids missed in the previous session say nothing about this one, and a turn that
+      // was not persisted yet then must be retried when the user comes back.
+      missedTurnIdsRef.current.clear();
     }
     // First open has nothing to show. A later visit keeps the transcript up while events refresh.
     if (!hasLoadedRef.current) {
