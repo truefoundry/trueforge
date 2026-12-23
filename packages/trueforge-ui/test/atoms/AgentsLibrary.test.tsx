@@ -20,6 +20,26 @@ import {
   createMockScheduleServer,
 } from '../server/mockServer.js';
 
+vi.mock('react-chartjs-2', () => {
+  function SparklineLine({
+    options,
+    role,
+    'aria-label': ariaLabel,
+  }: {
+    options?: {
+      onHover?: (event: { native: Event | null }, elements: Array<{ index: number }>) => void;
+    };
+    role?: string;
+    'aria-label'?: string;
+  }) {
+    const handleMouseMove = (event: { nativeEvent: Event }) => {
+      options?.onHover?.({ native: event.nativeEvent }, [{ index: 0 }]);
+    };
+    return <canvas role={role} aria-label={ariaLabel} onMouseMove={handleMouseMove} />;
+  }
+  return { Line: SparklineLine };
+});
+
 beforeAll(() => {
   // jsdom does not implement HTMLDialogElement showModal/close.
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -1108,8 +1128,7 @@ describe('AgentsLibraryButton', () => {
 
     expect(await screen.findByLabelText('7 sessions')).toHaveTextContent('7');
     const sparkline = screen.getByRole('img', { name: 'Daily sessions over 30 days for metrics-agent' });
-    expect(sparkline).toHaveClass('text-indigo-500');
-    expect(sparkline.querySelector('linearGradient')).not.toBeNull();
+    expect(sparkline.tagName).toBe('CANVAS');
     fireEvent.mouseMove(sparkline, { clientX: 0, clientY: 8 });
     const utcDay = new Intl.DateTimeFormat(undefined, {
       month: 'short',

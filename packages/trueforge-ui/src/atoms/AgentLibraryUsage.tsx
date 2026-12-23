@@ -1,8 +1,10 @@
 'use client';
 
-import { useId, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import type { ActiveElement, ChartEvent } from 'chart.js';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Line } from 'react-chartjs-2';
 
-import { roundedPolylinePath } from './lib/roundedPolylinePath.js';
+import { agentLibrarySparklineData, agentLibrarySparklineOptions } from './lib/agentLibrarySparklineChart.js';
 import {
   AGENT_LIBRARY_SPARKLINE_DAYS,
   type AgentLibraryDailyPoint,
@@ -11,8 +13,7 @@ import {
 import { Skeleton } from './primitives/Skeleton.js';
 import { Tooltip } from './primitives/Tooltip.js';
 
-/** Softens sparkline peaks without drifting far from the sampled day values. */
-const SPARKLINE_CORNER_RADIUS = 1.75;
+const EMPTY_SPARKLINE_POINTS: readonly AgentLibraryDailyPoint[] = [];
 
 /** Listing spend (e.g. $151.85). */
 function formatLibraryCostUsd(costInUsd: number): string {
@@ -71,24 +72,6 @@ function SpendTooltipBody({ usage }: { usage: AgentLibraryUsageStats }) {
   );
 }
 
-function nearestSparklineIndex({
-  clientX,
-  svg,
-  count,
-  width,
-}: {
-  clientX: number;
-  svg: SVGSVGElement;
-  count: number;
-  width: number;
-}): number {
-  if (count <= 1) return 0;
-  const rect = svg.getBoundingClientRect();
-  const x = ((clientX - rect.left) / Math.max(rect.width, 1)) * width;
-  const step = width / (count - 1);
-  return Math.max(0, Math.min(count - 1, Math.round(x / step)));
-}
-
 function AgentLibrarySparkline({
   points,
   agentName,
@@ -96,12 +79,34 @@ function AgentLibrarySparkline({
   points: readonly AgentLibraryDailyPoint[] | null | undefined;
   agentName: string;
 }) {
-  const gradientId = useId();
+  const series = points ?? EMPTY_SPARKLINE_POINTS;
   const [hover, setHover] = useState<{
     index: number;
     clientX: number;
     clientY: number;
   } | null>(null);
+
+  const handleSparklineHover = useCallback((event: ChartEvent, activeElements: ActiveElement[]) => {
+    const native = event.native;
+    const index = activeElements[0]?.index;
+    // Chart.js can fire hover without a pointer event or an indexed day.
+    if (!(native instanceof MouseEvent) || index == null) {
+      setHover(null);
+      return;
+    }
+    setHover({ index, clientX: native.clientX, clientY: native.clientY });
+  }, []);
+
+  const handleSparklineLeave = useCallback(() => {
+    setHover(null);
+  }, []);
+
+  const chartData = useMemo(() => agentLibrarySparklineData({ points: series }), [series]);
+  const maxValue = useMemo(() => Math.max(0, ...series.map(point => point.value)), [series]);
+  const chartOptions = useMemo(
+    () => agentLibrarySparklineOptions({ maxYValue: maxValue, onHover: handleSparklineHover }),
+    [handleSparklineHover, maxValue],
+  );
 
   if (points == null) {
     return (
@@ -121,37 +126,7 @@ function AgentLibrarySparkline({
     );
   }
 
-  const width = 80;
-  const height = 28;
-  const padY = 2;
-  // Session counts are never negative; anchoring at 0 keeps a quiet day from looking like a crash.
-  const max = Math.max(0, ...points.map(point => point.value));
-  const span = max || 1;
-  const stepX = points.length === 1 ? 0 : width / (points.length - 1);
-  const coords = points.map((point, index) => {
-    const x = points.length === 1 ? width / 2 : index * stepX;
-    const y = height - padY - (Math.max(0, point.value) / span) * (height - padY * 2);
-    return { x, y };
-  });
-  const linePath = roundedPolylinePath({ points: coords, radius: SPARKLINE_CORNER_RADIUS });
-  const first = coords[0];
-  const last = coords[coords.length - 1];
-  const areaPath =
-    first == null || last == null
-      ? ''
-      : `${linePath} L ${String(last.x)} ${String(height)} L ${String(first.x)} ${String(height)} Z`;
   const hoverPoint = hover != null ? points[hover.index] : null;
-  const hoverCoord = hover != null ? coords[hover.index] : null;
-
-  const onMouseMove = (event: ReactMouseEvent<SVGSVGElement>) => {
-    const index = nearestSparklineIndex({
-      clientX: event.clientX,
-      svg: event.currentTarget,
-      count: points.length,
-      width,
-    });
-    setHover({ index, clientX: event.clientX, clientY: event.clientY });
-  };
 
   return (
     <Tooltip
@@ -170,45 +145,14 @@ function AgentLibrarySparkline({
         )
       }
     >
-      <svg
-        viewBox={`0 0 ${String(width)} ${String(height)}`}
-        preserveAspectRatio="none"
-        className="h-7 w-full cursor-crosshair overflow-visible text-indigo-500"
-        aria-label={`Daily sessions over ${String(AGENT_LIBRARY_SPARKLINE_DAYS)} days for ${agentName}`}
-        role="img"
-        onMouseMove={onMouseMove}
-        onMouseLeave={() => setHover(null)}
-      >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="currentColor" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="currentColor" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        {areaPath !== '' ? <path d={areaPath} fill={`url(#${gradientId})`} stroke="none" /> : null}
-        <path
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          d={linePath}
+      <div className="h-7 w-full min-w-0 cursor-crosshair" onMouseLeave={handleSparklineLeave}>
+        <Line
+          data={chartData}
+          options={chartOptions}
+          role="img"
+          aria-label={`Daily sessions over ${String(AGENT_LIBRARY_SPARKLINE_DAYS)} days for ${agentName}`}
         />
-        {hoverCoord != null ? (
-          <>
-            <line
-              x1={hoverCoord.x}
-              x2={hoverCoord.x}
-              y1={0}
-              y2={height}
-              stroke="currentColor"
-              strokeOpacity={0.25}
-              strokeWidth={1}
-            />
-            <circle cx={hoverCoord.x} cy={hoverCoord.y} r={2.5} fill="currentColor" />
-          </>
-        ) : null}
-      </svg>
+      </div>
     </Tooltip>
   );
 }
