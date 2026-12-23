@@ -190,6 +190,10 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
         // already in flight may carry the pre-save list and must not overwrite it.
         await queryClient.cancelQueries({ queryKey: queryKeys.settings.modelProviders() });
         queryClient.setQueryData(queryKeys.settings.modelProviders(), saved);
+        if (saved.length === 0) {
+          // The page now lists the gateway catalog itself, so refresh it. Not awaited: the cached one shows meanwhile.
+          void queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviderCatalog() });
+        }
         await Promise.all([
           // Nothing here reads the model listing, so it is only marked stale for pickers to refetch on mount.
           queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models(), refetchType: 'none' }),
