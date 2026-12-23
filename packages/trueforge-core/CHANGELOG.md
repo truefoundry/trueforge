@@ -1,5 +1,11 @@
 # @truefoundry/trueforge-core
 
+## 0.191.0-rc.2
+
+### Patch Changes
+
+- 00b2228: Failed artifact uploads and downloads in the sandbox are now logged, and every object store failure is logged with `Object store error`.
+
 ## 0.191.0-rc.1
 
 ### Patch Changes
