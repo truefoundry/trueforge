@@ -4,16 +4,15 @@
  */
 function linkScript(appOrigin: string): string {
   return `<script>(function () {
-  var pendingHash = null;
   function findLink(event) {
     return event.composedPath().find(function (node) {
       return node.localName === 'a' && node.hasAttribute('href');
     });
   }
-  function finishHash() {
-    if (pendingHash == null) return;
-    var pending = pendingHash;
-    pendingHash = null;
+  function finishHash(event) {
+    var pending = event.previewHash;
+    if (pending == null) return;
+    event.previewHash = null;
     pending.restore();
     // Jump only when the page left the click uncanceled, including onclick return false.
     if (!pending.canceled()) location.replace(location.href.split('#')[0] + pending.href);
@@ -51,7 +50,8 @@ function linkScript(appOrigin: string): string {
         return result;
       };
       prevent();
-      pendingHash = {
+      // Keep this click's state on the event so a nested # click cannot overwrite it.
+      event.previewHash = {
         href: href,
         canceled: function () {
           return pageCanceled;
@@ -60,7 +60,9 @@ function linkScript(appOrigin: string): string {
           link.onclick = previousOnClick;
         },
       };
-      setTimeout(finishHash, 0);
+      setTimeout(function () {
+        finishHash(event);
+      }, 0);
       return;
     }
     event.preventDefault();

@@ -98,6 +98,22 @@ describe('withPreviewLinkHandler', () => {
     expect(window.location.href).toBe(before);
     expect(post).not.toHaveBeenCalled();
   });
+
+  it('still finishes the outer hash click when its handler opens another # link', () => {
+    const post = vi.spyOn(window, 'postMessage').mockImplementation(() => undefined);
+    const outer = addLink('#outer');
+    const inner = addLink('#inner');
+    const outerClick = vi.fn(() => {
+      inner.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    outer.onclick = outerClick;
+
+    click(outer);
+
+    expect(outer.onclick).toBe(outerClick);
+    expect(window.location.hash).toBe('#outer');
+    expect(post).not.toHaveBeenCalled();
+  });
 });
 
 describe('openPreviewLink', () => {
