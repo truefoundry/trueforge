@@ -26,6 +26,29 @@ export class SandboxNotAvailableError extends SandboxError {
   }
 }
 
+export class SandboxErrorNotRecoverable extends SandboxNotAvailableError {
+  constructor(sandboxId: string) {
+    super(sandboxId);
+    this.message = `Sandbox '${sandboxId}' is in an unrecoverable error state`;
+    this.name = 'SandboxErrorNotRecoverable';
+  }
+}
+
+/** Not a `SandboxError`: a failed build is not caused by the request, so it has no HTTP status. */
+export class SandboxErrorBuildFailed extends Error {
+  constructor(sandboxId: string) {
+    super(`Sandbox '${sandboxId}' is in state 'build_failed' and cannot be resumed.`);
+    this.name = 'SandboxErrorBuildFailed';
+  }
+}
+
+export class SandboxErrorStartFailed extends Error {
+  constructor({ sandboxId, state, cause }: { sandboxId: string; state: string; cause: unknown }) {
+    super(`Sandbox '${sandboxId}' did not reach started state from '${state}'.`, { cause });
+    this.name = 'SandboxErrorStartFailed';
+  }
+}
+
 export class SandboxPathIsDirectoryError extends SandboxError {
   readonly statusCode = 400;
 

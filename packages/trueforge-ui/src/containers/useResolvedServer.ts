@@ -112,6 +112,7 @@ export function useResolvedServer(
   const catalog = builtIn?.catalog;
   const permissions = builtIn?.permissions;
   const artifacts = builtIn?.artifacts;
+  const artifactAccess = builtIn?.artifactAccess;
   const capabilitiesSeed = builtIn?.capabilities;
 
   const [state, setState] = useState<ResolvedServerState>(() => {
@@ -139,6 +140,7 @@ export function useResolvedServer(
         ...(catalog != null ? { catalog } : {}),
         ...(permissions != null ? { permissions } : {}),
         ...(artifacts != null ? { artifacts } : {}),
+        ...(artifactAccess != null ? { artifactAccess } : {}),
       });
     };
 
@@ -174,6 +176,7 @@ export function useResolvedServer(
     catalog,
     permissions,
     artifacts,
+    artifactAccess,
     capabilitiesSeed,
     onError,
   ]);

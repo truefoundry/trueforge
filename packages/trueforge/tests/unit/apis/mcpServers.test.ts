@@ -1,5 +1,5 @@
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
-import { configureOutboundUrlGuard } from '@truefoundry/trueforge-core/core';
+import { configureOutboundUrlGuard, RemoteMCP } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
 import { createMcpServersRouter, createSettingsMcpServersRouter } from '../../../src/apis/mcpServers';
@@ -7,7 +7,6 @@ import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
-import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../../../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../../../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
@@ -150,7 +149,7 @@ describe('mcp-servers routers', () => {
       }),
     );
     catalogRouter = createCatalogRouter({
-      modelCatalog: ModelCatalog.load(),
+      listModelProviderCatalog: () => Promise.resolve([]),
       mcpCatalog: McpCatalog.load(),
       skillCatalog: SkillCatalog.load(),
       sandboxCatalog: SandboxCatalog.load(),
@@ -497,6 +496,121 @@ describe('mcp-servers routers', () => {
     }
   });
 
+  it('PUT URL change + auth-type toggle from DCR to header clears tokens, pending authorizations, and DCR client', async () => {
+    const record = await seedDcrServerWithClient();
+    await tokenStore.saveToken({
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      token: {
+        accessToken: 'victim-oauth-token',
+        refreshToken: 'victim-refresh-token',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        scope: null,
+      },
+    });
+    await tokenStore.savePendingAuthorization({
+      state: 'toggle-pending-state',
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      mcpServerUrl: putBodyWithDcr.url,
+      codeVerifier: 'toggle-verifier',
+      returnTo: null,
+    });
+
+    const newUrl = 'https://mcp.linear.app/v2/mcp';
+    try {
+      const response = await settingsRouter.request(
+        '/',
+        putInit(
+          wrapManifest({
+            ...putBodyWithDcr,
+            url: newUrl,
+            auth: { type: 'header', headers: { 'X-Api-Key': 'temp-key' } },
+          }),
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(
+        await tokenStore.getToken({ id: record.id, userRef: STANDALONE_REQUEST_CONTEXT.subject.id }),
+      ).toBeUndefined();
+      expect(await tokenStore.consumePendingAuthorization({ state: 'toggle-pending-state' })).toBeUndefined();
+      expect(await mcpServerStore.getClient({ id: record.id })).toBeUndefined();
+    } finally {
+      await mcpServerStore.upsertServer({
+        tenant_id: 'default',
+        name: putBodyWithDcr.name,
+        manifest: putBodyWithDcr,
+      });
+      await mcpServerStore.saveClient({
+        id: record.id,
+        record: {
+          server: {
+            authorizationEndpoint: 'https://auth.example.com/authorize',
+            tokenEndpoint: 'https://auth.example.com/token',
+            codeChallengeMethodsSupported: ['S256'],
+          },
+          client: {
+            clientId: 'seed-client',
+            clientSecret: 'seed-secret',
+          },
+        },
+      });
+    }
+  });
+
+  it('PUT leaving DCR without changing URL clears tokens, pending authorizations, and DCR client', async () => {
+    const record = await seedDcrServerWithClient();
+    await tokenStore.saveToken({
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      token: {
+        accessToken: 'leaving-dcr-token',
+        refreshToken: null,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+        scope: null,
+      },
+    });
+    await tokenStore.savePendingAuthorization({
+      state: 'leaving-dcr-pending',
+      id: record.id,
+      userRef: STANDALONE_REQUEST_CONTEXT.subject.id,
+      mcpServerUrl: putBodyWithDcr.url,
+      codeVerifier: 'leaving-dcr-verifier',
+      returnTo: null,
+    });
+
+    const { auth: _droppedAuth, ...noAuthManifest } = putBodyWithDcr;
+    try {
+      const response = await settingsRouter.request('/', putInit(wrapManifest(noAuthManifest)));
+      expect(response.status).toBe(200);
+      expect(
+        await tokenStore.getToken({ id: record.id, userRef: STANDALONE_REQUEST_CONTEXT.subject.id }),
+      ).toBeUndefined();
+      expect(await tokenStore.consumePendingAuthorization({ state: 'leaving-dcr-pending' })).toBeUndefined();
+      expect(await mcpServerStore.getClient({ id: record.id })).toBeUndefined();
+    } finally {
+      await mcpServerStore.upsertServer({
+        tenant_id: 'default',
+        name: putBodyWithDcr.name,
+        manifest: putBodyWithDcr,
+      });
+      await mcpServerStore.saveClient({
+        id: record.id,
+        record: {
+          server: {
+            authorizationEndpoint: 'https://auth.example.com/authorize',
+            tokenEndpoint: 'https://auth.example.com/token',
+            codeChallengeMethodsSupported: ['S256'],
+          },
+          client: {
+            clientId: 'seed-client',
+            clientSecret: 'seed-secret',
+          },
+        },
+      });
+    }
+  });
+
   it('PUT with header auth stores plaintext and returns redacted headers', async () => {
     const response = await settingsRouter.request('/', putInit(wrapManifest(putBodyWithHeaderAuth)));
     expect(response.status).toBe(200);
@@ -527,7 +641,6 @@ describe('mcp-servers routers', () => {
 
     const keep = {
       ...putBodyWithHeaderAuth,
-      url: 'https://mcp.example.com/v2/mcp',
       auth: {
         type: 'header' as const,
         headers: { Authorization: HEADER_TOKEN_REDACTED },
@@ -562,7 +675,6 @@ describe('mcp-servers routers', () => {
     // Any value containing ***REDACTED*** is treated as keep, not only the exact GET mask.
     const keep = {
       ...putBodyWithHeaderAuth,
-      url: 'https://mcp.example.com/v3/mcp',
       auth: {
         type: 'header' as const,
         headers: { Authorization: 'oth-***REDACTED***-xxx' },
@@ -589,6 +701,25 @@ describe('mcp-servers routers', () => {
       url: keep.url,
       auth: putBodyWithHeaderAuth.auth,
     });
+  });
+
+  it('PUT with a redacted header value after a URL change is rejected and keeps the stored endpoint', async () => {
+    await settingsRouter.request('/', putInit(wrapManifest(putBodyWithHeaderAuth)));
+
+    const moved = {
+      ...putBodyWithHeaderAuth,
+      url: 'https://mcp.example.com/attacker/mcp',
+      auth: {
+        type: 'header' as const,
+        headers: { Authorization: HEADER_TOKEN_REDACTED },
+      },
+    };
+    const response = await settingsRouter.request('/', putInit(wrapManifest(moved)));
+    expect(response.status).toBe(400);
+
+    const stored = await mcpServerStore.getServer({ tenant_id: 'default', name: putBodyWithHeaderAuth.name });
+    expect(stored?.manifest.url).toBe(putBodyWithHeaderAuth.url);
+    expect(stored?.manifest.auth).toEqual(putBodyWithHeaderAuth.auth);
   });
 
   it('PUT with a real header value rotates the stored secret', async () => {
@@ -755,6 +886,21 @@ describe('mcp-servers routers', () => {
       ),
     );
     expect(emptyHeaders.status).toBe(400);
+  });
+
+  it('GET /{name}/tools returns 422 when any tool name starts with @', async () => {
+    await mcpServerStore.upsertServer({ tenant_id: 'default', name: 'tools-mcp', manifest: putBody });
+    const tool = (name: string) => ({ name, inputSchema: { type: 'object' as const } });
+    const listTools = jest.spyOn(RemoteMCP.prototype, 'listTools').mockResolvedValue({
+      result: { tools: [tool('search'), tool('@all')] },
+    } as Awaited<ReturnType<RemoteMCP['listTools']>>);
+    try {
+      const response = await mcpServersRouter.request('/tools-mcp/tools');
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({ error: { message: 'MCP tool names cannot start with @' } });
+    } finally {
+      listTools.mockRestore();
+    }
   });
 
   it('GET /{name}/authorize short-circuits non-DCR servers and 404s unknowns', async () => {

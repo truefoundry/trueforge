@@ -28,6 +28,26 @@ describe('FilePreviewPanel', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('renders svg in a script-free sandboxed frame without an object url', () => {
+    render(
+      <FilePreviewPanel
+        name="diagram.svg"
+        placement="side"
+        view={{ status: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    const frame = screen.getByTitle('diagram.svg');
+    expect(frame.tagName).toBe('IFRAME');
+    expect(frame).toHaveAttribute('sandbox', '');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(frame).toHaveAttribute('srcdoc', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(frame).not.toHaveAttribute('src');
+  });
+
   it('shows an image from the object url and downloads from the header', () => {
     const onDownload = vi.fn();
     render(
@@ -48,6 +68,19 @@ describe('FilePreviewPanel', () => {
     expect(screen.queryByRole('separator', { name: 'Resize preview' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Download chart.png' }));
     expect(onDownload).toHaveBeenCalledOnce();
+  });
+
+  it('hides the download control when no download handler is given', () => {
+    render(
+      <FilePreviewPanel
+        name="chart.png"
+        placement="overlay"
+        view={{ status: 'media', media: 'image', objectUrl: 'blob:chart' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
   });
 
   it('shows a load error and closes on Escape', () => {
@@ -82,6 +115,21 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reload preview' }));
     expect(onReload).toHaveBeenCalledOnce();
+  });
+
+  it('renders a host-owned share control in the header', () => {
+    render(
+      <FilePreviewPanel
+        name="report.txt"
+        placement="side"
+        view={{ status: 'text', text: 'draft' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+        shareControl={<button type="button" aria-label="Share report.txt" />}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Share report.txt' })).toBeInTheDocument();
   });
 
   it('widens the side pane from the resize handle', () => {

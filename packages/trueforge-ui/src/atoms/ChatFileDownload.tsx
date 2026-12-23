@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   useFilePreviewLoader,
@@ -8,11 +8,11 @@ import {
   useOptionalFilePreview,
   type SandboxFilePreviewTarget,
 } from '../filePreview/FilePreviewContext.js';
-import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
+import { fileTypeLabel } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { Icon } from '../icons/Icon.js';
-import { InlineFilePreviewCard } from './InlineFilePreviewCard.js';
+import { InlineFilePreviewCard, SaveArtifactButton } from './InlineFilePreviewCard.js';
 import { cn } from './lib/cn.js';
 import { Spinner } from './primitives/Spinner.js';
 import { Tooltip } from './primitives/Tooltip.js';
@@ -48,10 +48,6 @@ export function ChatFileDownload({
   const preview = useOptionalFilePreview();
   const previewTurnId = useFilePreviewTurnId();
   const loadPreviewFile = useFilePreviewLoader();
-  const canPreview = preview != null && previewTurnId != null && loadPreviewFile != null && readOnly !== true;
-  const visualFiles = canPreview ? files.filter(file => inlinePreviewKind(file) != null) : [];
-  const chipFiles = canPreview ? files.filter(file => inlinePreviewKind(file) == null) : files;
-
   const startDownload = ({ path, name }: { path: string; name: string }) => {
     if (!onDownloadArtifact || downloadingPath === path) return;
     setDownloadingPath(path);
@@ -60,68 +56,27 @@ export function ChatFileDownload({
     });
   };
 
-  const chips =
-    chipFiles.length === 0 ? null : (
-      <details
-        open
-        className={cn(
-          'aui-sandbox-artifacts group overflow-hidden rounded-lg border border-primary-button-bg/20 bg-card-bg',
-          visualFiles.length === 0 && 'my-2',
-        )}
-        data-testid="aui-sandbox-artifacts"
-      >
-        <summary className="min-h-9 cursor-pointer list-none bg-primary-button-bg/5 px-3 py-2 text-xs font-medium leading-none text-primary-button-bg [&::-webkit-details-marker]:hidden">
-          <span className="inline-flex items-center gap-1">
-            <Icon name="chevron-down" size={13} className="shrink-0 transition-transform group-open:rotate-180" />
-            <Icon name="file" size={16} className="shrink-0" />
-            <span className="leading-none">
-              {chipFiles.length} {chipFiles.length === 1 ? 'file' : 'files'} generated
-            </span>
-          </span>
-        </summary>
-
-        <div className="flex flex-wrap items-center gap-y-1 px-3 py-2">
-          {chipFiles.map(file => (
-            <ArtifactChip
-              key={file.path}
-              file={file}
-              downloadingPath={downloadingPath}
-              onStartDownload={startDownload}
-              {...(fileDownloadBaseUrl != null ? { fileDownloadBaseUrl } : {})}
-              {...(onDownloadArtifact != null ? { onDownloadArtifact } : {})}
-              {...(readOnly != null ? { readOnly } : {})}
-              {...(readOnlyTooltip != null ? { readOnlyTooltip } : {})}
-              {...(preview != null ? { preview } : {})}
-              {...(previewTurnId != null ? { previewTurnId } : {})}
-              {...(loadPreviewFile != null ? { loadPreviewFile } : {})}
-              canPreview={canPreview}
-            />
-          ))}
-        </div>
-      </details>
-    );
-
-  if (visualFiles.length === 0 || preview == null || previewTurnId == null) return chips;
-
-  return (
-    <div className="my-2 flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        {visualFiles.map(file => {
-          const href = fileDownloadBaseUrl ? `${fileDownloadBaseUrl}${encodeArtifactPath(file.path)}` : undefined;
+  // Live chat: cards for every sandbox file. Session detail / read-only: chips only (no sandbox preview).
+  if (preview != null && previewTurnId != null && loadPreviewFile != null && readOnly !== true) {
+    const turnId = previewTurnId;
+    const loadFile = loadPreviewFile;
+    return (
+      <div className="my-2 flex flex-wrap gap-2">
+        {files.map(file => {
+          const href =
+            fileDownloadBaseUrl != null ? `${fileDownloadBaseUrl}${encodeArtifactPath(file.path)}` : undefined;
           return (
             <VisualSandboxFile
               key={file.path}
               name={file.name}
               path={file.path}
-              turnId={previewTurnId}
-              enlarged={preview.target?.path === file.path && preview.target.turnId === previewTurnId}
+              turnId={turnId}
+              enlarged={preview.target?.path === file.path && preview.target.turnId === turnId}
               onEnlarge={() => {
-                const loadFile = loadPreviewFile;
-                if (loadFile == null) return;
                 preview.open({
                   name: file.name,
                   path: file.path,
-                  turnId: previewTurnId,
+                  turnId,
                   load: () => loadFile(file.path),
                 });
               }}
@@ -134,8 +89,40 @@ export function ChatFileDownload({
           );
         })}
       </div>
-      {chips}
-    </div>
+    );
+  }
+
+  return (
+    <details
+      open
+      className="aui-sandbox-artifacts group my-2 overflow-hidden rounded-lg border border-primary-button-bg/20 bg-card-bg"
+      data-testid="aui-sandbox-artifacts"
+    >
+      <summary className="min-h-9 cursor-pointer list-none bg-primary-button-bg/5 px-3 py-2 text-xs font-medium leading-none text-primary-button-bg [&::-webkit-details-marker]:hidden">
+        <span className="inline-flex items-center gap-1">
+          <Icon name="chevron-down" size={13} className="shrink-0 transition-transform group-open:rotate-180" />
+          <Icon name="file" size={16} className="shrink-0" />
+          <span className="leading-none">
+            {files.length} {files.length === 1 ? 'file' : 'files'} generated
+          </span>
+        </span>
+      </summary>
+
+      <div className="flex flex-wrap items-center gap-y-1 px-3 py-2">
+        {files.map(file => (
+          <ArtifactChip
+            key={file.path}
+            file={file}
+            downloadingPath={downloadingPath}
+            onStartDownload={startDownload}
+            {...(fileDownloadBaseUrl != null ? { fileDownloadBaseUrl } : {})}
+            {...(onDownloadArtifact != null ? { onDownloadArtifact } : {})}
+            {...(readOnly != null ? { readOnly } : {})}
+            {...(readOnlyTooltip != null ? { readOnlyTooltip } : {})}
+          />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -165,18 +152,86 @@ function VisualSandboxFile({
     return { name, path, turnId, load: () => loadFile(path) };
   }, [loadFile, name, path, turnId]);
   const loaded = useLoadedFilePreview(target, 0);
+  const typeLabel = fileTypeLabel({ name, path });
+  // A sandbox file with no preview has nothing in the panel beyond Download, so its card stays a plain row.
+  const hasPreview = loaded.view.status !== 'unavailable' && loaded.view.status !== 'error';
 
   return (
     <InlineFilePreviewCard
       name={name}
       view={loaded.view}
       enlarged={enlarged}
-      onEnlarge={onEnlarge}
+      {...(hasPreview ? { onEnlarge } : {})}
       {...(showSave ? { onSave, saveDisabled } : {})}
       downloadBusy={downloadBusy}
+      {...(typeLabel != null ? { typeLabel } : {})}
       {...(onDownload != null ? { onDownload } : {})}
       {...(downloadHref != null ? { downloadHref } : {})}
     />
+  );
+}
+
+function ArtifactChipSave({ name, path }: { name: string; path: string }) {
+  const { onSave, saveDisabled, showSave } = useSaveArtifactPrompt({ path });
+  if (!showSave) return null;
+  return <SaveArtifactButton name={name} onSave={onSave} disabled={saveDisabled} />;
+}
+
+function ArtifactChipDownload({
+  name,
+  path,
+  href,
+  isDownloading,
+  onDownloadArtifact,
+  onStartDownload,
+}: {
+  name: string;
+  path: string;
+  href: string | undefined;
+  isDownloading: boolean;
+  onDownloadArtifact?: (path: string, filename: string) => Promise<void>;
+  onStartDownload: (file: { path: string; name: string }) => void;
+}) {
+  const canDownload = Boolean(onDownloadArtifact || href);
+  const label = isDownloading ? `Downloading ${name}` : `Download ${name}`;
+
+  if (!canDownload) {
+    return (
+      <span aria-label={label} className="inline-flex items-center text-text-primary pointer-events-none opacity-60">
+        <Icon name="download" size={14} />
+      </span>
+    );
+  }
+
+  if (onDownloadArtifact) {
+    return (
+      <button
+        type="button"
+        onClick={() => onStartDownload({ path, name })}
+        disabled={isDownloading}
+        aria-busy={isDownloading || undefined}
+        aria-label={label}
+        title={label}
+        className={cn(
+          'inline-flex items-center text-text-primary',
+          isDownloading ? 'cursor-progress' : 'cursor-pointer hover:text-text-primary',
+        )}
+      >
+        {isDownloading ? <Spinner size={14} /> : <Icon name="download" size={14} />}
+      </button>
+    );
+  }
+
+  return (
+    <a
+      href={href}
+      download={name}
+      aria-label={label}
+      title={label}
+      className="inline-flex items-center text-text-primary hover:text-text-primary"
+    >
+      <Icon name="download" size={14} />
+    </a>
   );
 }
 
@@ -188,10 +243,6 @@ function ArtifactChip({
   onDownloadArtifact,
   readOnly,
   readOnlyTooltip,
-  preview,
-  previewTurnId,
-  loadPreviewFile,
-  canPreview,
 }: {
   file: ChatFileDownloadFile;
   downloadingPath: string | null;
@@ -200,10 +251,6 @@ function ArtifactChip({
   onDownloadArtifact?: (path: string, filename: string) => Promise<void>;
   readOnly?: boolean;
   readOnlyTooltip?: string;
-  preview?: ReturnType<typeof useOptionalFilePreview>;
-  previewTurnId?: string;
-  loadPreviewFile?: ((path: string) => Promise<Blob>) | null;
-  canPreview: boolean;
 }) {
   const { name, path } = file;
 
@@ -227,101 +274,26 @@ function ArtifactChip({
   }
 
   const href = fileDownloadBaseUrl ? `${fileDownloadBaseUrl}${encodeArtifactPath(path)}` : undefined;
-  const canDownload = Boolean(onDownloadArtifact || href);
   const isDownloading = downloadingPath === path;
 
-  const handleClick = (event: MouseEvent) => {
-    if (!onDownloadArtifact || isDownloading) {
-      event.preventDefault();
-      return;
-    }
-    event.preventDefault();
-    onStartDownload({ path, name });
-  };
-
-  if (canPreview && preview != null && previewTurnId != null && loadPreviewFile != null) {
-    const previewing = preview.target?.path === path && preview.target.turnId === previewTurnId;
-    const openPreview = () => {
-      const loadFile = loadPreviewFile;
-      preview.open({
-        name,
-        path,
-        turnId: previewTurnId,
-        load: () => loadFile(path),
-      });
-    };
-
-    return (
-      <span
-        className={cn(
-          'mr-3 inline-flex min-h-7 items-center gap-1 border-r border-border pr-3 last:mr-0 last:border-r-0 last:pr-0',
-          previewing && 'rounded-md bg-primary-button-bg/10',
-        )}
-      >
-        <button
-          type="button"
-          onClick={openPreview}
-          aria-pressed={previewing}
-          title={`Preview ${name}`}
-          aria-label={`Preview ${name}`}
-          className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-text-primary hover:text-primary-button-bg"
-        >
-          <Icon name="file" size={14} className="shrink-0 text-text-secondary" />
-          <span className="leading-none">{name}</span>
-        </button>
-        {canDownload ? (
-          onDownloadArtifact ? (
-            <button
-              type="button"
-              onClick={() => onStartDownload({ path, name })}
-              disabled={isDownloading}
-              aria-busy={isDownloading || undefined}
-              aria-label={isDownloading ? `Downloading ${name}` : `Download ${name}`}
-              title={isDownloading ? `Downloading ${name}` : `Download ${name}`}
-              className={cn(
-                'inline-flex items-center text-primary-button-bg',
-                isDownloading ? 'cursor-progress' : 'cursor-pointer hover:text-primary-button-bg',
-              )}
-            >
-              {isDownloading ? <Spinner size={14} /> : <Icon name="download" size={14} />}
-            </button>
-          ) : (
-            <a
-              href={href}
-              download={name}
-              aria-label={`Download ${name}`}
-              title={`Download ${name}`}
-              className="inline-flex items-center text-primary-button-bg hover:text-primary-button-bg"
-            >
-              <Icon name="download" size={14} />
-            </a>
-          )
-        ) : null}
-      </span>
-    );
-  }
-
   return (
-    <a
-      href={canDownload ? (href ?? '#') : undefined}
-      onClick={onDownloadArtifact ? handleClick : undefined}
-      aria-busy={isDownloading || undefined}
-      className={cn(
-        'mr-3 inline-flex min-h-7 items-center gap-1.5 border-r border-border pr-3 text-xs text-text-primary last:mr-0 last:border-r-0 last:pr-0',
-        canDownload && !isDownloading && 'cursor-pointer hover:text-primary-button-bg',
-        (isDownloading || !canDownload) && 'pointer-events-none opacity-60',
-      )}
-      download={name}
-      aria-label={isDownloading ? `Downloading ${name}` : `Download ${name}`}
-    >
-      <Icon name="file" size={14} className="shrink-0 text-text-secondary" />
-      <span className="leading-none">{name}</span>
-      {isDownloading ? (
-        <Spinner size={14} className="shrink-0 text-primary-button-bg" />
-      ) : (
-        <Icon name="download" size={14} className="shrink-0 text-primary-button-bg" />
-      )}
-    </a>
+    <span className="mr-3 inline-flex min-h-7 items-center gap-2.5 border-r border-border pr-3 last:mr-0 last:border-r-0 last:pr-0">
+      <span className="inline-flex items-center gap-1.5 text-xs text-text-primary">
+        <Icon name="file" size={14} className="shrink-0 text-text-secondary" />
+        <span className="leading-none">{name}</span>
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <ArtifactChipSave name={name} path={path} />
+        <ArtifactChipDownload
+          name={name}
+          path={path}
+          href={href}
+          isDownloading={isDownloading}
+          onStartDownload={onStartDownload}
+          {...(onDownloadArtifact != null ? { onDownloadArtifact } : {})}
+        />
+      </span>
+    </span>
   );
 }
 

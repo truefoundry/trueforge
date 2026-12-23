@@ -20,8 +20,10 @@ import type {
   SandboxEnvironmentServer,
   SkillCatalogServer,
 } from '@/server/types.js';
+import { RuntimeHarness } from '../../containers/RuntimeHarness.js';
 import {
   createMockAgentUIServer,
+  createMockArtifactServer,
   createMockCatalog,
   createMockSandboxEnvironmentServer,
   tenantSessionSharing,
@@ -82,6 +84,7 @@ function renderSelector({
   catalog = settingsCatalog,
   compact = false,
   environmentServer,
+  artifactsEnabled,
   track,
 }: {
   onAttach?: () => void;
@@ -91,11 +94,13 @@ function renderSelector({
   catalog?: CatalogServer | null;
   compact?: boolean;
   environmentServer?: SandboxEnvironmentServer;
+  artifactsEnabled?: boolean;
   track?: TrackAnalytics;
 } = {}) {
   const server = createMockAgentUIServer({
     ...(catalog === null ? {} : { catalog }),
     ...(environmentServer ? { sandboxEnvironments: environmentServer } : {}),
+    ...(artifactsEnabled === undefined ? {} : { artifacts: createMockArtifactServer() }),
     getCapabilities:
       getCapabilities ??
       (async () => ({
@@ -104,6 +109,7 @@ function renderSelector({
           skill: { enabled: true },
           autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
+          ...(artifactsEnabled === undefined ? {} : { artifacts: { status: 'enabled' as const } }),
         },
       })),
     getModels: async () => [],
@@ -116,11 +122,26 @@ function renderSelector({
       ]),
   });
   const selector = (
-    <ServerProvider server={server}>
-      <DraftCatalogProvider>
-        <DraftCompositeSelector onAttach={onAttach} />
-      </DraftCatalogProvider>
-    </ServerProvider>
+    <RuntimeHarness messages={[]}>
+      <ServerProvider
+        server={server}
+        {...(artifactsEnabled === undefined
+          ? {}
+          : {
+              capabilities: {
+                sandbox: { enabled: true, environments: { enabled: true } },
+                skill: { enabled: true },
+                autoModelRouting: { status: 'not_supported' as const },
+                sessionSharing: tenantSessionSharing,
+                artifacts: { status: 'enabled' as const },
+              },
+            })}
+      >
+        <DraftCatalogProvider>
+          <DraftCompositeSelector onAttach={onAttach} />
+        </DraftCatalogProvider>
+      </ServerProvider>
+    </RuntimeHarness>
   );
   const laidOut = compact ? <CompactLayoutProvider>{selector}</CompactLayoutProvider> : selector;
   return render(track ? <AnalyticsProvider track={track}>{laidOut}</AnalyticsProvider> : laidOut);
@@ -172,11 +193,13 @@ describe('DraftCompositeSelector', () => {
 
     agentSpec = { ...agentSpec, model: { type: 'fixed', name: '  ' } };
     view.rerender(
-      <ServerProvider server={createMockAgentUIServer()}>
-        <DraftCatalogProvider>
-          <DraftCompositeSelector />
-        </DraftCatalogProvider>
-      </ServerProvider>,
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={createMockAgentUIServer()}>
+          <DraftCatalogProvider>
+            <DraftCompositeSelector />
+          </DraftCatalogProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
     );
     expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
@@ -286,6 +309,28 @@ describe('DraftCompositeSelector', () => {
         { id: 'slack', name: 'Slack' },
         { id: 'github', name: 'GitHub' },
       ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
+  it('keeps an existing connector tool policy when another connector is toggled', async () => {
+    const slackPolicy = {
+      id: 'slack',
+      name: 'Slack',
+      enable_tools: ['@read-only'],
+      require_approval_for_tools: ['@all'],
+    };
+    agentSpec = { ...agentSpec, mcpServers: [slackPolicy] };
+    renderSelector();
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [slackPolicy, { id: 'github', name: 'GitHub' }],
       skills: [{ id: 'research', name: 'Research' }],
     });
   });
@@ -953,5 +998,22 @@ describe('DraftCompositeSelector', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Add Files or photos/ }));
     expect(onAttach).toHaveBeenCalledOnce();
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.ADD_MENU_ITEM_SELECTED, { item: 'attach' });
+  });
+
+  it('hides Add artifact when the chat has Artifacts turned off', () => {
+    agentSpec = { ...agentSpec, config: { artifacts: { enabled: false }, sandbox: { enabled: true } } };
+    renderSelector({ onAttach: vi.fn(), artifactsEnabled: true });
+
+    openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
+  });
+
+  it('shows Add artifact when the chat has Artifacts turned on', () => {
+    agentSpec = { ...agentSpec, config: { artifacts: { enabled: true }, sandbox: { enabled: true } } };
+    renderSelector({ onAttach: vi.fn(), artifactsEnabled: true });
+
+    openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
   });
 });

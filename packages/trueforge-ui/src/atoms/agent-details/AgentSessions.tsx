@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
+import { skipToken, useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 
@@ -35,6 +35,7 @@ import { useSlot } from '../../theme/SlotsProvider.js';
 import { drainListPages } from '../../utils/drainListPages.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { writeOpenScheduleByIdSearch } from '../../utils/scheduleShareUrl.js';
+import { sessionOutputFilesFromEvents } from '../../utils/sessionSandboxOutputs.js';
 import { buildAgentSessionShareHref, sessionTimeRangeFromCreatedAt } from '../../utils/sessionShareUrl.js';
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
@@ -193,6 +194,9 @@ export function AgentSessions({
       ? lastEvents.events
       : undefined;
   const detailEvents = detailSession == null ? undefined : (eventsQuery.data ?? retainedEvents);
+  // Ready on fresh data, or when the current request has failed so retained events can still drive auto-preview.
+  // Stay false while a versioned refetch is in flight — that is when retained must not lock the drawer early.
+  const eventsReady = eventsQuery.data != null || (eventsQuery.isError && !eventsQuery.isFetching);
   // An error only blocks the panel when nothing is cached; a failed background refetch keeps the last view.
   const detailLoadError = !hasSelection
     ? null
@@ -244,7 +248,36 @@ export function AgentSessions({
     void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
   }, [queryClient, refreshKey]);
 
-  const isDetailReloading = hasSelection && (detailQuery.isFetching || eventsQuery.isFetching);
+  const artifactsSupported =
+    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
+
+  // Prefetch on detail open so the header can hide the control when the session has no artifacts.
+  const sessionArtifactsQuery = useQuery(
+    {
+      queryKey: queryKeys.artifacts.session(selectedSessionId ?? ''),
+      queryFn:
+        artifactServer == null || selectedSessionId == null
+          ? skipToken
+          : () => artifactServer.listSessionArtifacts({ sessionId: selectedSessionId }),
+      enabled: artifactsSupported,
+    },
+    queryClient,
+  );
+  const artifactCount = sessionArtifactsQuery.data?.length ?? 0;
+  const hasOutputs = useMemo(() => sessionOutputFilesFromEvents(detailEvents ?? []).length > 0, [detailEvents]);
+  // Keep the control on a failed list and while that failed query retries. TanStack clears isError and
+  // goes pending when refetching with no data; errorUpdateCount stays so we do not unmount mid-retry.
+  // Hide only after a successful empty saved list with no sandbox outputs either.
+  const showArtifactsControl =
+    artifactsSupported &&
+    (hasOutputs ||
+      (sessionArtifactsQuery.isSuccess && artifactCount > 0) ||
+      sessionArtifactsQuery.isError ||
+      (sessionArtifactsQuery.isPending && sessionArtifactsQuery.errorUpdateCount > 0));
+
+  const isDetailReloading =
+    hasSelection &&
+    (detailQuery.isFetching || eventsQuery.isFetching || (artifactsSupported && sessionArtifactsQuery.isFetching));
   const handleReloadSessionDetail = useCallback(async () => {
     if (selectedSessionId == null || selectedSessionId.length === 0) return;
     track(
@@ -256,6 +289,7 @@ export function AgentSessions({
       queryClient.invalidateQueries({
         queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
       }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
     ]);
   }, [agentId, queryClient, selectedSessionId, track]);
 
@@ -375,12 +409,14 @@ export function AgentSessions({
   const resumeProps =
     resumeHref != null ? { resumeHref, resumeLabel } : shell != null ? { onResume: handleResume, resumeLabel } : {};
 
-  const artifactsSupported =
-    selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
-
   useEffect(() => {
-    if (selectedSessionId == null) setArtifactsDrawerOpen(false);
+    setArtifactsDrawerOpen(false);
   }, [selectedSessionId]);
+
+  // Drop a stale open flag when the control hides (e.g. retry succeeds empty) so a later remount stays closed.
+  useEffect(() => {
+    if (!showArtifactsControl) setArtifactsDrawerOpen(false);
+  }, [showArtifactsControl]);
 
   const handleOpenArtifacts = () => {
     setArtifactsDrawerOpen(true);
@@ -406,7 +442,7 @@ export function AgentSessions({
             onClose={clearSelectedSession}
             canResume={canResume}
             canShare={canResume}
-            artifactsSupported={artifactsSupported}
+            artifactsSupported={showArtifactsControl}
             onOpenArtifacts={handleOpenArtifacts}
             onReload={handleReloadSessionDetail}
             isReloading={isDetailReloading}
@@ -424,11 +460,13 @@ export function AgentSessions({
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
           )}
-          {artifactsSupported ? (
+          {showArtifactsControl ? (
             <SessionArtifactsDrawerContainer
               sessionId={selectedSessionId}
               open={artifactsDrawerOpen}
               onOpenChange={setArtifactsDrawerOpen}
+              events={detailEvents ?? []}
+              eventsReady={eventsReady}
             />
           ) : null}
         </>

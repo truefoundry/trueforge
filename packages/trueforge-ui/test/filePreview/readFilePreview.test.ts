@@ -45,6 +45,9 @@ describe('readFilePreview', () => {
       media: 'image',
       mimeType: 'image/png',
     });
+    await expect(
+      readFilePreview(new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>']), source('diagram.svg')),
+    ).resolves.toEqual({ status: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' });
     await expect(readFilePreview(new Blob([new Uint8Array([1, 2, 3])]), source('brief.pdf'))).resolves.toEqual({
       status: 'media',
       media: 'pdf',
@@ -96,7 +99,7 @@ describe('readFilePreview', () => {
     });
     await expect(readFilePreview(new Blob([new Uint8Array([0, 1, 2])]), source('data.txt'))).resolves.toEqual({
       status: 'unavailable',
-      message: "This file can't be previewed here. Download it to open it locally.",
+      message: 'No preview available',
     });
   });
 
@@ -105,10 +108,11 @@ describe('readFilePreview', () => {
     expect(languageForFileName('notes.txt')).toBeUndefined();
   });
 
-  it('picks a chat thumbnail for pages and images, and a chip for source', () => {
+  it('maps media and document extensions for type labels', () => {
     expect(inlinePreviewKind(source('Metrics', '/tmp/metrics.html'))).toBe('html');
     expect(inlinePreviewKind(source('chart.png'))).toBe('image');
     expect(inlinePreviewKind(source('brief.pdf'))).toBe('pdf');
+    expect(inlinePreviewKind(source('diagram.svg'))).toBe('svg');
     expect(inlinePreviewKind(source('main.py'))).toBeNull();
     expect(inlinePreviewKind(source('Sample HTML', '/tmp/Sample HTML'))).toBeNull();
   });

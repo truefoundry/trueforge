@@ -6,7 +6,7 @@ import {
 } from '@truefoundry/trueforge-core/core';
 import type { IModelProviderStore, ModelInfo } from '../db/modelProviderStore';
 import type { AutoModelRoutingConfiguration } from '../schemas/configuration';
-import type { AutoRouting } from '../schemas/modelProvider';
+import type { AutoRouting, CatalogAutoRouting } from '../schemas/modelProvider';
 
 /** The models Auto may route to: those the caller can access, narrowed to the candidate list. */
 export async function listAutoCandidateModels({
@@ -29,25 +29,31 @@ function routableCategories(model: RoutableModel) {
 }
 
 /** Checks whether the model supports Auto routing and, if so, which categories it serves. */
-export function describeAutoRouting({
-  model,
-  enabledModelNames,
-}: {
-  model: ModelInfo;
-  /** Names in the tenant's global list of Auto candidate models. */
-  enabledModelNames: ReadonlySet<string>;
-}): AutoRouting {
+export function describeAutoRoutingSupport(model: RoutableModel): CatalogAutoRouting {
   const categories = routableCategories(model);
   if (categories.length > 0) {
-    return { supported: true, enabled: enabledModelNames.has(model.name), categories };
+    return { supported: true, categories };
   }
   return {
     supported: false,
     unsupported_reason:
-      model.canonical_model === null
+      model.canonical_model === undefined
         ? 'The model has no canonical model mapping.'
         : 'The model is not supported for Auto routing.',
   };
+}
+
+/** Auto routing support plus whether the tenant uses the model for it. */
+export function describeAutoRouting({
+  model,
+  enabledModelNames,
+}: {
+  model: RoutableModel;
+  /** Names in the tenant's global list of Auto candidate models. */
+  enabledModelNames: ReadonlySet<string>;
+}): AutoRouting {
+  const support = describeAutoRoutingSupport(model);
+  return support.supported ? { ...support, enabled: enabledModelNames.has(model.name) } : support;
 }
 
 /** The routing categories none of these models can serve; empty when every category has a model. */

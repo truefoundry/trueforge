@@ -96,6 +96,7 @@ import { RequestReplyExecutor, RequestReplyRouter, type RedisClient } from '@tru
 import type { Transaction } from 'kysely';
 import type { Logger } from 'winston';
 
+import type { ListModelProviderCatalog } from './apis/catalog';
 import { createServerApp } from './app';
 import { TrueForgeAuthorizer, type Authorizer } from './auth/authorizer';
 import { createAuthenticator } from './auth/createAuthenticator';
@@ -114,6 +115,7 @@ import { memoryIngestFromConfig } from './controller/memoryIngest';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -127,8 +129,10 @@ import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
 import type { Database as SqliteDatabase } from './db/sqlite/types';
+import { EmptyTeamStore, type ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import { EmptyUserStore, type IUserStore } from './db/userStore';
+import { EmptyVirtualAccountStore, type IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import { mountFrontend } from './frontend';
 import type { HttpMetrics } from './http/prometheus';
@@ -140,6 +144,7 @@ import { MemoryProviderCache, type TenantMemoryDeps } from './memory/providers';
 import { createOperationMetrics } from './observability/agentMetrics';
 import { startSdkMetrics } from './observability/sdkMetrics';
 import {
+  buildListModelProviderCatalog,
   buildResolveAgentStore,
   buildResolveMcpServerStore,
   buildResolveModelProviderStore,
@@ -164,7 +169,9 @@ import { TrueFoundryMemoryProviderStore } from './truefoundry/TrueFoundryMemoryP
 import { TrueFoundrySandboxEnvironmentStore } from './truefoundry/TrueFoundrySandboxEnvironmentStore';
 import { TrueFoundrySandboxProviderStore } from './truefoundry/TrueFoundrySandboxProviderStore';
 import { TrueFoundryServiceFoundryServerClient } from './truefoundry/TrueFoundryServiceFoundryServerClient';
+import { TrueFoundryTeamStore } from './truefoundry/TrueFoundryTeamStore';
 import { TrueFoundryUserStore } from './truefoundry/TrueFoundryUserStore';
+import { TrueFoundryVirtualAccountStore } from './truefoundry/TrueFoundryVirtualAccountStore';
 import { TrueFoundryWebSearchProviderStore } from './truefoundry/TrueFoundryWebSearchProviderStore';
 
 /** Persistence + optional Redis wired for the selected topology. */
@@ -174,6 +181,7 @@ interface ServerPersistence<TTransaction> {
   agentStore: IAgentStore<TTransaction>;
   artifactStore: IArtifactStore;
   destroyDb: () => Promise<void>;
+  listModelProviderCatalog: ListModelProviderCatalog;
   mcpOAuthStore: IMcpServerWithAuthStore<TTransaction>;
   /** Connected Redis (client + mode) for distributed peering; undefined in standalone. */
   redis: ConnectedRedis | undefined;
@@ -189,6 +197,7 @@ interface ServerPersistence<TTransaction> {
   sandboxEnvironmentStore: ISandboxEnvironmentStore<TTransaction>;
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   /** One shared client for TrueFoundry store resolvers + auth; undefined when TrueFoundry mode is off. */
   serviceFoundryClient: TrueFoundryServiceFoundryServerClient | undefined;
   sessionMetricsStore: ISessionMetricsStore;
@@ -200,7 +209,7 @@ interface ServerPersistence<TTransaction> {
   /** Stores the in-process memory-ingest loop reads; undefined where the dedicated controller owns it. */
   memoryIngest: (Omit<TenantMemoryDeps, 'providers'> & { store: IMemoryIngestStore }) | undefined;
   /** Tenant-wide feature switches; DB-backed in every mode. */
-  configurationStore: IConfigurationStore;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
 }
 
@@ -301,6 +310,7 @@ async function createStandalonePersistence(options: {
       import('./db/sqlite/configuration-store/SqliteConfigurationStore'),
       import('./db/sqlite/agent-store/SqliteAgentStore'),
       import('./db/sqlite/schedule-store/SqliteScheduleStore'),
+      import('./db/sqlite/channel-store/SqliteChannelStore'),
       import('./db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore'),
       import('./db/sqlite/access-control-store/SqliteAccessControlStore'),
       import('./db/sqlite/artifact-store/SqliteArtifactStore'),
@@ -321,6 +331,7 @@ async function createStandalonePersistence(options: {
     { SqliteConfigurationStore },
     { SqliteAgentStore },
     { SqliteScheduleStore },
+    { SqliteChannelStore },
     { SqliteSandboxEnvironmentStore },
     { SqliteAccessControlStore },
     { SqliteArtifactStore },
@@ -360,6 +371,12 @@ async function createStandalonePersistence(options: {
     agentStore,
     artifactStore: new SqliteArtifactStore(db),
     destroyDb: () => db.destroy(),
+    listModelProviderCatalog: buildListModelProviderCatalog({
+      modelCatalog: ModelCatalog.load(),
+      persistenceStore: modelProviderStore,
+      client: undefined,
+      logger,
+    }),
     mcpOAuthStore: mcpServerStore,
     redis: undefined,
     resolveAgentStore: () => agentStore,
@@ -380,6 +397,7 @@ async function createStandalonePersistence(options: {
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore: new SqliteScheduleStore(db),
+    channelStore: new SqliteChannelStore(db),
     serviceFoundryClient: undefined,
     sessionMetricsStore: new SqliteSessionMetricsStore(db),
     sessionStore: new SqliteSessionStore(db),
@@ -404,6 +422,7 @@ async function createDistributedPersistence(options: {
     DATABASE_SSL: databaseSsl,
     DATABASE_POOL_MAX: databasePoolMax,
     POSTGRES_STATEMENT_TIMEOUT_MS: statementTimeoutMs,
+    POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS: migrationStatementTimeoutMs,
     POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: idleInTransactionSessionTimeoutMs,
     REDIS_CONNECTION: redisConnection,
     REDIS_CONNECT_TIMEOUT_MS: redisConnectTimeoutMs,
@@ -436,6 +455,7 @@ async function createDistributedPersistence(options: {
       import('./db/postgres/configuration-store/PostgresConfigurationStore'),
       import('./db/postgres/agent-store/PostgresAgentStore'),
       import('./db/postgres/schedule-store/PostgresScheduleStore'),
+      import('./db/postgres/channel-store/PostgresChannelStore'),
       import('./db/postgres/sandbox-environment-store/PostgresSandboxEnvironmentStore'),
       import('./db/postgres/access-control-store/PostgresAccessControlStore'),
       import('./db/postgres/artifact-store/PostgresArtifactStore'),
@@ -455,6 +475,7 @@ async function createDistributedPersistence(options: {
     { PostgresConfigurationStore },
     { PostgresAgentStore },
     { PostgresScheduleStore },
+    { PostgresChannelStore },
     { PostgresSandboxEnvironmentStore },
     { PostgresAccessControlStore },
     { PostgresArtifactStore },
@@ -477,7 +498,18 @@ async function createDistributedPersistence(options: {
       );
     }
   } else {
-    await migratePostgres.migrateToLatest(db);
+    const migrationDb = createDb({
+      connectionString: databaseUrl,
+      poolMax: databasePoolMax,
+      statementTimeoutMs: migrationStatementTimeoutMs,
+      idleInTransactionSessionTimeoutMs,
+      ssl: databaseSsl,
+    });
+    try {
+      await migratePostgres.migrateToLatest(migrationDb);
+    } finally {
+      await migrationDb.destroy();
+    }
   }
   logger.info(`Executor id: ${executorId}`);
   if (redisConnection === undefined) {
@@ -541,6 +573,12 @@ async function createDistributedPersistence(options: {
     agentStore,
     artifactStore: new PostgresArtifactStore(db),
     destroyDb: () => db.destroy(),
+    listModelProviderCatalog: buildListModelProviderCatalog({
+      modelCatalog: ModelCatalog.load(),
+      persistenceStore: modelProviderStore,
+      client: serviceFoundryClient,
+      logger,
+    }),
     mcpOAuthStore: mcpServerWithAuthStore,
     redis: await connectRedis({
       connection: redisConnection,
@@ -560,12 +598,13 @@ async function createDistributedPersistence(options: {
     resolveAgentStore,
     resolveMcpServerStore,
     resolveModelProviderStore,
-    resolveObjectStore: buildResolveObjectStore({ s3Config: configuration.S3_CONFIG }),
+    resolveObjectStore: buildResolveObjectStore({ objectStoreConfig: configuration.OBJECT_STORE }),
     resolveSkillStore,
     resolveTurnSkillsStore,
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore: new PostgresScheduleStore(db),
+    channelStore: new PostgresChannelStore(db),
     serviceFoundryClient,
     sessionMetricsStore: new PostgresSessionMetricsStore(db),
     sessionStore: new PostgresSessionStore(db),
@@ -592,6 +631,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore,
+    channelStore,
     serviceFoundryClient,
     sessionMetricsStore,
     sessionStore,
@@ -628,7 +668,9 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
 
   let authenticator;
   let authorizer: Authorizer;
+  let teamStore: ITeamStore;
   let userStore: IUserStore;
+  let virtualAccountStore: IVirtualAccountStore;
   const mode = getTrueForgeAuthMode(configuration);
   if (mode === TrueForgeAuthMode.TrueFoundry) {
     if (serviceFoundryClient === undefined || !isTrueFoundryModeEnabled(configuration)) {
@@ -640,15 +682,21 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
       clientIpHeader: configuration.TRUEFOUNDRY_CLIENT_IP_HEADER,
     });
     authorizer = new TrueFoundryAuthorizer(serviceFoundryClient);
+    teamStore = new TrueFoundryTeamStore(serviceFoundryClient);
     userStore = new TrueFoundryUserStore(serviceFoundryClient);
+    virtualAccountStore = new TrueFoundryVirtualAccountStore(serviceFoundryClient);
   } else if (mode === TrueForgeAuthMode.Oidc) {
     authenticator = createAuthenticator({ mode: TrueForgeAuthMode.Oidc });
     authorizer = new TrueForgeAuthorizer();
+    teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
+    virtualAccountStore = new EmptyVirtualAccountStore();
   } else {
     authenticator = createAuthenticator({ mode: TrueForgeAuthMode.Standalone });
     authorizer = new TrueForgeAuthorizer();
+    teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
+    virtualAccountStore = new EmptyVirtualAccountStore();
   }
 
   // Standalone owns the control loops in-process; they hand off via HTTP loopback
@@ -700,7 +748,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     eventSubscriptions,
     logger,
     mcpCatalog: McpCatalog.load(),
-    modelCatalog: ModelCatalog.load(),
+    listModelProviderCatalog: persistence.listModelProviderCatalog,
     oidcClient,
     redis: redis?.client,
     requestReplyRouter,
@@ -715,12 +763,15 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxEnvironmentStore,
     sandboxProviderStore,
     scheduleStore,
+    channelStore,
     sessionMetricsStore,
     sessions,
     sessionStore,
     skillCatalog: SkillCatalog.load(),
+    teamStore,
     tokenStore,
     userStore,
+    virtualAccountStore,
     webSearchCatalog: WebSearchCatalog.load(),
     webSearchProviderStore,
     memoryCatalog: MemoryCatalog.load(),

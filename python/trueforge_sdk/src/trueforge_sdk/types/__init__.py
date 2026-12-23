@@ -12,10 +12,13 @@ if typing.TYPE_CHECKING:
     from .agent_code_snippet_sample_code import AgentCodeSnippetSampleCode
     from .agent_code_snippets import AgentCodeSnippets
     from .agent_info import AgentInfo
+    from .agent_list_permissions_data import AgentListPermissionsData
     from .agent_parent import AgentParent
     from .agent_spec import AgentSpec
-    from .alibaba_model_provider import AlibabaModelProvider
-    from .anthropic_model_provider import AnthropicModelProvider
+    from .alibaba_model_provider_input import AlibabaModelProviderInput
+    from .alibaba_model_provider_output import AlibabaModelProviderOutput
+    from .anthropic_model_provider_input import AnthropicModelProviderInput
+    from .anthropic_model_provider_output import AnthropicModelProviderOutput
     from .approval_allow import ApprovalAllow
     from .approval_decision import ApprovalDecision
     from .approval_deny import ApprovalDeny
@@ -23,6 +26,8 @@ if typing.TYPE_CHECKING:
     from .artifact_content import ArtifactContent
     from .artifact_file import ArtifactFile
     from .artifact_files_metadata import ArtifactFilesMetadata
+    from .artifact_list_permissions_data import ArtifactListPermissionsData
+    from .artifact_resource_permission import ArtifactResourcePermission
     from .artifacts_capability import ArtifactsCapability
     from .artifacts_capability_status import ArtifactsCapabilityStatus
     from .artifacts_config import ArtifactsConfig
@@ -34,7 +39,9 @@ if typing.TYPE_CHECKING:
     from .auto_model_routing_configuration import AutoModelRoutingConfiguration
     from .auto_model_routing_configuration_patch import AutoModelRoutingConfigurationPatch
     from .auto_routing import AutoRouting
+    from .auto_routing_categories import AutoRoutingCategories
     from .auto_routing_category import AutoRoutingCategory
+    from .auto_routing_unsupported_reason import AutoRoutingUnsupportedReason
     from .available_mcp_server import AvailableMcpServer
     from .available_model import AvailableModel
     from .available_model_provider import AvailableModelProvider
@@ -42,6 +49,9 @@ if typing.TYPE_CHECKING:
     from .base_mcp_auth_required_event import BaseMcpAuthRequiredEvent
     from .cancel_session_response import CancelSessionResponse
     from .capabilities_data import CapabilitiesData
+    from .catalog_auto_routing import CatalogAutoRouting
+    from .catalog_auto_routing_categories import CatalogAutoRoutingCategories
+    from .catalog_auto_routing_unsupported_reason import CatalogAutoRoutingUnsupportedReason
     from .catalog_custom_decision_model_provider import CatalogCustomDecisionModelProvider
     from .catalog_custom_model_provider import CatalogCustomModelProvider
     from .catalog_decision_model import CatalogDecisionModel
@@ -50,15 +60,20 @@ if typing.TYPE_CHECKING:
     from .catalog_mcp_server_type import CatalogMcpServerType
     from .catalog_memory_provider import CatalogMemoryProvider
     from .catalog_model import CatalogModel
+    from .catalog_model_properties import CatalogModelProperties
     from .catalog_model_provider import CatalogModelProvider
     from .catalog_sandbox_provider import CatalogSandboxProvider
     from .catalog_skill import CatalogSkill
     from .catalog_skill_type import CatalogSkillType
+    from .catalog_true_foundry_model_provider import CatalogTrueFoundryModelProvider
     from .catalog_web_search_provider import CatalogWebSearchProvider
     from .catalog_well_known_decision_model_provider import CatalogWellKnownDecisionModelProvider
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
     from .catalog_well_known_model_provider import CatalogWellKnownModelProvider
     from .catalog_well_known_model_provider_type import CatalogWellKnownModelProviderType
+    from .channel import Channel
+    from .channel_manifest import ChannelManifest
+    from .channel_status import ChannelStatus
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
     from .chat_completion_chunk_delta_tool_call_function import ChatCompletionChunkDeltaToolCallFunction
     from .chat_completion_content_part_refusal import ChatCompletionContentPartRefusal
@@ -75,7 +90,8 @@ if typing.TYPE_CHECKING:
     from .configured_decision_model import ConfiguredDecisionModel
     from .configured_mcp_server import ConfiguredMcpServer
     from .configured_memory_provider import ConfiguredMemoryProvider
-    from .configured_model import ConfiguredModel
+    from .configured_model_input import ConfiguredModelInput
+    from .configured_model_output import ConfiguredModelOutput
     from .configured_model_provider import ConfiguredModelProvider
     from .configured_sandbox_provider import ConfiguredSandboxProvider
     from .configured_skill import ConfiguredSkill
@@ -86,7 +102,8 @@ if typing.TYPE_CHECKING:
     from .create_turn_event_response import CreateTurnEventResponse
     from .cron_expression import CronExpression
     from .custom_decision_model import CustomDecisionModel
-    from .custom_model_provider import CustomModelProvider
+    from .custom_model_provider_input import CustomModelProviderInput
+    from .custom_model_provider_output import CustomModelProviderOutput
     from .daytona_sandbox_provider_auth import DaytonaSandboxProviderAuth
     from .decision_model_auth import DecisionModelAuth
     from .decision_model_choice import DecisionModelChoice
@@ -95,6 +112,8 @@ if typing.TYPE_CHECKING:
     from .decision_model_choice_probability_value import DecisionModelChoiceProbabilityValue
     from .decision_model_manifest import DecisionModelManifest
     from .delete_agent_response import DeleteAgentResponse
+    from .delete_artifact_response import DeleteArtifactResponse
+    from .delete_channel_response import DeleteChannelResponse
     from .delete_decision_model_response import DeleteDecisionModelResponse
     from .delete_mcp_server_response import DeleteMcpServerResponse
     from .delete_model_provider_response import DeleteModelProviderResponse
@@ -105,7 +124,8 @@ if typing.TYPE_CHECKING:
     from .extended_chunk_delta_tool_call import ExtendedChunkDeltaToolCall
     from .file_content import FileContent
     from .finish_reason import FinishReason
-    from .fireworks_model_provider import FireworksModelProvider
+    from .fireworks_model_provider_input import FireworksModelProviderInput
+    from .fireworks_model_provider_output import FireworksModelProviderOutput
     from .fixed_model import FixedModel
     from .generative_ui_config import GenerativeUiConfig
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
@@ -113,6 +133,7 @@ if typing.TYPE_CHECKING:
     from .get_artifact_response import GetArtifactResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
+    from .get_channel_response import GetChannelResponse
     from .get_configuration_response import GetConfigurationResponse
     from .get_decision_model_catalog_response import GetDecisionModelCatalogResponse
     from .get_decision_model_response import GetDecisionModelResponse
@@ -138,7 +159,8 @@ if typing.TYPE_CHECKING:
     from .get_web_search_provider_catalog_response import GetWebSearchProviderCatalogResponse
     from .get_web_search_provider_response import GetWebSearchProviderResponse
     from .git_skill import GitSkill
-    from .google_gemini_model_provider import GoogleGeminiModelProvider
+    from .google_gemini_model_provider_input import GoogleGeminiModelProviderInput
+    from .google_gemini_model_provider_output import GoogleGeminiModelProviderOutput
     from .initial_user_message import InitialUserMessage
     from .input_tokens_compaction_trigger import InputTokensCompactionTrigger
     from .large_tool_response_config import LargeToolResponseConfig
@@ -150,13 +172,17 @@ if typing.TYPE_CHECKING:
     from .list_available_mcp_servers_response import ListAvailableMcpServersResponse
     from .list_available_models_response import ListAvailableModelsResponse
     from .list_available_skills_response import ListAvailableSkillsResponse
+    from .list_channels_response import ListChannelsResponse
     from .list_decision_models_response import ListDecisionModelsResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
     from .list_model_providers_response import ListModelProvidersResponse
     from .list_pending_sandbox_environment_versions_response import ListPendingSandboxEnvironmentVersionsResponse
     from .list_permissions_data import ListPermissionsData
+    from .list_permissions_resources import ListPermissionsResources
     from .list_permissions_response import ListPermissionsResponse
+    from .list_role_assignments_response import ListRoleAssignmentsResponse
+    from .list_role_assignments_response_item import ListRoleAssignmentsResponseItem
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
@@ -205,13 +231,16 @@ if typing.TYPE_CHECKING:
     from .model_message_usage import ModelMessageUsage
     from .model_message_usage_input_tokens_breakdown import ModelMessageUsageInputTokensBreakdown
     from .model_params import ModelParams
-    from .model_properties import ModelProperties
+    from .model_properties_input import ModelPropertiesInput
+    from .model_properties_output import ModelPropertiesOutput
     from .model_provider_auth import ModelProviderAuth
-    from .model_provider_manifest import ModelProviderManifest
-    from .models_configuration import ModelsConfiguration
-    from .moonshot_model_provider import MoonshotModelProvider
+    from .model_provider_manifest_input import ModelProviderManifestInput
+    from .model_provider_manifest_output import ModelProviderManifestOutput
+    from .moonshot_model_provider_input import MoonshotModelProviderInput
+    from .moonshot_model_provider_output import MoonshotModelProviderOutput
     from .open_ai_decision_model import OpenAiDecisionModel
-    from .open_ai_model_provider import OpenAiModelProvider
+    from .open_ai_model_provider_input import OpenAiModelProviderInput
+    from .open_ai_model_provider_output import OpenAiModelProviderOutput
     from .parallel_web_search_provider_auth import ParallelWebSearchProviderAuth
     from .pending_approval_tool_call import PendingApprovalToolCall
     from .pending_sandbox_environment_version import PendingSandboxEnvironmentVersion
@@ -222,7 +251,6 @@ if typing.TYPE_CHECKING:
     from .remote_mcp_server_manifest import RemoteMcpServerManifest
     from .request_error_response import RequestErrorResponse
     from .request_error_response_error import RequestErrorResponseError
-    from .resolved_model_properties import ResolvedModelProperties
     from .resource_name import ResourceName
     from .resource_permission import ResourcePermission
     from .response_format import ResponseFormat
@@ -230,6 +258,11 @@ if typing.TYPE_CHECKING:
     from .response_format_json_schema import ResponseFormatJsonSchema
     from .response_format_json_schema_json_schema import ResponseFormatJsonSchemaJsonSchema
     from .response_format_text import ResponseFormatText
+    from .role import Role
+    from .role_assignment_resource import RoleAssignmentResource
+    from .role_assignment_resource_type import RoleAssignmentResourceType
+    from .role_assignment_subject import RoleAssignmentSubject
+    from .role_assignment_subject_type import RoleAssignmentSubjectType
     from .runtime_config import RuntimeConfig
     from .sandbox_capability import SandboxCapability
     from .sandbox_config import SandboxConfig
@@ -237,6 +270,7 @@ if typing.TYPE_CHECKING:
     from .sandbox_environment import SandboxEnvironment
     from .sandbox_environment_image import SandboxEnvironmentImage
     from .sandbox_environment_lifecycle_stage import SandboxEnvironmentLifecycleStage
+    from .sandbox_environment_list_permissions_data import SandboxEnvironmentListPermissionsData
     from .sandbox_environment_manifest import SandboxEnvironmentManifest
     from .sandbox_environment_manifest_request import SandboxEnvironmentManifestRequest
     from .sandbox_environment_networking import SandboxEnvironmentNetworking
@@ -246,6 +280,7 @@ if typing.TYPE_CHECKING:
     from .sandbox_environments_capability import SandboxEnvironmentsCapability
     from .sandbox_provider_manifest import SandboxProviderManifest
     from .schedule import Schedule
+    from .schedule_list_permissions_data import ScheduleListPermissionsData
     from .schedule_manifest import ScheduleManifest
     from .schedule_run import ScheduleRun
     from .schedule_run_status import ScheduleRunStatus
@@ -263,6 +298,7 @@ if typing.TYPE_CHECKING:
     from .session_grant_subject_type import SessionGrantSubjectType
     from .session_last_turn_details import SessionLastTurnDetails
     from .session_last_turn_state import SessionLastTurnState
+    from .session_list_permissions_data import SessionListPermissionsData
     from .session_metadata import SessionMetadata
     from .session_metrics import SessionMetrics
     from .session_metrics_chart import SessionMetricsChart
@@ -275,6 +311,7 @@ if typing.TYPE_CHECKING:
     from .session_metrics_meter_name import SessionMetricsMeterName
     from .session_metrics_meter_response import SessionMetricsMeterResponse
     from .session_metrics_point import SessionMetricsPoint
+    from .session_resource_permission import SessionResourcePermission
     from .session_sharing_capability import SessionSharingCapability
     from .session_sharing_capability_granularity import SessionSharingCapabilityGranularity
     from .session_source import SessionSource
@@ -287,7 +324,7 @@ if typing.TYPE_CHECKING:
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
     from .subject import Subject
-    from .supported_auto_routing import SupportedAutoRouting
+    from .tenant_list_permissions_data import TenantListPermissionsData
     from .text_content import TextContent
     from .thread_context_compaction_finished_event import ThreadContextCompactionFinishedEvent
     from .thread_context_compaction_started_event import ThreadContextCompactionStartedEvent
@@ -298,7 +335,8 @@ if typing.TYPE_CHECKING:
     from .thread_state_error import ThreadStateError
     from .thread_switch_model_event import ThreadSwitchModelEvent
     from .timezone import Timezone
-    from .together_ai_model_provider import TogetherAiModelProvider
+    from .together_ai_model_provider_input import TogetherAiModelProviderInput
+    from .together_ai_model_provider_output import TogetherAiModelProviderOutput
     from .token_pagination import TokenPagination
     from .tool_approval_policy_allow_session import ToolApprovalPolicyAllowSession
     from .tool_approval_policy_item import ToolApprovalPolicyItem
@@ -309,8 +347,11 @@ if typing.TYPE_CHECKING:
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
     from .true_forge_system_tool_info import TrueForgeSystemToolInfo
+    from .true_foundry_configured_model_input import TrueFoundryConfiguredModelInput
+    from .true_foundry_gateway_name import TrueFoundryGatewayName
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
-    from .true_foundry_model_provider import TrueFoundryModelProvider
+    from .true_foundry_model_provider_input import TrueFoundryModelProviderInput
+    from .true_foundry_model_provider_output import TrueFoundryModelProviderOutput
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
     from .true_foundry_system_tool_info import TrueFoundrySystemToolInfo
     from .turn import Turn
@@ -331,8 +372,10 @@ if typing.TYPE_CHECKING:
     from .turn_update_event_state import TurnUpdateEventState
     from .turn_user_event import TurnUserEvent
     from .turn_user_event_message import TurnUserEventMessage
-    from .unsupported_auto_routing import UnsupportedAutoRouting
     from .update_artifact_response import UpdateArtifactResponse
+    from .update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
+    from .update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
+    from .update_role_assignments_response import UpdateRoleAssignmentsResponse
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -349,7 +392,8 @@ if typing.TYPE_CHECKING:
     from .web_search_config import WebSearchConfig
     from .web_search_configuration import WebSearchConfiguration
     from .web_search_provider_manifest import WebSearchProviderManifest
-    from .zai_model_provider import ZaiModelProvider
+    from .zai_model_provider_input import ZaiModelProviderInput
+    from .zai_model_provider_output import ZaiModelProviderOutput
     from .zep_memory_provider_auth import ZepMemoryProviderAuth
 _dynamic_imports: typing.Dict[str, str] = {
     "ActionRequiredEvent": ".action_required_event",
@@ -358,10 +402,13 @@ _dynamic_imports: typing.Dict[str, str] = {
     "AgentCodeSnippetSampleCode": ".agent_code_snippet_sample_code",
     "AgentCodeSnippets": ".agent_code_snippets",
     "AgentInfo": ".agent_info",
+    "AgentListPermissionsData": ".agent_list_permissions_data",
     "AgentParent": ".agent_parent",
     "AgentSpec": ".agent_spec",
-    "AlibabaModelProvider": ".alibaba_model_provider",
-    "AnthropicModelProvider": ".anthropic_model_provider",
+    "AlibabaModelProviderInput": ".alibaba_model_provider_input",
+    "AlibabaModelProviderOutput": ".alibaba_model_provider_output",
+    "AnthropicModelProviderInput": ".anthropic_model_provider_input",
+    "AnthropicModelProviderOutput": ".anthropic_model_provider_output",
     "ApprovalAllow": ".approval_allow",
     "ApprovalDecision": ".approval_decision",
     "ApprovalDeny": ".approval_deny",
@@ -369,6 +416,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactContent": ".artifact_content",
     "ArtifactFile": ".artifact_file",
     "ArtifactFilesMetadata": ".artifact_files_metadata",
+    "ArtifactListPermissionsData": ".artifact_list_permissions_data",
+    "ArtifactResourcePermission": ".artifact_resource_permission",
     "ArtifactsCapability": ".artifacts_capability",
     "ArtifactsCapabilityStatus": ".artifacts_capability_status",
     "ArtifactsConfig": ".artifacts_config",
@@ -380,7 +429,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "AutoModelRoutingConfiguration": ".auto_model_routing_configuration",
     "AutoModelRoutingConfigurationPatch": ".auto_model_routing_configuration_patch",
     "AutoRouting": ".auto_routing",
+    "AutoRoutingCategories": ".auto_routing_categories",
     "AutoRoutingCategory": ".auto_routing_category",
+    "AutoRoutingUnsupportedReason": ".auto_routing_unsupported_reason",
     "AvailableMcpServer": ".available_mcp_server",
     "AvailableModel": ".available_model",
     "AvailableModelProvider": ".available_model_provider",
@@ -388,6 +439,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "BaseMcpAuthRequiredEvent": ".base_mcp_auth_required_event",
     "CancelSessionResponse": ".cancel_session_response",
     "CapabilitiesData": ".capabilities_data",
+    "CatalogAutoRouting": ".catalog_auto_routing",
+    "CatalogAutoRoutingCategories": ".catalog_auto_routing_categories",
+    "CatalogAutoRoutingUnsupportedReason": ".catalog_auto_routing_unsupported_reason",
     "CatalogCustomDecisionModelProvider": ".catalog_custom_decision_model_provider",
     "CatalogCustomModelProvider": ".catalog_custom_model_provider",
     "CatalogDecisionModel": ".catalog_decision_model",
@@ -396,15 +450,20 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogMcpServerType": ".catalog_mcp_server_type",
     "CatalogMemoryProvider": ".catalog_memory_provider",
     "CatalogModel": ".catalog_model",
+    "CatalogModelProperties": ".catalog_model_properties",
     "CatalogModelProvider": ".catalog_model_provider",
     "CatalogSandboxProvider": ".catalog_sandbox_provider",
     "CatalogSkill": ".catalog_skill",
     "CatalogSkillType": ".catalog_skill_type",
+    "CatalogTrueFoundryModelProvider": ".catalog_true_foundry_model_provider",
     "CatalogWebSearchProvider": ".catalog_web_search_provider",
     "CatalogWellKnownDecisionModelProvider": ".catalog_well_known_decision_model_provider",
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
     "CatalogWellKnownModelProvider": ".catalog_well_known_model_provider",
     "CatalogWellKnownModelProviderType": ".catalog_well_known_model_provider_type",
+    "Channel": ".channel",
+    "ChannelManifest": ".channel_manifest",
+    "ChannelStatus": ".channel_status",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
     "ChatCompletionChunkDeltaToolCallFunction": ".chat_completion_chunk_delta_tool_call_function",
     "ChatCompletionContentPartRefusal": ".chat_completion_content_part_refusal",
@@ -421,7 +480,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ConfiguredDecisionModel": ".configured_decision_model",
     "ConfiguredMcpServer": ".configured_mcp_server",
     "ConfiguredMemoryProvider": ".configured_memory_provider",
-    "ConfiguredModel": ".configured_model",
+    "ConfiguredModelInput": ".configured_model_input",
+    "ConfiguredModelOutput": ".configured_model_output",
     "ConfiguredModelProvider": ".configured_model_provider",
     "ConfiguredSandboxProvider": ".configured_sandbox_provider",
     "ConfiguredSkill": ".configured_skill",
@@ -432,7 +492,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateTurnEventResponse": ".create_turn_event_response",
     "CronExpression": ".cron_expression",
     "CustomDecisionModel": ".custom_decision_model",
-    "CustomModelProvider": ".custom_model_provider",
+    "CustomModelProviderInput": ".custom_model_provider_input",
+    "CustomModelProviderOutput": ".custom_model_provider_output",
     "DaytonaSandboxProviderAuth": ".daytona_sandbox_provider_auth",
     "DecisionModelAuth": ".decision_model_auth",
     "DecisionModelChoice": ".decision_model_choice",
@@ -441,6 +502,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DecisionModelChoiceProbabilityValue": ".decision_model_choice_probability_value",
     "DecisionModelManifest": ".decision_model_manifest",
     "DeleteAgentResponse": ".delete_agent_response",
+    "DeleteArtifactResponse": ".delete_artifact_response",
+    "DeleteChannelResponse": ".delete_channel_response",
     "DeleteDecisionModelResponse": ".delete_decision_model_response",
     "DeleteMcpServerResponse": ".delete_mcp_server_response",
     "DeleteModelProviderResponse": ".delete_model_provider_response",
@@ -451,7 +514,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ExtendedChunkDeltaToolCall": ".extended_chunk_delta_tool_call",
     "FileContent": ".file_content",
     "FinishReason": ".finish_reason",
-    "FireworksModelProvider": ".fireworks_model_provider",
+    "FireworksModelProviderInput": ".fireworks_model_provider_input",
+    "FireworksModelProviderOutput": ".fireworks_model_provider_output",
     "FixedModel": ".fixed_model",
     "GenerativeUiConfig": ".generative_ui_config",
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
@@ -459,6 +523,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetArtifactResponse": ".get_artifact_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
+    "GetChannelResponse": ".get_channel_response",
     "GetConfigurationResponse": ".get_configuration_response",
     "GetDecisionModelCatalogResponse": ".get_decision_model_catalog_response",
     "GetDecisionModelResponse": ".get_decision_model_response",
@@ -484,7 +549,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetWebSearchProviderCatalogResponse": ".get_web_search_provider_catalog_response",
     "GetWebSearchProviderResponse": ".get_web_search_provider_response",
     "GitSkill": ".git_skill",
-    "GoogleGeminiModelProvider": ".google_gemini_model_provider",
+    "GoogleGeminiModelProviderInput": ".google_gemini_model_provider_input",
+    "GoogleGeminiModelProviderOutput": ".google_gemini_model_provider_output",
     "InitialUserMessage": ".initial_user_message",
     "InputTokensCompactionTrigger": ".input_tokens_compaction_trigger",
     "LargeToolResponseConfig": ".large_tool_response_config",
@@ -496,13 +562,17 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableMcpServersResponse": ".list_available_mcp_servers_response",
     "ListAvailableModelsResponse": ".list_available_models_response",
     "ListAvailableSkillsResponse": ".list_available_skills_response",
+    "ListChannelsResponse": ".list_channels_response",
     "ListDecisionModelsResponse": ".list_decision_models_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
     "ListModelProvidersResponse": ".list_model_providers_response",
     "ListPendingSandboxEnvironmentVersionsResponse": ".list_pending_sandbox_environment_versions_response",
     "ListPermissionsData": ".list_permissions_data",
+    "ListPermissionsResources": ".list_permissions_resources",
     "ListPermissionsResponse": ".list_permissions_response",
+    "ListRoleAssignmentsResponse": ".list_role_assignments_response",
+    "ListRoleAssignmentsResponseItem": ".list_role_assignments_response_item",
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
@@ -551,13 +621,16 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ModelMessageUsage": ".model_message_usage",
     "ModelMessageUsageInputTokensBreakdown": ".model_message_usage_input_tokens_breakdown",
     "ModelParams": ".model_params",
-    "ModelProperties": ".model_properties",
+    "ModelPropertiesInput": ".model_properties_input",
+    "ModelPropertiesOutput": ".model_properties_output",
     "ModelProviderAuth": ".model_provider_auth",
-    "ModelProviderManifest": ".model_provider_manifest",
-    "ModelsConfiguration": ".models_configuration",
-    "MoonshotModelProvider": ".moonshot_model_provider",
+    "ModelProviderManifestInput": ".model_provider_manifest_input",
+    "ModelProviderManifestOutput": ".model_provider_manifest_output",
+    "MoonshotModelProviderInput": ".moonshot_model_provider_input",
+    "MoonshotModelProviderOutput": ".moonshot_model_provider_output",
     "OpenAiDecisionModel": ".open_ai_decision_model",
-    "OpenAiModelProvider": ".open_ai_model_provider",
+    "OpenAiModelProviderInput": ".open_ai_model_provider_input",
+    "OpenAiModelProviderOutput": ".open_ai_model_provider_output",
     "ParallelWebSearchProviderAuth": ".parallel_web_search_provider_auth",
     "PendingApprovalToolCall": ".pending_approval_tool_call",
     "PendingSandboxEnvironmentVersion": ".pending_sandbox_environment_version",
@@ -568,7 +641,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "RemoteMcpServerManifest": ".remote_mcp_server_manifest",
     "RequestErrorResponse": ".request_error_response",
     "RequestErrorResponseError": ".request_error_response_error",
-    "ResolvedModelProperties": ".resolved_model_properties",
     "ResourceName": ".resource_name",
     "ResourcePermission": ".resource_permission",
     "ResponseFormat": ".response_format",
@@ -576,6 +648,11 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ResponseFormatJsonSchema": ".response_format_json_schema",
     "ResponseFormatJsonSchemaJsonSchema": ".response_format_json_schema_json_schema",
     "ResponseFormatText": ".response_format_text",
+    "Role": ".role",
+    "RoleAssignmentResource": ".role_assignment_resource",
+    "RoleAssignmentResourceType": ".role_assignment_resource_type",
+    "RoleAssignmentSubject": ".role_assignment_subject",
+    "RoleAssignmentSubjectType": ".role_assignment_subject_type",
     "RuntimeConfig": ".runtime_config",
     "SandboxCapability": ".sandbox_capability",
     "SandboxConfig": ".sandbox_config",
@@ -583,6 +660,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SandboxEnvironment": ".sandbox_environment",
     "SandboxEnvironmentImage": ".sandbox_environment_image",
     "SandboxEnvironmentLifecycleStage": ".sandbox_environment_lifecycle_stage",
+    "SandboxEnvironmentListPermissionsData": ".sandbox_environment_list_permissions_data",
     "SandboxEnvironmentManifest": ".sandbox_environment_manifest",
     "SandboxEnvironmentManifestRequest": ".sandbox_environment_manifest_request",
     "SandboxEnvironmentNetworking": ".sandbox_environment_networking",
@@ -592,6 +670,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SandboxEnvironmentsCapability": ".sandbox_environments_capability",
     "SandboxProviderManifest": ".sandbox_provider_manifest",
     "Schedule": ".schedule",
+    "ScheduleListPermissionsData": ".schedule_list_permissions_data",
     "ScheduleManifest": ".schedule_manifest",
     "ScheduleRun": ".schedule_run",
     "ScheduleRunStatus": ".schedule_run_status",
@@ -609,6 +688,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionGrantSubjectType": ".session_grant_subject_type",
     "SessionLastTurnDetails": ".session_last_turn_details",
     "SessionLastTurnState": ".session_last_turn_state",
+    "SessionListPermissionsData": ".session_list_permissions_data",
     "SessionMetadata": ".session_metadata",
     "SessionMetrics": ".session_metrics",
     "SessionMetricsChart": ".session_metrics_chart",
@@ -621,6 +701,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionMetricsMeterName": ".session_metrics_meter_name",
     "SessionMetricsMeterResponse": ".session_metrics_meter_response",
     "SessionMetricsPoint": ".session_metrics_point",
+    "SessionResourcePermission": ".session_resource_permission",
     "SessionSharingCapability": ".session_sharing_capability",
     "SessionSharingCapabilityGranularity": ".session_sharing_capability_granularity",
     "SessionSource": ".session_source",
@@ -633,7 +714,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
     "Subject": ".subject",
-    "SupportedAutoRouting": ".supported_auto_routing",
+    "TenantListPermissionsData": ".tenant_list_permissions_data",
     "TextContent": ".text_content",
     "ThreadContextCompactionFinishedEvent": ".thread_context_compaction_finished_event",
     "ThreadContextCompactionStartedEvent": ".thread_context_compaction_started_event",
@@ -644,7 +725,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ThreadStateError": ".thread_state_error",
     "ThreadSwitchModelEvent": ".thread_switch_model_event",
     "Timezone": ".timezone",
-    "TogetherAiModelProvider": ".together_ai_model_provider",
+    "TogetherAiModelProviderInput": ".together_ai_model_provider_input",
+    "TogetherAiModelProviderOutput": ".together_ai_model_provider_output",
     "TokenPagination": ".token_pagination",
     "ToolApprovalPolicyAllowSession": ".tool_approval_policy_allow_session",
     "ToolApprovalPolicyItem": ".tool_approval_policy_item",
@@ -655,8 +737,11 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
     "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
+    "TrueFoundryConfiguredModelInput": ".true_foundry_configured_model_input",
+    "TrueFoundryGatewayName": ".true_foundry_gateway_name",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
-    "TrueFoundryModelProvider": ".true_foundry_model_provider",
+    "TrueFoundryModelProviderInput": ".true_foundry_model_provider_input",
+    "TrueFoundryModelProviderOutput": ".true_foundry_model_provider_output",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
     "TrueFoundrySystemToolInfo": ".true_foundry_system_tool_info",
     "Turn": ".turn",
@@ -677,8 +762,10 @@ _dynamic_imports: typing.Dict[str, str] = {
     "TurnUpdateEventState": ".turn_update_event_state",
     "TurnUserEvent": ".turn_user_event",
     "TurnUserEventMessage": ".turn_user_event_message",
-    "UnsupportedAutoRouting": ".unsupported_auto_routing",
     "UpdateArtifactResponse": ".update_artifact_response",
+    "UpdateRoleAssignmentsRequestGrant": ".update_role_assignments_request_grant",
+    "UpdateRoleAssignmentsRequestRevocation": ".update_role_assignments_request_revocation",
+    "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -695,7 +782,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "WebSearchConfig": ".web_search_config",
     "WebSearchConfiguration": ".web_search_configuration",
     "WebSearchProviderManifest": ".web_search_provider_manifest",
-    "ZaiModelProvider": ".zai_model_provider",
+    "ZaiModelProviderInput": ".zai_model_provider_input",
+    "ZaiModelProviderOutput": ".zai_model_provider_output",
     "ZepMemoryProviderAuth": ".zep_memory_provider_auth",
 }
 
@@ -728,10 +816,13 @@ __all__ = [
     "AgentCodeSnippetSampleCode",
     "AgentCodeSnippets",
     "AgentInfo",
+    "AgentListPermissionsData",
     "AgentParent",
     "AgentSpec",
-    "AlibabaModelProvider",
-    "AnthropicModelProvider",
+    "AlibabaModelProviderInput",
+    "AlibabaModelProviderOutput",
+    "AnthropicModelProviderInput",
+    "AnthropicModelProviderOutput",
     "ApprovalAllow",
     "ApprovalDecision",
     "ApprovalDeny",
@@ -739,6 +830,8 @@ __all__ = [
     "ArtifactContent",
     "ArtifactFile",
     "ArtifactFilesMetadata",
+    "ArtifactListPermissionsData",
+    "ArtifactResourcePermission",
     "ArtifactsCapability",
     "ArtifactsCapabilityStatus",
     "ArtifactsConfig",
@@ -750,7 +843,9 @@ __all__ = [
     "AutoModelRoutingConfiguration",
     "AutoModelRoutingConfigurationPatch",
     "AutoRouting",
+    "AutoRoutingCategories",
     "AutoRoutingCategory",
+    "AutoRoutingUnsupportedReason",
     "AvailableMcpServer",
     "AvailableModel",
     "AvailableModelProvider",
@@ -758,6 +853,9 @@ __all__ = [
     "BaseMcpAuthRequiredEvent",
     "CancelSessionResponse",
     "CapabilitiesData",
+    "CatalogAutoRouting",
+    "CatalogAutoRoutingCategories",
+    "CatalogAutoRoutingUnsupportedReason",
     "CatalogCustomDecisionModelProvider",
     "CatalogCustomModelProvider",
     "CatalogDecisionModel",
@@ -766,15 +864,20 @@ __all__ = [
     "CatalogMcpServerType",
     "CatalogMemoryProvider",
     "CatalogModel",
+    "CatalogModelProperties",
     "CatalogModelProvider",
     "CatalogSandboxProvider",
     "CatalogSkill",
     "CatalogSkillType",
+    "CatalogTrueFoundryModelProvider",
     "CatalogWebSearchProvider",
     "CatalogWellKnownDecisionModelProvider",
     "CatalogWellKnownDecisionModelType",
     "CatalogWellKnownModelProvider",
     "CatalogWellKnownModelProviderType",
+    "Channel",
+    "ChannelManifest",
+    "ChannelStatus",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
     "ChatCompletionContentPartRefusal",
@@ -791,7 +894,8 @@ __all__ = [
     "ConfiguredDecisionModel",
     "ConfiguredMcpServer",
     "ConfiguredMemoryProvider",
-    "ConfiguredModel",
+    "ConfiguredModelInput",
+    "ConfiguredModelOutput",
     "ConfiguredModelProvider",
     "ConfiguredSandboxProvider",
     "ConfiguredSkill",
@@ -802,7 +906,8 @@ __all__ = [
     "CreateTurnEventResponse",
     "CronExpression",
     "CustomDecisionModel",
-    "CustomModelProvider",
+    "CustomModelProviderInput",
+    "CustomModelProviderOutput",
     "DaytonaSandboxProviderAuth",
     "DecisionModelAuth",
     "DecisionModelChoice",
@@ -811,6 +916,8 @@ __all__ = [
     "DecisionModelChoiceProbabilityValue",
     "DecisionModelManifest",
     "DeleteAgentResponse",
+    "DeleteArtifactResponse",
+    "DeleteChannelResponse",
     "DeleteDecisionModelResponse",
     "DeleteMcpServerResponse",
     "DeleteModelProviderResponse",
@@ -821,7 +928,8 @@ __all__ = [
     "ExtendedChunkDeltaToolCall",
     "FileContent",
     "FinishReason",
-    "FireworksModelProvider",
+    "FireworksModelProviderInput",
+    "FireworksModelProviderOutput",
     "FixedModel",
     "GenerativeUiConfig",
     "GetAgentCodeSnippetsResponse",
@@ -829,6 +937,7 @@ __all__ = [
     "GetArtifactResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
+    "GetChannelResponse",
     "GetConfigurationResponse",
     "GetDecisionModelCatalogResponse",
     "GetDecisionModelResponse",
@@ -854,7 +963,8 @@ __all__ = [
     "GetWebSearchProviderCatalogResponse",
     "GetWebSearchProviderResponse",
     "GitSkill",
-    "GoogleGeminiModelProvider",
+    "GoogleGeminiModelProviderInput",
+    "GoogleGeminiModelProviderOutput",
     "InitialUserMessage",
     "InputTokensCompactionTrigger",
     "LargeToolResponseConfig",
@@ -866,13 +976,17 @@ __all__ = [
     "ListAvailableMcpServersResponse",
     "ListAvailableModelsResponse",
     "ListAvailableSkillsResponse",
+    "ListChannelsResponse",
     "ListDecisionModelsResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
     "ListModelProvidersResponse",
     "ListPendingSandboxEnvironmentVersionsResponse",
     "ListPermissionsData",
+    "ListPermissionsResources",
     "ListPermissionsResponse",
+    "ListRoleAssignmentsResponse",
+    "ListRoleAssignmentsResponseItem",
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",
@@ -921,13 +1035,16 @@ __all__ = [
     "ModelMessageUsage",
     "ModelMessageUsageInputTokensBreakdown",
     "ModelParams",
-    "ModelProperties",
+    "ModelPropertiesInput",
+    "ModelPropertiesOutput",
     "ModelProviderAuth",
-    "ModelProviderManifest",
-    "ModelsConfiguration",
-    "MoonshotModelProvider",
+    "ModelProviderManifestInput",
+    "ModelProviderManifestOutput",
+    "MoonshotModelProviderInput",
+    "MoonshotModelProviderOutput",
     "OpenAiDecisionModel",
-    "OpenAiModelProvider",
+    "OpenAiModelProviderInput",
+    "OpenAiModelProviderOutput",
     "ParallelWebSearchProviderAuth",
     "PendingApprovalToolCall",
     "PendingSandboxEnvironmentVersion",
@@ -938,7 +1055,6 @@ __all__ = [
     "RemoteMcpServerManifest",
     "RequestErrorResponse",
     "RequestErrorResponseError",
-    "ResolvedModelProperties",
     "ResourceName",
     "ResourcePermission",
     "ResponseFormat",
@@ -946,6 +1062,11 @@ __all__ = [
     "ResponseFormatJsonSchema",
     "ResponseFormatJsonSchemaJsonSchema",
     "ResponseFormatText",
+    "Role",
+    "RoleAssignmentResource",
+    "RoleAssignmentResourceType",
+    "RoleAssignmentSubject",
+    "RoleAssignmentSubjectType",
     "RuntimeConfig",
     "SandboxCapability",
     "SandboxConfig",
@@ -953,6 +1074,7 @@ __all__ = [
     "SandboxEnvironment",
     "SandboxEnvironmentImage",
     "SandboxEnvironmentLifecycleStage",
+    "SandboxEnvironmentListPermissionsData",
     "SandboxEnvironmentManifest",
     "SandboxEnvironmentManifestRequest",
     "SandboxEnvironmentNetworking",
@@ -962,6 +1084,7 @@ __all__ = [
     "SandboxEnvironmentsCapability",
     "SandboxProviderManifest",
     "Schedule",
+    "ScheduleListPermissionsData",
     "ScheduleManifest",
     "ScheduleRun",
     "ScheduleRunStatus",
@@ -979,6 +1102,7 @@ __all__ = [
     "SessionGrantSubjectType",
     "SessionLastTurnDetails",
     "SessionLastTurnState",
+    "SessionListPermissionsData",
     "SessionMetadata",
     "SessionMetrics",
     "SessionMetricsChart",
@@ -991,6 +1115,7 @@ __all__ = [
     "SessionMetricsMeterName",
     "SessionMetricsMeterResponse",
     "SessionMetricsPoint",
+    "SessionResourcePermission",
     "SessionSharingCapability",
     "SessionSharingCapabilityGranularity",
     "SessionSource",
@@ -1003,7 +1128,7 @@ __all__ = [
     "SkillManifest",
     "SkillVersion",
     "Subject",
-    "SupportedAutoRouting",
+    "TenantListPermissionsData",
     "TextContent",
     "ThreadContextCompactionFinishedEvent",
     "ThreadContextCompactionStartedEvent",
@@ -1014,7 +1139,8 @@ __all__ = [
     "ThreadStateError",
     "ThreadSwitchModelEvent",
     "Timezone",
-    "TogetherAiModelProvider",
+    "TogetherAiModelProviderInput",
+    "TogetherAiModelProviderOutput",
     "TokenPagination",
     "ToolApprovalPolicyAllowSession",
     "ToolApprovalPolicyItem",
@@ -1025,8 +1151,11 @@ __all__ = [
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
     "TrueForgeSystemToolInfo",
+    "TrueFoundryConfiguredModelInput",
+    "TrueFoundryGatewayName",
     "TrueFoundryMcpServerManifest",
-    "TrueFoundryModelProvider",
+    "TrueFoundryModelProviderInput",
+    "TrueFoundryModelProviderOutput",
     "TrueFoundryRegistrySkill",
     "TrueFoundrySystemToolInfo",
     "Turn",
@@ -1047,8 +1176,10 @@ __all__ = [
     "TurnUpdateEventState",
     "TurnUserEvent",
     "TurnUserEventMessage",
-    "UnsupportedAutoRouting",
     "UpdateArtifactResponse",
+    "UpdateRoleAssignmentsRequestGrant",
+    "UpdateRoleAssignmentsRequestRevocation",
+    "UpdateRoleAssignmentsResponse",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",
@@ -1065,6 +1196,7 @@ __all__ = [
     "WebSearchConfig",
     "WebSearchConfiguration",
     "WebSearchProviderManifest",
-    "ZaiModelProvider",
+    "ZaiModelProviderInput",
+    "ZaiModelProviderOutput",
     "ZepMemoryProviderAuth",
 ]

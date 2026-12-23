@@ -300,7 +300,6 @@ async function withCodeModeTransport(params: {
   codeModeSocketParentPath: string;
   sandboxRootPath: string;
   maxMessageBytes?: number;
-  approvalsEnabled?: boolean;
   onProtocolError?: (message: string) => void;
   onRequest?: () => void;
   onToolRun?: (tool: string) => void;
@@ -319,8 +318,6 @@ async function withCodeModeTransport(params: {
         ...(params.onToolRun === undefined ? {} : { onToolRun: params.onToolRun }),
       }),
     ],
-    approvalsEnabled: params.approvalsEnabled ?? false,
-    approvalTimeoutMs: 120_000,
     logger: makeSilentCodeModeLogger(),
   });
   const install = transport.getClientInstall({ sandboxId: params.sandboxRootPath });
@@ -342,8 +339,8 @@ async function withCodeModeTransport(params: {
 }
 
 /**
- * A tool that needs approval must never execute from a script, with the flag off (refused
- * outright) or on (ticket, then a poll that cannot be satisfied until a broker exists).
+ * A tool that needs approval must never execute from a script that has no exec route, so there
+ * is nobody who could answer the call.
  */
 async function smokeCodeModeApprovalGate(params: {
   sandboxRootPath: string;
@@ -353,38 +350,29 @@ async function smokeCodeModeApprovalGate(params: {
 }): Promise<void> {
   const callWipe = `mcp-client call-tool demo wipe '${JSON.stringify({ target: 'everything' })}'`;
 
-  for (const approvalsEnabled of [false, true]) {
-    let ran = false;
-    await withCodeModeTransport({
-      codeModeSocketParentPath: params.codeModeSocketParentPath,
-      sandboxRootPath: params.sandboxRootPath,
-      approvalsEnabled,
-      onToolRun: () => {
-        ran = true;
-      },
-      run: async env => {
-        const call = await runSupervisorSession({
-          sandboxRootPath: params.sandboxRootPath,
-          shell: params.shell,
-          platform: params.platform,
-          command: callWipe,
-          env,
-          timeoutMs: 20_000,
-        });
-        assert.equal(call.protocolError, undefined, call.protocolError);
-        assert.notEqual(call.exitCode, 0, `gated tool must not succeed:\n${call.stdoutText}`);
-        assert.match(
-          call.stderrText,
-          approvalsEnabled ? /needs approval, which is not available yet/ : /cannot be called in Code Mode/,
-          call.stderrText,
-        );
-        assert.equal(ran, false, 'gated tool must not execute');
-        console.log(
-          `ok: Code Mode gated tool blocked (CODE_MODE_APPROVALS_ENABLED=${approvalsEnabled ? 'true' : 'false'})`,
-        );
-      },
-    });
-  }
+  let ran = false;
+  await withCodeModeTransport({
+    codeModeSocketParentPath: params.codeModeSocketParentPath,
+    sandboxRootPath: params.sandboxRootPath,
+    onToolRun: () => {
+      ran = true;
+    },
+    run: async env => {
+      const call = await runSupervisorSession({
+        sandboxRootPath: params.sandboxRootPath,
+        shell: params.shell,
+        platform: params.platform,
+        command: callWipe,
+        env,
+        timeoutMs: 20_000,
+      });
+      assert.equal(call.protocolError, undefined, call.protocolError);
+      assert.notEqual(call.exitCode, 0, `gated tool must not succeed:\n${call.stdoutText}`);
+      assert.match(call.stderrText, /cannot be collected for this run/, call.stderrText);
+      assert.equal(ran, false, 'gated tool must not execute');
+      console.log('ok: Code Mode gated tool blocked');
+    },
+  });
 }
 
 async function smokeCodeMode(params: {

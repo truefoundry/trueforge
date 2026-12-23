@@ -298,6 +298,12 @@ function filesystemPolicy(params: { sandboxRootPath: string; platform: LocalSand
   };
 }
 
+/**
+ * Caller env keys that would run code in the wrapper shell before SRT confines it
+ * (loader hooks, shell startup files, and bash xtrace / PS4 expansion).
+ */
+export const PRE_CONFINEMENT_ENV_BLOCK = /^(?:LD_|DYLD_|BASH_ENV$|ENV$|SHELLOPTS$|PS4$)/;
+
 /** Curated env for the sandboxed command — never the full host process.env. */
 function commandEnv(params: {
   sandboxRootPath: string;
@@ -550,8 +556,12 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
 
   // Curated env only — do not spread wrap.env (it can carry ambient host secrets).
   // Code Mode sock path (TFY_MCP_SOCK) is expected in `env` when the caller starts a transport.
+  // Blocked keys are dropped here because the wrapper shell runs before bwrap confinement.
+  const callerEnv = Object.fromEntries(
+    Object.entries(env ?? {}).filter(([key]) => !PRE_CONFINEMENT_ENV_BLOCK.test(key)),
+  );
   const childEnv: NodeJS.ProcessEnv = {
-    ...commandEnv({ sandboxRootPath, platform, ...(env === undefined ? {} : { extra: env }) }),
+    ...commandEnv({ sandboxRootPath, platform, extra: callerEnv }),
   };
 
   const child = spawn(argv0, argvRest, {

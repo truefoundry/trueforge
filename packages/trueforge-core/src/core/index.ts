@@ -7,7 +7,6 @@
 export {
   AUTO_MODEL,
   MAX_AUTO_CANDIDATE_MODELS,
-  MIN_AUTO_CANDIDATE_MODELS,
   ModelDefinitionSchema,
   ModelParamsSchema,
   ModelSchema,
@@ -214,12 +213,10 @@ export type {
   LlmProviderType,
   LlmRequestOutcome,
   LlmStreamErrorKind,
-  McpConnectOutcome,
   McpDisconnectVia,
   McpMethod,
   McpOperationOutcome,
   McpServerClass,
-  McpTransport,
   OperationMetrics,
   OutboundHttpModule,
   OutboundHttpOutcome,
@@ -351,14 +348,19 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 // Artifacts
 export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
-export { isSafeRelativePath } from './artifacts/artifactPath';
-export type {
-  ArtifactFile,
-  ArtifactPushLimits,
-  IArtifactsProvider,
-  IObjectStore,
-  ObjectStoreEntry,
+export { artifactFilesPrefix, isSafeRelativePath } from './artifacts/artifactPath';
+export {
+  OBJECT_STORE_ERROR,
+  type ArtifactFile,
+  type ArtifactPushLimits,
+  type IArtifactsProvider,
+  type IObjectStore,
+  type ObjectStoreEntry,
 } from './artifacts/ArtifactsProvider';
+
+// Channels
+export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

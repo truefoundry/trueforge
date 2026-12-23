@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AgentConfigPanel } from '@/atoms/draft/AgentConfigPanel.js';
 import { withInitialUserMessages } from '@/atoms/draft/agentConfigMessages.js';
 import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
-import type { AgentSpec, ModelSelection } from '@/server/types.js';
+import type { AgentSpec, AutoRoutingCategory, ModelSelection } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 
 beforeAll(() => {
@@ -384,6 +384,33 @@ describe('AgentConfigPanel', () => {
     });
   });
 
+  it('keeps the preload tooltips from capturing pointer events over the toggle', () => {
+    const registrySpec = {
+      ...spec,
+      skills: [{ id: 'agent-skill:acme/team-a/echo:2', name: 'Echo' }],
+    };
+    render(
+      <SlotsProvider>
+        <AgentConfigPanel
+          spec={registrySpec}
+          model={model}
+          {...catalogProps}
+          skillsAvailable
+          instructions={registrySpec.instructions ?? ''}
+          onOpenEditor={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Preload skill Echo' }));
+    expect(screen.getByText('Preload skill').closest('[role="tooltip"]')).toHaveClass('pointer-events-none');
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'Preload skill Echo' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Preload tools for GitHub' }));
+    expect(screen.getByText('Preload tools').closest('[role="tooltip"]')).toHaveClass('pointer-events-none');
+  });
+
   it('leaves keyboard activation of chip controls to the chip', () => {
     const onOpenEditor = vi.fn();
     render(
@@ -424,6 +451,33 @@ describe('AgentConfigPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add MCP server' }));
     expect(onOpenEditor).toHaveBeenCalledWith('mcp');
+  });
+
+  it('opens the clicked MCP server chip instead of the first mounted server', () => {
+    const onOpenEditor = vi.fn();
+    render(
+      <SlotsProvider>
+        <AgentConfigPanel
+          spec={{
+            ...spec,
+            mcpServers: [
+              { id: 'github', name: 'GitHub', enableTools: ['issues.list'] },
+              { id: 'slack', name: 'Slack', enableTools: ['@all'] },
+            ],
+          }}
+          model={model}
+          {...catalogProps}
+          skillsAvailable
+          instructions={spec.instructions ?? ''}
+          onOpenEditor={onOpenEditor}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Slack' }));
+    expect(onOpenEditor).toHaveBeenCalledTimes(1);
+    expect(onOpenEditor).toHaveBeenCalledWith('mcp', { connectorId: 'slack' });
   });
 
   it('shows the MCP empty state without a selected-servers message', () => {
@@ -467,13 +521,14 @@ describe('AgentConfigPanel', () => {
 });
 
 describe('AgentConfigPanel with an Auto model', () => {
-  const routable = (name: string): ModelSelection => ({
+  const routable = (
+    name: string,
+    categories: AutoRoutingCategory[] = ['basic', 'standard', 'advanced', 'frontier'],
+  ): ModelSelection => ({
     id: name.slice(name.indexOf('/') + 1),
     name,
     provider: { name: 'Anthropic' },
-    properties: {
-      autoRouting: { supported: true, enabled: true, categories: ['basic', 'standard', 'advanced', 'frontier'] },
-    },
+    properties: { autoRouting: { supported: true, enabled: true, categories } },
   });
   const workspaceModels = ['sonnet', 'haiku', 'opus', 'fable'].map(name => routable(`anthropic/${name}`));
   const candidateModels = workspaceModels.map(item => item.name);
@@ -539,29 +594,46 @@ describe('AgentConfigPanel with an Auto model', () => {
     expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels } });
   });
 
-  it('tops the list up from the workspace when syncing would leave too few candidates', async () => {
+  it('keeps a short list as it is when syncing leaves every tier covered', async () => {
     const onChange = vi.fn();
-    renderAuto({ candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'], onChange });
+    renderAuto({ candidates: ['anthropic/sonnet', 'anthropic/retired'], onChange });
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
     expect(card).not.toHaveTextContent("Can't sync");
     fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
 
-    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: candidateModels.slice(0, 3) } });
+    expect(onChange).toHaveBeenCalledWith({ model: { type: 'auto', candidateModels: ['anthropic/sonnet'] } });
   });
 
-  it('disables Sync when the workspace models cannot make a valid list', async () => {
+  it('adds a workspace model when syncing would leave a tier uncovered', async () => {
     const onChange = vi.fn();
+    const basicOnly = routable('anthropic/mini', ['basic']);
     renderAuto({
-      candidates: [...candidateModels.slice(0, 2), 'anthropic/retired'],
+      candidates: [basicOnly.name, 'anthropic/retired'],
       onChange,
-      models: workspaceModels.slice(0, 2),
+      models: [basicOnly, ...workspaceModels],
     });
 
     fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
     const card = await screen.findByRole('tooltip');
-    expect(card).toHaveTextContent("Can't sync: workspace models aren't enough (pick at least 3).");
+    fireEvent.click(within(card).getByRole('button', { name: 'Sync with workspace' }));
+
+    expect(onChange).toHaveBeenCalledWith({
+      model: { type: 'auto', candidateModels: [basicOnly.name, 'anthropic/sonnet'] },
+    });
+  });
+
+  it('disables Sync when the workspace models cannot cover every tier', async () => {
+    const onChange = vi.fn();
+    const basicOnly = routable('anthropic/mini', ['basic']);
+    renderAuto({ candidates: [basicOnly.name, 'anthropic/retired'], onChange, models: [basicOnly] });
+
+    fireEvent.mouseEnter(screen.getByText('1 model removed from workspace list'));
+    const card = await screen.findByRole('tooltip');
+    expect(card).toHaveTextContent(
+      "Can't sync: workspace models aren't enough (add a model that handles Standard, Advanced, and Frontier).",
+    );
     const sync = within(card).getByRole('button', { name: 'Sync with workspace' });
     expect(sync).toBeDisabled();
     fireEvent.click(sync);

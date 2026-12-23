@@ -23,7 +23,7 @@ class RawModelProvidersClient:
         self, *, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetModelProviderCatalogResponse]:
         """
-        Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
+        Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
 
         Parameters
         ----------
@@ -79,7 +79,7 @@ class AsyncRawModelProvidersClient:
         self, *, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetModelProviderCatalogResponse]:
         """
-        Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
+        Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
 
         Parameters
         ----------

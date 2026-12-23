@@ -8,6 +8,7 @@ import {
   PUSH_ARTIFACT_TOOL_NAME,
   UPDATE_ARTIFACT_TOOL_NAME,
 } from '../../src/core/capabilities/builtins/Artifacts';
+import { CHANNEL_TOOLS_SERVER_ID } from '../../src/core/capabilities/builtins/ChannelTools';
 import {
   GET_OPENUI_INSTRUCTIONS_TOOL_NAME,
   OPENUI_SERVER_NAME,
@@ -19,6 +20,7 @@ import {
   WEB_SEARCH_TOOL_NAME,
   buildWebSearchInstruction,
 } from '../../src/core/capabilities/builtins/WebSearch';
+import type { IChannelAdapter } from '../../src/core/channels/ChannelAdapter';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { WebSearchProviders, type IWebSearchProvider } from '../../src/core/web-search/WebSearchProvider';
 import { makeSilentLogger, makeStubPublicSandbox } from '../core/harnessMocks';
@@ -29,6 +31,7 @@ function runBuiltins(input: {
   webSearchProvider?: Parameters<typeof builtinsFromSpec>[0]['webSearchProvider'];
   sandbox?: Parameters<typeof builtinsFromSpec>[0]['sandbox'];
   artifactsProvider?: IArtifactsProvider;
+  channelAdapter?: IChannelAdapter;
 }): ReturnType<typeof builtinsFromSpec> {
   return builtinsFromSpec({
     spec: input.spec,
@@ -37,6 +40,7 @@ function runBuiltins(input: {
     tracing: NOOP_AGENT_TRACING,
     webSearchProvider: input.webSearchProvider,
     artifactsProvider: input.artifactsProvider,
+    channelAdapter: input.channelAdapter,
     logger: makeSilentLogger(),
   });
 }
@@ -178,6 +182,7 @@ describe('builtinsFromSpec artifacts', () => {
       presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
       presignGet: () => Promise.resolve('https://s3.test/a'),
       listObjects: () => Promise.resolve([]),
+      deleteObjects: () => Promise.resolve(),
     },
     limits: { max_files: 1, max_total_bytes: 1 },
   };
@@ -208,5 +213,24 @@ describe('builtinsFromSpec artifacts', () => {
       LIST_ARTIFACTS_TOOL_NAME,
       UPDATE_ARTIFACT_TOOL_NAME,
     ]);
+  });
+});
+
+describe('builtinsFromSpec channels', () => {
+  const spec = AgentSpecSchema.parse({ model: { type: 'fixed', name: 'provider/model' } });
+  const channelAdapter: IChannelAdapter = {
+    reply: () => Promise.resolve(),
+    react: () => Promise.resolve(),
+    fetchMessages: () => Promise.resolve({ messages: [] }),
+    listDestinations: () => Promise.resolve([]),
+    startThread: () => Promise.resolve({ thread_ref: 'slack:C1:1.0' }),
+  };
+  const hasChannelTools = (capabilities: ReturnType<typeof builtinsFromSpec>) =>
+    capabilities.some(cap => cap.systemToolSets?.some(ts => ts.name === CHANNEL_TOOLS_SERVER_ID));
+
+  it('mounts channel tools only on a root thread with a channel client', () => {
+    expect(hasChannelTools(runBuiltins({ spec, channelAdapter }))).toBe(true);
+    expect(hasChannelTools(runBuiltins({ spec, channelAdapter, isChild: true }))).toBe(false);
+    expect(hasChannelTools(runBuiltins({ spec }))).toBe(false);
   });
 });

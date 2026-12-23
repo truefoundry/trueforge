@@ -45,6 +45,7 @@ export const GetOrCreateSessionByExternalIdRequestSchema = z
   .object({
     external_id: z.string().min(1).max(128).describe('Caller-supplied id unique within the tenant.'),
     agent: CreateSessionAgentSchema,
+    metadata: SessionMetadataSchema.optional(),
     /** Internal-only provenance; not on public create/update. */
     source: SessionSourceScheduleSchema.optional(),
   })

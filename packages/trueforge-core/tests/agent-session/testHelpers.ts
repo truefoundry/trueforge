@@ -177,6 +177,7 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     createTracing: () => base.createTracing(),
     autoModelRouterAvailable: base.autoModelRouterAvailable,
     routingCandidateModels: base.routingCandidateModels,
+    channelAdapter: base.channelAdapter,
     resolveAgentSpec: input => base.resolveAgentSpec(input),
     resolveSandbox: input => {
       if (options.failResolveWith) {

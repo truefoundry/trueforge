@@ -5,7 +5,6 @@ import { useEffect, type ReactNode } from 'react';
 import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
 import { ComposerBusyProvider } from '../hooks/useComposerBusyState.js';
-import { useSyncSessionTitle } from '../hooks/useSyncSessionTitle.js';
 import { useSyncThreadListLastTurnStatus } from '../hooks/useSyncThreadListLastTurnStatus.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -16,6 +15,7 @@ import { FilePreviewHost } from './FilePreviewHost.js';
 import { HistoryLoaderContainer } from './HistoryLoaderContainer.js';
 import { ResumeUnavailableContainer } from './ResumeUnavailableContainer.js';
 import { SessionArtifactsContainer } from './SessionArtifactsContainer.js';
+import { SessionArtifactsLiveRunTracker } from './SessionArtifactsLiveRunTracker.js';
 import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
 
@@ -46,7 +46,6 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   useEffect(() => {
     void preloadMarkdownOpenUI();
   }, []);
-  useSyncSessionTitle();
   useSyncThreadListLastTurnStatus();
 
   const shell = useOptionalShellMode();
@@ -78,7 +77,8 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
       <ComposerBusyProvider>
         <ApprovalFocusProvider>
           <ThreadPrimitive.Root asChild>
-            <ThreadRootShell>
+            <ThreadRootShell isEmpty={isEmpty}>
+              <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                   <ThreadPrimitive.Viewport asChild autoScroll>
@@ -109,7 +109,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
 
                   {/* Startup has no remote id yet. An open session keeps the composer while history loads. */}
                   {!isEmpty && (remoteId != null || !showMessageSkeleton) && (
-                    <div className="flex shrink-0 flex-col">
+                    <div className="flex shrink-0 flex-col px-3">
                       <ThreadComposerAreaShell isEmpty={isEmpty}>
                         <ThreadPrimitive.ScrollToBottom asChild>
                           <ScrollToBottomButton />

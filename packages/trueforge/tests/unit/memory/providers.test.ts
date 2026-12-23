@@ -31,7 +31,6 @@ async function setup() {
         web_search: { enabled: true },
         memory: { enabled },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
   return { deps, memoryProviderStore, setSwitch };

@@ -12,6 +12,9 @@ export interface ArtifactFile {
   sha256_b64: string;
 }
 
+/** Starts the message of every object store failure. Production alerts count log lines with this text. */
+export const OBJECT_STORE_ERROR = 'Object store error';
+
 // TODO: make this generic enough for a local file system store.
 /** Object storage that clients read from and write to directly with presigned URLs. */
 export interface IObjectStore {
@@ -24,6 +27,8 @@ export interface IObjectStore {
    * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).
    */
   listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
+  /** Deletes every file whose path starts with `prefix`. */
+  deleteObjects(input: { prefix: string }): Promise<void>;
 }
 
 /** `last_modified` is an ISO-8601 UTC instant. */

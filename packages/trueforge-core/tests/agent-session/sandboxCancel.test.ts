@@ -86,7 +86,6 @@ function makeProcessSandbox(options: { supportsStop: boolean }) {
 
   const sandbox = new Sandbox({
     provider,
-    codeModeApprovalsEnabled: false,
     codeModeApprovalTimeoutMs: 60_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,

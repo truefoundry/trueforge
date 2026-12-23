@@ -3,7 +3,7 @@
 import { useAuiState } from '@assistant-ui/react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { ArtifactFile } from '../server/types.js';
+import type { Artifact, ArtifactFile } from '../server/types.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
 
 /** Files of a folder artifact; paths are relative to the folder root and `''` is the top level. */
@@ -23,14 +23,21 @@ export type SandboxFilePreviewTarget = {
   /** For a folder target this reads the entry file; the panel itself previews files picked through `folder`. */
   load: () => Promise<Blob>;
   folder?: FilePreviewFolder;
+  /** Present for versioned artifacts so the preview header can offer Share. */
+  artifact?: Artifact;
 };
 
 export type FilePreviewPresentation = 'panel' | 'full';
 
+export type OpenFilePreviewOptions = {
+  /** Defaults to `panel`. Share deep links on the artifacts page open maximized. */
+  presentation?: FilePreviewPresentation;
+};
+
 type FilePreviewContextValue = {
   target: SandboxFilePreviewTarget | null;
   presentation: FilePreviewPresentation;
-  open: (target: SandboxFilePreviewTarget) => void;
+  open: (target: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => void;
   close: () => void;
   setPresentation: (presentation: FilePreviewPresentation) => void;
 };
@@ -39,42 +46,49 @@ const FilePreviewContext = createContext<FilePreviewContextValue | null>(null);
 const FilePreviewTurnContext = createContext<string | undefined>(undefined);
 const FilePreviewLoaderContext = createContext<((path: string) => Promise<Blob>) | null>(null);
 
-export function FilePreviewProvider({ children }: { children: ReactNode }) {
+function useFilePreviewStore(): FilePreviewContextValue {
   const [target, setTarget] = useState<SandboxFilePreviewTarget | null>(null);
   const [presentation, setPresentation] = useState<FilePreviewPresentation>('panel');
-  const threadId = useAuiState(state => state.threadListItem.id);
-  const isNewChat = useAuiState(isNewChatView);
-  const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
-  const previousTargetKey = useRef(targetKey);
-  if (previousTargetKey.current !== targetKey) {
-    previousTargetKey.current = targetKey;
-    if (presentation !== 'panel') setPresentation('panel');
-  }
 
-  // Local id changes for unsaved threads too. remoteId stays null until the session is stored.
-  const previousThreadId = useRef(threadId);
-  if (previousThreadId.current !== threadId) {
-    previousThreadId.current = threadId;
-    setTarget(null);
-  }
-
-  const previousIsNewChat = useRef(isNewChat);
-  if (previousIsNewChat.current !== isNewChat) {
-    previousIsNewChat.current = isNewChat;
-    if (isNewChat) setTarget(null);
-  }
-
-  const open = useCallback((next: SandboxFilePreviewTarget) => {
+  const open = useCallback((next: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => {
     setTarget(next);
+    setPresentation(options?.presentation ?? 'panel');
   }, []);
   const close = useCallback(() => {
     setTarget(null);
     setPresentation('panel');
   }, []);
-  const value = useMemo(
+
+  return useMemo(
     () => ({ target, presentation, open, close, setPresentation }),
     [target, presentation, open, close, setPresentation],
   );
+}
+
+/** Preview state without assistant-ui. Session detail uses this while Thread (and its host) is unmounted. */
+export function StandaloneFilePreviewProvider({ children }: { children: ReactNode }) {
+  const value = useFilePreviewStore();
+  return <FilePreviewContext.Provider value={value}>{children}</FilePreviewContext.Provider>;
+}
+
+export function FilePreviewProvider({ children }: { children: ReactNode }) {
+  const value = useFilePreviewStore();
+  const { close } = value;
+  const threadId = useAuiState(state => state.threadListItem.id);
+  const isNewChat = useAuiState(isNewChatView);
+
+  // Local id changes for unsaved threads too. remoteId stays null until the session is stored.
+  const previousThreadId = useRef(threadId);
+  if (previousThreadId.current !== threadId) {
+    previousThreadId.current = threadId;
+    close();
+  }
+
+  const previousIsNewChat = useRef(isNewChat);
+  if (previousIsNewChat.current !== isNewChat) {
+    previousIsNewChat.current = isNewChat;
+    if (isNewChat) close();
+  }
 
   return <FilePreviewContext.Provider value={value}>{children}</FilePreviewContext.Provider>;
 }

@@ -16,7 +16,7 @@ export type OutboundHttpStatusClass = '2xx' | '3xx' | '4xx' | '5xx' | 'none';
  * Body timeouts are not retried.
  */
 /** HTTP statuses that the retry policy may replay. */
-export type OutboundHttpRetryStatus = 408 | 409 | 429 | 502 | 503 | 520 | 521 | 522 | 523 | 524 | 530;
+export type OutboundHttpRetryStatus = 408 | 409 | 429 | 502 | 503 | 520 | 521 | 522 | 523 | 524 | 529 | 530;
 
 export type OutboundHttpRetryReason = 'connect_timeout' | 'headers_timeout' | OutboundHttpRetryStatus;
 
@@ -31,12 +31,6 @@ export type LlmFinishReason = FinishReason | 'none';
 
 /** Where a model stream failed. `abort` covers a cancelled call before a finish reason. */
 export type LlmStreamErrorKind = 'api_call' | 'stream_part' | 'abort' | 'unknown';
-
-/** Remote MCP transport probe. */
-export type McpTransport = 'streamable-http' | 'sse';
-
-/** Result of one transport probe. `success` is the probe that was kept. */
-export type McpConnectOutcome = 'success' | 'auth' | 'session_expired' | 'timeout' | 'other';
 
 /** MCP method. Server URL, server id, and tool name stay off the label. */
 export type McpMethod = 'initialize' | 'tools/list' | 'tools/call';
@@ -100,7 +94,9 @@ export type ServiceFoundryOperation =
   | 'skills'
   | 'agent_permissions'
   | 'tenant_permissions'
-  | 'users';
+  | 'users'
+  | 'teams'
+  | 'virtual_accounts';
 
 export type ServiceFoundryOutcome = 'success' | 'error' | 'timeout';
 
@@ -132,7 +128,6 @@ export interface OperationMetrics {
     errorKind: LlmStreamErrorKind;
     statusClass: OutboundHttpStatusClass;
   }): void;
-  recordMcpConnect(options: { transport: McpTransport; outcome: McpConnectOutcome; durationSeconds: number }): void;
   recordMcpOperation(options: {
     method: McpMethod;
     serverClass: McpServerClass;

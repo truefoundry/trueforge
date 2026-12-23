@@ -181,12 +181,12 @@ function ScheduleRowActions({
         <Button.Secondary
           type="button"
           disabled={running}
-          aria-label={`Run now ${schedule.name}`}
+          aria-label={`Run ${schedule.name}`}
           size="large"
           onClick={onRunNow}
         >
           <Icon name={running ? 'loader' : 'play'} className={cn('size-3.5', running && 'animate-spin')} />
-          Run now
+          Run
         </Button.Secondary>
       </PermissionGuard>
       <DropdownMenu
@@ -509,7 +509,6 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
       header: 'Schedule Name',
       sortingFn: 'alphanumeric',
       sortDescFirst: false,
-      meta: { cellClassName: 'w-48 max-w-48' },
       cell: ({ row }) => {
         const schedule = row.original;
         const agentLabel = schedule.agentName ?? agentLabelById[schedule.agentId] ?? schedule.agentId;
@@ -590,12 +589,12 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
       id: 'task',
       header: 'Task',
       enableSorting: false,
-      meta: { cellClassName: 'w-64 max-w-64' },
       cell: ({ row }) => (
         <Tooltip
           content={row.original.task}
+          side="bottom"
           className="max-w-sm whitespace-normal text-left"
-          triggerClassName="block min-w-0 w-full max-w-full"
+          triggerClassName="min-w-0 max-w-full"
         >
           <span className="block truncate">{row.original.task}</span>
         </Tooltip>
@@ -656,6 +655,7 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       enableSorting: false,
+      enableResizing: false,
       meta: { cellClassName: 'text-right' },
       cell: ({ row }) => {
         const schedule = row.original;

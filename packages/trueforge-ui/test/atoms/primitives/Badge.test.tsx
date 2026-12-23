@@ -25,6 +25,15 @@ describe('Badge', () => {
     expect(badge).toHaveAttribute('data-size', 'md');
   });
 
+  it('renders the secondary (soft chip) variant', () => {
+    render(<Badge variant="secondary">member</Badge>);
+    const badge = screen.getByText('member');
+    expect(badge).toHaveAttribute('data-variant', 'secondary');
+    expect(badge.className).toContain('bg-indigo-50');
+    expect(badge.className).toContain('dark:bg-secondary-bg');
+    expect(badge.className).toContain('text-text-primary');
+  });
+
   it('renders a status dot when dot is true', () => {
     const { container } = render(
       <Badge variant="warning" dot>

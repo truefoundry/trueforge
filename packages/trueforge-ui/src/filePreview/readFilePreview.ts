@@ -4,17 +4,20 @@ export const FILE_PREVIEW_BYTE_LIMIT = 2 * 1024 * 1024;
 /** Prism is skipped above this so a long source file still paints as plain text. */
 export const FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT = 100_000;
 
+// SVG is not listed here: image/svg+xml object URLs on the app origin can run script if
+// opened as a document. Preview uses a sandboxed srcdoc frame instead (see status: 'svg').
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
-  svg: 'image/svg+xml',
   bmp: 'image/bmp',
   avif: 'image/avif',
   ico: 'image/x-icon',
 };
+
+const SVG_EXT = new Set(['svg']);
 
 const LANGUAGE_BY_EXT: Record<string, string> = {
   js: 'javascript',
@@ -58,12 +61,13 @@ export type ReadFilePreviewResult =
   | { status: 'text'; text: string; language?: string }
   | { status: 'markdown'; text: string }
   | { status: 'html'; text: string }
+  | { status: 'svg'; text: string }
   | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
   | { status: 'unavailable'; message: string };
 
 const EMPTY_FILE_MESSAGE = 'This file is empty.';
 const TOO_LARGE_MESSAGE = 'This file is too large to preview. Download it to open it locally.';
-const BINARY_MESSAGE = "This file can't be previewed here. Download it to open it locally.";
+const BINARY_MESSAGE = 'No preview available';
 
 export function fileExtension(name: string): string {
   const base = name.split('/').pop() ?? name;
@@ -102,10 +106,17 @@ export function previewExtension({ name, path }: { name: string; path: string })
   return fileExtension(path) || fileExtension(name);
 }
 
-/** Files that can paint a thumbnail in the message. Source and markdown stay as chips. */
-export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'image' | 'pdf' | null {
+/** Upper-case extension badge (`ZIP`) for files with no inline preview; undefined when the path has none. */
+export function fileTypeLabel(source: { name: string; path: string }): string | undefined {
+  const extension = previewExtension(source);
+  return extension.length > 0 ? extension.toUpperCase() : undefined;
+}
+
+/** Media / document kind used for type labels; chat cards are shown for every file when preview is available. */
+export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'svg' | 'image' | 'pdf' | null {
   const extension = previewExtension(source);
   if (HTML_EXT.has(extension)) return 'html';
+  if (SVG_EXT.has(extension)) return 'svg';
   if (extension === 'pdf') return 'pdf';
   if (IMAGE_MIME_BY_EXT[extension] != null) return 'image';
   return null;
@@ -155,6 +166,9 @@ export async function readFilePreview(
   }
   if (text.trim().length === 0) {
     return { status: 'unavailable', message: EMPTY_FILE_MESSAGE };
+  }
+  if (SVG_EXT.has(extension)) {
+    return { status: 'svg', text };
   }
   if (HTML_EXT.has(extension) || (extension.length === 0 && looksLikeHtmlDocument(text))) {
     return { status: 'html', text };

@@ -8,6 +8,13 @@ import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { ThemeProvider } from '@/theme/ThemeProvider.js';
 
 describe('parseSandboxArtifacts', () => {
+  it('returns no artifacts for oversized input instead of scanning it', () => {
+    const start = performance.now();
+    expect(parseSandboxArtifacts(`sandbox_artifacts\n${'['.repeat(20_000)}`)).toEqual([]);
+    expect(parseSandboxArtifacts(`${'['.repeat(20_000)}\n[a.txt](/tmp/a.txt)`)).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('parses tfy markdown-link pairs', () => {
     expect(parseSandboxArtifacts('[sample.js](/tmp/sample.js)\n[notes.txt](/tmp/notes.txt)')).toEqual([
       { name: 'sample.js', path: '/tmp/sample.js' },
@@ -64,10 +71,10 @@ describe('parseSandboxArtifacts', () => {
 });
 
 describe('SandboxArtifactDownload', () => {
-  it('renders download links for link-format artifacts', () => {
+  it('renders download controls for link-format artifacts', () => {
     const onDownload = vi.fn(async () => {});
     render(<SandboxArtifactDownload code={'[hello.js](/tmp/hello.js)'} onDownloadArtifact={onDownload} />);
-    expect(screen.getByRole('link', { name: /Download hello\.js/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download hello\.js/i })).toBeInTheDocument();
     expect(screen.getByText('1 file generated')).toBeInTheDocument();
   });
 
@@ -76,7 +83,7 @@ describe('SandboxArtifactDownload', () => {
     render(<SandboxArtifactDownload code={'[Report](/tmp/report(final).csv)'} onDownloadArtifact={onDownload} />);
 
     await act(async () => {
-      screen.getByRole('link', { name: 'Download Report' }).click();
+      screen.getByRole('button', { name: 'Download Report' }).click();
     });
 
     expect(onDownload).toHaveBeenCalledWith('/tmp/report(final).csv', 'Report');
@@ -93,16 +100,16 @@ describe('SandboxArtifactDownload', () => {
     render(<SandboxArtifactDownload code={'[hello.js](/tmp/hello.js)'} onDownloadArtifact={onDownload} />);
 
     await act(async () => {
-      screen.getByRole('link', { name: /Download hello\.js/i }).click();
+      screen.getByRole('button', { name: /Download hello\.js/i }).click();
     });
-    expect(screen.getByRole('link', { name: /Downloading hello\.js/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Downloading hello\.js/i })).toBeInTheDocument();
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
 
     await act(async () => {
       resolveDownload();
       await Promise.resolve();
     });
-    expect(screen.getByRole('link', { name: /Download hello\.js/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download hello\.js/i })).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument();
   });
 

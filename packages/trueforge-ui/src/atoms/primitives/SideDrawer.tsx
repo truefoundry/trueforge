@@ -31,6 +31,8 @@ export type SideDrawerProps = {
   bodyClassName?: string;
   /** When the body already has its own chrome (title + close), omit the drawer header. */
   hideHeader?: boolean;
+  /** False keeps the drawer open without trapping focus or inerting the page, so e.g. the app sidebar stays clickable. */
+  modal?: boolean;
   'aria-label'?: string;
 };
 
@@ -61,6 +63,7 @@ export function SideDrawer({
   className,
   bodyClassName,
   hideHeader = false,
+  modal = true,
   'aria-label': ariaLabel,
 }: SideDrawerProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -69,17 +72,37 @@ export function SideDrawer({
   const compact = useCompactLayout();
   const compactStyle = useCompactOverlayStyle(ref, compact);
 
+  const openedModalRef = useRef(modal);
+  // Reopening to switch modality fires `close`; that is not a dismissal.
+  const switchingRef = useRef(false);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
-    else if (!open && el.open) el.close();
-  }, [open]);
+    if (!open) {
+      if (el.open) el.close();
+      return;
+    }
+    if (el.open && openedModalRef.current === modal) return;
+    if (el.open) {
+      switchingRef.current = true;
+      el.close();
+    }
+    openedModalRef.current = modal;
+    if (modal) el.showModal();
+    else el.show();
+  }, [open, modal]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const handler = () => onOpenChange(false);
+    const handler = () => {
+      if (switchingRef.current) {
+        switchingRef.current = false;
+        return;
+      }
+      onOpenChange(false);
+    };
     el.addEventListener('close', handler);
     return () => el.removeEventListener('close', handler);
   }, [onOpenChange]);
@@ -107,6 +130,8 @@ export function SideDrawer({
       className={cn(
         'aui-side-drawer bg-card-bg text-text-primary border-border open:flex open:flex-col overflow-hidden rounded-none p-0 shadow-xl',
         'backdrop:bg-black/50 backdrop:backdrop-blur-[2px] dark:backdrop:bg-black/70',
+        // Non-modal dialogs are not placed by the top layer, so pin them to the viewport edge themselves.
+        !modal && cn('fixed top-0 z-40', anchor === 'right' ? 'right-0' : 'left-0'),
         compact
           ? 'm-0 mt-auto h-[min(85dvh,40rem)] w-full max-w-none border-t pb-[env(safe-area-inset-bottom)]'
           : cn(

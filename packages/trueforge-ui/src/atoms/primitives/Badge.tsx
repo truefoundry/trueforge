@@ -2,7 +2,7 @@ import React from 'react';
 
 import { cn } from '../lib/cn.js';
 
-export type BadgeVariant = 'default' | 'success' | 'info' | 'warning' | 'destructive' | 'outline';
+export type BadgeVariant = 'default' | 'secondary' | 'success' | 'info' | 'warning' | 'destructive' | 'outline';
 export type BadgeShape = 'rounded' | 'pill';
 export type BadgeSize = 'sm' | 'md';
 
@@ -15,6 +15,7 @@ export type BadgeProps = React.HTMLAttributes<HTMLSpanElement> & {
 
 const VARIANT_STYLES: Record<BadgeVariant, string> = {
   default: 'border-border bg-card-bg text-text-primary',
+  secondary: 'border-border bg-indigo-50 text-text-primary dark:bg-secondary-bg dark:text-text-secondary',
   success: 'border-success-bg/30 bg-success-bg/10 text-success-bg',
   info: 'border-primary-button-bg/30 bg-primary-button-bg/10 text-primary-button-bg',
   warning: 'border-warning-bg/40 bg-warning-bg/10 text-warning-bg',
@@ -24,6 +25,7 @@ const VARIANT_STYLES: Record<BadgeVariant, string> = {
 
 const DOT_STYLES: Record<BadgeVariant, string> = {
   default: 'bg-text-secondary',
+  secondary: 'bg-text-primary dark:bg-text-secondary',
   success: 'bg-success-bg',
   info: 'bg-primary-button-bg',
   warning: 'bg-warning-bg',

@@ -101,7 +101,9 @@ function resolveMcpServerManifestForWrite({
   if (incoming.auth?.type !== 'header') {
     return incoming;
   }
-  const existingHeaders = existing?.auth?.type === 'header' ? existing.auth.headers : undefined;
+  // A stored header secret belongs to its endpoint: it is only reused while the URL is unchanged.
+  const existingHeaders =
+    existing?.auth?.type === 'header' && existing.url === incoming.url ? existing.auth.headers : undefined;
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(incoming.auth.headers)) {
     headers[name] = resolveStoredSecretValue({
@@ -308,8 +310,8 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
         });
 
         let dcrClientToSave: OAuthClientRecord | undefined;
-        const urlChanged =
-          existing !== undefined && existing.manifest.url !== manifest.url && manifest.auth?.type === 'dcr';
+        const urlChanged = existing !== undefined && existing.manifest.url !== manifest.url;
+        const leavingDcr = existing?.manifest.auth?.type === 'dcr' && manifest.auth?.type !== 'dcr';
         if (manifest.auth?.type === 'dcr') {
           const existingClient = existing
             ? await deps.resolveMcpServerStore(c).getClient({ id: existing.id }, transaction)
@@ -338,9 +340,12 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
         if (dcrClientToSave !== undefined) {
           // New DCR registration (create, missing client, or URL change): replace the shared client.
           await deps.resolveMcpServerStore(c).saveClient({ id: saved.id, record: dcrClientToSave }, transaction);
+        } else if (leavingDcr) {
+          await deps.resolveMcpServerStore(c).deleteClient({ id: saved.id }, transaction);
         }
-        if (urlChanged) {
-          // URL is the OAuth resource/audience — drop every user's tokens and in-flight authorizes.
+        if (urlChanged || leavingDcr) {
+          // URL is the OAuth resource/audience and leaving DCR revokes OAuth state — drop every user's
+          // tokens and in-flight authorizes so an auth-type toggle cannot carry tokens to a new URL.
           await deps.tokenStore.deleteTokensForServer({ id: saved.id }, transaction);
           await deps.tokenStore.deletePendingAuthorizationsForServer({ id: saved.id }, transaction);
         }
@@ -494,6 +499,10 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
       if (isAuthRequired(response)) {
         return c.json({ error: { message: `MCP server "${name}" requires authentication` } }, 422);
       }
+      // `@`-prefixed names are reserved for tool selectors (e.g. `@all`), so they cannot be picked as literal names.
+      if (response.result.tools.some(tool => tool.name.startsWith('@'))) {
+        return c.json({ error: { message: 'MCP tool names cannot start with @' } }, 422);
+      }
       const data = response.result.tools.map(tool => omitUndefinedEntries({ ...tool }));
       return c.json({ data }, 200);
     } catch (error) {
@@ -505,6 +514,8 @@ export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<
         return c.json({ error: { message: error.message } }, 502);
       }
       throw error;
+    } finally {
+      await remote.close();
     }
   };
 

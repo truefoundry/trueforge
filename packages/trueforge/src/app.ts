@@ -14,12 +14,15 @@ import { createAgentsRouter } from './apis/agents';
 import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
-import { createCatalogRouter } from './apis/catalog';
+import { createCatalogRouter, type ListModelProviderCatalog } from './apis/catalog';
+import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
+import { createModelProvidersRouter } from './apis/modelProviders';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
+import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from './apis/sandboxEnvironments';
 import { createScheduleExecutionRouter, createSchedulesRouter } from './apis/schedules';
@@ -29,6 +32,7 @@ import { createSettingsRouter } from './apis/settings';
 import { createAvailableSkillsRouter } from './apis/skills';
 import { createTurnsRouter, type ResolveTurnExecutionStoresInput, type TurnExecutionStores } from './apis/turns';
 import { createUsersRouter } from './apis/users';
+import { createSlackWebhookRouter, SLACK_WEBHOOK_PATH } from './apis/webhook';
 import type { Authenticator } from './auth/authenticator';
 import type { Authorizer } from './auth/authorizer';
 import { areCatalogSettingsAvailable, resolveRequestContext, type RequestContext } from './auth/identity';
@@ -42,7 +46,6 @@ import {
 import type { DecisionModelCatalog } from './catalog/DecisionModelCatalog';
 import type { McpCatalog } from './catalog/McpCatalog';
 import type { MemoryCatalog } from './catalog/MemoryCatalog';
-import type { ModelCatalog } from './catalog/ModelCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
@@ -50,6 +53,7 @@ import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuth
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
+import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
@@ -60,8 +64,10 @@ import type { ISandboxProviderStore } from './db/sandboxProviderStore';
 import type { IScheduleStore } from './db/scheduleStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
+import type { ITeamStore } from './db/teamStore';
 import type { WithTransaction } from './db/transaction';
 import type { IUserStore } from './db/userStore';
+import type { IVirtualAccountStore } from './db/virtualAccountStore';
 import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { HttpMetrics } from './http/prometheus';
 import { createServerTimingMiddleware } from './http/serverTiming';
@@ -309,7 +315,8 @@ export interface ServerDeps<TTransaction> {
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
   logger: Logger;
   mcpCatalog: McpCatalog;
-  modelCatalog: ModelCatalog;
+  /** Settings picker for model providers: the gateway's in TrueFoundry mode, else the shipped catalog. */
+  listModelProviderCatalog: ListModelProviderCatalog;
   /** Discovered openid-client configuration; undefined when browser login is disabled. */
   oidcClient: Configuration | undefined;
   /** Redis client used for redis request-reply */
@@ -347,14 +354,19 @@ export interface ServerDeps<TTransaction> {
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
   skillCatalog: SkillCatalog;
   tokenStore: IOAuthTokenStore<TTransaction>;
+  /** Tenant teams that artifacts can be shared with. */
+  teamStore: ITeamStore;
   /** Tenant users that sessions can be shared with. */
   userStore: IUserStore;
+  /** Tenant virtual accounts that artifacts can be shared with. */
+  virtualAccountStore: IVirtualAccountStore;
   webSearchCatalog: WebSearchCatalog;
   /** DB singleton, or the env-backed shared store in TrueFoundry mode. */
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
@@ -366,7 +378,7 @@ export interface ServerDeps<TTransaction> {
   /** Shared across turns so memory providers keep their caches. */
   memoryProviders: MemoryProviderCache;
   /** Tenant-wide feature switches; DB-backed in every mode. */
-  configurationStore: IConfigurationStore;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   /** Shared scrape target. HTTP middleware and `GET /metrics` use this registry. */
   httpMetrics: HttpMetrics;
@@ -448,7 +460,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/catalogs',
     withAuth(
       createCatalogRouter({
-        modelCatalog: deps.modelCatalog,
+        listModelProviderCatalog: deps.listModelProviderCatalog,
         mcpCatalog: deps.mcpCatalog,
         skillCatalog: deps.skillCatalog,
         sandboxCatalog: deps.sandboxCatalog,
@@ -544,6 +556,8 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     sessionStore: deps.sessionStore,
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
+    channelStore: deps.channelStore,
+    redis: deps.redis,
   };
   app.route(
     '/api/internal/schedules',
@@ -574,12 +588,45 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     ),
   );
   app.route(
+    '/api/v1/channels',
+    withAuth(
+      createChannelsRouter({
+        channelStore: deps.channelStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+        authorizer: deps.authorizer,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(SLACK_WEBHOOK_PATH, createSlackWebhookRouter(scheduleTurnExecutionRouterDeps));
+  app.route(
     '/api/v1/artifacts',
     withAuth(
       createArtifactsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
         artifactStore: deps.artifactStore,
+        teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/role-assignments',
+    withAuth(
+      createRoleAssignmentsRouter({
+        authorizer: deps.authorizer,
+        accessControlStore: deps.accessControlStore,
+        resourceStores: { artifact: deps.artifactStore },
+        teamStore: deps.teamStore,
+        userStore: deps.userStore,
+        virtualAccountStore: deps.virtualAccountStore,
+        resolveRequestContext,
+        withTransaction: deps.withTransaction,
       }),
       authMiddleware,
     ),
@@ -599,10 +646,21 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     ),
   );
   app.route(
+    '/api/v1/settings/model-providers',
+    withAuth(
+      createModelProvidersRouter({
+        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        configurationStore: deps.configurationStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+      }),
+      adminAuthMiddleware,
+    ),
+  );
+  app.route(
     '/api/v1/settings',
     withAdminAuth(
       createSettingsRouter({
-        resolveModelProviderStore: deps.resolveModelProviderStore,
         resolveMcpServerStore: deps.resolveMcpServerStore,
         tokenStore: deps.tokenStore,
         resolveSkillStore: c => deps.resolveSkillStore({ c }),
@@ -662,6 +720,9 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         scheduleStore: deps.scheduleStore,
         sandboxEnvironmentStore: deps.sandboxEnvironmentStore,
         sessionStore: deps.sessionStore,
+        artifactStore: deps.artifactStore,
+        accessControlStore: deps.accessControlStore,
+        teamStore: deps.teamStore,
         resolveRequestContext,
       }),
       authMiddleware,
@@ -698,6 +759,8 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sandboxProviderStore: deps.sandboxProviderStore,
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
+      channelStore: deps.channelStore,
+      teamStore: deps.teamStore,
     }),
   );
   app.route('/api/v1/sessions', turnsRouter);

@@ -66,7 +66,6 @@ function makeSandbox(
   const sandbox = new Sandbox({
     provider,
     existingSandboxId: existingSandboxId ?? undefined,
-    codeModeApprovalsEnabled: false,
     codeModeApprovalTimeoutMs: 60_000,
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
@@ -290,7 +289,6 @@ describe('a stopped sandbox handle', () => {
     const sandbox = new Sandbox({
       provider,
       existingSandboxId: 'sb-1',
-      codeModeApprovalsEnabled: false,
       codeModeApprovalTimeoutMs: 60_000,
       mcpRequestTimeoutMs: 60_000,
       mcpConnectTimeoutMs: 5_000,

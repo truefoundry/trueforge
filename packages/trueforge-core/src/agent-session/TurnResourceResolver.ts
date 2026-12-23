@@ -1,6 +1,7 @@
 import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
+import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
 import type { ILLM } from '../core/llm/ILLM';
@@ -138,6 +139,8 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
+      /** Set for a turn started from a channel message. */
+      channelAdapter?: IChannelAdapter | undefined;
       /**
        * Main-thread capabilities. Called once per root resolve, so each call gets fresh instances.
        * A child thread passes `agent_info` and does not receive these. A subclass that replaces
@@ -167,6 +170,10 @@ export class TurnResourceResolver<
 
   get artifactsProvider(): IArtifactsProvider | undefined {
     return this.deps.artifactsProvider;
+  }
+
+  get channelAdapter(): IChannelAdapter | undefined {
+    return this.deps.channelAdapter;
   }
 
   get logger(): Logger {

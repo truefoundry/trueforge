@@ -2,9 +2,12 @@
 
 import type { ColumnDef } from '@tanstack/react-table';
 
+import { useArtifactAllows } from '../../hooks/useArtifactAllows.js';
+import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { formatFileSize } from '../../utils/formatFileSize.js';
+import { CreatedByCell } from '../CreatedByCell.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
 import { formatRelativeTime } from '../lib/dateFormat.js';
 import { DataTable } from '../primitives/DataTable.js';
@@ -18,9 +21,54 @@ export type ArtifactsTableProps = {
   onOpen: (artifact: Artifact) => void;
   onDownload: (artifact: Artifact) => void;
   onEdit: (artifact: Artifact) => void;
+  onShare: (artifact: Artifact) => void;
+  onDelete: (artifact: Artifact) => void;
 };
 
-export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onEdit }: ArtifactsTableProps) {
+type ArtifactRowActionsProps = Pick<ArtifactsTableProps, 'onDownload' | 'onEdit' | 'onShare' | 'onDelete'> & {
+  artifact: Artifact;
+};
+
+/** Share and Delete stay hidden unless the viewer can manage this artifact: grants cannot load and the API refuses the delete. */
+function ArtifactRowActions({ artifact, onDownload, onEdit, onShare, onDelete }: ArtifactRowActionsProps) {
+  const { canManage } = useCanManageArtifact(artifact);
+  const { allows } = useArtifactAllows(artifact);
+  return (
+    <DropdownMenu
+      align="end"
+      className="min-w-44"
+      trigger={
+        <button
+          type="button"
+          className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
+          aria-label={`Actions for ${artifact.name}`}
+        >
+          <Icon name="ellipsis-vertical" className="size-3.5" />
+        </button>
+      }
+    >
+      {canManage ? <RowActionItem label="Share" icon="share" onClick={() => onShare(artifact)} /> : null}
+      <RowActionItem label="Edit" icon="pencil" onClick={() => onEdit(artifact)} />
+      {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
+      {artifact.filesMetadata.isDir || !allows('READ') ? null : (
+        <RowActionItem label="Download" icon="download" onClick={() => onDownload(artifact)} />
+      )}
+      {canManage ? (
+        <RowActionItem label="Delete" icon="trash" className="text-failure-bg" onClick={() => onDelete(artifact)} />
+      ) : null}
+    </DropdownMenu>
+  );
+}
+
+export function ArtifactsTable({
+  artifacts,
+  selectedKey,
+  onOpen,
+  onDownload,
+  onEdit,
+  onShare,
+  onDelete,
+}: ArtifactsTableProps) {
   const columns: ColumnDef<Artifact>[] = [
     {
       accessorKey: 'name',
@@ -60,34 +108,26 @@ export function ArtifactsTable({ artifacts, selectedKey, onOpen, onDownload, onE
       cell: ({ row }) => formatRelativeTime(row.original.updatedAt),
     },
     {
+      id: 'createdBy',
+      header: 'Created by',
+      enableSorting: false,
+      cell: ({ row }) => <CreatedByCell subject={row.original.createdBySubject} />,
+    },
+    {
       id: 'actions',
       header: '',
       enableSorting: false,
-      meta: { headerClassName: 'w-16', cellStopPropagation: true },
-      cell: ({ row }) => {
-        const artifact = row.original;
-        return (
-          <DropdownMenu
-            align="end"
-            className="min-w-44"
-            trigger={
-              <button
-                type="button"
-                className={auiButtonClass({ variant: 'ghost', size: 'icon' })}
-                aria-label={`Actions for ${artifact.name}`}
-              >
-                <Icon name="ellipsis-vertical" className="size-3.5" />
-              </button>
-            }
-          >
-            <RowActionItem label="Edit" icon="pencil" reason={undefined} onClick={() => onEdit(artifact)} />
-            {/* The API serves files one by one and has no archive route, so a folder has nothing to download. */}
-            {artifact.filesMetadata.isDir ? null : (
-              <RowActionItem label="Download" icon="download" reason={undefined} onClick={() => onDownload(artifact)} />
-            )}
-          </DropdownMenu>
-        );
-      },
+      enableResizing: false,
+      meta: { cellClassName: 'text-right', cellStopPropagation: true },
+      cell: ({ row }) => (
+        <ArtifactRowActions
+          artifact={row.original}
+          onDownload={onDownload}
+          onEdit={onEdit}
+          onShare={onShare}
+          onDelete={onDelete}
+        />
+      ),
     },
   ];
 

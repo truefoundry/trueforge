@@ -19,7 +19,6 @@ import { StandaloneAuthenticator } from '../src/auth/standaloneAuthenticator';
 import { DecisionModelCatalog } from '../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../src/catalog/MemoryCatalog';
-import { ModelCatalog } from '../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../src/catalog/WebSearchCatalog';
@@ -28,6 +27,7 @@ import { McpServerWithAuthStore } from '../src/db/McpServerWithAuthStore';
 import { SqliteAccessControlStore } from '../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteArtifactStore } from '../src/db/sqlite/artifact-store/SqliteArtifactStore';
+import { SqliteChannelStore } from '../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteDecisionModelStore } from '../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
@@ -42,7 +42,9 @@ import { SqliteSessionStore } from '../src/db/sqlite/session-store/SqliteSession
 import { SqliteSkillStore } from '../src/db/sqlite/skill-store/SqliteSkillStore';
 import { SqliteOAuthTokenStore } from '../src/db/sqlite/token-store/SqliteOAuthTokenStore';
 import { SqliteWebSearchProviderStore } from '../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
+import { EmptyTeamStore } from '../src/db/teamStore';
 import { EmptyUserStore } from '../src/db/userStore';
+import { EmptyVirtualAccountStore } from '../src/db/virtualAccountStore';
 import { createHttpMetrics } from '../src/http/prometheus';
 import { MemoryProviderCache } from '../src/memory/providers';
 import { ActiveTurnRegistry } from '../src/runtime/activeTurns';
@@ -87,7 +89,7 @@ const configurationStore = new SqliteConfigurationStore(db);
 // HTTP middleware needs a registry. Document generation does not scrape it.
 const httpMetrics = createHttpMetrics();
 const app = createServerApp({
-  modelCatalog: ModelCatalog.load(),
+  listModelProviderCatalog: () => Promise.resolve([]),
   mcpCatalog: McpCatalog.load(),
   skillCatalog: SkillCatalog.load(),
   sandboxCatalog: SandboxCatalog.load(),
@@ -116,12 +118,15 @@ const app = createServerApp({
   configurationStore,
   withTransaction: callback => db.transaction().execute(callback),
   scheduleStore: new SqliteScheduleStore(db),
+  channelStore: new SqliteChannelStore(db),
   artifactStore: new SqliteArtifactStore(db),
   tokenStore,
   sessionStore,
   accessControlStore: new SqliteAccessControlStore(db),
   sessionMetricsStore: new SqliteSessionMetricsStore(db),
+  teamStore: new EmptyTeamStore(),
   userStore: new EmptyUserStore(),
+  virtualAccountStore: new EmptyVirtualAccountStore(),
   sessions: new Sessions({ sessionStore }),
   activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),
   requestReplyRouter: new RequestReplyRouter(),
