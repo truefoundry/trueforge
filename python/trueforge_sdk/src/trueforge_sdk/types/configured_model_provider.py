@@ -5,17 +5,13 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .model_provider_manifest import ModelProviderManifest
+from .model_provider_manifest_output import ModelProviderManifestOutput
 from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
 class ConfiguredModelProvider(UncheckedBaseModel):
-    manifest: ModelProviderManifest
+    manifest: ModelProviderManifestOutput
     name: TrueFoundryGatewayName
-    unavailable_models: typing.Optional[typing.List[TrueFoundryGatewayName]] = pydantic.Field(default=None)
-    """
-    Selected model names no longer available in the gateway.
-    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

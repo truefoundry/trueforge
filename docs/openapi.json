@@ -237,7 +237,7 @@
         ],
         "type": "object"
       },
-      "AlibabaModelProvider": {
+      "AlibabaModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -252,7 +252,7 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
             "type": "array"
@@ -271,7 +271,40 @@
         ],
         "type": "object"
       },
-      "AnthropicModelProvider": {
+      "AlibabaModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "alibaba"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "AnthropicModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -286,9 +319,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "AnthropicModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://api.anthropic.com/v1",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -610,7 +676,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 3 to 10 models the router may choose from.",
+            "description": "Full names (account/model) of up to 10 models the router may choose from. Together they must cover every routing tier.",
             "items": {
               "type": "string"
             },
@@ -635,7 +701,7 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from. Empty until models are chosen.",
+            "description": "Full names (account/model) of up to 10 models auto routing may pick from, covering every routing tier. Empty until models are chosen.",
             "items": {
               "type": "string"
             },
@@ -657,11 +723,12 @@
         "additionalProperties": false,
         "properties": {
           "candidate_models": {
-            "description": "Full names (account/model) of 3 to 10 models auto routing may pick from.",
+            "description": "Full names (account/model) of up to 10 models auto routing may pick from. Together they must cover every routing tier.",
             "items": {
               "type": "string"
             },
             "maxItems": 10,
+            "minItems": 1,
             "type": "array"
           },
           "enabled": {
@@ -673,16 +740,58 @@
       },
       "AutoRouting": {
         "description": "Whether the model supports Auto routing and, if so, how.",
-        "discriminator": {
-          "mapping": {},
-          "propertyName": "supported"
-        },
         "oneOf": [
           {
-            "$ref": "#/components/schemas/SupportedAutoRouting"
+            "additionalProperties": false,
+            "properties": {
+              "categories": {
+                "description": "Categories the model can serve.",
+                "items": {
+                  "$ref": "#/components/schemas/AutoRoutingCategory"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "enabled": {
+                "description": "Whether the model is in the tenant's Auto candidate list.",
+                "type": "boolean"
+              },
+              "supported": {
+                "description": "The model supports Auto routing.",
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "supported",
+              "categories",
+              "enabled"
+            ],
+            "type": "object"
           },
           {
-            "$ref": "#/components/schemas/UnsupportedAutoRouting"
+            "additionalProperties": false,
+            "properties": {
+              "supported": {
+                "description": "The model does not support Auto routing.",
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              },
+              "unsupported_reason": {
+                "description": "Why the model does not support Auto routing.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "supported",
+              "unsupported_reason"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -725,15 +834,13 @@
         "additionalProperties": false,
         "properties": {
           "canonical_model": {
-            "description": "Provider-neutral model id; null when unknown.",
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
             "minLength": 1,
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "model_id": {
             "description": "Upstream, provider-specific identifier sent to the provider API.",
+            "minLength": 1,
             "type": "string"
           },
           "name": {
@@ -741,10 +848,14 @@
             "type": "string"
           },
           "properties": {
-            "$ref": "#/components/schemas/ResolvedModelProperties"
+            "$ref": "#/components/schemas/ModelPropertiesOutput"
           },
           "provider": {
             "$ref": "#/components/schemas/AvailableModelProvider"
+          },
+          "unavailable": {
+            "description": "TrueFoundry only: true when the gateway no longer offers this selected model; omitted otherwise.",
+            "type": "boolean"
           },
           "warning": {
             "description": "Set when reasoning effort or context length is not configured; may affect TrueForge performance.",
@@ -753,11 +864,10 @@
           }
         },
         "required": [
-          "name",
           "model_id",
-          "provider",
-          "canonical_model",
-          "properties"
+          "name",
+          "properties",
+          "provider"
         ],
         "type": "object"
       },
@@ -875,6 +985,58 @@
           "session_sharing"
         ],
         "type": "object"
+      },
+      "CatalogAutoRouting": {
+        "description": "Whether the model supports Auto routing and, if so, for which categories.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "categories": {
+                "description": "Categories the model can serve.",
+                "items": {
+                  "$ref": "#/components/schemas/AutoRoutingCategory"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "supported": {
+                "description": "The model supports Auto routing.",
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "supported",
+              "categories"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "supported": {
+                "description": "The model does not support Auto routing.",
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              },
+              "unsupported_reason": {
+                "description": "Why the model does not support Auto routing.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "supported",
+              "unsupported_reason"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "CatalogCustomDecisionModelProvider": {
         "additionalProperties": false,
@@ -1010,16 +1172,47 @@
             "type": "string"
           },
           "name": {
-            "$ref": "#/components/schemas/ResourceName"
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
           },
           "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
+            "$ref": "#/components/schemas/CatalogModelProperties"
           }
         },
         "required": [
           "model_id",
           "name",
           "properties"
+        ],
+        "type": "object"
+      },
+      "CatalogModelProperties": {
+        "additionalProperties": false,
+        "description": "Model capability metadata and Auto routing support.",
+        "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/CatalogAutoRouting"
+          },
+          "context_length": {
+            "description": "Maximum context window size in tokens.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "description": "Maximum output tokens the model can generate.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "reasoning_efforts": {
+            "description": "Supported reasoning-effort values for this model.",
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEffort"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "auto_routing"
         ],
         "type": "object"
       },
@@ -1127,10 +1320,15 @@
       "CatalogTrueFoundryModelProvider": {
         "additionalProperties": false,
         "properties": {
+          "logo": {
+            "description": "URL of the provider logo asset",
+            "format": "uri",
+            "type": "string"
+          },
           "models": {
-            "description": "Models available in this gateway account.",
+            "description": "Models this provider offers.",
             "items": {
-              "$ref": "#/components/schemas/TrueFoundryConfiguredModel"
+              "$ref": "#/components/schemas/CatalogModel"
             },
             "type": "array"
           },
@@ -1145,9 +1343,9 @@
           }
         },
         "required": [
+          "models",
           "type",
-          "name",
-          "models"
+          "name"
         ],
         "type": "object"
       },
@@ -1207,7 +1405,7 @@
             "type": "string"
           },
           "models": {
-            "description": "Preset models",
+            "description": "Models this provider offers.",
             "items": {
               "$ref": "#/components/schemas/CatalogModel"
             },
@@ -1218,8 +1416,8 @@
           }
         },
         "required": [
-          "type",
-          "models"
+          "models",
+          "type"
         ],
         "type": "object"
       },
@@ -1655,7 +1853,7 @@
         ],
         "type": "object"
       },
-      "ConfiguredModel": {
+      "ConfiguredModelInput": {
         "additionalProperties": false,
         "properties": {
           "canonical_model": {
@@ -1672,7 +1870,51 @@
             "$ref": "#/components/schemas/ResourceName"
           },
           "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
+            "$ref": "#/components/schemas/ModelPropertiesInput"
+          },
+          "unavailable": {
+            "description": "Set by the server; ignored on writes.",
+            "type": "boolean"
+          },
+          "warning": {
+            "description": "Set by the server; ignored on writes.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model_id",
+          "name",
+          "properties"
+        ],
+        "type": "object"
+      },
+      "ConfiguredModelOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
+            "minLength": 1,
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream, provider-specific identifier sent to the provider API.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/ModelPropertiesOutput"
+          },
+          "unavailable": {
+            "description": "TrueFoundry only: true when the gateway no longer offers this selected model; omitted otherwise.",
+            "type": "boolean"
+          },
+          "warning": {
+            "description": "Set when reasoning effort or context length is not configured; may affect TrueForge performance.",
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
@@ -1686,17 +1928,10 @@
         "additionalProperties": false,
         "properties": {
           "manifest": {
-            "$ref": "#/components/schemas/ModelProviderManifest"
+            "$ref": "#/components/schemas/ModelProviderManifestOutput"
           },
           "name": {
             "$ref": "#/components/schemas/TrueFoundryGatewayName"
-          },
-          "unavailable_models": {
-            "description": "Selected model names no longer available in the gateway.",
-            "items": {
-              "$ref": "#/components/schemas/TrueFoundryGatewayName"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -1838,7 +2073,7 @@
         "additionalProperties": false,
         "properties": {
           "manifest": {
-            "$ref": "#/components/schemas/ModelProviderManifest"
+            "$ref": "#/components/schemas/ModelProviderManifestInput"
           }
         },
         "required": [
@@ -2090,7 +2325,7 @@
         ],
         "type": "object"
       },
-      "CustomModelProvider": {
+      "CustomModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -2104,9 +2339,45 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/ResourceName"
+          },
+          "type": {
+            "enum": [
+              "custom"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "models",
+          "type",
+          "name",
+          "base_url"
+        ],
+        "type": "object"
+      },
+      "CustomModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "description": "Base URL of the provider's API.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "name": {
@@ -2349,7 +2620,7 @@
         ],
         "type": "string"
       },
-      "FireworksModelProvider": {
+      "FireworksModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -2364,9 +2635,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "fireworks"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "FireworksModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://api.fireworks.ai/inference/v1",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -2853,7 +3157,7 @@
         ],
         "type": "object"
       },
-      "GoogleGeminiModelProvider": {
+      "GoogleGeminiModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -2868,9 +3172,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "google-gemini"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "GoogleGeminiModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://generativelanguage.googleapis.com/v1beta",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -4291,10 +4628,13 @@
         },
         "type": "object"
       },
-      "ModelProperties": {
+      "ModelPropertiesInput": {
         "additionalProperties": false,
         "description": "Optional model capability metadata.",
         "properties": {
+          "auto_routing": {
+            "description": "Set by the server; ignored on writes."
+          },
           "context_length": {
             "description": "Maximum context window size in tokens.",
             "exclusiveMinimum": 0,
@@ -4316,6 +4656,37 @@
         },
         "type": "object"
       },
+      "ModelPropertiesOutput": {
+        "additionalProperties": false,
+        "description": "Model capability metadata and Auto routing support.",
+        "properties": {
+          "auto_routing": {
+            "$ref": "#/components/schemas/AutoRouting"
+          },
+          "context_length": {
+            "description": "Maximum context window size in tokens.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "max_output_tokens": {
+            "description": "Maximum output tokens the model can generate.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "reasoning_efforts": {
+            "description": "Supported reasoning-effort values for this model.",
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEffort"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "auto_routing"
+        ],
+        "type": "object"
+      },
       "ModelProviderAuth": {
         "additionalProperties": false,
         "description": "Provider authentication credentials.",
@@ -4331,56 +4702,105 @@
         ],
         "type": "object"
       },
-      "ModelProviderManifest": {
+      "ModelProviderManifestInput": {
         "discriminator": {
           "mapping": {
-            "alibaba": "#/components/schemas/AlibabaModelProvider",
-            "anthropic": "#/components/schemas/AnthropicModelProvider",
-            "custom": "#/components/schemas/CustomModelProvider",
-            "fireworks": "#/components/schemas/FireworksModelProvider",
-            "google-gemini": "#/components/schemas/GoogleGeminiModelProvider",
-            "moonshot": "#/components/schemas/MoonshotModelProvider",
-            "openai": "#/components/schemas/OpenAIModelProvider",
-            "together": "#/components/schemas/TogetherAIModelProvider",
-            "truefoundry": "#/components/schemas/TrueFoundryModelProvider",
-            "zai": "#/components/schemas/ZaiModelProvider"
+            "alibaba": "#/components/schemas/AlibabaModelProviderInput",
+            "anthropic": "#/components/schemas/AnthropicModelProviderInput",
+            "custom": "#/components/schemas/CustomModelProviderInput",
+            "fireworks": "#/components/schemas/FireworksModelProviderInput",
+            "google-gemini": "#/components/schemas/GoogleGeminiModelProviderInput",
+            "moonshot": "#/components/schemas/MoonshotModelProviderInput",
+            "openai": "#/components/schemas/OpenAIModelProviderInput",
+            "together": "#/components/schemas/TogetherAIModelProviderInput",
+            "truefoundry": "#/components/schemas/TrueFoundryModelProviderInput",
+            "zai": "#/components/schemas/ZaiModelProviderInput"
           },
           "propertyName": "type"
         },
         "oneOf": [
           {
-            "$ref": "#/components/schemas/OpenAIModelProvider"
+            "$ref": "#/components/schemas/OpenAIModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/AnthropicModelProvider"
+            "$ref": "#/components/schemas/AnthropicModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/GoogleGeminiModelProvider"
+            "$ref": "#/components/schemas/GoogleGeminiModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/FireworksModelProvider"
+            "$ref": "#/components/schemas/FireworksModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/ZaiModelProvider"
+            "$ref": "#/components/schemas/ZaiModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/MoonshotModelProvider"
+            "$ref": "#/components/schemas/MoonshotModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/TogetherAIModelProvider"
+            "$ref": "#/components/schemas/TogetherAIModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/AlibabaModelProvider"
+            "$ref": "#/components/schemas/AlibabaModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/TrueFoundryModelProvider"
+            "$ref": "#/components/schemas/TrueFoundryModelProviderInput"
           },
           {
-            "$ref": "#/components/schemas/CustomModelProvider"
+            "$ref": "#/components/schemas/CustomModelProviderInput"
           }
         ]
       },
-      "MoonshotModelProvider": {
+      "ModelProviderManifestOutput": {
+        "discriminator": {
+          "mapping": {
+            "alibaba": "#/components/schemas/AlibabaModelProviderOutput",
+            "anthropic": "#/components/schemas/AnthropicModelProviderOutput",
+            "custom": "#/components/schemas/CustomModelProviderOutput",
+            "fireworks": "#/components/schemas/FireworksModelProviderOutput",
+            "google-gemini": "#/components/schemas/GoogleGeminiModelProviderOutput",
+            "moonshot": "#/components/schemas/MoonshotModelProviderOutput",
+            "openai": "#/components/schemas/OpenAIModelProviderOutput",
+            "together": "#/components/schemas/TogetherAIModelProviderOutput",
+            "truefoundry": "#/components/schemas/TrueFoundryModelProviderOutput",
+            "zai": "#/components/schemas/ZaiModelProviderOutput"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OpenAIModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/GoogleGeminiModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/FireworksModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/ZaiModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/MoonshotModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/TogetherAIModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/AlibabaModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/TrueFoundryModelProviderOutput"
+          },
+          {
+            "$ref": "#/components/schemas/CustomModelProviderOutput"
+          }
+        ]
+      },
+      "MoonshotModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -4395,9 +4815,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "moonshot"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "MoonshotModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://api.moonshot.ai/v1",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -4456,7 +4909,7 @@
         ],
         "type": "object"
       },
-      "OpenAIModelProvider": {
+      "OpenAIModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -4471,9 +4924,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "openai"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "OpenAIModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://api.openai.com/v1",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -4704,37 +5190,6 @@
         },
         "required": [
           "error"
-        ],
-        "type": "object"
-      },
-      "ResolvedModelProperties": {
-        "additionalProperties": false,
-        "description": "Model capability metadata and Auto routing support.",
-        "properties": {
-          "auto_routing": {
-            "$ref": "#/components/schemas/AutoRouting"
-          },
-          "context_length": {
-            "description": "Maximum context window size in tokens.",
-            "exclusiveMinimum": 0,
-            "type": "integer"
-          },
-          "max_output_tokens": {
-            "description": "Maximum output tokens the model can generate.",
-            "exclusiveMinimum": 0,
-            "type": "integer"
-          },
-          "reasoning_efforts": {
-            "description": "Supported reasoning-effort values for this model.",
-            "items": {
-              "$ref": "#/components/schemas/ReasoningEffort"
-            },
-            "minItems": 1,
-            "type": "array"
-          }
-        },
-        "required": [
-          "auto_routing"
         ],
         "type": "object"
       },
@@ -6426,36 +6881,6 @@
         ],
         "type": "object"
       },
-      "SupportedAutoRouting": {
-        "additionalProperties": false,
-        "properties": {
-          "categories": {
-            "description": "Categories the model can serve.",
-            "items": {
-              "$ref": "#/components/schemas/AutoRoutingCategory"
-            },
-            "minItems": 1,
-            "type": "array"
-          },
-          "enabled": {
-            "description": "Whether the model is in the tenant's Auto candidate list.",
-            "type": "boolean"
-          },
-          "supported": {
-            "description": "The model supports Auto routing.",
-            "enum": [
-              true
-            ],
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "supported",
-          "categories",
-          "enabled"
-        ],
-        "type": "object"
-      },
       "TenantListPermissionsData": {
         "properties": {
           "permissions": {
@@ -6767,7 +7192,7 @@
         "minLength": 1,
         "type": "string"
       },
-      "TogetherAIModelProvider": {
+      "TogetherAIModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -6782,9 +7207,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "together"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "TogetherAIModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://api.together.xyz/v1",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -7080,30 +7538,14 @@
         ],
         "type": "object"
       },
-      "TrueFoundryConfiguredModel": {
-        "additionalProperties": false,
+      "TrueFoundryConfiguredModelInput": {
         "properties": {
-          "canonical_model": {
-            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
-            "minLength": 1,
-            "type": "string"
-          },
-          "model_id": {
-            "description": "Upstream, provider-specific identifier sent to the provider API.",
-            "minLength": 1,
-            "type": "string"
-          },
           "name": {
             "$ref": "#/components/schemas/TrueFoundryGatewayName"
-          },
-          "properties": {
-            "$ref": "#/components/schemas/ModelProperties"
           }
         },
         "required": [
-          "model_id",
-          "name",
-          "properties"
+          "name"
         ],
         "type": "object"
       },
@@ -7147,21 +7589,12 @@
         ],
         "type": "object"
       },
-      "TrueFoundryModelProvider": {
-        "additionalProperties": false,
+      "TrueFoundryModelProviderInput": {
         "properties": {
-          "auth": {
-            "$ref": "#/components/schemas/ModelProviderAuth"
-          },
-          "base_url": {
-            "description": "Base URL of the TrueFoundry AI gateway the models are invoked against.",
-            "format": "uri",
-            "type": "string"
-          },
           "models": {
             "description": "Models selected from this gateway account (at least one).",
             "items": {
-              "$ref": "#/components/schemas/TrueFoundryConfiguredModel"
+              "$ref": "#/components/schemas/TrueFoundryConfiguredModelInput"
             },
             "minItems": 1,
             "type": "array"
@@ -7177,9 +7610,41 @@
           }
         },
         "required": [
-          "models",
           "type",
-          "name"
+          "name",
+          "models"
+        ],
+        "type": "object"
+      },
+      "TrueFoundryModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "base_url": {
+            "description": "Base URL of the TrueFoundry AI gateway the models are invoked against.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
+          },
+          "type": {
+            "enum": [
+              "truefoundry"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "models"
         ],
         "type": "object"
       },
@@ -7815,28 +8280,6 @@
           }
         ]
       },
-      "UnsupportedAutoRouting": {
-        "additionalProperties": false,
-        "properties": {
-          "supported": {
-            "description": "The model does not support Auto routing.",
-            "enum": [
-              false
-            ],
-            "type": "boolean"
-          },
-          "unsupported_reason": {
-            "description": "Why the model does not support Auto routing.",
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "supported",
-          "unsupported_reason"
-        ],
-        "type": "object"
-      },
       "UpdateAgentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7949,7 +8392,11 @@
         "additionalProperties": false,
         "properties": {
           "manifest": {
-            "$ref": "#/components/schemas/ModelProviderManifest"
+            "description": "The complete list of providers. Stored providers left out are removed.",
+            "items": {
+              "$ref": "#/components/schemas/ModelProviderManifestInput"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -8517,7 +8964,7 @@
           }
         ]
       },
-      "ZaiModelProvider": {
+      "ZaiModelProviderInput": {
         "additionalProperties": false,
         "properties": {
           "auth": {
@@ -8532,9 +8979,42 @@
           "models": {
             "description": "Models exposed by this provider (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/ConfiguredModelInput"
             },
             "minItems": 1,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "zai"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "auth",
+          "models",
+          "type"
+        ],
+        "type": "object"
+      },
+      "ZaiModelProviderOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/ModelProviderAuth"
+          },
+          "base_url": {
+            "default": "https://api.z.ai/api/paas/v4",
+            "description": "Override of the provider's default API base URL.",
+            "format": "uri",
+            "type": "string"
+          },
+          "models": {
+            "description": "Models exposed by this provider.",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModelOutput"
+            },
             "type": "array"
           },
           "type": {
@@ -10189,7 +10669,7 @@
     },
     "/api/v1/catalogs/model-providers": {
       "get": {
-        "description": "Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.",
+        "description": "Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.",
         "responses": {
           "200": {
             "content": {
@@ -15050,7 +15530,7 @@
         "x-fern-sdk-method-name": "create"
       },
       "put": {
-        "description": "Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).",
+        "description": "Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -15066,11 +15546,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GetModelProviderResponse"
+                  "$ref": "#/components/schemas/ListModelProvidersResponse"
                 }
               }
             },
-            "description": "The saved provider"
+            "description": "The saved providers"
           },
           "400": {
             "content": {
@@ -15081,16 +15561,6 @@
               }
             },
             "description": "Invalid request body, or redacted API key with no stored secret to keep."
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "The update drops a model that one or more agents still use."
           },
           "424": {
             "content": {
@@ -15103,7 +15573,7 @@
             "description": "Unsupported operation because the model providers are managed by external system"
           }
         },
-        "summary": "Create or replace a model provider",
+        "summary": "Replace all model providers",
         "tags": [
           "Models"
         ],
@@ -15181,6 +15651,76 @@
           "modelProviders"
         ],
         "x-fern-sdk-method-name": "delete"
+      }
+    },
+    "/api/v1/settings/model-providers/{name}/models/{model_name}": {
+      "delete": {
+        "description": "Removes one model from a provider. Removing the last model removes the provider too.",
+        "parameters": [
+          {
+            "description": "Model provider name.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "Model provider name.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Name of the model within the provider.",
+            "in": "path",
+            "name": "model_name",
+            "required": true,
+            "schema": {
+              "description": "Name of the model within the provider.",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteModelProviderResponse"
+                }
+              }
+            },
+            "description": "Model removed."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Model provider or model not found."
+          },
+          "424": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported operation because the model providers are managed by external system"
+          }
+        },
+        "summary": "Delete a model from a provider",
+        "tags": [
+          "Models"
+        ],
+        "x-fern-sdk-group-name": [
+          "settings",
+          "modelProviders"
+        ],
+        "x-fern-sdk-method-name": "delete_model"
       }
     },
     "/api/v1/settings/sandbox-providers": {

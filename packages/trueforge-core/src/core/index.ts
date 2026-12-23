@@ -7,7 +7,6 @@
 export {
   AUTO_MODEL,
   MAX_AUTO_CANDIDATE_MODELS,
-  MIN_AUTO_CANDIDATE_MODELS,
   ModelDefinitionSchema,
   ModelParamsSchema,
   ModelSchema,
