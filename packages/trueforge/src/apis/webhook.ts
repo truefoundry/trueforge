@@ -9,14 +9,14 @@ import { Hono } from 'hono';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { requestContextFromCreatedBySubject } from '../auth/identity';
-import { channelTurnSubject, startChannelTurn } from '../channels/channelTurns';
+import { channelTurnSubject, prepareChannelTurn } from '../channels/channelTurns';
 import { slackUserName } from '../channels/slack/api';
 import { decideInbound } from '../channels/slack/gate';
 import { isSignedSlackRequest, slackInboundEvent, slackTurnContent, type SlackSender } from '../channels/slack/inbound';
-import { SlackChannelAdapter } from '../channels/slack/slackChannelAdapter';
-import type { ChannelRecord, IChannelStore } from '../db/channelStore';
+import type { ChannelRecord } from '../db/channelStore';
 import { updateLogContext } from '../logger';
 import { serverTurnExecutionDeps, type ServerTurnExecutionDeps } from './serverTurns';
+import { startTurnInProcess } from './turns';
 
 export const SLACK_WEBHOOK_PATH = '/api/v1/webhooks/slack';
 
@@ -28,7 +28,6 @@ const SlackEnvelopeSchema = z.looseObject({
 });
 
 export interface SlackWebhookRouterDeps<TTransaction> extends ServerTurnExecutionDeps<TTransaction> {
-  channelStore: IChannelStore<TTransaction>;
   sessions: Sessions<TTransaction>;
 }
 
@@ -144,22 +143,21 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
     const startTurn = async () => {
       try {
         const speaker = await speakerName({ sender: inbound.sender, channel, logger });
-        const started = await startChannelTurn({
+        const turn = await prepareChannelTurn({
           channel,
           agent,
           threadRef: inbound.threadRef,
           subscription,
           content: slackTurnContent({ speaker, inbound, reason: decision.reason }),
-          adapter: new SlackChannelAdapter({
-            botToken: channel.manifest.bot_token,
-            botUserId: inbound.botUserId,
-            logger,
-          }),
           sessions: deps.sessions,
           channelStore,
-          execution,
         });
-        logger.info('Slack webhook: turn started', { ...messageLog, ...started });
+        const started = await startTurnInProcess({ ...turn, deps: execution });
+        logger.info('Slack webhook: turn started', {
+          ...messageLog,
+          session_id: turn.session.session_id,
+          turn_id: started.id,
+        });
       } catch (error) {
         logger.error('Slack webhook: turn could not start', { ...messageLog, ...extractErrorLogFields(error) });
       }

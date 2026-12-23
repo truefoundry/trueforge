@@ -74,11 +74,13 @@ import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artif
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
+import { sessionChannelAdapter } from '../channels/sessionChannel';
 import configuration, { artifactsEnabledForTenant } from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { ICapabilitiesStore } from '../db/capabilitiesStore';
+import type { IChannelStore } from '../db/channelStore';
 import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
@@ -243,6 +245,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
   sandboxProviderStore: ISandboxProviderStore;
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
+  channelStore: IChannelStore<TTransaction>;
   /** `push_artifact` records; omitted where turns never push artifacts. */
   artifactStore?:
     | Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact' | 'getOwnedIds'>
@@ -262,6 +265,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   TurnsRouterDeps<TTransaction>,
   | 'activeTurns'
   | 'artifactStore'
+  | 'channelStore'
   | 'resolveModelRouting'
   | 'eventSubscriptions'
   | 'logger'
@@ -281,8 +285,6 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
     configurationStore: IConfigurationStore;
     /** Undefined for sessions that never use memory (scheduled runs). */
     memory: TenantMemoryDeps | undefined;
-    /** Set for a turn started from a channel message. */
-    channelAdapter: IChannelAdapter | undefined;
     /** Previous-turn cancel, and rebuilding a missing event stream. */
     sessionStore: Pick<ISessionStore, 'getTurn' | 'listTurnEvents'>;
     redis?: RedisClient | undefined;
@@ -381,7 +383,7 @@ async function executionDepsForCaller<TTransaction>(input: {
     redis: input.deps.redis,
     // Carried so the per-turn resolver can mint the built-in TrueForge MCP headers.
     requestContext: input.requestContext,
-    channelAdapter: undefined,
+    channelStore: input.deps.channelStore,
     ...stores,
   };
 }
@@ -810,7 +812,7 @@ async function prepareTurnExecution<TTransaction>(input: {
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
-  const [webSearchProvider, memoryCapability, autoModelRouting] = await Promise.all([
+  const [webSearchProvider, memoryCapability, autoModelRouting, channelAdapter] = await Promise.all([
     resolveWebSearchProvider({
       tenant_id: input.session.tenant_id,
       store: input.deps.webSearchProviderStore,
@@ -825,6 +827,12 @@ async function prepareTurnExecution<TTransaction>(input: {
       logger: input.deps.logger,
     }),
     getAutoModelRoutingForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
+    sessionChannelAdapter({
+      session: input.session,
+      agentStore: input.deps.agentStore,
+      channelStore: input.deps.channelStore,
+      logger: input.deps.logger,
+    }),
   ]);
   const sessionAgent = input.session.record.agent;
 
@@ -879,7 +887,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
-    channelAdapter: input.deps.channelAdapter,
+    channelAdapter,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {

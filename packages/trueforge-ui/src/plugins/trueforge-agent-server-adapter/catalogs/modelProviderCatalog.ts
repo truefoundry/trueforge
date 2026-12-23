@@ -24,16 +24,21 @@ export type UiModelEntry = ModelEntry & {
 export type UiModelProvider = ModelProviderBase<UiModelEntry>;
 export type UiModelProviderCatalogEntry = ModelProviderCatalogEntry<UiModelEntry>;
 
-export function toUiModelEntry(model: TrueForgeApi.ConfiguredModel): UiModelEntry {
+export function toUiModelEntry(
+  model: TrueForgeApi.ConfiguredModel,
+  unavailableModels?: ReadonlySet<string>,
+): UiModelEntry {
   return {
     id: model.modelId,
     name: model.name,
     ...(model.canonicalModel === undefined ? {} : { canonicalModel: model.canonicalModel }),
+    ...(unavailableModels?.has(model.name) ? { available: false } : {}),
     properties: model.properties,
   };
 }
 
 export function toHarnessModelEntry(model: UiModelEntry): TrueForgeApi.ConfiguredModel {
+  // `available` is derived from `unavailableModels` on read; the write schema rejects unknown fields.
   return {
     modelId: model.id,
     name: model.name,
@@ -43,13 +48,14 @@ export function toHarnessModelEntry(model: UiModelEntry): TrueForgeApi.Configure
 }
 
 export function toUiModelProvider(provider: TrueForgeApi.ConfiguredModelProvider): UiModelProvider {
-  const { name, manifest } = provider;
+  const { name, manifest, unavailableModels } = provider;
+  const unavailable = unavailableModels && unavailableModels.length > 0 ? new Set(unavailableModels) : undefined;
   return {
     id: name,
     type: manifest.type,
     name,
     ...(manifest.baseUrl === undefined ? {} : { baseUrl: manifest.baseUrl }),
-    models: manifest.models.map(toUiModelEntry),
+    models: manifest.models.map(model => toUiModelEntry(model, unavailable)),
   };
 }
 
@@ -64,11 +70,18 @@ export function toUiCatalogModelProviderEntry(
       models: [],
     };
   }
+  if (provider.type === 'truefoundry') {
+    return {
+      type: provider.type,
+      name: provider.name,
+      models: provider.models.map(model => toUiModelEntry(model)),
+    };
+  }
   return {
     type: provider.type,
     name: provider.type,
     ...(provider.logo === undefined ? {} : { logo: provider.logo }),
-    models: provider.models.map(toUiModelEntry),
+    models: provider.models.map(model => toUiModelEntry(model)),
   };
 }
 
@@ -86,6 +99,9 @@ export function toHarnessModelProvider(req: {
   models: UiModelEntry[];
 }): TrueForgeApi.ModelProviderManifest {
   const models = req.models.map(toHarnessModelEntry);
+  if (req.type === 'truefoundry') {
+    return { type: 'truefoundry', name: req.name, models };
+  }
   if (!isProviderType(req.type)) {
     throw new Error(`Unsupported model provider type: ${req.type}`);
   }
@@ -152,7 +168,7 @@ export function createModelProviderCatalog(
       return body.data.map(toUiModelProvider);
     },
     createModelProvider: async req => {
-      const apiKey = await resolveApiKey({ type: req.type, apiKey: req.apiKey });
+      const apiKey = req.type === 'truefoundry' ? '' : await resolveApiKey({ type: req.type, apiKey: req.apiKey });
       const body = await client.settings.modelProviders.create({
         manifest: toHarnessModelProvider({
           type: req.type,
@@ -166,7 +182,8 @@ export function createModelProviderCatalog(
     },
     updateModelProvider: async req => {
       // UI sends apiKey: "" when only models change; reuse the stored key.
-      const apiKey = await resolveApiKey({ id: req.id, type: req.type, apiKey: req.apiKey });
+      const apiKey =
+        req.type === 'truefoundry' ? '' : await resolveApiKey({ id: req.id, type: req.type, apiKey: req.apiKey });
       const body = await client.settings.modelProviders.createOrUpdate({
         manifest: toHarnessModelProvider({
           type: req.type,

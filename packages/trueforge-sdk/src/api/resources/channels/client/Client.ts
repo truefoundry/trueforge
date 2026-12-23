@@ -386,7 +386,7 @@ export class ChannelsClient {
     }
 
     /**
-     * Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+     * Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
      *
      * @param {string} channel_id - Immutable channel identifier.
      * @param {TrueForge.UpdateChannelRequest} request
@@ -408,7 +408,8 @@ export class ChannelsClient {
      *             signingSecret: "signing_secret",
      *             teamId: "team_id",
      *             type: "slack"
-     *         }
+     *         },
+     *         status: "active"
      *     })
      */
     public update(

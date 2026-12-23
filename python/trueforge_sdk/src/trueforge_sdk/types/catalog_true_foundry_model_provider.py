@@ -5,13 +5,18 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .true_foundry_configured_model import TrueFoundryConfiguredModel
+from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
-class ModelsConfiguration(UncheckedBaseModel):
-    names: typing.List[str] = pydantic.Field()
+class CatalogTrueFoundryModelProvider(UncheckedBaseModel):
+    models: typing.List[TrueFoundryConfiguredModel] = pydantic.Field()
     """
-    Full names (account/model) of the tenant’s models. Empty until models are added.
+    Models available in this gateway account.
     """
+
+    name: TrueFoundryGatewayName
+    type: typing.Literal["truefoundry"] = "truefoundry"
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

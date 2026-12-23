@@ -59,14 +59,16 @@ export interface CreateChannelInput {
   tenant_id: string;
   agent_id: string;
   agent_name: string;
+  status: ChannelStatus;
   manifest: ChannelManifest;
   created_by_subject: Subject;
 }
 
-/** Replaces the manifest of an existing channel; the agent is fixed at create. */
+/** Replaces an existing channel's status and manifest; the agent is fixed at create. */
 export interface UpdateChannelInput {
   tenant_id: string;
   id: string;
+  status: ChannelStatus;
   manifest: ChannelManifest;
 }
 

@@ -18,6 +18,7 @@ describe("ModelProvidersClient", () => {
                         type: "alibaba",
                     },
                     name: "name",
+                    unavailable_models: ["unavailable_models"],
                 },
             ],
         };
@@ -48,6 +49,7 @@ describe("ModelProvidersClient", () => {
                         type: "alibaba",
                     },
                     name: "name",
+                    unavailableModels: ["unavailable_models"],
                 },
             ],
         });
@@ -110,6 +112,7 @@ describe("ModelProvidersClient", () => {
                     type: "alibaba",
                 },
                 name: "name",
+                unavailable_models: ["unavailable_models"],
             },
         };
 
@@ -154,6 +157,7 @@ describe("ModelProvidersClient", () => {
                     type: "alibaba",
                 },
                 name: "name",
+                unavailableModels: ["unavailable_models"],
             },
         });
     });
@@ -321,6 +325,7 @@ describe("ModelProvidersClient", () => {
                     type: "alibaba",
                 },
                 name: "name",
+                unavailable_models: ["unavailable_models"],
             },
         };
 
@@ -365,6 +370,7 @@ describe("ModelProvidersClient", () => {
                     type: "alibaba",
                 },
                 name: "name",
+                unavailableModels: ["unavailable_models"],
             },
         });
     });
