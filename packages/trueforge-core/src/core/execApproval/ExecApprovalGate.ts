@@ -3,9 +3,9 @@ import type { DecisionModel } from '../decision/IDecisionModel';
 import type { InternalEnrichedToolCall } from '../llm/LLMTypes';
 import { predicateRequest, readPredicate } from '../modelRouting/classification';
 import type { ContextMessage } from '../runtime/AgentThread.types';
-import { sandboxExecSchema, type ExecDecisionSandbox, type SandboxExecInput } from '../sandbox/Sandbox';
+import { sandboxExecSchema, type SandboxExecInput } from '../sandbox/Sandbox';
 import { describeUnknownError } from '../util/errorLogFields';
-import { buildExecDecisionInput, type ExecDecisionLimits } from './execDecisionInput';
+import { buildExecDecisionInput } from './execDecisionInput';
 import { EXEC_DECISION_QUESTION } from './question';
 
 /** How likely the decision model thinks the pending command is safe. */
@@ -19,17 +19,14 @@ export type ExecVerdict =
   | { outcome: 'review'; reason: string; decision: ExecSafetyScore | null };
 
 export interface ExecApprovalGateDeps {
-  /** The decision model for this turn. One call per pending `exec`. */
   classifier: () => Promise<DecisionModel>;
-  /** How sure the classifier must be for a command to run without asking. */
   minConfidence: number;
-  limits: ExecDecisionLimits;
   logger: Logger;
 }
 
 /**
  * Classifies each shell command the model wants to run. A command that is not clearly safe is marked as needing
- * approval, which hands it to the approval machinery the thread already has. Every failure direction - no sandbox,
+ * approval, which hands it to the approval machinery the thread already has. Every failure direction -
  * unreadable arguments, a decision call that throws, an unusable or unsure answer - ends in review.
  */
 export class ExecApprovalGate {
@@ -43,23 +40,16 @@ export class ExecApprovalGate {
   async classify(input: {
     toolCalls: readonly InternalEnrichedToolCall[];
     context: readonly ContextMessage[];
-    sandbox: ExecDecisionSandbox | undefined;
     threadId: string;
   }): Promise<Map<string, ExecVerdict>> {
-    const { sandbox } = input;
     if (input.toolCalls.length === 0) {
       return new Map();
-    }
-    if (sandbox === undefined) {
-      const unavailable: ExecVerdict = { outcome: 'review', reason: 'sandbox unavailable', decision: null };
-      return new Map(input.toolCalls.map(call => [call.id, unavailable]));
     }
     const verdicts = await Promise.all(
       input.toolCalls.map(async call => {
         const verdict = await this.classifyCall({
           call,
           context: input.context,
-          sandbox,
           threadId: input.threadId,
         });
         return [call.id, verdict] as const;
@@ -71,51 +61,38 @@ export class ExecApprovalGate {
   private async classifyCall(input: {
     call: InternalEnrichedToolCall;
     context: readonly ContextMessage[];
-    sandbox: ExecDecisionSandbox;
     threadId: string;
   }): Promise<ExecVerdict> {
     const startedMs = Date.now();
-    const execInput = readExecInput(input.call.function.arguments);
-    if (execInput === undefined) {
+    if (readExecInput(input.call.function.arguments) === undefined) {
       return { outcome: 'review', reason: 'command arguments could not be read', decision: null };
     }
     let isTruncated: boolean | undefined;
     let verdict: ExecVerdict;
     let failure: unknown;
     try {
-      const { prefix, history, pinned, files } = await buildExecDecisionInput({
+      const { prefix, history, pinned } = buildExecDecisionInput({
         context: input.context,
         pendingCall: input.call,
-        command: execInput.command,
-        cwd: execInput.cwd,
-        sandbox: input.sandbox,
-        limits: this.deps.limits,
       });
-      // A missing path is evidence for the classifier, not a reason to skip it: writes name files
-      // that do not exist yet, and URL tokens are not files. A path that exists but could not be
-      // read still fails closed so an unread script body cannot slip through.
-      if (files.some(file => file.status === 'unreadable')) {
-        verdict = { outcome: 'review', reason: 'referenced file could not be read', decision: null };
-      } else {
-        const classifier = await this.deps.classifier();
-        const request = predicateRequest({
-          input: history,
-          prefix,
-          pinned,
-          name: EXEC_DECISION_QUESTION.name,
-          instructions: EXEC_DECISION_QUESTION.instructions,
-          contextLength: classifier.properties.contextLength,
-        });
-        isTruncated = request.isTruncated;
-        const decision = await classifier.client.create(request.body, {
-          metadata: {
-            'tfg.thread_id': input.threadId,
-            'tfg.usage_reason': 'exec_approval',
-            'tfg.model_type': 'fixed',
-          },
-        });
-        verdict = this.toVerdict(readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }));
-      }
+      const classifier = await this.deps.classifier();
+      const request = predicateRequest({
+        input: history,
+        prefix,
+        pinned,
+        name: EXEC_DECISION_QUESTION.name,
+        instructions: EXEC_DECISION_QUESTION.instructions,
+        contextLength: classifier.properties.contextLength,
+      });
+      isTruncated = request.isTruncated;
+      const decision = await classifier.client.create(request.body, {
+        metadata: {
+          'tfg.thread_id': input.threadId,
+          'tfg.usage_reason': 'exec_approval',
+          'tfg.model_type': 'fixed',
+        },
+      });
+      verdict = this.toVerdict(readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }));
     } catch (error) {
       failure = error;
       verdict = { outcome: 'review', reason: 'classification failed', decision: null };

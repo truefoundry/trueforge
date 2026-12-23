@@ -1396,7 +1396,6 @@ export class AgentThread {
     const verdicts = await gate.classify({
       toolCalls: execCalls,
       context: this.context,
-      sandbox: this.sandbox,
       threadId: this.threadId,
     });
     return {

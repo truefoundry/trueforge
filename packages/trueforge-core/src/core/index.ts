@@ -156,7 +156,6 @@ export {
   type ExecSafetyScore,
   type ExecVerdict,
 } from './execApproval/ExecApprovalGate';
-export type { ExecDecisionLimits } from './execApproval/execDecisionInput';
 export { EXEC_DECISION_QUESTION } from './execApproval/question';
 
 // Event contracts

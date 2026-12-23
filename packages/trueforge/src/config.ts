@@ -1099,11 +1099,6 @@ export interface SharedServerConfiguration {
    * Env: `EXEC_APPROVAL_MIN_CONFIDENCE`. Default 0.6.
    */
   EXEC_APPROVAL_MIN_CONFIDENCE: number;
-  /**
-   * Total characters of sandbox file content read into one classification, across every file the command names.
-   * Env: `EXEC_APPROVAL_CONTEXT_MAX_CHARS`. Default 64,000.
-   */
-  EXEC_APPROVAL_CONTEXT_MAX_CHARS: number;
   SENTRY_ENABLED: boolean;
   SENTRY_DSN: string | undefined;
   SENTRY_ADDITIONAL_TAGS: Record<string, string>;
@@ -1585,11 +1580,6 @@ const shared: SharedServerConfiguration = {
     envKey: 'EXEC_APPROVAL_MIN_CONFIDENCE',
     raw: getEnv('EXEC_APPROVAL_MIN_CONFIDENCE'),
     defaultValue: 0.6,
-  }),
-  EXEC_APPROVAL_CONTEXT_MAX_CHARS: parsePositiveInt({
-    envKey: 'EXEC_APPROVAL_CONTEXT_MAX_CHARS',
-    raw: getEnv('EXEC_APPROVAL_CONTEXT_MAX_CHARS'),
-    defaultValue: 64_000,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',

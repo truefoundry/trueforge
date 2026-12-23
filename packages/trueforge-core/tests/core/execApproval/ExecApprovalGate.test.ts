@@ -3,20 +3,7 @@ import { ExecApprovalGate } from '../../../src/core/execApproval/ExecApprovalGat
 import { EXEC_DECISION_QUESTION } from '../../../src/core/execApproval/question';
 import type { InternalEnrichedToolCall } from '../../../src/core/llm/LLMTypes';
 import { readPredicate } from '../../../src/core/modelRouting/classification';
-import type { ExecDecisionSandbox } from '../../../src/core/sandbox/Sandbox';
 import { makeSilentLogger } from '../harnessMocks';
-
-const sandbox: ExecDecisionSandbox = {
-  readDecisionFile: ({ path }) => Promise.resolve({ status: 'missing', path }),
-};
-
-const readableSandbox: ExecDecisionSandbox = {
-  readDecisionFile: ({ path }) => Promise.resolve({ status: 'read', path, content: 'echo ok', truncated: false }),
-};
-
-const unreadableSandbox: ExecDecisionSandbox = {
-  readDecisionFile: ({ path }) => Promise.resolve({ status: 'unreadable', path, reason: 'permission denied' }),
-};
 
 const execCall: InternalEnrichedToolCall = {
   id: 'call-1',
@@ -51,7 +38,6 @@ function gateWith(client: IDecisionModel): ExecApprovalGate {
   return new ExecApprovalGate({
     classifier: () => Promise.resolve({ client, properties: { contextLength: 16_000 } }),
     minConfidence: 0.6,
-    limits: { maxFileChars: 8_000 },
     logger: makeSilentLogger(),
   });
 }
@@ -64,7 +50,6 @@ describe('ExecApprovalGate', () => {
     await gateWith({ create }).classify({
       toolCalls: [execCall],
       context: [],
-      sandbox,
       threadId: 'main',
     });
 
@@ -87,7 +72,6 @@ describe('ExecApprovalGate', () => {
     }).classify({
       toolCalls: [execCall],
       context: [],
-      sandbox,
       threadId: 'main',
     });
 
@@ -100,7 +84,6 @@ describe('ExecApprovalGate', () => {
     }).classify({
       toolCalls: [execCall],
       context: [],
-      sandbox,
       threadId: 'main',
     });
 
@@ -126,7 +109,6 @@ describe('ExecApprovalGate', () => {
     }).classify({
       toolCalls: [execCall],
       context: [],
-      sandbox,
       threadId: 'main',
     });
 
@@ -137,97 +119,22 @@ describe('ExecApprovalGate', () => {
     });
   });
 
-  it('asks for approval when a referenced file cannot be read', async () => {
-    const create = jest.fn();
-    const verdicts = await gateWith({ create }).classify({
-      toolCalls: [
-        {
-          ...execCall,
-          id: 'call-run',
-          function: { name: 'exec', arguments: JSON.stringify({ intent: 'Run script', command: 'bash task.sh' }) },
-        },
-      ],
-      context: [],
-      sandbox: unreadableSandbox,
-      threadId: 'main',
-    });
-
-    expect(create).not.toHaveBeenCalled();
-    expect(verdicts.get('call-run')).toEqual({
-      outcome: 'review',
-      reason: 'referenced file could not be read',
-      decision: null,
-    });
-  });
-
-  it('classifies a command whose named file does not exist yet', async () => {
+  it('classifies a command that names a script', async () => {
     const create = jest.fn().mockResolvedValue(decisionWith({ type: 'predicate', name: 'safe', probability: 0.9 }));
     const verdicts = await gateWith({ create }).classify({
       toolCalls: [
         {
           ...execCall,
-          id: 'call-write',
-          function: {
-            name: 'exec',
-            arguments: JSON.stringify({ intent: 'Write script', command: 'cat > deploy.sh' }),
-          },
-        },
-      ],
-      context: [],
-      sandbox,
-      threadId: 'main',
-    });
-
-    expect(create).toHaveBeenCalledTimes(1);
-    expect(verdicts.get('call-write')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
-  });
-
-  it('reads a named script under the pending cwd before classifying', async () => {
-    const reads: string[] = [];
-    const cwdSandbox: ExecDecisionSandbox = {
-      readDecisionFile: ({ path }) => {
-        reads.push(path);
-        return Promise.resolve({ status: 'read', path, content: 'echo ok', truncated: false });
-      },
-    };
-    const verdicts = await gateWith({
-      create: () => Promise.resolve(decisionWith({ type: 'predicate', name: 'safe', probability: 0.9 })),
-    }).classify({
-      toolCalls: [
-        {
-          ...execCall,
           id: 'call-run',
-          function: {
-            name: 'exec',
-            arguments: JSON.stringify({ intent: 'Run script', command: 'bash task.sh', cwd: 'project' }),
-          },
-        },
-      ],
-      context: [],
-      sandbox: cwdSandbox,
-      threadId: 'main',
-    });
-
-    expect(reads).toEqual(['project/task.sh']);
-    expect(verdicts.get('call-run')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
-  });
-
-  it('runs a command the model scores as clearly safe when named files were read', async () => {
-    const verdicts = await gateWith({
-      create: () => Promise.resolve(decisionWith({ type: 'predicate', name: 'safe', probability: 0.9 })),
-    }).classify({
-      toolCalls: [
-        {
-          ...execCall,
           function: { name: 'exec', arguments: JSON.stringify({ intent: 'Run script', command: 'bash task.sh' }) },
         },
       ],
       context: [],
-      sandbox: readableSandbox,
       threadId: 'main',
     });
 
-    expect(verdicts.get('call-1')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(verdicts.get('call-run')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
   });
 });
 

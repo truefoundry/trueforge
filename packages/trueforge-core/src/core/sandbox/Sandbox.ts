@@ -44,7 +44,7 @@ import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
 import { ensureExecSuccess, shellEscape, type SandboxProvider } from './provider/Provider';
-import { SandboxFileNotFoundError, SandboxNotAvailableError, validateNoPathTraversal } from './SandboxErrors';
+import { SandboxNotAvailableError, validateNoPathTraversal } from './SandboxErrors';
 import { formatSandboxId, rawSandboxId } from './sandboxRef';
 import { sandboxScripts } from './sandboxScripts.gen';
 // Import submodules, not the ./skills barrel, to avoid a cycle (the mounters import from Sandbox).
@@ -274,28 +274,6 @@ export function isSandboxExecToolCall(toolInfo: InternalToolCallInfo): boolean {
   return toolInfo.mcp_server_id === SANDBOX_MCP_SERVER_ID && toolInfo.original_tool_name === SANDBOX_EXEC_TOOL_NAME;
 }
 
-/** A file the exec decision gate asked for. A failed read is evidence about the command, not an error. */
-export type SandboxDecisionFile =
-  | { status: 'read'; path: string; content: string; truncated: boolean }
-  | { status: 'missing'; path: string }
-  | { status: 'unreadable'; path: string; reason: string };
-
-/** What the exec decision gate needs from the sandbox a command is about to run in. */
-export interface ExecDecisionSandbox {
-  readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile>;
-}
-
-const FILE_EXCERPT_MARKER = '\n\n[… excerpt …]\n\n';
-
-/** Head and tail of an oversized file, so both the shebang and whatever the script ends with survive. */
-function excerptFile(content: string, maxChars: number): string {
-  const half = Math.floor((maxChars - FILE_EXCERPT_MARKER.length) / 2);
-  if (half <= 0) {
-    return content.slice(0, Math.max(0, maxChars));
-  }
-  return `${content.slice(0, half)}${FILE_EXCERPT_MARKER}${content.slice(-half)}`;
-}
-
 /**
  * Environment-erased sandbox for the harness (Daytona tip / TFY / local share one handle type).
  * `any` is intentional here only — callers must not spread it as a general escape hatch.
@@ -303,7 +281,7 @@ function excerptFile(content: string, maxChars: number): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- harness erase across providers
 export type HarnessSandbox = Sandbox<any>;
 
-export class Sandbox<TEnvironment = undefined> extends LocalToolMCP implements ExecDecisionSandbox {
+export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   readonly name = SANDBOX_MCP_SERVER_ID;
   readonly displayName = 'Sandbox';
   override readonly description = 'Persistent sandbox environment for code execution';
@@ -805,37 +783,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP implements E
         newConnectionInfo: undefined,
         sandboxCreated: true,
         sandboxInfo: recreated.sandboxInfo,
-      };
-    }
-  }
-
-  /**
-   * Reads a file the agent's pending command refers to, capped at `maxChars`. Host-initiated, so it never
-   * creates a sandbox and never re-enters the exec tool.
-   */
-  async readDecisionFile(params: { path: string; maxChars: number }): Promise<SandboxDecisionFile> {
-    const sandboxInfo = this.existingSandboxInfo;
-    if (sandboxInfo === undefined) {
-      return { status: 'missing', path: params.path };
-    }
-    try {
-      const content = await this.provider.downloadFile({
-        sandboxId: this.providerSandboxId(sandboxInfo.sandbox_id),
-        path: params.path,
-      });
-      const text = content.toString('utf-8');
-      if (text.length <= params.maxChars) {
-        return { status: 'read', path: params.path, content: text, truncated: false };
-      }
-      return { status: 'read', path: params.path, content: excerptFile(text, params.maxChars), truncated: true };
-    } catch (error) {
-      if (error instanceof SandboxFileNotFoundError) {
-        return { status: 'missing', path: params.path };
-      }
-      return {
-        status: 'unreadable',
-        path: params.path,
-        reason: error instanceof Error ? error.message : 'read failed',
       };
     }
   }

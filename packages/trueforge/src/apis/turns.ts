@@ -445,7 +445,6 @@ async function turnExecApprovalGate(input: {
   return new ExecApprovalGate({
     classifier: () => Promise.resolve(routing.decisionModelForTurn(input.turnMetadata)),
     minConfidence: configuration.EXEC_APPROVAL_MIN_CONFIDENCE,
-    limits: { maxFileChars: configuration.EXEC_APPROVAL_CONTEXT_MAX_CHARS },
     logger: input.logger,
   });
 }
