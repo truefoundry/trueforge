@@ -1077,11 +1077,6 @@ export interface SharedServerConfiguration {
    */
   MCP_HTTP_MAX_RETRIES: number;
   /**
-   * Let a Code Mode script wait for approval on a gated tool instead of being refused.
-   * Env: `CODE_MODE_APPROVALS_ENABLED`. Default false.
-   */
-  CODE_MODE_APPROVALS_ENABLED: boolean;
-  /**
    * How long a Code Mode approval ticket stays valid before the gated call fails. Must stay
    * below the sandbox provider's `exec_timeout_ms`, with room left to run the approved call.
    * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 1 minute.
@@ -1148,12 +1143,17 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    */
   ARTIFACTS_TENANT_ALLOWLIST: string[];
   /**
-   * Postgres `statement_timeout` for app and migrations (same pool).
+   * Postgres `statement_timeout` for the app pool.
    * Env: `POSTGRES_STATEMENT_TIMEOUT_MS`. Default 60000.
    */
   POSTGRES_STATEMENT_TIMEOUT_MS: number;
   /**
-   * Postgres `idle_in_transaction_session_timeout` for app and migrations (same pool).
+   * Postgres `statement_timeout` for migrations.
+   * Env: `POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS`. Default 60000.
+   */
+  POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS: number;
+  /**
+   * Postgres `idle_in_transaction_session_timeout` for app and migrations.
    * Env: `POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS`. Default 60000.
    */
   POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: number;
@@ -1554,11 +1554,6 @@ const shared: SharedServerConfiguration = {
     raw: getEnv('MCP_HTTP_MAX_RETRIES'),
     defaultValue: 2,
   }),
-  CODE_MODE_APPROVALS_ENABLED: parseBoolean({
-    envKey: 'CODE_MODE_APPROVALS_ENABLED',
-    raw: getEnv('CODE_MODE_APPROVALS_ENABLED'),
-    defaultValue: false,
-  }),
   CODE_MODE_APPROVAL_TIMEOUT_MS: parsePositiveInt({
     envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
     raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
@@ -1604,6 +1599,11 @@ const configuration: ServerConfiguration = standalone
       POSTGRES_STATEMENT_TIMEOUT_MS: parsePositiveInt({
         envKey: 'POSTGRES_STATEMENT_TIMEOUT_MS',
         raw: getEnv('POSTGRES_STATEMENT_TIMEOUT_MS'),
+        defaultValue: 60_000,
+      }),
+      POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS: parsePositiveInt({
+        envKey: 'POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS',
+        raw: getEnv('POSTGRES_MIGRATION_STATEMENT_TIMEOUT_MS'),
         defaultValue: 60_000,
       }),
       POSTGRES_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: parsePositiveInt({

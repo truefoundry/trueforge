@@ -276,13 +276,14 @@ describe('agents router', () => {
       tenant_id: 'default',
       agent_id: data.id,
       agent_name: data.name,
+      status: 'active',
       manifest: {
         type: 'slack',
         app_id: 'A0SLACKBOUND',
         signing_secret: 'test-signing-secret',
         bot_token: 'xoxb-test',
         continues_conversation: true,
-        status: 'active',
+        self_subscribe: false,
         team_id: 'T0TEAM',
       },
       created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
@@ -517,7 +518,6 @@ describe('agents router', () => {
         web_search: { enabled: true },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     const webSearchManifest = {
@@ -537,7 +537,6 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
 
@@ -560,7 +559,6 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     const memoryManifest = {
@@ -580,7 +578,6 @@ describe('agents router', () => {
         web_search: { enabled: false },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
 

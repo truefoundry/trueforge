@@ -1,9 +1,10 @@
+import { OpenAPIHono } from '@hono/zod-openapi';
 import { AgentSpecSchema } from '@truefoundry/trueforge-core/agent-session';
 import { configureOutboundUrlGuard } from '@truefoundry/trueforge-core/core';
 import winston from 'winston';
 import { createCatalogRouter } from '../../../src/apis/catalog';
+import { createModelProvidersRouter } from '../../../src/apis/modelProviders';
 import { createModelsRouter } from '../../../src/apis/models';
-import { createSettingsRouter } from '../../../src/apis/settings';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
@@ -12,22 +13,13 @@ import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../../../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../../../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
-import configuration from '../../../src/config';
-import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import type { IModelProviderStore } from '../../../src/db/modelProviderStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
-import { SqliteDecisionModelStore } from '../../../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
-import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
-import { SqliteMemoryProviderStore } from '../../../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
-import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
-import { SqliteSandboxProviderStore } from '../../../src/db/sqlite/sandbox-provider-store/SqliteSandboxProviderStore';
-import { SqliteSkillStore } from '../../../src/db/sqlite/skill-store/SqliteSkillStore';
-import { SqliteOAuthTokenStore } from '../../../src/db/sqlite/token-store/SqliteOAuthTokenStore';
-import { SqliteWebSearchProviderStore } from '../../../src/db/sqlite/web-search-provider-store/SqliteWebSearchProviderStore';
+import { buildListModelProviderCatalog } from '../../../src/resolvers';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -130,33 +122,26 @@ async function createRouters(): Promise<{
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
   const modelProviderStore = new SqliteModelProviderStore(db);
-  const tokenStore = new SqliteOAuthTokenStore(db);
   const agentStore = new SqliteAgentStore(db);
+  const settingsRouter = new OpenAPIHono();
+  settingsRouter.route(
+    '/model-providers',
+    createModelProvidersRouter({
+      resolveModelProviderStore: () => modelProviderStore,
+      configurationStore: new SqliteConfigurationStore(db),
+      withTransaction: callback => db.transaction().execute(callback),
+      resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
+    }),
+  );
   return {
-    settingsRouter: mountWithErrorHandler(
-      createSettingsRouter({
-        resolveModelProviderStore: () => modelProviderStore,
-        resolveMcpServerStore: () =>
-          new McpServerWithAuthStore({
-            store: new SqliteMcpServerStore(db),
-            tokenStore,
-            clientName: configuration.MCP_DCR_OAUTH_CLIENT_NAME,
-          }),
-        tokenStore,
-        resolveSkillStore: () => new SqliteSkillStore(db),
-        sandboxProviderStore: new SqliteSandboxProviderStore(db),
-        sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
-        webSearchProviderStore: new SqliteWebSearchProviderStore(db),
-        memoryProviderStore: new SqliteMemoryProviderStore(db),
-        decisionModelStore: new SqliteDecisionModelStore(db),
-        resolveAgentStore: () => agentStore,
-        withTransaction: callback => db.transaction().execute(callback),
-        logger: winston.createLogger({ silent: true }),
-        resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
-      }),
-    ),
+    settingsRouter: mountWithErrorHandler(settingsRouter),
     catalogRouter: createCatalogRouter({
-      modelCatalog: ModelCatalog.load(),
+      listModelProviderCatalog: buildListModelProviderCatalog({
+        modelCatalog: ModelCatalog.load(),
+        persistenceStore: modelProviderStore,
+        client: undefined,
+        logger: winston.createLogger({ silent: true }),
+      }),
       mcpCatalog: McpCatalog.load(),
       skillCatalog: SkillCatalog.load(),
       sandboxCatalog: SandboxCatalog.load(),
@@ -208,7 +193,7 @@ describe('settings model-providers and models routers', () => {
     expect(await list.json()).toEqual({ data: [configured('anthropic', anthropicProviderWire)] });
   });
 
-  describe('delete and in-use guards', () => {
+  describe('delete and in-use models', () => {
     const secondModel = { model_id: 'claude-haiku-4-6', name: 'claude-haiku-4-6', properties: {} };
 
     async function setup(modelName: string) {
@@ -245,33 +230,20 @@ describe('settings model-providers and models routers', () => {
       expect(await missing.json()).toEqual({ error: { message: 'Model provider not found: anthropic' } });
     });
 
-    it('DELETE returns 409 naming the agents that still use one of its models', async () => {
+    it('DELETE still removes a provider an agent uses; the UI shows the warning', async () => {
       const { settingsRouter: fresh } = await setup('anthropic/claude-sonnet-4-6');
 
-      const blocked = await fresh.request('/model-providers/anthropic', { method: 'DELETE' });
-      expect(blocked.status).toBe(409);
-      expect(await blocked.json()).toEqual({
-        error: {
-          message:
-            'Still in use — model provider "anthropic" is used by agent support. Update or delete those agents first.',
-        },
-      });
-      expect(await (await fresh.request('/model-providers')).json()).toEqual({
-        data: [configured('anthropic', { ...anthropicProviderWire, models: [model, secondModel] })],
-      });
+      const deleted = await fresh.request('/model-providers/anthropic', { method: 'DELETE' });
+      expect(deleted.status).toBe(200);
+      expect(await (await fresh.request('/model-providers')).json()).toEqual({ data: [] });
     });
 
-    it('PUT returns 409 when it would drop a model an agent still uses', async () => {
+    it('PUT still drops a model an agent uses; the UI shows the warning', async () => {
       const { settingsRouter: fresh } = await setup('anthropic/claude-haiku-4-6');
 
-      const blocked = await fresh.request('/model-providers', putInit(anthropicBody));
-      expect(blocked.status).toBe(409);
-      expect(await blocked.json()).toEqual({
-        error: {
-          message:
-            'Still in use — model "anthropic/claude-haiku-4-6" is used by agent support. Update or delete those agents first.',
-        },
-      });
+      const shrunk = await fresh.request('/model-providers', putInit(anthropicBody));
+      expect(shrunk.status).toBe(200);
+      expect(await shrunk.json()).toEqual({ data: configured('anthropic', anthropicProviderWire) });
     });
 
     it('PUT still drops a model no agent references', async () => {

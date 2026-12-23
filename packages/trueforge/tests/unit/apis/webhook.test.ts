@@ -2,11 +2,10 @@ import { AgentSpecSchema, Sessions, type TurnStreamingEvent } from '@truefoundry
 import type { Context } from 'hono';
 import { createHmac } from 'node:crypto';
 import { createLogger } from 'winston';
+import { startTurnInProcess } from '../../../src/apis/turns';
 import { createSlackWebhookRouter } from '../../../src/apis/webhook';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
-import { startChannelTurn } from '../../../src/channels/channelTurns';
 import { slackUserName } from '../../../src/channels/slack/api';
-import { SlackChannelAdapter } from '../../../src/channels/slack/slackChannelAdapter';
 import type { AgentRecord } from '../../../src/db/agentStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
@@ -26,11 +25,9 @@ import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
 import { EventSubscriptionRegistry } from '../../../src/runtime/event-subscription/index.js';
 import { noModelRouting } from '../modelRoutingHelpers';
 
-jest.mock('../../../src/channels/channelTurns', () => {
-  const actual = jest.requireActual<typeof import('../../../src/channels/channelTurns')>(
-    '../../../src/channels/channelTurns',
-  );
-  return { ...actual, startChannelTurn: jest.fn() };
+jest.mock('../../../src/apis/turns', () => {
+  const actual = jest.requireActual<typeof import('../../../src/apis/turns')>('../../../src/apis/turns');
+  return { ...actual, startTurnInProcess: jest.fn() };
 });
 jest.mock('../../../src/channels/slack/api', () => {
   const actual = jest.requireActual<typeof import('../../../src/channels/slack/api')>(
@@ -39,8 +36,13 @@ jest.mock('../../../src/channels/slack/api', () => {
   return { ...actual, slackUserName: jest.fn() };
 });
 
-const mockedStartChannelTurn = jest.mocked(startChannelTurn);
+const mockedStartTurn = jest.mocked(startTurnInProcess);
 const mockedSlackUserName = jest.mocked(slackUserName);
+
+/** The turn engine is not under test: each turn stops right after it is prepared. */
+const TURN_ENGINE_STOPPED = 'turn engine not under test';
+/** Event-loop turns to wait after answering, for the webhook to prepare and start its turn. */
+const BACKGROUND_TICKS = 10;
 
 const APP_ID = 'A0SLACKAPP';
 const SIGNING_SECRET = 'test-signing-secret';
@@ -115,6 +117,7 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
     tenant_id: STANDALONE_REQUEST_CONTEXT.tenant_id,
     agent_id: agent.id,
     agent_name: agent.name,
+    status,
     manifest: {
       type: 'slack',
       app_id: APP_ID,
@@ -122,7 +125,7 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
       signing_secret: SIGNING_SECRET,
       bot_token: 'xoxb-test',
       continues_conversation: true,
-      status,
+      self_subscribe: false,
     },
     created_by_subject: createdBySubjectFromRequestContext(STANDALONE_REQUEST_CONTEXT),
   });
@@ -153,10 +156,12 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
     channelStore,
     sessions: new Sessions({ sessionStore }),
   });
-  /** Posts to the webhook, then lets the turn it starts after answering run. */
+  /** Posts to the webhook, then lets the turn it prepares and starts after answering run. */
   const send = async (init: RequestInit) => {
     const response = await router.request('/', init);
-    await new Promise(resolve => setImmediate(resolve));
+    for (let tick = 0; tick < BACKGROUND_TICKS; tick += 1) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
     return response;
   };
   return { send, agent, channel, channelStore, sessionStore, resolveModelProviderStore, info };
@@ -165,8 +170,8 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
 const CLASSIFIED = 'Slack webhook: message classified';
 
 beforeEach(() => {
-  mockedStartChannelTurn.mockReset();
-  mockedStartChannelTurn.mockResolvedValue({ session_id: 'session-1', turn_id: 'turn-1' });
+  mockedStartTurn.mockReset();
+  mockedStartTurn.mockRejectedValue(new Error(TURN_ENGINE_STOPPED));
   mockedSlackUserName.mockReset();
   mockedSlackUserName.mockResolvedValue('hary');
 });
@@ -180,7 +185,7 @@ describe('slack webhook', () => {
   });
 
   it('starts a turn for a mention, running as the agent and naming the speaker', async () => {
-    const { send, agent, channel, resolveModelProviderStore, info } = await setup();
+    const { send, agent, channel, channelStore, resolveModelProviderStore, info } = await setup();
     const response = await send(signedPost({ body: eventCallback() }));
 
     expect(response.status).toBe(200);
@@ -195,31 +200,39 @@ describe('slack webhook', () => {
       type: 'agent',
       display_name: 'support',
     });
-    expect(mockedStartChannelTurn).toHaveBeenCalledWith(
+    expect(mockedStartTurn).toHaveBeenCalledWith(
       expect.objectContaining({
-        threadRef: THREAD_REF,
-        subscription: undefined,
-        content: `[From: hary in a Slack channel, thread ${THREAD_REF}, message ${THREAD_TS}, mentioned you]\n@U0BOT hi`,
-        adapter: expect.any(SlackChannelAdapter),
+        input: [
+          {
+            type: 'user.message',
+            content: `[From: hary in a Slack channel, thread ${THREAD_REF}, message ${THREAD_TS}, mentioned you]\n@U0BOT hi`,
+          },
+        ],
+        previous_turn_id: 'auto',
+        userRef: agent.id,
       }),
     );
-    expect(mockedStartChannelTurn.mock.calls[0]?.[0].channel.id).toBe(channel.id);
-    expect(info).toHaveBeenCalledWith('Slack webhook: turn started', expect.objectContaining({ turn_id: 'turn-1' }));
+    const sessionId = mockedStartTurn.mock.calls[0]?.[0].session.session_id;
+    expect(
+      await channelStore.getChannelSubscription({
+        tenant_id: channel.tenant_id,
+        channel_id: channel.id,
+        thread_ref: THREAD_REF,
+      }),
+    ).toMatchObject({ session_id: sessionId });
   });
 
   it('names the speaker by user id when Slack cannot look them up', async () => {
     const { send } = await setup();
     mockedSlackUserName.mockRejectedValueOnce(new Error('users.info failed'));
     await send(signedPost({ body: eventCallback() }));
-    expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({ content: expect.stringMatching(/^\[From: U0HUMAN in a Slack channel,/) }),
-    );
+    expect(mockedStartTurn.mock.calls[0]?.[0].input?.[0]?.content).toMatch(/^\[From: U0HUMAN in a Slack channel,/);
   });
 
   it('continues a subscribed thread on a plain reply and ignores replies elsewhere', async () => {
     const unsubscribed = await setup();
     await unsubscribed.send(signedPost({ body: eventCallback({ event: threadReply }) }));
-    expect(mockedStartChannelTurn).not.toHaveBeenCalled();
+    expect(mockedStartTurn).not.toHaveBeenCalled();
 
     const subscribed = await setup();
     await subscribed.sessionStore.createSession({
@@ -239,12 +252,9 @@ describe('slack webhook', () => {
       session_id: 'session-1',
     });
     await subscribed.send(signedPost({ body: eventCallback({ event: threadReply }) }));
-    expect(mockedStartChannelTurn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subscription: expect.objectContaining({ session_id: 'session-1' }),
-        content: expect.stringContaining(`message ${threadReply.ts}, thread you follow]`),
-      }),
-    );
+    const started = mockedStartTurn.mock.calls[0]?.[0];
+    expect(started?.session.session_id).toBe('session-1');
+    expect(started?.input?.[0]?.content).toContain(`message ${threadReply.ts}, thread you follow]`);
   });
 
   it('rejects a request not signed with the channel signing secret, even for a paused channel', async () => {
@@ -257,7 +267,7 @@ describe('slack webhook', () => {
     const unsigned = await paused.send(signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
     expect(unsigned.status).toBe(401);
     expect(paused.info).not.toHaveBeenCalledWith('Slack webhook: channel paused', expect.anything());
-    expect(mockedStartChannelTurn).not.toHaveBeenCalled();
+    expect(mockedStartTurn).not.toHaveBeenCalled();
   });
 
   it('ignores a signed event from another workspace the app is installed in', async () => {
@@ -265,7 +275,7 @@ describe('slack webhook', () => {
     const response = await send(signedPost({ body: eventCallback({ teamId: 'T0OTHER' }) }));
     expect(response.status).toBe(200);
     expect(info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
-    expect(mockedStartChannelTurn).not.toHaveBeenCalled();
+    expect(mockedStartTurn).not.toHaveBeenCalled();
   });
 
   it('handles a timed-out retry like a new delivery', async () => {
@@ -275,7 +285,7 @@ describe('slack webhook', () => {
       headers: { 'x-slack-retry-num': '1', 'x-slack-retry-reason': 'http_timeout' },
     });
     expect((await send(retry)).status).toBe(200);
-    expect(mockedStartChannelTurn).toHaveBeenCalledTimes(1);
+    expect(mockedStartTurn).toHaveBeenCalledTimes(1);
   });
 
   it('acknowledges unknown apps, paused channels and app-less payloads without handling them', async () => {
@@ -287,12 +297,12 @@ describe('slack webhook', () => {
     const paused = await setup({ status: 'paused' });
     expect((await paused.send(signedPost({ body: eventCallback() }))).status).toBe(200);
     expect(paused.info).not.toHaveBeenCalledWith(CLASSIFIED, expect.anything());
-    expect(mockedStartChannelTurn).not.toHaveBeenCalled();
+    expect(mockedStartTurn).not.toHaveBeenCalled();
   });
 
   it('acknowledges a turn that could not start', async () => {
     const { send } = await setup();
-    mockedStartChannelTurn.mockRejectedValueOnce(new Error('boom'));
+    mockedStartTurn.mockRejectedValueOnce(new Error('boom'));
     expect((await send(signedPost({ body: eventCallback() }))).status).toBe(200);
   });
 

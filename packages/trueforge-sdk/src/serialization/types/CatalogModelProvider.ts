@@ -4,13 +4,21 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { CatalogCustomModelProvider } from "./CatalogCustomModelProvider.js";
+import { CatalogTrueFoundryModelProvider } from "./CatalogTrueFoundryModelProvider.js";
 import { CatalogWellKnownModelProvider } from "./CatalogWellKnownModelProvider.js";
 
 export const CatalogModelProvider: core.serialization.Schema<
     serializers.CatalogModelProvider.Raw,
     TrueForge.CatalogModelProvider
-> = core.serialization.undiscriminatedUnion([CatalogWellKnownModelProvider, CatalogCustomModelProvider]);
+> = core.serialization.undiscriminatedUnion([
+    CatalogWellKnownModelProvider,
+    CatalogCustomModelProvider,
+    CatalogTrueFoundryModelProvider,
+]);
 
 export declare namespace CatalogModelProvider {
-    export type Raw = CatalogWellKnownModelProvider.Raw | CatalogCustomModelProvider.Raw;
+    export type Raw =
+        | CatalogWellKnownModelProvider.Raw
+        | CatalogCustomModelProvider.Raw
+        | CatalogTrueFoundryModelProvider.Raw;
 }

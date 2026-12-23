@@ -27,7 +27,7 @@ export function modelProviderLogosByName(
 ): ReadonlyMap<string, string> {
   const logos = new Map<string, string>();
   for (const entry of catalog) {
-    if (entry.type === 'custom' || entry.logo === undefined) {
+    if (entry.type === 'custom' || entry.type === 'truefoundry' || entry.logo === undefined) {
       continue;
     }
     logos.set(entry.type, entry.logo);

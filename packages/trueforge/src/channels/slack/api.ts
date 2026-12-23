@@ -17,7 +17,9 @@ const SLACK_CREDENTIAL_ERRORS = new Set([
 const SlackAuthTestResponseSchema = z.object({
   team_id: z.string().min(1),
   bot_id: z.string().min(1),
+  user_id: z.string().min(1),
 });
+type SlackAuthTest = z.infer<typeof SlackAuthTestResponseSchema>;
 const SlackBotsInfoResponseSchema = z.object({
   bot: z.object({ app_id: z.string().min(1) }),
 });
@@ -52,12 +54,21 @@ export function slackApiOptions(botToken: string): SlackApiOptions {
   };
 }
 
+async function slackAuthTest(botToken: string): Promise<SlackAuthTest> {
+  const response = await callSlackApi('auth.test', {}, slackApiOptions(botToken));
+  assertSlackOk('auth.test', response);
+  return SlackAuthTestResponseSchema.parse(response);
+}
+
+/** The bot's own Slack user id (`U…`), which its messages carry as `user`. */
+export async function slackBotUserId(botToken: string): Promise<string> {
+  return (await slackAuthTest(botToken)).user_id;
+}
+
 /** `auth.test` for the workspace, then `bots.info` (needs the `users:read` scope) for the app. */
 async function slackBotIdentity(botToken: string): Promise<{ app_id: string; team_id: string }> {
   const options = slackApiOptions(botToken);
-  const authResponse = await callSlackApi('auth.test', {}, options);
-  assertSlackOk('auth.test', authResponse);
-  const auth = SlackAuthTestResponseSchema.parse(authResponse);
+  const auth = await slackAuthTest(botToken);
   const botResponse = await callSlackApi('bots.info', { bot: auth.bot_id }, options);
   assertSlackOk('bots.info', botResponse);
   const bot = SlackBotsInfoResponseSchema.parse(botResponse);

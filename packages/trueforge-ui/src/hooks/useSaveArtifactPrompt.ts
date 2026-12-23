@@ -10,7 +10,7 @@ import { useActiveSessionCanManage } from './useResourcePermissions.js';
 
 /** Prompt that asks the agent to push one sandbox file into artifacts. */
 export function saveArtifactPrompt({ path }: { path: string }): string {
-  return `Push the sandbox file ${path} to artifacts`;
+  return `Push the sandbox file ${path} to artifacts. Push it as a new artifact only if the file does not exist as an artifact.`;
 }
 
 /** Sends the save prompt for `path`. Hidden when this chat cannot start a new turn. */
@@ -20,11 +20,12 @@ export function useSaveArtifactPrompt({ path }: { path: string }): {
   showSave: boolean;
 } {
   const aui = useAui();
+  const hasThread = aui.thread.source !== null;
   const track = useTrackAnalytics();
-  const saveDisabled = useAuiState(s => s.thread.isRunning);
+  const saveDisabled = useAuiState(s => (hasThread ? s.thread.isRunning : false));
   const isSessionReplay = useSessionReplay();
   const canManageSession = useActiveSessionCanManage();
-  const showSave = !isSessionReplay && canManageSession;
+  const showSave = hasThread && !isSessionReplay && canManageSession;
 
   const onSave = useCallback(() => {
     if (!showSave || saveDisabled || path.length === 0) return;
