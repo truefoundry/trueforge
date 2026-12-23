@@ -57,6 +57,7 @@ if typing.TYPE_CHECKING:
     from .catalog_sandbox_provider import CatalogSandboxProvider
     from .catalog_skill import CatalogSkill
     from .catalog_skill_type import CatalogSkillType
+    from .catalog_true_foundry_model_provider import CatalogTrueFoundryModelProvider
     from .catalog_web_search_provider import CatalogWebSearchProvider
     from .catalog_well_known_decision_model_provider import CatalogWellKnownDecisionModelProvider
     from .catalog_well_known_decision_model_type import CatalogWellKnownDecisionModelType
@@ -222,7 +223,6 @@ if typing.TYPE_CHECKING:
     from .model_properties import ModelProperties
     from .model_provider_auth import ModelProviderAuth
     from .model_provider_manifest import ModelProviderManifest
-    from .models_configuration import ModelsConfiguration
     from .moonshot_model_provider import MoonshotModelProvider
     from .open_ai_decision_model import OpenAiDecisionModel
     from .open_ai_model_provider import OpenAiModelProvider
@@ -335,6 +335,8 @@ if typing.TYPE_CHECKING:
     from .tool_response_event import ToolResponseEvent
     from .tool_response_required_event import ToolResponseRequiredEvent
     from .true_forge_system_tool_info import TrueForgeSystemToolInfo
+    from .true_foundry_configured_model import TrueFoundryConfiguredModel
+    from .true_foundry_gateway_name import TrueFoundryGatewayName
     from .true_foundry_mcp_server_manifest import TrueFoundryMcpServerManifest
     from .true_foundry_model_provider import TrueFoundryModelProvider
     from .true_foundry_registry_skill import TrueFoundryRegistrySkill
@@ -432,6 +434,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CatalogSandboxProvider": ".catalog_sandbox_provider",
     "CatalogSkill": ".catalog_skill",
     "CatalogSkillType": ".catalog_skill_type",
+    "CatalogTrueFoundryModelProvider": ".catalog_true_foundry_model_provider",
     "CatalogWebSearchProvider": ".catalog_web_search_provider",
     "CatalogWellKnownDecisionModelProvider": ".catalog_well_known_decision_model_provider",
     "CatalogWellKnownDecisionModelType": ".catalog_well_known_decision_model_type",
@@ -597,7 +600,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ModelProperties": ".model_properties",
     "ModelProviderAuth": ".model_provider_auth",
     "ModelProviderManifest": ".model_provider_manifest",
-    "ModelsConfiguration": ".models_configuration",
     "MoonshotModelProvider": ".moonshot_model_provider",
     "OpenAiDecisionModel": ".open_ai_decision_model",
     "OpenAiModelProvider": ".open_ai_model_provider",
@@ -710,6 +712,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolResponseEvent": ".tool_response_event",
     "ToolResponseRequiredEvent": ".tool_response_required_event",
     "TrueForgeSystemToolInfo": ".true_forge_system_tool_info",
+    "TrueFoundryConfiguredModel": ".true_foundry_configured_model",
+    "TrueFoundryGatewayName": ".true_foundry_gateway_name",
     "TrueFoundryMcpServerManifest": ".true_foundry_mcp_server_manifest",
     "TrueFoundryModelProvider": ".true_foundry_model_provider",
     "TrueFoundryRegistrySkill": ".true_foundry_registry_skill",
@@ -831,6 +835,7 @@ __all__ = [
     "CatalogSandboxProvider",
     "CatalogSkill",
     "CatalogSkillType",
+    "CatalogTrueFoundryModelProvider",
     "CatalogWebSearchProvider",
     "CatalogWellKnownDecisionModelProvider",
     "CatalogWellKnownDecisionModelType",
@@ -996,7 +1001,6 @@ __all__ = [
     "ModelProperties",
     "ModelProviderAuth",
     "ModelProviderManifest",
-    "ModelsConfiguration",
     "MoonshotModelProvider",
     "OpenAiDecisionModel",
     "OpenAiModelProvider",
@@ -1109,6 +1113,8 @@ __all__ = [
     "ToolResponseEvent",
     "ToolResponseRequiredEvent",
     "TrueForgeSystemToolInfo",
+    "TrueFoundryConfiguredModel",
+    "TrueFoundryGatewayName",
     "TrueFoundryMcpServerManifest",
     "TrueFoundryModelProvider",
     "TrueFoundryRegistrySkill",

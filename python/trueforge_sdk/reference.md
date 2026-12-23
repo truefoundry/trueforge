@@ -1018,7 +1018,7 @@ client.server.get_capabilities()
 </details>
 
 ## Channels
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L35-L84">list</a>(...) -> ListChannelsResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L36-L85">list</a>(...) -> ListChannelsResponse</code></summary>
 <dl>
 <dd>
 
@@ -1106,7 +1106,7 @@ client.channels.list(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L86-L129">create</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L87-L135">create</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1181,6 +1181,14 @@ client.channels.create(
 <dl>
 <dd>
 
+**status:** `typing.Optional[ChannelStatus]` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1193,7 +1201,7 @@ client.channels.create(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L131-L161">get</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L137-L167">get</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1265,7 +1273,7 @@ client.channels.get(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L163-L203">update</a>(...) -> GetChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L169-L219">update</a>(...) -> GetChannelResponse</code></summary>
 <dl>
 <dd>
 
@@ -1277,7 +1285,7 @@ client.channels.get(
 <dl>
 <dd>
 
-Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 </dd>
 </dl>
 </dd>
@@ -1292,7 +1300,7 @@ Replace the manifest; the agent is fixed at create. A redacted secret keeps the 
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, ChannelManifest
+from trueforge_sdk import TrueForge, ChannelManifest, ChannelStatus
 
 client = TrueForge(
     token="<token>",
@@ -1308,6 +1316,7 @@ client.channels.update(
         team_id="team_id",
         type="slack",
     ),
+    status=ChannelStatus.ACTIVE,
 )
 
 ```
@@ -1340,6 +1349,14 @@ client.channels.update(
 <dl>
 <dd>
 
+**status:** `ChannelStatus` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
 **request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
     
 </dd>
@@ -1352,7 +1369,7 @@ client.channels.update(
 </dl>
 </details>
 
-<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L205-L237">delete</a>(...) -> DeleteChannelResponse</code></summary>
+<details><summary><code>client.channels.<a href="src/trueforge_sdk/channels/client.py#L221-L253">delete</a>(...) -> DeleteChannelResponse</code></summary>
 <dl>
 <dd>
 

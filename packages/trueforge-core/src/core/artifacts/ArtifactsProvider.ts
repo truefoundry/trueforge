@@ -45,6 +45,9 @@ export class ObjectStoreObjectTooLargeError extends Error {
   }
 }
 
+/** Starts the message of every object store failure. Production alerts count log lines with this text. */
+export const OBJECT_STORE_ERROR = 'Object store error';
+
 // TODO: make this generic enough for a local file system store.
 /** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {

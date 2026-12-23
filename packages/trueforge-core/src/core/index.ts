@@ -354,19 +354,20 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
 export { artifactFilesPrefix, isSafeRelativePath } from './artifacts/artifactPath';
-export { ObjectStoreObjectTooLargeError } from './artifacts/ArtifactsProvider';
-export type {
-  ArtifactFile,
-  ArtifactPushLimits,
-  IArtifactsProvider,
-  IAttachmentContentCache,
-  IAttachmentReader,
-  IObjectStore,
-  ObjectStoreEntry,
-  ObjectStoreGetInput,
-  ObjectStoreObject,
-  ObjectStoreObjectMetadata,
-  ObjectStorePutInput,
+export {
+  OBJECT_STORE_ERROR,
+  ObjectStoreObjectTooLargeError,
+  type ArtifactFile,
+  type ArtifactPushLimits,
+  type IArtifactsProvider,
+  type IAttachmentContentCache,
+  type IAttachmentReader,
+  type IObjectStore,
+  type ObjectStoreEntry,
+  type ObjectStoreGetInput,
+  type ObjectStoreObject,
+  type ObjectStoreObjectMetadata,
+  type ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
 
 // Channels

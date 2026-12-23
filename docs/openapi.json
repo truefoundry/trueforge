@@ -1030,6 +1030,9 @@
           },
           {
             "$ref": "#/components/schemas/CatalogCustomModelProvider"
+          },
+          {
+            "$ref": "#/components/schemas/CatalogTrueFoundryModelProvider"
           }
         ]
       },
@@ -1120,6 +1123,33 @@
           "git"
         ],
         "type": "string"
+      },
+      "CatalogTrueFoundryModelProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "description": "Models available in this gateway account.",
+            "items": {
+              "$ref": "#/components/schemas/TrueFoundryConfiguredModel"
+            },
+            "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
+          },
+          "type": {
+            "enum": [
+              "truefoundry"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "models"
+        ],
+        "type": "object"
       },
       "CatalogWebSearchProvider": {
         "additionalProperties": false,
@@ -1226,6 +1256,9 @@
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
           },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
+          },
           "updated_at": {
             "description": "ISO-8601 last update time.",
             "format": "date-time",
@@ -1235,6 +1268,7 @@
         "required": [
           "id",
           "agent_name",
+          "status",
           "manifest",
           "created_by_subject",
           "created_at",
@@ -1262,13 +1296,15 @@
                 "description": "After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.",
                 "type": "boolean"
               },
+              "self_subscribe": {
+                "default": false,
+                "description": "Subscribes to responses on threads started by the agent.",
+                "type": "boolean"
+              },
               "signing_secret": {
                 "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
                 "minLength": 1,
                 "type": "string"
-              },
-              "status": {
-                "$ref": "#/components/schemas/ChannelStatus"
               },
               "team_id": {
                 "description": "Slack workspace id (`T…`) the app is installed in.",
@@ -1295,7 +1331,6 @@
         ]
       },
       "ChannelStatus": {
-        "default": "active",
         "description": "`paused` switches the channel off: inbound events are acknowledged and ignored.",
         "enum": [
           "active",
@@ -1537,9 +1572,6 @@
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
           },
-          "models": {
-            "$ref": "#/components/schemas/ModelsConfiguration"
-          },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
           }
@@ -1547,8 +1579,7 @@
         "required": [
           "web_search",
           "memory",
-          "auto_model_routing",
-          "models"
+          "auto_model_routing"
         ],
         "type": "object"
       },
@@ -1560,9 +1591,6 @@
           },
           "memory": {
             "$ref": "#/components/schemas/MemoryConfiguration"
-          },
-          "models": {
-            "$ref": "#/components/schemas/ModelsConfiguration"
           },
           "web_search": {
             "$ref": "#/components/schemas/WebSearchConfiguration"
@@ -1661,7 +1689,14 @@
             "$ref": "#/components/schemas/ModelProviderManifest"
           },
           "name": {
-            "$ref": "#/components/schemas/ResourceName"
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
+          },
+          "unavailable_models": {
+            "description": "Selected model names no longer available in the gateway.",
+            "items": {
+              "$ref": "#/components/schemas/TrueFoundryGatewayName"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1764,6 +1799,9 @@
           },
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [
@@ -4351,22 +4389,6 @@
             "$ref": "#/components/schemas/CustomModelProvider"
           }
         ]
-      },
-      "ModelsConfiguration": {
-        "additionalProperties": false,
-        "properties": {
-          "names": {
-            "description": "Full names (account/model) of the tenant’s models. Empty until models are added.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "names"
-        ],
-        "type": "object"
       },
       "MoonshotModelProvider": {
         "additionalProperties": false,
@@ -7128,6 +7150,39 @@
         ],
         "type": "object"
       },
+      "TrueFoundryConfiguredModel": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_model": {
+            "description": "Provider-neutral model id, e.g. \"openai/gpt-5-4-mini\".",
+            "minLength": 1,
+            "type": "string"
+          },
+          "model_id": {
+            "description": "Upstream, provider-specific identifier sent to the provider API.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/ModelProperties"
+          }
+        },
+        "required": [
+          "model_id",
+          "name",
+          "properties"
+        ],
+        "type": "object"
+      },
+      "TrueFoundryGatewayName": {
+        "description": "One half of a `provider/model` name. This is the name accepted by the TrueFoundry gateway.",
+        "minLength": 1,
+        "pattern": "^[^/\\s]+$",
+        "type": "string"
+      },
       "TrueFoundryMCPServerManifest": {
         "additionalProperties": false,
         "properties": {
@@ -7174,12 +7229,15 @@
             "type": "string"
           },
           "models": {
-            "description": "Models exposed by this provider (at least one).",
+            "description": "Models selected from this gateway account (at least one).",
             "items": {
-              "$ref": "#/components/schemas/ConfiguredModel"
+              "$ref": "#/components/schemas/TrueFoundryConfiguredModel"
             },
             "minItems": 1,
             "type": "array"
+          },
+          "name": {
+            "$ref": "#/components/schemas/TrueFoundryGatewayName"
           },
           "type": {
             "enum": [
@@ -7191,7 +7249,7 @@
         "required": [
           "models",
           "type",
-          "base_url"
+          "name"
         ],
         "type": "object"
       },
@@ -7898,9 +7956,13 @@
         "properties": {
           "manifest": {
             "$ref": "#/components/schemas/ChannelManifest"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ChannelStatus"
           }
         },
         "required": [
+          "status",
           "manifest"
         ],
         "type": "object"
@@ -10618,7 +10680,7 @@
         "x-fern-sdk-method-name": "get"
       },
       "put": {
-        "description": "Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
+        "description": "Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.",
         "parameters": [
           {
             "description": "Immutable channel identifier.",

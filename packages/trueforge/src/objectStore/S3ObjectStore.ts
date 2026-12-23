@@ -9,6 +9,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   type IObjectStore,
+  OBJECT_STORE_ERROR,
   type ObjectStoreEntry,
   type ObjectStoreGetInput,
   type ObjectStoreObjectMetadata,
@@ -31,19 +32,40 @@ function isNotFound(error: unknown): boolean {
   return metadata instanceof Object && Reflect.get(metadata, 'httpStatusCode') === 404;
 }
 
+/** Must see the raw S3 error, so apply it before `labelS3Error`. */
+async function undefinedIfNotFound<T>(call: Promise<T>): Promise<T | undefined> {
+  try {
+    return await call;
+  } catch (error) {
+    if (isNotFound(error)) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 function objectMetadata(input: {
   ContentLength?: number | undefined;
   ContentType?: string | undefined;
   Metadata?: Record<string, string> | undefined;
 }): ObjectStoreObjectMetadata {
   if (input.ContentLength === undefined) {
-    throw new Error('Object-store response did not include content length');
+    throw new Error(`${OBJECT_STORE_ERROR}: response did not include content length`);
   }
   return {
     size_bytes: input.ContentLength,
     content_type: input.ContentType,
     metadata: input.Metadata ?? {},
   };
+}
+
+async function labelS3Error<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    throw new Error(`${OBJECT_STORE_ERROR}: ${reason}`, { cause: error });
+  }
 }
 
 export class S3ObjectStore implements IObjectStore {
@@ -60,42 +82,35 @@ export class S3ObjectStore implements IObjectStore {
   }
 
   async headObject({ relative_path }: { relative_path: string }) {
-    try {
-      const response = await this.#client.send(
-        new HeadObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }),
-      );
-      return objectMetadata(response);
-    } catch (error) {
-      if (isNotFound(error)) {
-        return undefined;
-      }
-      throw error;
-    }
+    const response = await labelS3Error(
+      undefinedIfNotFound(
+        this.#client.send(new HeadObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
+      ),
+    );
+    return response === undefined ? undefined : objectMetadata(response);
   }
 
   async #download({ relative_path, max_bytes }: { relative_path: string; max_bytes: number }) {
     if (!Number.isSafeInteger(max_bytes) || max_bytes < 0) {
       throw new RangeError('max_bytes must be a non-negative safe integer');
     }
-    try {
-      const response = await this.#client.send(
-        new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) }),
-      );
-      const metadata = objectMetadata(response);
-      if (response.Body === undefined) {
-        throw new Error('Object-store response did not include a body');
-      }
-      const body = await response.Body.transformToByteArray();
-      if (body.byteLength > max_bytes) {
-        throw new ObjectStoreObjectTooLargeError({ size_bytes: body.byteLength, max_bytes });
-      }
-      return { ...metadata, body };
-    } catch (error) {
-      if (isNotFound(error)) {
-        return undefined;
-      }
-      throw error;
+    const response = await labelS3Error(
+      undefinedIfNotFound(
+        this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
+      ),
+    );
+    if (response === undefined) {
+      return undefined;
     }
+    const metadata = objectMetadata(response);
+    if (response.Body === undefined) {
+      throw new Error(`${OBJECT_STORE_ERROR}: response did not include a body`);
+    }
+    const body = await labelS3Error(response.Body.transformToByteArray());
+    if (body.byteLength > max_bytes) {
+      throw new ObjectStoreObjectTooLargeError({ size_bytes: body.byteLength, max_bytes });
+    }
+    return { ...metadata, body };
   }
 
   async presignPut({
@@ -113,30 +128,34 @@ export class S3ObjectStore implements IObjectStore {
       ChecksumSHA256: sha256_b64,
     };
     if (file_content) {
-      await this.#client.send(
-        new PutObjectCommand({
-          ...input,
-          Body: file_content,
-          ContentType: content_type,
-          Metadata: metadata,
-          IfNoneMatch: '*',
-        }),
+      await labelS3Error(
+        this.#client.send(
+          new PutObjectCommand({
+            ...input,
+            Body: file_content,
+            ContentType: content_type,
+            Metadata: metadata,
+            IfNoneMatch: '*',
+          }),
+        ),
       );
     }
     const command = new PutObjectCommand(input);
     // Keeps the checksum a signed header, so S3 rejects a body that does not match it.
-    const url = await getSignedUrl(this.#client, command, {
-      expiresIn: this.#presignTtlSeconds,
-      signableHeaders: new Set(['content-length']),
-      unhoistableHeaders: new Set(['x-amz-checksum-sha256']),
-    });
+    const url = await labelS3Error(
+      getSignedUrl(this.#client, command, {
+        expiresIn: this.#presignTtlSeconds,
+        signableHeaders: new Set(['content-length']),
+        unhoistableHeaders: new Set(['x-amz-checksum-sha256']),
+      }),
+    );
     return { url, headers: { 'content-length': String(size_bytes), 'x-amz-checksum-sha256': sha256_b64 } };
   }
 
   async presignGet(input: ObjectStoreGetInput) {
     const object = input.download === true ? await this.#download(input) : undefined;
     const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(input.relative_path) });
-    const url = await getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds });
+    const url = await labelS3Error(getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds }));
     return { url, object };
   }
 
@@ -146,13 +165,15 @@ export class S3ObjectStore implements IObjectStore {
     const rootLength = this.#key('').length;
     let continuationToken: string | undefined;
     do {
-      const page = await this.#client.send(
-        new ListObjectsV2Command({
-          Bucket: this.#bucket,
-          Prefix: this.#key(prefix),
-          ...(single_level ? { Delimiter: '/' } : {}),
-          ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
-        }),
+      const page = await labelS3Error(
+        this.#client.send(
+          new ListObjectsV2Command({
+            Bucket: this.#bucket,
+            Prefix: this.#key(prefix),
+            ...(single_level ? { Delimiter: '/' } : {}),
+            ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
+          }),
+        ),
       );
       for (const object of page.Contents ?? []) {
         if (object.Key !== undefined && object.Size !== undefined && object.LastModified !== undefined) {
@@ -177,16 +198,18 @@ export class S3ObjectStore implements IObjectStore {
   async deleteObjects({ prefix }: { prefix: string }) {
     const keys = (await this.listObjects({ prefix, single_level: false })).map(file => this.#key(file.relative_path));
     for (let start = 0; start < keys.length; start += DELETE_OBJECTS_MAX_KEYS) {
-      const { Errors = [] } = await this.#client.send(
-        new DeleteObjectsCommand({
-          Bucket: this.#bucket,
-          Delete: { Objects: keys.slice(start, start + DELETE_OBJECTS_MAX_KEYS).map(Key => ({ Key })), Quiet: true },
-        }),
+      const { Errors = [] } = await labelS3Error(
+        this.#client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.#bucket,
+            Delete: { Objects: keys.slice(start, start + DELETE_OBJECTS_MAX_KEYS).map(Key => ({ Key })), Quiet: true },
+          }),
+        ),
       );
       // S3 reports per-key failures in a successful response.
       if (Errors.length > 0) {
         throw new Error(
-          `Failed to delete ${String(Errors.length)} objects under ${prefix}: ${Errors[0]?.Message ?? ''}`,
+          `${OBJECT_STORE_ERROR}: failed to delete ${String(Errors.length)} objects under ${prefix}: ${Errors[0]?.Message ?? ''}`,
         );
       }
     }

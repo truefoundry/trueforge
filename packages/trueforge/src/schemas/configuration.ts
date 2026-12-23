@@ -57,23 +57,11 @@ const AutoModelRoutingConfigurationPatchSchema = z
   .strict()
   .openapi('AutoModelRoutingConfigurationPatch');
 
-const ModelNamesSchema = z
-  .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
-  .describe('Full names (account/model) of the tenant’s models. Empty until models are added.');
-
-const ModelsConfigurationSchema = z
-  .object({
-    names: ModelNamesSchema,
-  })
-  .strict()
-  .openapi('ModelsConfiguration');
-
 const ConfigurationManifestSchema = z
   .object({
     web_search: WebSearchConfigurationSchema,
     memory: MemoryConfigurationSchema,
     auto_model_routing: AutoModelRoutingConfigurationSchema,
-    models: ModelsConfigurationSchema,
   })
   .strict()
   .openapi('ConfigurationManifest');
@@ -106,7 +94,6 @@ export const GetConfigurationResponseSchema = z
 
 export type AutoModelRoutingConfiguration = z.infer<typeof AutoModelRoutingConfigurationSchema>;
 export type AutoModelRoutingConfigurationPatch = z.infer<typeof AutoModelRoutingConfigurationPatchSchema>;
-export type ModelsConfiguration = z.infer<typeof ModelsConfigurationSchema>;
 export type ConfigurationManifest = z.infer<typeof ConfigurationManifestSchema>;
 export type ConfigurationManifestPatch = z.infer<typeof ConfigurationManifestPatchSchema>;
 export type Configuration = z.infer<typeof ConfigurationSchema>;
@@ -122,7 +109,6 @@ export const DEFAULT_CONFIGURATION_MANIFEST: ConfigurationManifest = {
   web_search: { enabled: true },
   memory: { enabled: true },
   auto_model_routing: { enabled: false, candidate_models: [] },
-  models: { names: [] },
 };
 
 /**
@@ -133,7 +119,6 @@ export function hasEveryConfigurationSwitch(manifest: ConfigurationManifest): bo
   return (
     Object.keys(DEFAULT_CONFIGURATION_MANIFEST).every(key => key in manifest) &&
     // Rows saved with only the Auto switch lack its model list.
-    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.auto_model_routing).every(key => key in manifest.auto_model_routing) &&
-    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.models).every(key => key in manifest.models)
+    Object.keys(DEFAULT_CONFIGURATION_MANIFEST.auto_model_routing).every(key => key in manifest.auto_model_routing)
   );
 }

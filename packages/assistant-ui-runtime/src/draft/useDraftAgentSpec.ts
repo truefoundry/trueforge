@@ -22,6 +22,8 @@ export interface UseDraftAgentSpecResult {
   isSpecLoading: boolean;
   isSpecSyncing: boolean;
   specError: unknown;
+  /** True when loading the stored spec for the current draft failed; the in-memory spec is then only the seed. */
+  specLoadFailed: boolean;
   updateAgentSpec: (update: AgentSpecUpdate) => void;
   flushAgentSpec: () => Promise<void>;
   adoptAgentSpec: (request: { agentSpec: AgentSpec; updatedAt?: string }) => void;
@@ -42,6 +44,7 @@ export function useDraftAgentSpec({
   const [isSpecLoading, setIsSpecLoading] = useState(false);
   const [isSpecSyncing, setIsSpecSyncing] = useState(false);
   const [specError, setSpecError] = useState<unknown>(null);
+  const [specLoadFailed, setSpecLoadFailed] = useState(false);
 
   const agentSpecRef = useRef(agentSpec);
   agentSpecRef.current = agentSpec;
@@ -72,6 +75,7 @@ export function useDraftAgentSpec({
     inFlightFlushRef.current = undefined;
     lastUpdatedAtRef.current = undefined;
     setIsSpecSyncing(false);
+    setSpecLoadFailed(false);
   }, [draftSessionId]);
 
   useEffect(() => {
@@ -82,6 +86,7 @@ export function useDraftAgentSpec({
       loadedDraftIdRef.current = undefined;
       setAgentSpec(defaultAgentSpec);
       setSpecError(null);
+      setSpecLoadFailed(false);
       setIsSpecLoading(false);
       return;
     }
@@ -114,11 +119,13 @@ export function useDraftAgentSpec({
         // keep the default draft spec rather than failing.
         setAgentSpec(loaded ?? defaultAgentSpec);
         setSpecError(null);
+        setSpecLoadFailed(false);
         setIsSpecLoading(false);
       } catch (error) {
         if (!abortController.signal.aborted) {
           onError?.(error);
           setSpecError(error);
+          setSpecLoadFailed(true);
           setIsSpecLoading(false);
         }
       }
@@ -220,6 +227,7 @@ export function useDraftAgentSpec({
       agentSpecRef.current = persistedSpec;
       setAgentSpec(persistedSpec);
       setSpecError(null);
+      setSpecLoadFailed(false);
       setIsSpecSyncing(false);
     },
     [],
@@ -281,6 +289,7 @@ export function useDraftAgentSpec({
       isSpecLoading: enabled ? isSpecLoading : false,
       isSpecSyncing: enabled ? isSpecSyncing : false,
       specError: enabled ? specError : null,
+      specLoadFailed: enabled ? specLoadFailed : false,
       updateAgentSpec,
       flushAgentSpec: flushPendingSpecSyncNow,
       adoptAgentSpec,
@@ -294,6 +303,7 @@ export function useDraftAgentSpec({
       isSpecLoading,
       isSpecSyncing,
       specError,
+      specLoadFailed,
       flushPendingSpecSyncNow,
       adoptAgentSpec,
       reloadAgentSpec,

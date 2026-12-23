@@ -77,7 +77,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
       <ComposerBusyProvider>
         <ApprovalFocusProvider>
           <ThreadPrimitive.Root asChild>
-            <ThreadRootShell>
+            <ThreadRootShell isEmpty={isEmpty}>
               <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -109,7 +109,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
 
                   {/* Startup has no remote id yet. An open session keeps the composer while history loads. */}
                   {!isEmpty && (remoteId != null || !showMessageSkeleton) && (
-                    <div className="flex shrink-0 flex-col">
+                    <div className="flex shrink-0 flex-col px-3">
                       <ThreadComposerAreaShell isEmpty={isEmpty}>
                         <ThreadPrimitive.ScrollToBottom asChild>
                           <ScrollToBottomButton />
