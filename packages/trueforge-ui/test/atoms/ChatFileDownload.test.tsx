@@ -1,10 +1,46 @@
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatFileDownload } from '@/atoms/ChatFileDownload.js';
 import { FilePreviewLoaderScope, FilePreviewProvider, FilePreviewTurnScope } from '@/filePreview/FilePreviewContext.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
+import { createMockAgentUIServer, createMockArtifactServer, tenantSessionSharing } from '../server/mockServer.js';
+
+const specState = vi.hoisted(() => ({
+  agentSpec: {
+    model: { type: 'fixed', name: 'openai/gpt-4.1' },
+    config: { artifacts: { enabled: true } },
+  } as AgentSpec | null,
+}));
+
+vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => ({
+  ...(await importOriginal<typeof import('@truefoundry/trueforge-assistant-ui-runtime')>()),
+  useTrueForgeAgentSpec: () => ({ agentSpec: specState.agentSpec, isSpecLoading: false }),
+}));
+
+const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status: 'enabled' },
+};
+
+function WithArtifacts({ children, artifactsEnabled = true }: { children: ReactNode; artifactsEnabled?: boolean }) {
+  specState.agentSpec = {
+    model: { type: 'fixed', name: 'openai/gpt-4.1' },
+    config: { artifacts: { enabled: artifactsEnabled } },
+  };
+  const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+  return (
+    <ServerProvider server={server} capabilities={enabledCapabilities}>
+      {children}
+    </ServerProvider>
+  );
+}
 
 /** ChatFileDownload save actions need an assistant runtime; download tests share the same wrapper. */
 function WithRuntime({ children }: { children: ReactNode }) {
@@ -31,6 +67,13 @@ function WithPreviews({ children }: { children: ReactNode }) {
 }
 
 describe('ChatFileDownload', () => {
+  beforeEach(() => {
+    specState.agentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
+      config: { artifacts: { enabled: true } },
+    };
+  });
+
   it('renders direct download links with singular and plural summaries', () => {
     const { rerender } = render(
       <WithRuntime>
@@ -108,13 +151,15 @@ describe('ChatFileDownload', () => {
   it('shows save next to download on chips when preview is unavailable', () => {
     render(
       <WithRuntime>
-        <ChatFileDownload
-          files={[
-            { name: 'styles.css', path: '/styles.css' },
-            { name: 'script.js', path: '/script.js' },
-          ]}
-          fileDownloadBaseUrl="https://files.example.com"
-        />
+        <WithArtifacts>
+          <ChatFileDownload
+            files={[
+              { name: 'styles.css', path: '/styles.css' },
+              { name: 'script.js', path: '/script.js' },
+            ]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithArtifacts>
       </WithRuntime>,
     );
 
@@ -127,14 +172,16 @@ describe('ChatFileDownload', () => {
   it('shows the same preview card for source files as for html', async () => {
     render(
       <WithPreviews>
-        <ChatFileDownload
-          files={[
-            { name: 'index.html', path: '/index.html' },
-            { name: 'styles.css', path: '/styles.css' },
-            { name: 'script.js', path: '/script.js' },
-          ]}
-          fileDownloadBaseUrl="https://files.example.com"
-        />
+        <WithArtifacts>
+          <ChatFileDownload
+            files={[
+              { name: 'index.html', path: '/index.html' },
+              { name: 'styles.css', path: '/styles.css' },
+              { name: 'script.js', path: '/script.js' },
+            ]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithArtifacts>
       </WithPreviews>,
     );
 
@@ -144,6 +191,43 @@ describe('ChatFileDownload', () => {
     expect(screen.getByRole('button', { name: 'Enlarge preview of script.js' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save script.js' })).toBeInTheDocument();
+  });
+
+  it('hides Save when the chat has Artifacts turned off', () => {
+    render(
+      <WithRuntime>
+        <WithArtifacts artifactsEnabled={false}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithArtifacts>
+      </WithRuntime>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('hides Save when tenant artifacts are disabled', () => {
+    specState.agentSpec = {
+      model: { type: 'fixed', name: 'openai/gpt-4.1' },
+      config: { artifacts: { enabled: true } },
+    };
+    const server = createMockAgentUIServer({ artifacts: createMockArtifactServer() });
+    render(
+      <WithRuntime>
+        <ServerProvider server={server} capabilities={{ ...enabledCapabilities, artifacts: { status: 'disabled' } }}>
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </ServerProvider>
+      </WithRuntime>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
   });
 
   it('shows per-file progress and suppresses duplicate artifact downloads', async () => {
