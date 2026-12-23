@@ -13,6 +13,11 @@ class StoredFileContent(UncheckedBaseModel):
     Session-scoped attachment identifier.
     """
 
+    data_type: typing.Literal["attachment_ref"] = pydantic.Field(default="attachment_ref")
+    """
+    File bytes are stored and referenced by `attachment_id`.
+    """
+
     mime_type: str = pydantic.Field()
     """
     Media type of the stored bytes.

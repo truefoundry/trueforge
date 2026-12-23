@@ -91,6 +91,7 @@ if typing.TYPE_CHECKING:
     from .create_schedule_run_response import CreateScheduleRunResponse
     from .create_session_agent import CreateSessionAgent
     from .create_turn_event_response import CreateTurnEventResponse
+    from .create_turn_file_content import CreateTurnFileContent
     from .cron_expression import CronExpression
     from .custom_decision_model import CustomDecisionModel
     from .custom_model_provider import CustomModelProvider
@@ -371,6 +372,7 @@ if typing.TYPE_CHECKING:
     from .user_message import UserMessage
     from .user_message_content import UserMessageContent
     from .user_message_content_item import UserMessageContentItem
+    from .user_message_file_content import UserMessageFileContent
     from .user_tool_approval_event import UserToolApprovalEvent
     from .user_tool_approval_input_event import UserToolApprovalInputEvent
     from .user_tool_approval_policy_event import UserToolApprovalPolicyEvent
@@ -469,6 +471,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateScheduleRunResponse": ".create_schedule_run_response",
     "CreateSessionAgent": ".create_session_agent",
     "CreateTurnEventResponse": ".create_turn_event_response",
+    "CreateTurnFileContent": ".create_turn_file_content",
     "CronExpression": ".cron_expression",
     "CustomDecisionModel": ".custom_decision_model",
     "CustomModelProvider": ".custom_model_provider",
@@ -749,6 +752,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "UserMessage": ".user_message",
     "UserMessageContent": ".user_message_content",
     "UserMessageContentItem": ".user_message_content_item",
+    "UserMessageFileContent": ".user_message_file_content",
     "UserToolApprovalEvent": ".user_tool_approval_event",
     "UserToolApprovalInputEvent": ".user_tool_approval_input_event",
     "UserToolApprovalPolicyEvent": ".user_tool_approval_policy_event",
@@ -871,6 +875,7 @@ __all__ = [
     "CreateScheduleRunResponse",
     "CreateSessionAgent",
     "CreateTurnEventResponse",
+    "CreateTurnFileContent",
     "CronExpression",
     "CustomDecisionModel",
     "CustomModelProvider",
@@ -1151,6 +1156,7 @@ __all__ = [
     "UserMessage",
     "UserMessageContent",
     "UserMessageContentItem",
+    "UserMessageFileContent",
     "UserToolApprovalEvent",
     "UserToolApprovalInputEvent",
     "UserToolApprovalPolicyEvent",

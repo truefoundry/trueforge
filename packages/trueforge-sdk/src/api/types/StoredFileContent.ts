@@ -3,6 +3,8 @@
 export interface StoredFileContent {
     /** Session-scoped attachment identifier. */
     attachmentId: string;
+    /** File bytes are stored and referenced by `attachment_id`. */
+    dataType: "attachment_ref";
     /** Media type of the stored bytes. */
     mimeType: string;
     /** Filename presented to the agent. */

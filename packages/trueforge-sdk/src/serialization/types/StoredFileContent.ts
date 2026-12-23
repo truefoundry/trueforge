@@ -9,6 +9,7 @@ export const StoredFileContent: core.serialization.ObjectSchema<
     TrueForge.StoredFileContent
 > = core.serialization.object({
     attachmentId: core.serialization.property("attachment_id", core.serialization.string()),
+    dataType: core.serialization.property("data_type", core.serialization.stringLiteral("attachment_ref")),
     mimeType: core.serialization.property("mime_type", core.serialization.string()),
     name: core.serialization.string(),
     sizeBytes: core.serialization.property("size_bytes", core.serialization.number()),
@@ -18,6 +19,7 @@ export const StoredFileContent: core.serialization.ObjectSchema<
 export declare namespace StoredFileContent {
     export interface Raw {
         attachment_id: string;
+        data_type: "attachment_ref";
         mime_type: string;
         name: string;
         size_bytes: number;

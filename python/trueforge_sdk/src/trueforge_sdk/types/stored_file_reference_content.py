@@ -13,6 +13,11 @@ class StoredFileReferenceContent(UncheckedBaseModel):
     Id of the stored session file to reuse.
     """
 
+    data_type: typing.Literal["attachment_ref"] = pydantic.Field(default="attachment_ref")
+    """
+    Reuses the stored file identified by `attachment_id`.
+    """
+
     type: typing.Literal["file"] = pydantic.Field(default="file")
     """
     Existing stored file content part.

@@ -9,12 +9,14 @@ export const StoredFileReferenceContent: core.serialization.ObjectSchema<
     TrueForge.StoredFileReferenceContent
 > = core.serialization.object({
     attachmentId: core.serialization.property("attachment_id", core.serialization.string()),
+    dataType: core.serialization.property("data_type", core.serialization.stringLiteral("attachment_ref")),
     type: core.serialization.stringLiteral("file"),
 });
 
 export declare namespace StoredFileReferenceContent {
     export interface Raw {
         attachment_id: string;
+        data_type: "attachment_ref";
         type: "file";
     }
 }

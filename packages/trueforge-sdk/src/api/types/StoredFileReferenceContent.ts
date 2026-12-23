@@ -3,6 +3,8 @@
 export interface StoredFileReferenceContent {
     /** Id of the stored session file to reuse. */
     attachmentId: string;
+    /** Reuses the stored file identified by `attachment_id`. */
+    dataType: "attachment_ref";
     /** Existing stored file content part. */
     type: "file";
 }

@@ -215,14 +215,16 @@ export const TextContentPartSchema = z
   .openapi('TextContent');
 export type TextContentPart = z.infer<typeof TextContentPartSchema>;
 
-export const FileContentPartSchema = z
+export const RawFileContentPartSchema = z
   .object({
     type: z.literal('file').describe('File attachment content part.'),
+    // Optional: older clients and persisted turns omit it.
+    data_type: z.literal('raw_bytes').optional().describe('File bytes are inline in `data`. Assumed when omitted.'),
     name: z.string().describe('Filename presented to the agent.'),
     data: z.string().describe('Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.'),
   })
   .openapi('FileContent');
-export type FileContentPart = z.infer<typeof FileContentPartSchema>;
+export type RawFileContentPart = z.infer<typeof RawFileContentPartSchema>;
 
 export const MAX_ATTACHED_ARTIFACTS = 10;
 
@@ -238,6 +240,7 @@ export type ArtifactContentPart = z.infer<typeof ArtifactContentPartSchema>;
 export const StoredFileContentPartSchema = z
   .object({
     type: z.literal('file').describe('Stored file content part.'),
+    data_type: z.literal('attachment_ref').describe('File bytes are stored and referenced by `attachment_id`.'),
     attachment_id: z.string().min(1).describe('Session-scoped attachment identifier.'),
     name: z.string().min(1).describe('Filename presented to the agent.'),
     mime_type: z.string().min(1).describe('Media type of the stored bytes.'),
@@ -246,9 +249,15 @@ export const StoredFileContentPartSchema = z
   .openapi('StoredFileContent');
 export type StoredFileContentPart = z.infer<typeof StoredFileContentPartSchema>;
 
-// Not a discriminatedUnion: inline and stored files share `type: 'file'`, which Zod rejects as a duplicate.
+// The generated mapping omits raw files because their `data_type` is optional, and Fern drops unmapped variants.
+// An empty mapping makes Fern keep every variant.
+export const FileContentPartSchema = z
+  .discriminatedUnion('data_type', [RawFileContentPartSchema, StoredFileContentPartSchema])
+  .openapi('UserMessageFileContent', { discriminator: { propertyName: 'data_type', mapping: {} } });
+export type FileContentPart = z.infer<typeof FileContentPartSchema>;
+
 export const UserContentPartSchema = z
-  .union([TextContentPartSchema, FileContentPartSchema, StoredFileContentPartSchema, ArtifactContentPartSchema])
+  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, ArtifactContentPartSchema])
   .openapi('UserMessageContentItem');
 export type UserContentPart = z.infer<typeof UserContentPartSchema>;
 

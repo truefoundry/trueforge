@@ -18,10 +18,7 @@ class ArtifactContent(UncheckedBaseModel):
     Stored artifact name, set by the server when the turn is created.
     """
 
-    type: typing.Literal["artifact"] = pydantic.Field(default="artifact")
-    """
-    Artifact content part.
-    """
+    type: typing.Literal["artifact"] = "artifact"
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

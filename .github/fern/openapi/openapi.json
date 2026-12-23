@@ -1973,6 +1973,20 @@
         ],
         "type": "object"
       },
+      "CreateTurnFileContent": {
+        "discriminator": {
+          "mapping": {},
+          "propertyName": "data_type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/StoredFileReferenceContent"
+          }
+        ]
+      },
       "CreateTurnRequest": {
         "properties": {
           "input": {
@@ -1987,18 +2001,23 @@
                     },
                     {
                       "items": {
-                        "anyOf": [
+                        "discriminator": {
+                          "mapping": {
+                            "artifact": "#/components/schemas/AttachArtifactContent",
+                            "file": "#/components/schemas/CreateTurnFileContent",
+                            "text": "#/components/schemas/TextContent"
+                          },
+                          "propertyName": "type"
+                        },
+                        "oneOf": [
                           {
                             "$ref": "#/components/schemas/TextContent"
                           },
                           {
-                            "$ref": "#/components/schemas/FileContent"
+                            "$ref": "#/components/schemas/CreateTurnFileContent"
                           },
                           {
                             "$ref": "#/components/schemas/AttachArtifactContent"
-                          },
-                          {
-                            "$ref": "#/components/schemas/StoredFileReferenceContent"
                           }
                         ]
                       },
@@ -2312,6 +2331,13 @@
         "properties": {
           "data": {
             "description": "Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.",
+            "type": "string"
+          },
+          "data_type": {
+            "description": "File bytes are inline in `data`. Assumed when omitted.",
+            "enum": [
+              "raw_bytes"
+            ],
             "type": "string"
           },
           "name": {
@@ -6433,6 +6459,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "data_type": {
+            "description": "File bytes are stored and referenced by `attachment_id`.",
+            "enum": [
+              "attachment_ref"
+            ],
+            "type": "string"
+          },
           "mime_type": {
             "description": "Media type of the stored bytes.",
             "minLength": 1,
@@ -6458,6 +6491,7 @@
         },
         "required": [
           "type",
+          "data_type",
           "attachment_id",
           "name",
           "mime_type",
@@ -6472,6 +6506,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "data_type": {
+            "description": "Reuses the stored file identified by `attachment_id`.",
+            "enum": [
+              "attachment_ref"
+            ],
+            "type": "string"
+          },
           "type": {
             "description": "Existing stored file content part.",
             "enum": [
@@ -6482,6 +6523,7 @@
         },
         "required": [
           "type",
+          "data_type",
           "attachment_id"
         ],
         "type": "object"
@@ -8312,18 +8354,37 @@
         "type": "object"
       },
       "UserMessageContentItem": {
-        "anyOf": [
+        "discriminator": {
+          "mapping": {
+            "artifact": "#/components/schemas/ArtifactContent",
+            "file": "#/components/schemas/UserMessageFileContent",
+            "text": "#/components/schemas/TextContent"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
           {
             "$ref": "#/components/schemas/TextContent"
           },
+          {
+            "$ref": "#/components/schemas/UserMessageFileContent"
+          },
+          {
+            "$ref": "#/components/schemas/ArtifactContent"
+          }
+        ]
+      },
+      "UserMessageFileContent": {
+        "discriminator": {
+          "mapping": {},
+          "propertyName": "data_type"
+        },
+        "oneOf": [
           {
             "$ref": "#/components/schemas/FileContent"
           },
           {
             "$ref": "#/components/schemas/StoredFileContent"
-          },
-          {
-            "$ref": "#/components/schemas/ArtifactContent"
           }
         ]
       },

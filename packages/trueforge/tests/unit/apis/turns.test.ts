@@ -132,6 +132,7 @@ describe('turns', () => {
       expect(result?.[0]?.content).toEqual([
         expect.objectContaining({
           type: 'file',
+          data_type: 'attachment_ref',
           attachment_id: expect.stringMatching(/^[0-9a-hjkmnp-tv-z]{26}$/),
           name: smallFilename,
           mime_type: 'application/octet-stream',
@@ -172,7 +173,7 @@ describe('turns', () => {
         messages: [
           {
             type: 'user.message',
-            content: [{ type: 'file', attachment_id: 'attachment-1' }],
+            content: [{ type: 'file', data_type: 'attachment_ref', attachment_id: 'attachment-1' }],
           },
         ],
         objectStore: objectStore({ headObject }),
@@ -184,6 +185,7 @@ describe('turns', () => {
       expect(result?.[0]?.content).toEqual([
         {
           type: 'file',
+          data_type: 'attachment_ref',
           attachment_id: 'attachment-1',
           name: 'trusted.png',
           mime_type: 'image/png',

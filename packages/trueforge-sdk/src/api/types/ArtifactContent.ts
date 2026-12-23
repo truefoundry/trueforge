@@ -5,6 +5,5 @@ export interface ArtifactContent {
     artifactId: string;
     /** Stored artifact name, set by the server when the turn is created. */
     name: string;
-    /** Artifact content part. */
     type: "artifact";
 }

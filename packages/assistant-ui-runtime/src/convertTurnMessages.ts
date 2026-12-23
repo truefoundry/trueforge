@@ -1000,7 +1000,7 @@ export function buildUserMessageFromTurnInput(
           content.push({ type: 'text', text: part.text });
           break;
         case 'file':
-          if ('data' in part) {
+          if (part.dataType !== 'attachment_ref') {
             attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
           } else if ('name' in part) {
             attachments.push(
@@ -2177,8 +2177,8 @@ export function extractTurnUserMessageContent(
 }
 
 function toCreateTurnContentPart(part: StoredUserMessageContentItem | UserMessageContentItem): UserMessageContentItem {
-  if (part.type === 'file' && 'attachmentId' in part) {
-    return { type: 'file', attachmentId: part.attachmentId };
+  if (part.type === 'file' && part.dataType === 'attachment_ref') {
+    return { type: 'file', dataType: 'attachment_ref', attachmentId: part.attachmentId };
   }
   return part;
 }

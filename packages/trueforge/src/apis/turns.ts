@@ -32,7 +32,6 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
-  FileContentPart,
   IArtifactsProvider,
   IChannelAdapter,
   ILLM,
@@ -42,6 +41,7 @@ import type {
   McpConnection,
   ModelRouterDeps,
   ObjectStoreObjectMetadata,
+  RawFileContentPart,
   ResolveHeadersResult,
   StoredFileContentPart,
   UserContentPart,
@@ -179,6 +179,7 @@ function storedFileFromMetadata(input: {
   }
   return {
     type: 'file',
+    data_type: 'attachment_ref',
     attachment_id: input.attachment_id,
     name,
     mime_type: mimeType,
@@ -191,7 +192,7 @@ async function uploadStoredFiles(input: {
   tenant_id: string;
   session_id: string;
   files: readonly {
-    part: FileContentPart;
+    part: RawFileContentPart;
     decoded: ReturnType<typeof decodeFileDataUri>;
     attachment_id: string;
   }[];
@@ -252,7 +253,7 @@ export async function prepareStoredAttachments(input: {
           tenant_id: input.tenant_id,
           session_id: input.session_id,
         });
-  const files: { part: FileContentPart; decoded: ReturnType<typeof decodeFileDataUri> }[] = [];
+  const files: { part: RawFileContentPart; decoded: ReturnType<typeof decodeFileDataUri> }[] = [];
   const reusedFiles = new Map<object, StoredFileContentPart>();
   for (const message of input.messages) {
     if (typeof message.content !== 'string') {
@@ -260,7 +261,7 @@ export async function prepareStoredAttachments(input: {
         if (part.type !== 'file') {
           continue;
         }
-        if ('data' in part) {
+        if (part.data_type !== 'attachment_ref') {
           files.push({ part, decoded: decodeFileDataUri(part.data) });
         } else {
           if (resolver === undefined) {
@@ -280,7 +281,7 @@ export async function prepareStoredAttachments(input: {
   const totalFileBytes = files.reduce((total, file) => total + file.decoded.body.byteLength, 0);
   const objectStore = input.objectStore;
   const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
-  const storedFiles = new Map<FileContentPart, StoredFileContentPart>();
+  const storedFiles = new Map<RawFileContentPart, StoredFileContentPart>();
   if (objectStore !== undefined && shouldStoreFiles) {
     const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
     await uploadStoredFiles({
@@ -292,6 +293,7 @@ export async function prepareStoredAttachments(input: {
     for (const file of uploads) {
       storedFiles.set(file.part, {
         type: 'file',
+        data_type: 'attachment_ref',
         attachment_id: file.attachment_id,
         name: file.part.name,
         mime_type: file.decoded.mime_type,
@@ -311,7 +313,7 @@ export async function prepareStoredAttachments(input: {
         content.push(part);
         continue;
       }
-      if (!('data' in part)) {
+      if (part.data_type === 'attachment_ref') {
         const reusedFile = reusedFiles.get(part);
         if (reusedFile === undefined) {
           throw new Error(`Reused file result missing for ${part.attachment_id}`);

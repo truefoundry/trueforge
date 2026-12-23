@@ -7,6 +7,7 @@ import type * as serializers from "../index.js";
 export const FileContent: core.serialization.ObjectSchema<serializers.FileContent.Raw, TrueForge.FileContent> =
     core.serialization.object({
         data: core.serialization.string(),
+        dataType: core.serialization.property("data_type", core.serialization.stringLiteral("raw_bytes").optional()),
         name: core.serialization.string(),
         type: core.serialization.stringLiteral("file"),
     });
@@ -14,6 +15,7 @@ export const FileContent: core.serialization.ObjectSchema<serializers.FileConten
 export declare namespace FileContent {
     export interface Raw {
         data: string;
+        data_type?: "raw_bytes" | null;
         name: string;
         type: "file";
     }

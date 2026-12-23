@@ -3,6 +3,5 @@
 export interface AttachArtifactContent {
     /** Id of the artifact to attach. */
     artifactId: string;
-    /** Artifact content part. */
     type: "artifact";
 }

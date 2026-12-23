@@ -8,8 +8,8 @@ import {
 import {
   type ArtifactContentPart,
   EventType,
-  type FileContentPart,
   MAX_ATTACHED_ARTIFACTS,
+  type RawFileContentPart,
   type StoredFileContentPart,
   type TextContentPart,
   type UserContentPart,
@@ -20,18 +20,10 @@ import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
 import type { AgentSendInput } from './AgentThread.types';
 import { internalSystemTag } from './contextUtils';
 
-export type { FileContentPart, TextContentPart, UserContentPart, UserMessage };
+export type { RawFileContentPart, TextContentPart, UserContentPart, UserMessage };
 
 export type AgentUserMessageContent = UserMessage['content'];
 export type AgentUserContentPart = UserContentPart;
-
-function isFileContentPart(part: UserContentPart): part is FileContentPart {
-  return part.type === 'file' && 'data' in part;
-}
-
-function isStoredFileContentPart(part: UserContentPart): part is StoredFileContentPart {
-  return part.type === 'file' && 'attachment_id' in part;
-}
 
 export function isAgentUserMessage(msg: AgentSendInput): msg is UserMessage {
   return 'type' in msg && msg.type === EventType.USER_MESSAGE;
@@ -151,21 +143,23 @@ export function extractAttachedArtifactNamesInAnnouncement(text: string): string
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {
-  fileParts: FileContentPart[];
+  fileParts: RawFileContentPart[];
   textParts: TextContentPart[];
   artifactParts: ArtifactContentPart[];
   storedFileParts: StoredFileContentPart[];
 } {
-  const fileParts: FileContentPart[] = [];
+  const fileParts: RawFileContentPart[] = [];
   const textParts: TextContentPart[] = [];
   const artifactParts: ArtifactContentPart[] = [];
   const storedFileParts: StoredFileContentPart[] = [];
 
   for (const part of parts) {
-    if (isFileContentPart(part)) {
-      fileParts.push(part);
-    } else if (isStoredFileContentPart(part)) {
-      storedFileParts.push(part);
+    if (part.type === 'file') {
+      if (part.data_type === 'attachment_ref') {
+        storedFileParts.push(part);
+      } else {
+        fileParts.push(part);
+      }
     } else if (part.type === 'artifact') {
       artifactParts.push(part);
     } else {

@@ -340,6 +340,8 @@ export interface TextContent {
 }
 export interface FileContent {
   type: 'file';
+  /** Missing on turns saved before stored files existed; those are always inline. */
+  dataType?: 'raw_bytes' | undefined;
   name: string;
   data: string;
 }
@@ -348,9 +350,10 @@ export interface ArtifactContent {
   name: string;
   artifactId: string;
 }
-/** A file kept in the object store; told apart from `FileContent` by `attachmentId`. */
+/** A file kept in the object store; told apart from `FileContent` by `dataType`. */
 export interface StoredFileContent {
   type: 'file';
+  dataType: 'attachment_ref';
   attachmentId: string;
   name: string;
   mimeType: string;
@@ -359,6 +362,7 @@ export interface StoredFileContent {
 /** Reuses a stored file on edit or rerun; the server fills in the name, type, and size. */
 export interface StoredFileReferenceContent {
   type: 'file';
+  dataType: 'attachment_ref';
   attachmentId: string;
 }
 /** Where to download a stored file; `id` is the `attachmentId` of its `StoredFileContent`. */

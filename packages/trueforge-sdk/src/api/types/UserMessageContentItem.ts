@@ -3,7 +3,6 @@
 import type * as TrueForge from "../index.js";
 
 export type UserMessageContentItem =
-    | TrueForge.TextContent
-    | TrueForge.FileContent
-    | TrueForge.StoredFileContent
-    | TrueForge.ArtifactContent;
+    | TrueForge.ArtifactContent
+    | TrueForge.UserMessageFileContent
+    | TrueForge.TextContent;

@@ -4,20 +4,14 @@ import type * as TrueForge from "../../../../api/index.js";
 import * as core from "../../../../core/index.js";
 import type * as serializers from "../../../index.js";
 import { AttachArtifactContent } from "../../../types/AttachArtifactContent.js";
-import { FileContent } from "../../../types/FileContent.js";
-import { StoredFileReferenceContent } from "../../../types/StoredFileReferenceContent.js";
+import { CreateTurnFileContent } from "../../../types/CreateTurnFileContent.js";
 import { TextContent } from "../../../types/TextContent.js";
 
 export const CreateTurnSessionsStreamRequestInputItemContentOneItem: core.serialization.Schema<
     serializers.CreateTurnSessionsStreamRequestInputItemContentOneItem.Raw,
     TrueForge.CreateTurnSessionsStreamRequestInputItemContentOneItem
-> = core.serialization.undiscriminatedUnion([
-    TextContent,
-    FileContent,
-    AttachArtifactContent,
-    StoredFileReferenceContent,
-]);
+> = core.serialization.undiscriminatedUnion([AttachArtifactContent, CreateTurnFileContent, TextContent]);
 
 export declare namespace CreateTurnSessionsStreamRequestInputItemContentOneItem {
-    export type Raw = TextContent.Raw | FileContent.Raw | AttachArtifactContent.Raw | StoredFileReferenceContent.Raw;
+    export type Raw = AttachArtifactContent.Raw | CreateTurnFileContent.Raw | TextContent.Raw;
 }

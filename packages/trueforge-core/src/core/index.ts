@@ -184,6 +184,7 @@ export type {
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
   MCPServerInitInfo,
+  RawFileContentPart,
   StoredFileContentPart,
   ThreadContextCompactionFinishedEvent,
   ThreadContextCompactionStartedEvent,
