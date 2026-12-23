@@ -3,6 +3,8 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -12,6 +14,7 @@ import {
   OBJECT_STORE_ERROR,
   type ObjectStoreEntry,
   type ObjectStoreGetInput,
+  type ObjectStoreObject,
   type ObjectStoreObjectMetadata,
   type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
@@ -19,24 +22,12 @@ import type { S3Config } from '../config';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
 
-function isNotFound(error: unknown): boolean {
-  if (!(error instanceof Object)) {
-    return false;
-  }
-  const name: unknown = Reflect.get(error, 'name');
-  if (name === 'NotFound' || name === 'NoSuchKey') {
-    return true;
-  }
-  const metadata: unknown = Reflect.get(error, '$metadata');
-  return metadata instanceof Object && Reflect.get(metadata, 'httpStatusCode') === 404;
-}
-
 /** Must see the raw S3 error, so apply it before `labelS3Error`. */
 async function undefinedIfNotFound<T>(call: Promise<T>): Promise<T | undefined> {
   try {
     return await call;
   } catch (error) {
-    if (isNotFound(error)) {
+    if (error instanceof NotFound || error instanceof NoSuchKey) {
       return undefined;
     }
     throw error;
@@ -89,7 +80,7 @@ export class S3ObjectStore implements IObjectStore {
     return response === undefined ? undefined : objectMetadata(response);
   }
 
-  async #download({ relative_path }: { relative_path: string }) {
+  async #download({ relative_path }: { relative_path: string }): Promise<ObjectStoreObject | undefined> {
     const response = await labelS3Error(
       undefinedIfNotFound(
         this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
