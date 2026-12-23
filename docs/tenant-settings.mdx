@@ -15,24 +15,9 @@ In **TrueFoundry mode**, these settings are **per tenant**. Each tenant admin op
 | **Allow web search** | **Settings → Web search** | On | Whether new chats and agents may turn on [web search](/web-search). Chats that already use it keep it. |
 | **Allow memory** | **Settings → Memory** | On | Whether agents may use [memory](/memory). Turning it off also stops memory in existing chats. |
 | **Auto model routing** | **Settings → Models** | Off | Whether agents may use [Auto](/models#auto-model-routing), which picks a model for each task. It can only be turned on with a list of up to 10 models that cover every tier, picked with the **Use in Auto** toggle on each model row. Turning it off blocks Auto agents and runs subagents on their parent's model. |
-| **Available TrueFoundry models** | **Settings → Models** (TrueFoundry mode) | All gateway models | Which TrueFoundry gateway models agents in this tenant may use. With no subset saved, every gateway model is available. See [Choosing models in TrueFoundry mode](#choosing-models-in-truefoundry-mode). |
+| **Allowed models** | **Settings → Models** (TrueFoundry mode) | All gateway models | Which TrueFoundry gateway models agents in this tenant may use. With no subset saved, every gateway model is available. See [Choosing models in TrueFoundry mode](/models#choosing-models-in-truefoundry-mode). |
 
 Only admins can change these switches. In TrueFoundry mode, a tenant admin can open the Web search, Memory, and Models sections for the switches, and choose which gateway models are available, even when they cannot edit providers.
-
-## Choosing models in TrueFoundry mode
-
-In TrueFoundry mode, **Settings → Models** does not take provider API keys — gateway accounts stay platform-managed. A tenant admin chooses a subset of those gateway models for their tenant instead:
-
-1. Click **Add Models** under **Settings → Models**, select the gateway models this tenant may use, and save. Selected models appear under **Configured**, grouped by gateway account.
-2. Remove a model from the list at any time. Removing the last selected model makes every TrueFoundry gateway model available again.
-3. If a selected model is no longer offered on the gateway, it is flagged as unavailable in the list (with its **Use in Auto** toggle disabled) so you can remove it.
-
-What happens when the selection changes:
-
-- **Auto routing:** Removing a model — or saving a subset that excludes models — automatically drops those models (and any unavailable models) from Auto's candidate list while leaving the Auto switch on. If that leaves a tier uncovered, Auto stops routing until you add models that cover every tier.
-- **Removing the last model:** Restores access to all TrueFoundry gateway models, while still removing that model from Auto if it was in Auto.
-- **Existing agents:** Removing or excluding a model is not blocked when existing agents use it.
-- **No subset saved with Auto on:** **Settings → Models** lists the full gateway catalog under **Available** so you can toggle models into Auto directly.
 
 ## Manage through the API
 
