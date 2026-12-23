@@ -11,6 +11,7 @@ export interface ModelProviderRecord {
   tenant_id: string;
   name: ResourceName;
   manifest: ModelProviderManifest;
+  unavailable_models?: string[];
   /** ISO-8601 UTC instant. */
   created_at: string;
   /** ISO-8601 UTC instant. */
