@@ -147,10 +147,13 @@ function failedTransfers(files: ArtifactTransferFileResult[]): string {
     .join('; ');
 }
 
-/** Log text without file names. A presigned URL answering 403 or 404 is an object store failure, not a sandbox one. */
+/**
+ * Log text without file names. A 3xx or 4xx from a presigned URL is an object store setup failure. A 5xx is usually
+ * temporary, so it counts as a transfer error, which alerts only above a threshold.
+ */
 function transferLogError(files: ArtifactTransferFileResult[]): string {
   const reasons = new Set(files.flatMap(f => f.error ?? []));
-  const rejected = files.some(f => f.status === 403 || f.status === 404);
+  const rejected = files.some(f => f.status !== null && f.status >= 300 && f.status < 500);
   return `${rejected ? OBJECT_STORE_ERROR : 'Sandbox transfer error'}: ${[...reasons].join('; ')}`;
 }
 
