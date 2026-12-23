@@ -30,7 +30,8 @@ export type InlineFilePreviewCardProps = {
   name: string;
   view: FilePreviewView;
   enlarged: boolean;
-  onEnlarge: () => void;
+  /** Omit while the file is still loading so the thumbnail is not clickable yet. */
+  onEnlarge?: () => void;
   onSave?: () => void;
   saveDisabled?: boolean;
   /** When true, show an Artifact badge instead of a save control (already-saved push results). */
@@ -38,6 +39,8 @@ export type InlineFilePreviewCardProps = {
   onDownload?: () => void;
   downloadHref?: string;
   downloadBusy?: boolean;
+  /** Short file type (e.g. `ZIP`) shown on the card when the file has no inline preview. */
+  typeLabel?: string;
 };
 
 function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
@@ -45,14 +48,6 @@ function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
     return (
       <div className="flex aspect-video items-center justify-center bg-primary-bg text-text-secondary">
         <Spinner size={16} />
-      </div>
-    );
-  }
-
-  if (view.status === 'error' || view.status === 'unavailable') {
-    return (
-      <div className="flex aspect-video items-center justify-center bg-primary-bg px-4 text-center text-xs text-text-secondary">
-        {view.message}
       </div>
     );
   }
@@ -255,7 +250,44 @@ export function InlineFilePreviewCard({
   onDownload,
   downloadHref,
   downloadBusy = false,
+  typeLabel,
 }: InlineFilePreviewCardProps) {
+  // Binary, empty, oversized, or failed-to-load files have nothing to enlarge, so the card is a static row with Save / Download.
+  if (view.status === 'unavailable' || view.status === 'error') {
+    return (
+      <article
+        data-slot="aui_inline-file-preview"
+        className="flex w-full max-w-100 items-center justify-between gap-3 rounded-xl border border-border bg-card-bg p-3"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-bg text-text-secondary">
+            <Icon name="file" size={16} />
+          </span>
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-sm text-text-primary">{name}</span>
+            {typeLabel != null ? <span className="text-xs text-text-secondary">{typeLabel}</span> : null}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {showArtifactBadge ? (
+            <Badge variant="secondary" shape="pill" size="sm" className="text-primary-button-bg">
+              <Icon name="check" size={12} aria-hidden />
+              Artifact
+            </Badge>
+          ) : onSave != null ? (
+            <SaveArtifactButton name={name} onSave={onSave} disabled={saveDisabled} />
+          ) : null}
+          <DownloadControl
+            name={name}
+            downloadBusy={downloadBusy}
+            {...(onDownload != null ? { onDownload } : {})}
+            {...(downloadHref != null ? { downloadHref } : {})}
+          />
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article
       data-slot="aui_inline-file-preview"
@@ -268,13 +300,15 @@ export function InlineFilePreviewCard({
         <div aria-hidden="true" ref={keepThumbnailInert}>
           <Thumbnail name={name} view={view} />
         </div>
-        <button
-          type="button"
-          onClick={onEnlarge}
-          aria-pressed={enlarged}
-          aria-label={`Enlarge preview of ${name}`}
-          className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-button-bg"
-        />
+        {onEnlarge != null ? (
+          <button
+            type="button"
+            onClick={onEnlarge}
+            aria-pressed={enlarged}
+            aria-label={`Enlarge preview of ${name}`}
+            className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-button-bg"
+          />
+        ) : null}
       </div>
       <footer className="flex items-center gap-1 border-t border-border px-2.5 py-1.5">
         <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{name}</span>

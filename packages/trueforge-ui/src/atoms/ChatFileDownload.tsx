@@ -8,6 +8,7 @@ import {
   useOptionalFilePreview,
   type SandboxFilePreviewTarget,
 } from '../filePreview/FilePreviewContext.js';
+import { fileTypeLabel } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useSaveArtifactPrompt } from '../hooks/useSaveArtifactPrompt.js';
 import { Icon } from '../icons/Icon.js';
@@ -151,6 +152,7 @@ function VisualSandboxFile({
     return { name, path, turnId, load: () => loadFile(path) };
   }, [loadFile, name, path, turnId]);
   const loaded = useLoadedFilePreview(target, 0);
+  const typeLabel = fileTypeLabel({ name, path });
 
   return (
     <InlineFilePreviewCard
@@ -160,6 +162,7 @@ function VisualSandboxFile({
       onEnlarge={onEnlarge}
       {...(showSave ? { onSave, saveDisabled } : {})}
       downloadBusy={downloadBusy}
+      {...(typeLabel != null ? { typeLabel } : {})}
       {...(onDownload != null ? { onDownload } : {})}
       {...(downloadHref != null ? { downloadHref } : {})}
     />

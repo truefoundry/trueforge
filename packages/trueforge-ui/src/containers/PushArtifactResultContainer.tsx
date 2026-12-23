@@ -8,6 +8,7 @@ import { artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
 import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
 import type { FilePreviewView } from '../atoms/FilePreviewPanel.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
+import { fileTypeLabel } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
 import { useArtifactAllows } from '../hooks/useArtifactAllows.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
@@ -18,9 +19,11 @@ import { triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { usePushArtifactSandboxCoverage } from './PushArtifactSandboxCoverage.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
-/** Only paint an inline card after the entry file actually loads; otherwise keep the chip. */
+/** Only paint an inline card after the entry file loads (or is known to have no preview); until then the card shows a spinner. */
 function isLoadedPreviewView(view: FilePreviewView): boolean {
   return (
+    view.status === 'unavailable' ||
+    view.status === 'error' ||
     view.status === 'html' ||
     view.status === 'svg' ||
     view.status === 'text' ||
@@ -140,6 +143,8 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   // Same rules as ArtifactsTable: no folder download until there is an archive route, and reading needs READ.
   const canDownload = !artifact.filesMetadata.isDir && artifactAllows('READ');
 
+  const typeLabel = fileTypeLabel({ name: artifact.name, path: artifact.filesMetadata.entryPoint });
+
   return (
     <PushArtifactResult
       name={artifact.name}
@@ -149,6 +154,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
       downloadBusy={downloadBusy}
       {...(canDownload ? { onDownload: handleDownload } : {})}
       {...(previewView != null ? { previewView } : {})}
+      {...(typeLabel === undefined ? {} : { typeLabel })}
     />
   );
 }
