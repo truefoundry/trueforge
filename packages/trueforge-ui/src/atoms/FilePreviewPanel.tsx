@@ -8,7 +8,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
-  type SyntheticEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -56,22 +55,49 @@ export type FilePreviewPanelProps = {
 };
 
 function ZoomableImage({ name, objectUrl }: { name: string; objectUrl: string }) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [probe, setProbe] = useState<
+    { status: 'loading' } | { status: 'ready'; width: number; height: number } | { status: 'failed' }
+  >({ status: 'loading' });
 
-  const handleLoad = (event: SyntheticEvent<HTMLImageElement>) => {
-    const { naturalWidth, naturalHeight } = event.currentTarget;
-    setSize(naturalWidth > 0 && naturalHeight > 0 ? { width: naturalWidth, height: naturalHeight } : null);
-  };
+  // Size comes from an off-screen probe so the visible img mounts once; remounting would restart animated GIFs.
+  useEffect(() => {
+    setProbe({ status: 'loading' });
+    const image = new Image();
+    image.onload = () =>
+      setProbe(
+        image.naturalWidth > 0 && image.naturalHeight > 0
+          ? { status: 'ready', width: image.naturalWidth, height: image.naturalHeight }
+          : { status: 'failed' },
+      );
+    image.onerror = () => setProbe({ status: 'failed' });
+    image.src = objectUrl;
+    return () => {
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [objectUrl]);
 
-  // The viewport needs the natural size to fit the image, which is only known after load.
-  return size ? (
-    <ZoomPanViewport contentSize={size}>
-      <img src={objectUrl} alt={name} draggable={false} className="h-full w-full" />
+  if (probe.status === 'loading') {
+    return (
+      <div className="flex h-full items-center justify-center text-text-secondary">
+        <Spinner size={20} />
+      </div>
+    );
+  }
+
+  // Undecodable images keep the plain element so the browser's broken-image alt text still shows.
+  if (probe.status === 'failed') {
+    return (
+      <div className="flex h-full items-center justify-center p-4">
+        <img src={objectUrl} alt={name} className="max-h-full max-w-full object-contain" />
+      </div>
+    );
+  }
+
+  return (
+    <ZoomPanViewport contentSize={{ width: probe.width, height: probe.height }}>
+      <img src={objectUrl} alt={name} draggable={false} className="block h-full w-full" />
     </ZoomPanViewport>
-  ) : (
-    <div className="flex h-full items-center justify-center p-4">
-      <img src={objectUrl} alt={name} className="max-h-full max-w-full object-contain" onLoad={handleLoad} />
-    </div>
   );
 }
 
@@ -88,7 +114,7 @@ function ZoomableSvg({ name, text }: { name: string; text: string }) {
         referrerPolicy="no-referrer"
         srcDoc={SVG_FRAME_RESET + text}
         // The wrapper owns pan and zoom gestures, so the frame must not swallow pointer events.
-        className="pointer-events-none h-full w-full border-0 bg-white"
+        className="pointer-events-none block h-full w-full border-0 bg-white"
       />
     </ZoomPanViewport>
   );
@@ -117,7 +143,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
 
   if (view.status === 'media') {
     if (view.media === 'image') {
-      return <ZoomableImage name={name} objectUrl={view.objectUrl} />;
+      return <ZoomableImage key={view.objectUrl} name={name} objectUrl={view.objectUrl} />;
     }
     return (
       <iframe
@@ -129,7 +155,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'svg') {
-    return <ZoomableSvg name={name} text={view.text} />;
+    return <ZoomableSvg key={view.text} name={name} text={view.text} />;
   }
 
   if (view.status === 'html') {

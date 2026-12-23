@@ -58,4 +58,15 @@ describe('ZoomPanViewport', () => {
     fireEvent.keyDown(frame, { key: '0' });
     expect(content.style.transform).toContain('translate(0px, 0px)');
   });
+
+  it('normalizes line-mode wheel deltas so Firefox mouse wheels zoom by a sensible step', () => {
+    renderViewport();
+    const frame = screen.getByRole('group', { name: 'Zoomable preview' });
+
+    fireEvent.wheel(frame, { deltaY: -3, deltaMode: 1 });
+    // 3 lines are 48px, so about exp(0.096), not the ~0.6% a raw 3px delta would give.
+    expect(Number(screen.getByRole('button', { name: 'Reset zoom' }).textContent?.replace('%', ''))).toBeGreaterThan(
+      105,
+    );
+  });
 });

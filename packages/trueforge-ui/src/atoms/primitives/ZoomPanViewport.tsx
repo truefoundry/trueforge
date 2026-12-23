@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -30,7 +31,16 @@ const INITIAL_VIEW: ViewState = { zoom: 1, x: 0, y: 0 };
 const BUTTON_STEP = 1.25;
 const WHEEL_SENSITIVITY = 0.002;
 
-function clamp(value: number, min: number, max: number) {
+const WHEEL_LINE_PIXELS = 16;
+
+// Firefox mouse wheels report lines or pages, which would barely zoom or jump if read as pixels.
+function wheelDeltaPixels(event: WheelEvent, pageHeight: number) {
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * WHEEL_LINE_PIXELS;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * pageHeight;
+  return event.deltaY;
+}
+
+function clamp({ value, min, max }: { value: number; min: number; max: number }) {
   return Math.min(max, Math.max(min, value));
 }
 
@@ -47,7 +57,8 @@ export function ZoomPanViewport({
   const [view, setView] = useState<ViewState>(INITIAL_VIEW);
   const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
+  // Measured before paint so a large image never flashes at natural size before it is fitted.
+  useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return undefined;
     const measure = () => setFrameSize({ width: frame.clientWidth, height: frame.clientHeight });
@@ -59,11 +70,6 @@ export function ZoomPanViewport({
     return () => observer.disconnect();
   }, []);
 
-  // A different file reuses this viewport, so it must not inherit the previous zoom and pan.
-  useEffect(() => {
-    setView(INITIAL_VIEW);
-  }, [contentSize.width, contentSize.height]);
-
   const fitScale =
     frameSize && frameSize.width > 0 && frameSize.height > 0
       ? Math.min(1, frameSize.width / contentSize.width, frameSize.height / contentSize.height)
@@ -73,7 +79,7 @@ export function ZoomPanViewport({
   const zoomBy = useCallback(
     (factor: number, anchor: { x: number; y: number }) => {
       setView(prev => {
-        const zoom = clamp(prev.zoom * factor, minZoom, maxZoom);
+        const zoom = clamp({ value: prev.zoom * factor, min: minZoom, max: maxZoom });
         const ratio = zoom / prev.zoom;
         return { zoom, x: anchor.x - (anchor.x - prev.x) * ratio, y: anchor.y - (anchor.y - prev.y) * ratio };
       });
@@ -88,7 +94,7 @@ export function ZoomPanViewport({
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = frame.getBoundingClientRect();
-      zoomBy(Math.exp(-event.deltaY * WHEEL_SENSITIVITY), {
+      zoomBy(Math.exp(-wheelDeltaPixels(event, rect.height) * WHEEL_SENSITIVITY), {
         x: event.clientX - rect.left - rect.width / 2,
         y: event.clientY - rect.top - rect.height / 2,
       });

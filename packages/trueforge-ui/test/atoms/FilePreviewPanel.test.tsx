@@ -1,10 +1,25 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
 
+// jsdom never decodes images, so the size probe is stubbed to report a loaded 400x200 image.
+class LoadedImage {
+  naturalWidth = 400;
+  naturalHeight = 200;
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  set src(_value: string) {
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
 describe('FilePreviewPanel', () => {
+  beforeEach(() => {
+    vi.stubGlobal('Image', LoadedImage);
+  });
+
   it('renders html in a sandboxed frame and closes from the header', () => {
     const onClose = vi.fn();
     render(
@@ -49,7 +64,7 @@ describe('FilePreviewPanel', () => {
     expect(frame).not.toHaveAttribute('src');
   });
 
-  it('shows an image from the object url and downloads from the header', () => {
+  it('shows an image from the object url and downloads from the header', async () => {
     const onDownload = vi.fn();
     render(
       <FilePreviewPanel
@@ -61,7 +76,7 @@ describe('FilePreviewPanel', () => {
       />,
     );
 
-    expect(screen.getByRole('img', { name: 'chart.png' })).toHaveAttribute('src', 'blob:chart');
+    expect(await screen.findByRole('img', { name: 'chart.png' })).toHaveAttribute('src', 'blob:chart');
     expect(screen.getByRole('complementary', { name: 'Preview of chart.png' })).toHaveAttribute(
       'data-placement',
       'overlay',
