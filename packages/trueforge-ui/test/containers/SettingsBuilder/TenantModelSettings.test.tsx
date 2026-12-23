@@ -432,7 +432,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       renderTenant({
         selected: covering,
         config: configuration({ candidates: covering }),
-        failWrite: new Error('Auto routing needs at least 3 models after this change'),
+        failWrite: new Error('Auto routing needs a model in every tier after this change'),
       });
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
@@ -440,7 +440,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
       fireEvent.click(confirm());
 
-      expect(await screen.findByText('Auto routing needs at least 3 models after this change')).toBeInTheDocument();
+      expect(await screen.findByText('Auto routing needs a model in every tier after this change')).toBeInTheDocument();
       expect(screen.getByText("Can't remove model from TrueForge")).toBeInTheDocument();
     });
 
