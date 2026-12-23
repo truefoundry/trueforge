@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
+import { MAX_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
 import type { ModelEntry } from '../../server/types.js';
 import { canSaveSelection, describeSelection, tierCoverageCounts, uncoveredTiers } from './autoRoutingTiers.js';
 import type { AutoColumnState } from './ConfiguredModelRows.js';
@@ -76,7 +76,7 @@ export function useAutoSelection({
         }
       : null;
 
-  // The draft's validity: enough models, no flagged ones, and every tier covered.
+  // The draft's validity: no flagged models and every tier covered.
   const gaps = uncoveredTiers(
     tierCoverageCounts(
       selectedNames.map(name => {
@@ -92,7 +92,6 @@ export function useAutoSelection({
     selectedCount: selectedNames.length,
     gaps,
     hasProblem,
-    belowMinimum: selectedNames.length < MIN_AUTO_CANDIDATE_MODELS,
     action: 'turn on Auto',
   });
 
@@ -101,7 +100,7 @@ export function useAutoSelection({
       ? {
           selectedCount: selectedNames.length,
           status,
-          canTurnOn: canSaveSelection({ selectedCount: selectedNames.length, gaps, hasProblem }),
+          canTurnOn: canSaveSelection({ gaps, hasProblem }),
           onTurnOn: () => auto.saveCandidates([...selectedNames]),
         }
       : null;
