@@ -13,7 +13,7 @@ vi.mock('@/atoms/MonacoEditorCore.js', () => ({
 }));
 
 describe('SandboxToolCallCard', () => {
-  it('uses intent as the title, reports running duration, and toggles expansion', () => {
+  it('uses intent as the title, shows no duration while running, and toggles expansion', () => {
     const onToggle = vi.fn();
     render(
       <SandboxToolCallCard
@@ -29,7 +29,8 @@ describe('SandboxToolCallCard', () => {
     );
 
     expect(screen.getByText('Install dependencies')).toBeInTheDocument();
-    expect(screen.getByText('3s')).toBeInTheDocument();
+    expect(screen.getByText('Running…')).toBeInTheDocument();
+    expect(screen.queryByText(/3s/)).not.toBeInTheDocument();
     expect(screen.queryByText('pnpm install')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand step' }));

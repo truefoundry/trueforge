@@ -193,6 +193,41 @@ describe('ToolCallContainer', () => {
     expect(SandboxToolCallCard.mock.calls[0]?.[0].durationText).toBe(expected);
   });
 
+  it.each([{ isReplay: true }, { isReplay: false }])(
+    'passes no elapsed time to a running sandbox call (session replay: $isReplay)',
+    ({ isReplay }) => {
+      const SandboxToolCallCard = createSandboxToolCallCardProbe();
+      const message: ThreadMessageLike = {
+        role: 'assistant',
+        status: { type: 'running' },
+        content: [
+          {
+            type: 'tool-call',
+            toolCallId: 'sandbox-running',
+            toolName: 'exec',
+            args: {},
+            argsText: JSON.stringify({ command: 'sleep 5', intent: 'Wait' }),
+            timing: { startedAt: Date.now() - 5_000 },
+          },
+        ],
+      };
+
+      render(
+        <SlotsProvider overrides={{ SandboxToolCallCard }}>
+          <SessionReplayContext.Provider value={isReplay}>
+            <RuntimeHarness messages={[message]}>
+              <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+            </RuntimeHarness>
+          </SessionReplayContext.Provider>
+        </SlotsProvider>,
+      );
+
+      const props = SandboxToolCallCard.mock.calls[0]?.[0];
+      expect(props?.status).toBe('running');
+      expect(props?.durationText).toBeUndefined();
+    },
+  );
+
   it('marks sandbox calls with MCP error payloads as failed', () => {
     const SandboxToolCallCard = createSandboxToolCallCardProbe();
     const result = {

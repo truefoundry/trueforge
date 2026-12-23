@@ -288,10 +288,10 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
   if (isSandbox) {
     const { command, intent, argsJson } = parseSandboxArgs(part.argsText);
     const { exitCode, resultText, resultJson } = parseSandboxResult(resultString);
-    // A live message keeps the time its model request began, so a finished call would also count the
-    // model's writing time. Saved messages are stamped after that, so only replay shows a final time.
+    // A live message keeps the time its model request began, so any live time would also count the
+    // model's writing time. Saved messages are stamped after that, so only replay shows a time.
     // A denied call never ran, so it has no time to show.
-    const showDuration = status === 'running' || (isSessionReplay && part.approval?.approved !== false);
+    const showDuration = isSessionReplay && status !== 'running' && part.approval?.approved !== false;
     return (
       <SandboxToolCallContainer
         name={part.toolName}
