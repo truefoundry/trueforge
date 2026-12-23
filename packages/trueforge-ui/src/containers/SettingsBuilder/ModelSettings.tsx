@@ -1,12 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { Button } from '@/atoms/primitives/Button.js';
-import { CatalogLogo } from '@/atoms/primitives/CatalogLogo.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
@@ -32,6 +31,10 @@ import TenantModelSettings from '@/containers/SettingsBuilder/TenantModelSetting
 import { useAutoModelRouting } from '@/containers/SettingsBuilder/useAutoModelRouting.js';
 import { useAutoSelection } from '@/containers/SettingsBuilder/useAutoSelection.js';
 import { useDecisionModelServer } from '@/containers/SettingsBuilder/useDecisionModel.js';
+import {
+  useModelProviderCatalogQuery,
+  useModelProvidersQuery,
+} from '@/containers/SettingsBuilder/useModelProviderQueries.js';
 import { useToasterOptional } from '@/containers/ToasterContainer.js';
 import { Icon } from '@/icons/Icon.js';
 import { useServerQueryClient } from '@/server/queryClient.js';
@@ -73,6 +76,9 @@ function catalogBaseUrl(provider: ModelProviderCatalogEntry): string {
   return '';
 }
 
+const NO_PROVIDERS: ModelProviderBase[] = [];
+const NO_CATALOG: ModelProviderCatalogEntry[] = [];
+
 const ModelSettings = () => {
   const { modelCatalog } = useCatalogServer();
   const server = useOptionalServer();
@@ -106,23 +112,18 @@ const ModelSettings = () => {
   const modelsByFullName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
 
   // TrueFoundry mode is the only deployment whose picker catalog lists gateway accounts.
-  const catalogQuery = useQuery(
-    {
-      queryKey: queryKeys.settings.modelProviderCatalog(),
-      queryFn: () => modelCatalog.getModelProviderCatalog(),
-      enabled: canManageProviders,
-    },
-    queryClient,
-  );
+  const catalogQuery = useModelProviderCatalogQuery({ enabled: canManageProviders });
+  const providersQuery = useModelProvidersQuery({ enabled: canManageProviders });
+  const configured = providersQuery.data ?? NO_PROVIDERS;
+  const catalog = catalogQuery.data ?? NO_CATALOG;
+  const loading = canManageProviders && providersQuery.isPending;
+  const providersReady = providersQuery.isSuccess;
   const trueFoundryMode = catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true;
 
   // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
   const { columns: autoColumns, turnOn } = useAutoSelection({ auto, modelsByFullName, active: showAutoMode });
 
   const [query, setQuery] = useState('');
-  const [configured, setConfigured] = useState<ModelProviderBase[]>([]);
-  const [catalog, setCatalog] = useState<ModelProviderCatalogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -135,44 +136,7 @@ const ModelSettings = () => {
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
-  const modelProviderIconMap = useMemo(() => {
-    return (catalog ?? []).reduce(
-      (acc, entry) => {
-        acc[entry.name] = entry.logo ?? '';
-        return acc;
-      },
-      {} as Record<string, string>,
-    );
-  }, [catalog]);
-
   const normalizedQuery = query.trim().toLowerCase();
-
-  const refresh = useCallback(async () => {
-    if (!canManageProviders) {
-      setConfigured([]);
-      setCatalog([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const [listed, available] = await Promise.all([
-        modelCatalog.listModelProviders(),
-        modelCatalog.getModelProviderCatalog(),
-      ]);
-      setConfigured(listed);
-      setCatalog(available);
-    } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load model providers'));
-    } finally {
-      setLoading(false);
-    }
-  }, [modelCatalog, canManageProviders]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
 
   const configuredTypes = useMemo(() => new Set(configured.map(provider => provider.type)), [configured]);
 
@@ -241,9 +205,11 @@ const ModelSettings = () => {
     setError(null);
     try {
       await fn();
-      await refresh();
       // Tiers and Auto availability depend on the model list, so pull it and the capabilities fresh.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models() }),
+      ]);
       refreshCapabilities?.();
       closeKeyEditor();
     } catch (err) {
@@ -405,7 +371,12 @@ const ModelSettings = () => {
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
   if (canManageProviders && catalogQuery.isPending) {
-    return <p className="py-8 text-center text-sm text-text-secondary">Loading…</p>;
+    return (
+      <>
+        <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
+        <p className="py-8 text-center text-sm text-text-secondary">Loading…</p>
+      </>
+    );
   }
   if (canManageProviders && catalogQuery.isError) {
     return (
@@ -421,6 +392,9 @@ const ModelSettings = () => {
     return <TenantModelSettings auto={auto} showAutoMode={showAutoMode} />;
   }
 
+  const providersLoadError = providersQuery.isError
+    ? getErrorMessage(providersQuery.error, 'Failed to load model providers')
+    : null;
   const canDeleteProvider = modelCatalog.deleteModelProvider != null;
 
   const handleRemoveProvider = (provider: ModelProviderBase) => {
@@ -446,7 +420,6 @@ const ModelSettings = () => {
     return {
       key: provider.id,
       name: provider.name,
-      logo: modelProviderIconMap[provider.name],
       rows: provider.models.map(model =>
         toProviderModelRow({
           provider,
@@ -479,9 +452,9 @@ const ModelSettings = () => {
         <p className="mt-1 text-sm text-text-secondary">Connect providers and choose which models are available.</p>
       ) : null}
 
-      {error ? (
+      {(error ?? providersLoadError) ? (
         <p className="mt-3 rounded-md border border-failure-bg/30 bg-failure-bg/10 px-3 py-2 text-sm text-failure-bg">
-          {error}
+          {error ?? providersLoadError}
         </p>
       ) : null}
 
@@ -511,7 +484,7 @@ const ModelSettings = () => {
             <div className="flex flex-col gap-2">
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
 
-              {!loading && matchingConfigured.length > 0 ? (
+              {providersReady && matchingConfigured.length > 0 ? (
                 <section aria-labelledby="configured-providers-heading">
                   <div
                     id="configured-providers-heading"
@@ -531,7 +504,7 @@ const ModelSettings = () => {
                 </section>
               ) : null}
 
-              {!loading && matchingAvailable.length > 0 ? (
+              {providersReady && matchingAvailable.length > 0 ? (
                 <section aria-labelledby="available-providers-heading" className="mt-2">
                   <div
                     id="available-providers-heading"
@@ -542,7 +515,6 @@ const ModelSettings = () => {
 
                   <div className="overflow-hidden rounded-xl border border-border bg-card-bg">
                     {matchingAvailable.map(provider => {
-                      const logoSrc = modelProviderIconMap[provider.name];
                       return (
                         <article key={provider.type} className="border-b border-border p-3 last:border-b-0">
                           <header className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -551,11 +523,7 @@ const ModelSettings = () => {
                                 className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
                                 aria-hidden
                               >
-                                {logoSrc ? (
-                                  <CatalogLogo src={logoSrc} alt={provider.name} className="size-4.5" />
-                                ) : (
-                                  <Icon name="cpu" className="size-4.5" />
-                                )}
+                                <Icon name="cpu" className="size-4.5" />
                               </span>
                               <div className="min-w-0 flex-1 overflow-hidden">
                                 <h5 className="truncate text-base font-medium text-text-primary">{provider.name}</h5>
@@ -584,7 +552,7 @@ const ModelSettings = () => {
                 </section>
               ) : null}
 
-              {!loading && matchingConfigured.length === 0 && matchingAvailable.length === 0 ? (
+              {providersReady && matchingConfigured.length === 0 && matchingAvailable.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border p-8 text-center text-sm text-text-secondary">
                   {normalizedQuery ? `No providers match “${query.trim()}”.` : 'No model providers yet.'}
                 </div>
