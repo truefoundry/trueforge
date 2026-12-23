@@ -13,7 +13,7 @@ import {
   type SessionsRouterDeps,
 } from '../../../src/apis/sessions';
 import { createTurnsRouter } from '../../../src/apis/turns';
-import { sessionAttachmentsPrefix } from '../../../src/attachments/attachmentPath';
+import { attachmentObjectKey, sessionAttachmentsPrefix } from '../../../src/attachments/attachmentPath';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import configuration from '../../../src/config';
@@ -100,7 +100,6 @@ describe('sessions HTTP agent binding', () => {
   let resolveMcpServerStore: jest.Mock;
   let resolveSkillStore: jest.Mock;
   let deleteAttachmentObjects: jest.Mock;
-
   beforeEach(async () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
@@ -142,7 +141,7 @@ describe('sessions HTTP agent binding', () => {
     const objectStore: IObjectStore = {
       headObject: () => Promise.resolve(undefined),
       presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
-      presignGet: () => Promise.resolve({ url: 'https://example.test/get', object: undefined }),
+      presignGet: ({ relative_path }) => Promise.resolve({ url: relative_path, object: undefined }),
       listObjects: () => Promise.resolve([]),
       deleteObjects: deleteAttachmentObjects,
     };
@@ -247,6 +246,26 @@ describe('sessions HTTP agent binding', () => {
     await expect(
       sessionStore.getSession({ tenant_id: 'default', session_id: 'cleanup-session' }),
     ).resolves.toBeUndefined();
+  });
+
+  it('maps attachment ids of any file type to presigned URLs', async () => {
+    const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
+    const { data: session } = GetSessionResponseSchema.parse(await created.json());
+
+    const path = `/${session.id}/attachments/content?attachment_ids=`;
+    const key = { tenant_id: 'default', session_id: session.id };
+
+    const response = await app.request(`${path}photo.png,report.pdf`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      data: {
+        'photo.png': attachmentObjectKey({ ...key, attachment_id: 'photo.png' }),
+        'report.pdf': attachmentObjectKey({ ...key, attachment_id: 'report.pdf' }),
+      },
+    });
+    for (const ids of ['photo.png,bad%5Cid', '', Array(51).fill('att').join(',')]) {
+      expect((await app.request(`${path}${ids}`)).status).toBe(400);
+    }
   });
 
   it('creates a session from an inline AgentSpec', async () => {
@@ -652,6 +671,7 @@ describe('sessions HTTP agent binding', () => {
       ['/other-user-session/cancel', { method: 'POST' }],
       ['/other-user-session/events', undefined],
       ['/other-user-session/artifacts', undefined],
+      ['/other-user-session/attachments/content?attachment_ids=att-1', undefined],
       [
         '/other-user-session/turns/any-turn/events',
         jsonInit('POST', {

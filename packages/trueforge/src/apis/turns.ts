@@ -114,7 +114,6 @@ import type { ResolveObjectStore } from '../resolvers';
 import {
   createAndExecuteTurnRoute,
   downloadSandboxFileRoute,
-  getAttachmentUrlsRoute,
   getTurnRoute,
   listTurnEventsRoute,
   listTurnsRoute,
@@ -2264,45 +2263,6 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
     return c.json({ data: toWireTurn(turn) }, 200);
   };
 
-  const getAttachmentUrlsHandler: RouteHandler<typeof getAttachmentUrlsRoute> = async c => {
-    const { session_id: sessionId } = c.req.valid('param');
-    const { attachment_ids: attachmentIds } = c.req.valid('query');
-    const requestContext = deps.resolveRequestContext(c);
-    const session = await deps.sessions.get({
-      tenant_id: requestContext.tenant_id,
-      session_id: sessionId,
-    });
-    if (!session) {
-      return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
-    }
-    const allowed = await canReadSession({
-      session_id: session.record.session_id,
-      accessControlStore: deps.accessControlStore,
-      store: deps.resolveAgentStore(requestContext),
-      context: requestContext,
-      authorizer: deps.authorizer,
-      agent_id: session.record.agent.type === 'reference' ? session.record.agent.id : undefined,
-      created_by_subject_id: session.record.created_by_subject.subject_id,
-    });
-    if (!allowed) {
-      return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
-    }
-
-    const objectStore = deps.resolveObjectStore?.(requestContext.tenant_id);
-    if (objectStore === undefined) {
-      return c.json({ error: { message: 'Object store is not configured.' } }, 404);
-    }
-    const resolver = new SessionAttachmentResolver({
-      objectStore,
-      tenant_id: requestContext.tenant_id,
-      session_id: sessionId,
-    });
-    const entries = await Promise.all(
-      attachmentIds.map(async id => [id, await resolver.getDownloadUrl({ attachment_id: id })] as const),
-    );
-    return c.json({ data: Object.fromEntries(entries) }, 200);
-  };
-
   const downloadSandboxFileHandler: RouteHandler<typeof downloadSandboxFileRoute> = async c => {
     const { session_id: sessionId, turn_id: turnId } = c.req.valid('param');
     const { path } = c.req.valid('query');
@@ -2790,7 +2750,6 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
   router.openapi(createAndExecuteTurnRoute, createAndExecuteTurnHandler);
   router.openapi(listTurnsRoute, listTurnsHandler);
   router.openapi(getTurnRoute, getTurnHandler);
-  router.openapi(getAttachmentUrlsRoute, getAttachmentUrlsHandler);
   router.openapi(downloadSandboxFileRoute, downloadSandboxFileHandler);
   router.openapi(listTurnEventsRoute, listTurnEventsHandler);
   router.openapi(postTurnEventsRoute, postTurnEventsHandler);

@@ -339,10 +339,6 @@ describe('turns', () => {
       expect(getResponse.status).toBe(403);
       expect(await getResponse.json()).toEqual(forbiddenAccess);
 
-      const attachmentResponse = await app.request('/s1/attachments/content?attachment_ids=att-1');
-      expect(attachmentResponse.status).toBe(403);
-      expect(await attachmentResponse.json()).toEqual(forbiddenAccess);
-
       const eventsResponse = await app.request('/s1/turns/any-turn/events');
       expect(eventsResponse.status).toBe(403);
       expect(await eventsResponse.json()).toEqual(forbiddenAccess);
@@ -373,83 +369,6 @@ describe('turns', () => {
       );
       expect(downloadResponse.status).toBe(403);
       expect(await downloadResponse.json()).toEqual(forbiddenAccess);
-    });
-
-    it('maps attachment ids of any file type to presigned URLs', async () => {
-      const db = createSqliteDb(':memory:');
-      await migrateSqliteToLatest(db);
-      const sessionStore = new SqliteSessionStore(db);
-      const sessions = new Sessions({ sessionStore });
-      await sessionStore.createSession({
-        tenant_id: 'default',
-        session_id: 's1',
-        created_by_subject: {
-          subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
-          subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
-          subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
-        },
-        agent: {
-          type: 'inline',
-          spec: AgentSpecSchema.parse({ model: { type: 'fixed', name: 'test-provider/test-model' } }),
-        },
-        custom: null,
-        metadata: {},
-        external_id: null,
-        source: null,
-      });
-
-      const presignGet = jest.fn(({ relative_path }: { relative_path: string }) =>
-        Promise.resolve({ url: `https://example.test/${relative_path}`, object: undefined }),
-      );
-      const objectStore: IObjectStore = {
-        headObject: () => Promise.resolve(undefined),
-        presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
-        presignGet,
-        listObjects: () => Promise.resolve([]),
-        deleteObjects: () => Promise.resolve(),
-      };
-      const tokenStore = new SqliteOAuthTokenStore(db);
-      const app = new OpenAPIHono();
-      app.route(
-        '/',
-        createTurnsRouter({
-          resolveModelRouting: noModelRouting,
-          activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
-          authorizer: new TrueForgeAuthorizer(),
-          eventSubscriptions: new EventSubscriptionRegistry(undefined),
-          logger: createLogger({ silent: true }),
-          requestReplyRouter: new RequestReplyRouter(),
-          resolveAgentStore: () => new SqliteAgentStore(db),
-          resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
-          resolveTurnExecutionStores: () => Promise.resolve(turnExecutionStores(db, tokenStore)),
-          resolveObjectStore: () => objectStore,
-          sandboxEnvironmentStore: new SqliteSandboxEnvironmentStore(db),
-          sandboxProviderStore: new SqliteSandboxProviderStore(db),
-          sessions,
-          channelStore: new SqliteChannelStore(db),
-          sessionStore,
-          accessControlStore: new SqliteAccessControlStore(db),
-        }),
-      );
-
-      const response = await app.request('/s1/attachments/content?attachment_ids=photo.png,report.pdf');
-
-      expect(response.status).toBe(200);
-      const key = { tenant_id: 'default', session_id: 's1' };
-      expect(await response.json()).toEqual({
-        data: {
-          'photo.png': `https://example.test/${attachmentObjectKey({ ...key, attachment_id: 'photo.png' })}`,
-          'report.pdf': `https://example.test/${attachmentObjectKey({ ...key, attachment_id: 'report.pdf' })}`,
-        },
-      });
-
-      presignGet.mockClear();
-      const tooManyIds = Array.from({ length: 51 }, (_, index) => `att-${String(index)}`).join(',');
-      for (const ids of ['photo.png,bad%5Cid', '', tooManyIds]) {
-        const invalidResponse = await app.request(`/s1/attachments/content?attachment_ids=${ids}`);
-        expect(invalidResponse.status).toBe(400);
-      }
-      expect(presignGet).not.toHaveBeenCalled();
     });
 
     it('lets an agent manager use read routes but keeps create-turn and sandbox download creator-only', async () => {

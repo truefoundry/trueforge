@@ -30,6 +30,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { sessionAttachmentsPrefix } from '../attachments/attachmentPath';
+import { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext, type ResolveRequestContext } from '../auth/identity';
 import configuration from '../config';
@@ -52,6 +53,7 @@ import {
   cancelSessionRoute,
   createSessionRoute,
   deleteSessionRoute,
+  getAttachmentUrlsRoute,
   getOrCreateSessionByExternalIdRoute,
   getSessionRoute,
   listSessionArtifactsRoute,
@@ -806,6 +808,45 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     return c.json({ data: artifacts.map(toWireArtifact) }, 200);
   };
 
+  const getAttachmentUrlsHandler: RouteHandler<typeof getAttachmentUrlsRoute> = async c => {
+    const { session_id: sessionId } = c.req.valid('param');
+    const { attachment_ids: attachmentIds } = c.req.valid('query');
+    const requestContext = deps.resolveRequestContext(c);
+    const session = await deps.sessions.get({
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    if (!session) {
+      return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
+    }
+    const allowed = await canReadSession({
+      session_id: session.record.session_id,
+      accessControlStore: deps.accessControlStore,
+      store: deps.resolveAgentStore(c),
+      context: requestContext,
+      authorizer: deps.authorizer,
+      agent_id: session.record.agent.type === 'reference' ? session.record.agent.id : undefined,
+      created_by_subject_id: session.record.created_by_subject.subject_id,
+    });
+    if (!allowed) {
+      return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
+    }
+
+    const objectStore = deps.resolveObjectStore?.(requestContext.tenant_id);
+    if (objectStore === undefined) {
+      return c.json({ error: { message: 'Object store is not configured.' } }, 404);
+    }
+    const resolver = new SessionAttachmentResolver({
+      objectStore,
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    const entries = await Promise.all(
+      attachmentIds.map(async id => [id, await resolver.getDownloadUrl({ attachment_id: id })] as const),
+    );
+    return c.json({ data: Object.fromEntries(entries) }, 200);
+  };
+
   const listSessionGrantsHandler: RouteHandler<typeof listSessionGrantsRoute> = async c => {
     const { session_id: sessionId } = c.req.valid('param');
     const { requestContext } = await requireOwnedSession(deps, { c, session_id: sessionId });
@@ -871,6 +912,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
   router.openapi(cancelSessionRoute, cancelSessionHandler);
   router.openapi(listSessionEventsRoute, listSessionEventsHandler);
   router.openapi(listSessionArtifactsRoute, listSessionArtifactsHandler);
+  router.openapi(getAttachmentUrlsRoute, getAttachmentUrlsHandler);
   router.openapi(listSessionGrantsRoute, listSessionGrantsHandler);
   router.openapi(updateSessionGrantsRoute, updateSessionGrantsHandler);
   deps.requestReplyRouter.registerRoute(SESSIONS_CANCEL_PATH, cancelSessionTurnPeerHandler(deps.activeTurns));

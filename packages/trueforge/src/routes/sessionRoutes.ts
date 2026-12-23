@@ -17,7 +17,13 @@ import {
   UpdateSessionRequestSchema,
 } from '../schemas/session';
 import { ListSessionGrantsResponseSchema, UpdateSessionGrantsRequestSchema } from '../schemas/sessionGrant';
-import { CancelSessionRequestSchema, CancelSessionResponseSchema } from '../schemas/turn';
+import {
+  CancelSessionRequestSchema,
+  CancelSessionResponseSchema,
+  GetAttachmentUrlsRequestQuerySchema,
+  GetAttachmentUrlsResponseSchema,
+  ObjectKeySegmentSchema,
+} from '../schemas/turn';
 import { TOKEN_PAGINATION } from './fernExtensions';
 import { OpenApiTag } from './openapiTags';
 
@@ -319,6 +325,39 @@ export const listSessionArtifactsRoute = createRoute({
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Session not found.',
+    },
+  },
+});
+
+export const getAttachmentUrlsRoute = createRoute({
+  method: 'get',
+  path: '/{session_id}/attachments/content',
+  tags: [OpenApiTag.AGENT_SESSIONS],
+  summary: 'Get attachment download URLs',
+  description:
+    'Get short-lived download URLs for attachments in a readable session. Ids are not checked for existence; the URL of a missing attachment returns 404.',
+  'x-fern-sdk-group-name': ['sessions'],
+  'x-fern-sdk-method-name': 'get_attachment_urls',
+  request: {
+    params: SessionIdParamsSchema.extend({ session_id: ObjectKeySegmentSchema.describe('Session identifier.') }),
+    query: GetAttachmentUrlsRequestQuerySchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: GetAttachmentUrlsResponseSchema } },
+      description: 'Download URLs keyed by attachment id.',
+    },
+    400: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session or attachment identifiers are invalid.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller cannot read this session.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session not found, or no object store is configured.',
     },
   },
 });
