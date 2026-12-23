@@ -269,17 +269,24 @@ export function InlineFilePreviewCard({
     return (
       <article
         data-slot="aui_inline-file-preview"
-        className="flex w-full max-w-100 items-center justify-between gap-3 rounded-xl border border-border bg-card-bg p-3"
+        className={cn(
+          'flex w-full max-w-100 items-center justify-between gap-3 rounded-xl border bg-card-bg p-3',
+          enlarged ? 'border-primary-button-bg' : 'border-border',
+        )}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-bg text-text-secondary">
-            <Icon name="file" size={16} />
-          </span>
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm text-text-primary">{name}</span>
-            {typeLabel != null ? <span className="text-xs text-text-secondary">{typeLabel}</span> : null}
-          </div>
-        </div>
+        {onEnlarge != null ? (
+          <button
+            type="button"
+            onClick={onEnlarge}
+            aria-pressed={enlarged}
+            aria-label={`Enlarge preview of ${name}`}
+            className="min-w-0 flex-1 cursor-pointer text-left"
+          >
+            {fileSummary}
+          </button>
+        ) : (
+          <div className="min-w-0 flex-1">{fileSummary}</div>
+        )}
         <div className="flex shrink-0 items-center gap-1">
           {showArtifactBadge ? (
             <Badge variant="secondary" shape="pill" size="sm" className="text-primary-button-bg">
