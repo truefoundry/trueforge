@@ -300,6 +300,7 @@ export type {
 export { absolutizeRelativeExecEnv } from './sandbox/provider/execEnv';
 export { ensureExecSuccess, shellEscape } from './sandbox/provider/Provider';
 export type {
+  CreateSandboxOptions,
   ExecErrorResult,
   ExecResult,
   ExecSuccessResult,
