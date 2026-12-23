@@ -110,7 +110,7 @@ const ModelSettings = () => {
     queryClient,
   );
   const modelsLoading = autoActive && modelsQuery.isPending;
-  const models = useMemo(() => modelsQuery.data ?? [], [modelsQuery.data]);
+  const models = useMemo(() => (autoActive ? (modelsQuery.data ?? []) : []), [autoActive, modelsQuery.data]);
   const modelsByFullName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
 
   // TrueFoundry mode is the only deployment whose picker catalog lists gateway accounts.

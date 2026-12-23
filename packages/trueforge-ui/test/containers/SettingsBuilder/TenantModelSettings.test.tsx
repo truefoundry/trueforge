@@ -183,7 +183,9 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
     (await autoSwitch()).click();
 
-    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled();
+    // The rows stay visible while the listing loads; their switches enable once the tiers arrive.
+    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
     expect(screen.getByRole('switch', { name: 'Use other/mini in Auto' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull();
 

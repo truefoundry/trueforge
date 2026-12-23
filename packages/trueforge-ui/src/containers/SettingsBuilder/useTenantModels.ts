@@ -243,7 +243,7 @@ export function useTenantModels({
     ? getErrorMessage(providersQuery.error, 'Failed to load the model settings')
     : catalogQuery.isError
       ? getErrorMessage(catalogQuery.error, 'Failed to load models')
-      : modelsQuery.isError
+      : withModels && modelsQuery.isError
         ? getErrorMessage(modelsQuery.error, 'Failed to load models')
         : null;
 
@@ -255,9 +255,9 @@ export function useTenantModels({
     providers: tenantProviders ?? (providersQuery.isSuccess ? NO_PROVIDERS : undefined),
     accounts,
     selectedNames,
-    models: modelsQuery.data ?? NO_MODELS,
+    models: withModels ? (modelsQuery.data ?? NO_MODELS) : NO_MODELS,
     modelsReady: !withModels || modelsQuery.isSuccess,
-    loading: enabled && (providersQuery.isPending || catalogQuery.isPending || (withModels && modelsQuery.isPending)),
+    loading: enabled && (providersQuery.isPending || catalogQuery.isPending),
     loadError,
     saving: saveMutation.isPending,
     saveSelection,
