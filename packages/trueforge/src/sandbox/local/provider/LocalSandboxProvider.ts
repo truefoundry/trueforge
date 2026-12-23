@@ -3,6 +3,7 @@
  */
 import type {
   CodeModeTransport,
+  CreateSandboxOptions,
   ExecResult,
   SandboxExecParams,
   SandboxProvider,
@@ -17,12 +18,11 @@ import {
   shellEscape,
   validateNoPathTraversal,
 } from '@truefoundry/trueforge-core/core';
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { promisify } from 'node:util';
 import type { Logger } from 'winston';
 import { newId } from '../../../utils/id';
 import {
@@ -49,8 +49,6 @@ import {
   type SupervisorSessionParams,
 } from '../core/hostRun.js';
 import { XferFileInfoSchema, type XferFileInfo } from '../schemas/xferFileInfo.js';
-
-const execFileAsync = promisify(execFile);
 
 const DEFAULT_EXEC_TIMEOUT_SECONDS = 120;
 const DEFAULT_FILE_MAX_BYTES = 10 * 1024 * 1024;
@@ -516,6 +514,92 @@ export class LocalSandboxProvider implements SandboxProvider {
   }
 
   /**
+   * Host process tracked on `run` so stop() can kill it (unlike promisified execFile).
+   * Uses a process group on Unix so helpers spawned by the command are covered too.
+   */
+  private runHostProcess(params: {
+    file: string;
+    args: readonly string[];
+    timeoutMs: number;
+    run: LiveExec;
+  }): Promise<void> {
+    if (params.run.stopped) {
+      return Promise.reject(new Error('Sandbox was stopped before the command started'));
+    }
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timedOut = false;
+      let stdout = '';
+      let stderr = '';
+
+      const child = spawn(params.file, [...params.args], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32',
+      });
+
+      const settle = (error?: Error): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        if (child.pid !== undefined && params.run.pid === child.pid) {
+          params.run.pid = undefined;
+        }
+        if (error !== undefined) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      };
+
+      if (child.pid !== undefined) {
+        params.run.pid = child.pid;
+        if (params.run.stopped) {
+          killExecPid(child.pid);
+        }
+      }
+
+      const timer = setTimeout(() => {
+        timedOut = true;
+        if (child.pid !== undefined) {
+          killExecPid(child.pid);
+        }
+      }, params.timeoutMs);
+
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString('utf8');
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString('utf8');
+      });
+      child.on('error', error => {
+        settle(error);
+      });
+      child.on('close', (code, signal) => {
+        if (params.run.stopped) {
+          settle(new Error('Sandbox was stopped before the command started'));
+          return;
+        }
+        if (timedOut) {
+          settle(new Error(`Host process timed out after ${String(params.timeoutMs)}ms`));
+          return;
+        }
+        if (code !== 0) {
+          const err = new Error(
+            `Host process exited with code ${String(code)}${signal === null ? '' : ` signal ${signal}`}`,
+          );
+          Object.assign(err, { stdout, stderr });
+          settle(err);
+          return;
+        }
+        settle();
+      });
+    });
+  }
+
+  /**
    * Host `python -m venv` (stdlib only), then sandboxed pip for pydantic.
    * Idempotent: skip create when `.venv/bin/python` exists; skip pip when import works.
    */
@@ -524,7 +608,12 @@ export class LocalSandboxProvider implements SandboxProvider {
     const venvPython = join(venvDir, 'bin', 'python');
     if (!existsSync(venvPython)) {
       try {
-        await execFileAsync(this.support.python, ['-m', 'venv', venvDir], { timeout: VENV_CREATE_TIMEOUT_MS });
+        await this.runHostProcess({
+          file: this.support.python,
+          args: ['-m', 'venv', venvDir],
+          timeoutMs: VENV_CREATE_TIMEOUT_MS,
+          run,
+        });
       } catch (error) {
         throw new Error(`Failed to create sandbox ${SANDBOX_VENV_DIR}: ${execFileErrorDetail(error)}`, {
           cause: error,
@@ -659,9 +748,11 @@ export class LocalSandboxProvider implements SandboxProvider {
     return XferFileInfoSchema.parse(JSON.parse(result.stdoutText.trim()));
   }
 
-  async createSandbox(): Promise<{ sandboxId: string }> {
+  async createSandbox(_environment?: undefined, options?: CreateSandboxOptions): Promise<{ sandboxId: string }> {
     await this.ensureSrt();
     const sandboxId = await createSandbox(join(this.sandboxRootPathParent, newId()));
+    // Publish id before venv/setup so Sandbox.stop() can kill in-flight host work.
+    options?.onAllocated?.(sandboxId);
     this.logger.info('LocalSandboxProvider created sandbox', {
       sandboxId,
       shell: this.support.shell,

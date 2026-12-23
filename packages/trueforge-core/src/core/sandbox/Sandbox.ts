@@ -272,6 +272,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private readonly environment: TEnvironment | undefined;
   private readonly existingSandboxId?: string | undefined;
   private existingSandboxInfo: SandboxInfo | undefined;
+  /**
+   * Raw id published by createSandbox's onAllocated before create finishes. stop() uses this when
+   * existingSandboxInfo is not set yet so in-flight init (venv, uploads) can still be killed.
+   */
+  private pendingSandboxInfo: SandboxInfo | undefined;
   // Set by stop(): this handle is done, so nothing may start work on the sandbox afterwards.
   private stopped = false;
   // Cached promise to prevent concurrent sub-agents from creating duplicate sandboxes.
@@ -613,6 +618,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
 
   private clearExistingSandbox(): void {
     this.existingSandboxInfo = undefined;
+    this.pendingSandboxInfo = undefined;
     this.sandboxCreationPromise = undefined;
     this.sandboxInitPromise = undefined;
     this.mcpClientInstall = undefined;
@@ -627,20 +633,32 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       return { sandboxInfo: this.existingSandboxInfo, sandboxCreated: undefined };
     }
     // Provider returns a raw id; persist the fancy `v1:type:raw` session id.
+    // onAllocated publishes the id before create finishes setup so stop() can reach in-flight init.
     this.sandboxCreationPromise ??= this.provider
-      .createSandbox(this.environment)
+      .createSandbox(this.environment, {
+        onAllocated: (rawId: string) => {
+          this.pendingSandboxInfo = {
+            sandbox_id: formatSandboxId({ providerType: this.provider.type, rawId }),
+          };
+          if (this.stopped) {
+            void this.provider.stop?.(rawId);
+          }
+        },
+      })
       .then(({ sandboxId }) => ({
         sandbox_id: formatSandboxId({ providerType: this.provider.type, rawId: sandboxId }),
       }))
       .catch((e: unknown) => {
         this.sandboxCreationPromise = undefined;
+        this.pendingSandboxInfo = undefined;
         throw e;
       });
 
     const sandboxInfo = await this.sandboxCreationPromise;
+    this.pendingSandboxInfo = undefined;
     if (this.stopped) {
-      // stop() ran before this sandbox's id was known, so it could not reach it. Stop it here,
-      // so a cancel does not wait on the creation and the new sandbox does not keep running.
+      // stop() ran before this sandbox's id was known, or only marked pending; stop again here so
+      // a cancel does not leave a sandbox that finished create after the first stop attempt.
       await this.stopCreatedSandbox(sandboxInfo);
       this.assertNotStopped();
     }
@@ -1205,10 +1223,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
    */
   async stop(): Promise<void> {
     this.stopped = true;
-    if (this.existingSandboxInfo === undefined) {
+    const info = this.existingSandboxInfo ?? this.pendingSandboxInfo;
+    if (info === undefined) {
       return;
     }
-    await this.provider.stop?.(this.providerSandboxId(this.existingSandboxInfo.sandbox_id));
+    await this.provider.stop?.(this.providerSandboxId(info.sandbox_id));
   }
 
   private async stopCreatedSandbox(sandboxInfo: SandboxInfo): Promise<void> {

@@ -21,14 +21,29 @@ import {
 
 type LlmStream = AsyncGenerator<ExtendedChatCompletionChunk, RawAssistantMessageWithUsage, unknown>;
 
-function makeSandbox(existingSandboxId: string | null = 'sb-1', createGate: Promise<void> = Promise.resolve()) {
+function makeSandbox(
+  existingSandboxId: string | null = 'sb-1',
+  createGate: Promise<void> = Promise.resolve(),
+  options?: {
+    afterAllocated?: () => void;
+    finishCreate?: Promise<void>;
+  },
+) {
   const stop = jest.fn<Promise<void>, [string]>(() => Promise.resolve());
   const unsupported = () => Promise.reject(new Error('unsupported'));
   const provider: SandboxProvider = {
     type: 'test',
     envSupported: false,
     defaultExecTimeoutSeconds: 30,
-    createSandbox: () => createGate.then(() => ({ sandboxId: 'sb-1' })),
+    createSandbox: (_environment, createOptions) =>
+      createGate.then(async () => {
+        createOptions?.onAllocated?.('sb-1');
+        options?.afterAllocated?.();
+        if (options?.finishCreate !== undefined) {
+          await options.finishCreate;
+        }
+        return { sandboxId: 'sb-1' };
+      }),
     stop,
     createSecret: unsupported,
     updateSecret: unsupported,
@@ -210,6 +225,29 @@ describe('a stopped sandbox handle', () => {
     await refused;
 
     expect(stop).toHaveBeenCalledWith('sb-1');
+  });
+
+  it('stops a sandbox as soon as create publishes its id, before create finishes', async () => {
+    const created = gate();
+    const finishCreate = gate();
+    const allocated = gate();
+    const { sandbox, stop } = makeSandbox(null, created.opened, {
+      afterAllocated: () => {
+        allocated.open();
+      },
+      finishCreate: finishCreate.opened,
+    });
+
+    const work = sandbox.getToolResultDumpDir();
+    const refused = expect(work).rejects.toThrow('Sandbox was stopped');
+    created.open();
+    await allocated.opened;
+
+    await sandbox.stop();
+    expect(stop).toHaveBeenCalledWith('sb-1');
+
+    finishCreate.open();
+    await refused;
   });
 
   it('refuses work that already passed readiness when stop lands during the provider call', async () => {
