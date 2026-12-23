@@ -55,7 +55,6 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
   const signingSecretField = useId();
   const botTokenField = useId();
   const continuesField = useId();
-  const selfSubscribeField = useId();
   const webhookField = useId();
   const [copied, setCopied] = useState(false);
   const [manifestCopied, setManifestCopied] = useState(false);
