@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { ArtifactFilesMetadata } from '../../artifacts/artifactFilesMetadata';
 import { ArtifactNameSchema } from '../../artifacts/artifactName';
 import { artifactFilesPrefix } from '../../artifacts/artifactPath';
-import type { IArtifactsProvider } from '../../artifacts/ArtifactsProvider';
+import { type IArtifactsProvider, OBJECT_STORE_ERROR } from '../../artifacts/ArtifactsProvider';
 import { checkArtifactPush } from '../../artifacts/pushChecks';
 import { MAX_ATTACHED_ARTIFACTS } from '../../events/schema';
 import type { InstructionBuilder } from '../../InstructionBuilder';
@@ -147,6 +147,13 @@ function failedTransfers(files: ArtifactTransferFileResult[]): string {
     .join('; ');
 }
 
+/** Log text without file names. A presigned URL answering 403 or 404 is an object store failure, not a sandbox one. */
+function transferLogError(files: ArtifactTransferFileResult[]): string {
+  const reasons = new Set(files.flatMap(f => f.error ?? []));
+  const rejected = files.some(f => f.status === 403 || f.status === 404);
+  return `${rejected ? OBJECT_STORE_ERROR : 'Sandbox transfer error'}: ${[...reasons].join('; ')}`;
+}
+
 function sandboxOnError(error: unknown, metadata: SandboxMetadata): SandboxMetadata {
   return (
     metadata ??
@@ -262,6 +269,7 @@ class ArtifactTools extends LocalToolMCP {
         request: { base_path: check.base_path, files },
       });
       if (!uploaded.result.success) {
+        logger.error('push_artifact failed', { error: transferLogError(uploaded.result.files) });
         return failure(`Upload failed: ${failedTransfers(uploaded.result.files)}`, metadata);
       }
 
@@ -278,6 +286,7 @@ class ArtifactTools extends LocalToolMCP {
         ...(stored.size > check.files.length ? ['unexpected objects'] : []),
       ];
       if (mismatched.length > 0) {
+        logger.error('push_artifact failed', { error: `${OBJECT_STORE_ERROR}: upload verification failed` });
         return failure(`Upload verification failed: ${mismatched.join(', ')}`, metadata);
       }
 
@@ -329,6 +338,7 @@ class ArtifactTools extends LocalToolMCP {
         o.is_dir ? [] : [o.relative_path],
       );
       if (keys.length === 0) {
+        logger.error('pull_artifact failed', { error: `${OBJECT_STORE_ERROR}: no files found` });
         return failure(`No files found for artifact: ${input.artifact_id}`, undefined);
       }
       const files = await Promise.all(
@@ -344,6 +354,7 @@ class ArtifactTools extends LocalToolMCP {
       });
       metadata = { sandboxInfo: downloaded.sandboxInfo, sandboxCreated: downloaded.sandboxCreated };
       if (!downloaded.result.success) {
+        logger.error('pull_artifact failed', { error: transferLogError(downloaded.result.files) });
         return failure(`Download failed: ${failedTransfers(downloaded.result.files)}`, metadata);
       }
       return toolResultResponse({
