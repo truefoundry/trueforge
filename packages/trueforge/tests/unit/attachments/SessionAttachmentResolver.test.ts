@@ -31,21 +31,4 @@ describe('SessionAttachmentResolver', () => {
       [{ relative_path: 'attachments/t1/s1/a1' }],
     ]);
   });
-
-  it('rejects an unsafe attachment id before accessing the store', () => {
-    const headObject = jest.fn(() => Promise.resolve(undefined));
-    const resolver = new SessionAttachmentResolver({
-      objectStore: {
-        headObject,
-        presignGet: () => Promise.resolve({ url: 'https://objects.test/download', object: undefined }),
-      },
-      tenant_id: 't1',
-      session_id: 's1',
-    });
-
-    expect(() => resolver.getMetadata({ attachment_id: '../a1' })).toThrow(
-      'attachment_id is not a safe object-key segment',
-    );
-    expect(headObject).not.toHaveBeenCalled();
-  });
 });

@@ -3617,7 +3617,7 @@ client.sessions.list_artifacts(
 <dl>
 <dd>
 
-List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.
+Get short-lived download URLs for attachments in a session.
 </dd>
 </dl>
 </dd>

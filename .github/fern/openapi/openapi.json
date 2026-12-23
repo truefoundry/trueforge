@@ -13075,7 +13075,7 @@
     },
     "/api/v1/sessions/{session_id}/attachments": {
       "get": {
-        "description": "List the requested attachments of a readable session with short-lived download URLs, in the requested order. Ids are not checked for existence; the URL of a missing attachment returns 404.",
+        "description": "Get short-lived download URLs for attachments in a session.",
         "parameters": [
           {
             "description": "Session identifier.",
@@ -13138,7 +13138,7 @@
                 }
               }
             },
-            "description": "Session not found, or no object store is configured."
+            "description": "Session or attachment not found."
           }
         },
         "summary": "List session attachments",
