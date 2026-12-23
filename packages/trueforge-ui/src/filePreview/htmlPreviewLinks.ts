@@ -1,5 +1,3 @@
-import { openExternalHttpUrl } from '../atoms/externalUrlTrust.js';
-
 /**
  * The preview cannot open tabs, so a clicked link is sent to the app instead of being followed.
  * Listens in the capture phase so the page's own handlers cannot swallow the click first.
@@ -28,13 +26,21 @@ export function withPreviewLinkHandler(html: string): string {
   return `<!doctype html>${linkScript(window.location.origin)}${html}`;
 }
 
-/** The sender is untrusted HTML: accept only this frame, and open only web and email links. */
-export function openPreviewLink({ event, frame }: { event: MessageEvent; frame: Window | null }): void {
+/** The sender is untrusted HTML: accept only this frame, and open only web and email links. Web links go through `openWebLink`, which asks first. */
+export function openPreviewLink({
+  event,
+  frame,
+  openWebLink,
+}: {
+  event: MessageEvent;
+  frame: Window | null;
+  openWebLink: (url: string) => void;
+}): void {
   if (frame === null || event.source !== frame) return;
   const data: unknown = event.data;
   if (typeof data !== 'object' || data === null || !('previewLink' in data)) return;
   const href = data.previewLink;
   if (typeof href !== 'string') return;
-  if (/^(https?:)?\/\//i.test(href)) openExternalHttpUrl(href);
+  if (/^(https?:)?\/\//i.test(href)) openWebLink(href);
   else if (/^mailto:/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
 }

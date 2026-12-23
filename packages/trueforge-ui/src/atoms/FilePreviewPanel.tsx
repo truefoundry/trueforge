@@ -17,6 +17,7 @@ import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '.
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
+import { ExternalUrlConfirmProvider, useOpenExternalLink } from './externalUrlConfirm.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
@@ -54,15 +55,24 @@ export type FilePreviewPanelProps = {
 };
 
 function HtmlPreviewFrame({ name, html }: { name: string; html: string }) {
+  return (
+    <ExternalUrlConfirmProvider>
+      <HtmlPreviewIframe name={name} html={html} />
+    </ExternalUrlConfirmProvider>
+  );
+}
+
+function HtmlPreviewIframe({ name, html }: { name: string; html: string }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const openWebLink = useOpenExternalLink();
 
   // A link clicked inside the sandboxed page arrives here as a message, because only the app can open a tab.
   useEffect(() => {
     const handleMessage = (event: MessageEvent) =>
-      openPreviewLink({ event, frame: frameRef.current?.contentWindow ?? null });
+      openPreviewLink({ event, frame: frameRef.current?.contentWindow ?? null, openWebLink });
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [openWebLink]);
 
   return (
     <iframe

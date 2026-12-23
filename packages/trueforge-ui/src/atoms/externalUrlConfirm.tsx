@@ -38,6 +38,22 @@ function useExternalUrlConfirm(): ExternalUrlConfirmContextValue {
   return value;
 }
 
+/** Opens a web link after the same trust check and confirmation that chat links use. */
+export function useOpenExternalLink(): (url: string) => void {
+  const { requestLinkConfirm } = useExternalUrlConfirm();
+  return useCallback(
+    (url: string) => {
+      const host = getHostname(url);
+      if (host != null && isTrustedHost({ kind: 'links', host })) {
+        openExternalHttpUrl(url);
+        return;
+      }
+      requestLinkConfirm(url);
+    },
+    [requestLinkConfirm],
+  );
+}
+
 /**
  * True for javascript:/data:/vbscript: hrefs (and unparseable ones). Those skip the
  * external-link confirm path, so we block activation instead of letting the browser run them.
@@ -175,7 +191,7 @@ export function MarkdownExternalLink({
   node: _node,
   ...props
 }: ComponentPropsWithoutRef<'a'> & { node?: unknown }) {
-  const { requestLinkConfirm } = useExternalUrlConfirm();
+  const openExternalLink = useOpenExternalLink();
   const dangerous = href != null && href !== '' && isDangerousNavigationUrl(href);
   const external = href != null && href !== '' && !dangerous && isExternalHttpUrl(href);
   // Keep the real href so selection/copy pastes original destinations (not the session URL from `#`).
@@ -191,12 +207,7 @@ export function MarkdownExternalLink({
     if (!isExternalHttpUrl(href)) return;
 
     event.preventDefault();
-    const host = getHostname(href);
-    if (host != null && isTrustedHost({ kind: 'links', host })) {
-      openExternalHttpUrl(href);
-      return;
-    }
-    requestLinkConfirm(href);
+    openExternalLink(href);
   };
 
   return (

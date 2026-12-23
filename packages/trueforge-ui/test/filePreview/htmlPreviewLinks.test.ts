@@ -69,21 +69,32 @@ describe('withPreviewLinkHandler', () => {
 
 describe('openPreviewLink', () => {
   function send(previewLink: string, { fromFrame = true } = {}) {
+    const openWebLink = vi.fn();
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const event = new MessageEvent('message', { data: { previewLink }, source: window });
-    openPreviewLink({ event, frame: fromFrame ? window : null });
-    return open;
+    openPreviewLink({ event, frame: fromFrame ? window : null, openWebLink });
+    return { openWebLink, open };
   }
 
-  it.each(['https://example.com/', 'mailto:dev@example.com'])('opens %s in a new tab', href => {
-    expect(send(href)).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer');
+  it('hands web links to the confirming opener', () => {
+    const { openWebLink, open } = send('https://example.com/');
+    expect(openWebLink).toHaveBeenCalledWith('https://example.com/');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('opens email links in the mail app without asking', () => {
+    const { openWebLink, open } = send('mailto:dev@example.com');
+    expect(open).toHaveBeenCalledWith('mailto:dev@example.com', '_blank', 'noopener,noreferrer');
+    expect(openWebLink).not.toHaveBeenCalled();
   });
 
   it.each(['page2.html', '/docs', 'javascript:alert(1)', 'data:text/html,hi'])('ignores %s', href => {
-    expect(send(href)).not.toHaveBeenCalled();
+    const { openWebLink, open } = send(href);
+    expect(openWebLink).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('ignores messages that are not from the preview frame', () => {
-    expect(send('https://example.com/', { fromFrame: false })).not.toHaveBeenCalled();
+    expect(send('https://example.com/', { fromFrame: false }).openWebLink).not.toHaveBeenCalled();
   });
 });

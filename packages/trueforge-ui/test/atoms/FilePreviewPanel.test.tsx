@@ -1,9 +1,20 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
 import { withPreviewLinkHandler } from '@/filePreview/htmlPreviewLinks.js';
+
+beforeAll(() => {
+  // jsdom has no native <dialog> support, so the confirm dialog's open state is stubbed.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -30,6 +41,33 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('asks before opening a web link clicked in an html preview', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(
+      <FilePreviewPanel
+        name="report.html"
+        placement="side"
+        view={{ status: 'html', text: '<a href="https://example.com/docs">Docs</a>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('report.html');
+    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
+
+    // The message arrives outside React, so act() applies the dialog state before the assertions.
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { previewLink: 'https://example.com/docs' }, source: frame.contentWindow }),
+      );
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Open external link' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open link' }));
+    expect(open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer');
   });
 
   it('renders svg in a script-free sandboxed frame without an object url', () => {
