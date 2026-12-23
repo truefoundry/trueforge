@@ -136,6 +136,7 @@ export function renderAutoSettings({
   deleteModel?: ModelCatalogServer['deleteModel'];
   listModelProviders?: () => Promise<ModelProviderBase[]>;
 }) {
+  const getModelProviderCatalog = vi.fn(async () => catalog ?? []);
   const listModelProviders = vi.fn(listModelProvidersOverride ?? (async () => providers));
   // The Models page reads tiers from its provider rows, so tests assert this is never called.
   const getModels = vi.fn(async () => []);
@@ -155,7 +156,7 @@ export function renderAutoSettings({
   const server = createMockAgentUIServer({
     catalog: createMockCatalog({
       modelCatalog: {
-        getModelProviderCatalog: async () => catalog ?? [],
+        getModelProviderCatalog,
         listModelProviders,
         createModelProvider: vi.fn(),
         updateModelProvider: vi.fn(),
@@ -174,5 +175,5 @@ export function renderAutoSettings({
       <ModelSettings />
     </ServerProvider>,
   );
-  return { getCapabilities, getModels, listModelProviders };
+  return { getCapabilities, getModelProviderCatalog, getModels, listModelProviders };
 }

@@ -364,7 +364,8 @@ const ModelSettings = () => {
       </>
     );
   }
-  if (canManageProviders && catalogQuery.isError) {
+  // Only a failed first load blocks the page; a failed refetch keeps the last good catalog.
+  if (canManageProviders && catalogQuery.isLoadingError) {
     return (
       <>
         <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>

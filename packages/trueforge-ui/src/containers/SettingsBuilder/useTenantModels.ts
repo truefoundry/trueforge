@@ -79,7 +79,7 @@ function modelsForAccount({
 
 /**
  * Saves the selection. Removing a single model is a delete, which skips the server's slow gateway lookup; anything else
- * is one all-or-nothing save of the complete list.
+ * is one all-or-nothing save of the complete list. Returns the providers as they are after the save.
  */
 async function writeSelection({
   names,
@@ -91,7 +91,7 @@ async function writeSelection({
   providers: readonly ModelProviderBase[];
   accounts: readonly ModelProviderCatalogEntry[];
   modelCatalog: ModelCatalogServer;
-}): Promise<void> {
+}): Promise<ModelProviderBase[]> {
   const wanted = new Set(names);
   const stored = providers.flatMap(provider =>
     provider.models.map(model => ({ provider, model, fullName: fullModelName({ provider, model }) })),
@@ -99,18 +99,23 @@ async function writeSelection({
   const storedNames = new Set(stored.map(row => row.fullName));
   const removed = stored.filter(row => !wanted.has(row.fullName));
   const hasAdditions = names.some(name => !storedNames.has(name));
-  if (removed.length === 0 && !hasAdditions) return;
+  if (removed.length === 0 && !hasAdditions) return [...providers];
 
   const [onlyRemoval] = removed;
   if (onlyRemoval !== undefined && removed.length === 1 && !hasAdditions) {
     const { provider, model } = onlyRemoval;
     if (provider.models.length === 1 && modelCatalog.deleteModelProvider !== undefined) {
       await modelCatalog.deleteModelProvider({ id: provider.id });
-      return;
+      return providers.filter(item => item.id !== provider.id);
     }
     if (modelCatalog.deleteModel !== undefined) {
       await modelCatalog.deleteModel({ providerId: provider.id, modelName: model.name });
-      return;
+      // Removing the last model removes the provider.
+      return providers
+        .map(item =>
+          item.id === provider.id ? { ...item, models: item.models.filter(({ name }) => name !== model.name) } : item,
+        )
+        .filter(item => item.models.length > 0);
     }
   }
 
@@ -122,7 +127,7 @@ async function writeSelection({
     const account = accountOf(fullName);
     namesByAccount.set(account, [...(namesByAccount.get(account) ?? []), fullName]);
   }
-  await modelCatalog.replaceModelProviders({
+  return modelCatalog.replaceModelProviders({
     providers: [...namesByAccount].map(([account, accountNames]) => ({
       type: 'truefoundry',
       name: account,
@@ -173,16 +178,19 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
         if (listed === undefined || catalog === undefined) {
           throw new Error('Model selection is still loading.');
         }
-        await writeSelection({
+        return writeSelection({
           names,
           providers: listed.filter(provider => provider.type === 'truefoundry'),
           accounts: catalog.filter(entry => entry.type === 'truefoundry'),
           modelCatalog,
         });
       },
-      onSuccess: async (_saved, names) => {
+      onSuccess: async (saved, names) => {
+        // Listing providers waits on the gateway for seconds, so show the saved result instead of refetching. A read
+        // already in flight may carry the pre-save list and must not overwrite it.
+        await queryClient.cancelQueries({ queryKey: queryKeys.settings.modelProviders() });
+        queryClient.setQueryData(queryKeys.settings.modelProviders(), saved);
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() }),
           // Nothing here reads the model listing, so it is only marked stale for pickers to refetch on mount.
           queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models(), refetchType: 'none' }),
           queryClient.invalidateQueries({ queryKey: queryKeys.settings.configuration() }),
@@ -191,8 +199,9 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
         toaster?.showSuccess({ title: 'Models updated' });
         track(AnalyticsEvents.Settings.TENANT_MODELS_SAVED, { model_count: names.length });
       },
-      onError: async () => {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() });
+      onError: () => {
+        // The list may have changed elsewhere. Not awaited, so the error shows without waiting on the gateway.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() });
       },
     },
     queryClient,
