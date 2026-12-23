@@ -114,6 +114,20 @@ function AttachmentProbe() {
   );
 }
 
+function RefreshNamedChat() {
+  const queryClient = useServerQueryClient();
+  const refreshNamedChat = () => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.agentDetails.namedChat({ agentId: 'support', agentName: 'support' }),
+    });
+  };
+  return (
+    <button type="button" onClick={refreshNamedChat}>
+      Refresh named agent
+    </button>
+  );
+}
+
 function PrefetchAgentDetails({ agentId, getAgent }: { agentId: string; getAgent: AgentSessionsServer['getAgent'] }) {
   const queryClient = useServerQueryClient();
   const detailQuery = useQuery(
@@ -272,6 +286,48 @@ describe('ComposerLeftSection', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+  });
+
+  it('keeps Add artifact when a named-chat refresh fails after Artifacts was confirmed on', async () => {
+    specState.agentSpec = null;
+    const getAgent = vi.fn(async () => {
+      if (getAgent.mock.calls.length === 1) {
+        return {
+          agentId: 'support',
+          name: 'support',
+          agentSpec: {
+            model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+            config: { artifacts: { enabled: true } },
+          },
+        };
+      }
+      throw new Error('refresh failed');
+    });
+    const server = createMockAgentUIServer({
+      artifacts: createMockArtifactServer(),
+      sessions: createMockAgentSessionsServer({ getAgent }),
+    });
+
+    render(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={server} capabilities={enabledCapabilities}>
+          <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>
+            <RefreshNamedChat />
+            <ComposerLeftSection disabled={false} isRunning={false} onAttach={() => undefined} />
+          </ShellModeProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh named agent' }));
+    await waitFor(() => expect(getAgent).toHaveBeenCalledTimes(2));
+    if (screen.queryByRole('menuitem', { name: 'Add artifact' }) == null) {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    }
     expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
   });
 

@@ -135,15 +135,16 @@ export function useSpecArtifactsAttach(): SpecArtifactsAttach {
     return { enabled: false, settled: false, lookupFailed: false };
   }
   if (fetchNamed) {
+    if (namedQuery.data != null) {
+      // A later refresh can fail while the last successful read is still cached, so keep that confirmed setting.
+      return { enabled: specArtifactsEnabled(namedQuery.data.agentSpec), settled: true, lookupFailed: false };
+    }
     if (namedQuery.isError) {
-      // A failed published-agent lookup cannot confirm Artifacts is off, so Save stays available.
+      // A failed published-agent lookup with no cached agent cannot confirm Artifacts is off, so Save stays available.
       return { enabled: false, settled: false, lookupFailed: true };
     }
-    if (namedQuery.data == null) {
-      // A lookup miss or still-pending read is not a settled Artifacts refusal.
-      return { enabled: false, settled: false, lookupFailed: false };
-    }
-    return { enabled: specArtifactsEnabled(namedQuery.data.agentSpec), settled: true, lookupFailed: false };
+    // A still-pending read is not a settled Artifacts refusal.
+    return { enabled: false, settled: false, lookupFailed: false };
   }
   return { enabled: true, settled: true, lookupFailed: false };
 }

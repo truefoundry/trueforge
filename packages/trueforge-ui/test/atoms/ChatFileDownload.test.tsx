@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatFileDownload } from '@/atoms/ChatFileDownload.js';
 import { FilePreviewLoaderScope, FilePreviewProvider, FilePreviewTurnScope } from '@/filePreview/FilePreviewContext.js';
+import { useServerQueryClient } from '@/server/queryClient.js';
+import { queryKeys } from '@/server/queryKeys.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider } from '@/server/ShellModeContext.js';
 import type { AgentBuilderCapabilitiesResponse, AgentSessionsServer, AgentSpec } from '@/server/types.js';
@@ -67,6 +69,31 @@ function WithNamedChat({
       <ShellModeProvider agentConfig={{ mode: 'SingleAgent', name: 'support' }}>{children}</ShellModeProvider>
     </ServerProvider>
   );
+}
+
+function RefreshNamedChat() {
+  const queryClient = useServerQueryClient();
+  const refreshNamedChat = () => {
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.agentDetails.namedChat({ agentId: 'support', agentName: 'support' }),
+    });
+  };
+  return (
+    <button type="button" onClick={refreshNamedChat}>
+      Refresh named agent
+    </button>
+  );
+}
+
+function namedAgent({ artifactsEnabled }: { artifactsEnabled: boolean }) {
+  return {
+    agentId: 'support',
+    name: 'support',
+    agentSpec: {
+      model: { type: 'fixed' as const, name: 'openai/gpt-4.1' },
+      config: { artifacts: { enabled: artifactsEnabled } },
+    },
+  };
 }
 
 /** ChatFileDownload save actions need an assistant runtime; download tests share the same wrapper. */
@@ -312,6 +339,56 @@ describe('ChatFileDownload', () => {
     await waitFor(() => expect(getAgent).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('keeps Save hidden when a named-chat refresh fails after Artifacts was confirmed off', async () => {
+    const getAgent = vi.fn(async () => {
+      if (getAgent.mock.calls.length === 1) return namedAgent({ artifactsEnabled: false });
+      throw new Error('refresh failed');
+    });
+    render(
+      <WithRuntime>
+        <WithNamedChat getAgent={getAgent}>
+          <RefreshNamedChat />
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithNamedChat>
+      </WithRuntime>,
+    );
+
+    await waitFor(() => expect(getAgent).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh named agent' }));
+    await waitFor(() => expect(getAgent).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button', { name: 'Save styles.css' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download styles.css' })).toBeInTheDocument();
+  });
+
+  it('keeps Save visible when a named-chat refresh fails after Artifacts was confirmed on', async () => {
+    const getAgent = vi.fn(async () => {
+      if (getAgent.mock.calls.length === 1) return namedAgent({ artifactsEnabled: true });
+      throw new Error('refresh failed');
+    });
+    render(
+      <WithRuntime>
+        <WithNamedChat getAgent={getAgent}>
+          <RefreshNamedChat />
+          <ChatFileDownload
+            files={[{ name: 'styles.css', path: '/styles.css' }]}
+            fileDownloadBaseUrl="https://files.example.com"
+          />
+        </WithNamedChat>
+      </WithRuntime>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh named agent' }));
+    await waitFor(() => expect(getAgent).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'Save styles.css' })).toBeInTheDocument();
   });
 
   it('shows per-file progress and suppresses duplicate artifact downloads', async () => {
