@@ -117,6 +117,7 @@ const ModelSettings = () => {
   const configured = providersQuery.data ?? NO_PROVIDERS;
   const catalog = catalogQuery.data ?? NO_CATALOG;
   const loading = canManageProviders && providersQuery.isPending;
+  const providersReady = providersQuery.isSuccess;
   const trueFoundryMode = catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true;
 
   // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
@@ -483,7 +484,7 @@ const ModelSettings = () => {
             <div className="flex flex-col gap-2">
               {loading ? <p className="py-8 text-center text-sm text-text-secondary">Loading…</p> : null}
 
-              {!loading && matchingConfigured.length > 0 ? (
+              {providersReady && matchingConfigured.length > 0 ? (
                 <section aria-labelledby="configured-providers-heading">
                   <div
                     id="configured-providers-heading"
@@ -503,7 +504,7 @@ const ModelSettings = () => {
                 </section>
               ) : null}
 
-              {!loading && matchingAvailable.length > 0 ? (
+              {providersReady && matchingAvailable.length > 0 ? (
                 <section aria-labelledby="available-providers-heading" className="mt-2">
                   <div
                     id="available-providers-heading"
@@ -551,7 +552,7 @@ const ModelSettings = () => {
                 </section>
               ) : null}
 
-              {!loading && matchingConfigured.length === 0 && matchingAvailable.length === 0 ? (
+              {providersReady && matchingConfigured.length === 0 && matchingAvailable.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-border p-8 text-center text-sm text-text-secondary">
                   {normalizedQuery ? `No providers match “${query.trim()}”.` : 'No model providers yet.'}
                 </div>
