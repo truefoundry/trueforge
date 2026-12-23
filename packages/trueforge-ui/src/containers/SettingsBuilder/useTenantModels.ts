@@ -159,7 +159,14 @@ async function writeSelection({
  * The tenant's TrueFoundry model selection: gateway accounts from the catalog, stored rows from model providers, and
  * Auto tiers from the model listing.
  */
-export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantModels {
+export function useTenantModels({
+  enabled,
+  withModels,
+}: {
+  enabled: boolean;
+  /** Only Auto tiers need the resolved listing; without it rows show the limits saved on each provider. */
+  withModels: boolean;
+}): UseTenantModels {
   const { modelCatalog } = useCatalogServer();
   const server = useOptionalServer();
   const refreshCapabilities = useOptionalRefreshServerCapabilities();
@@ -179,7 +186,7 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
     {
       queryKey: queryKeys.catalog.models(),
       queryFn: () => (server == null ? Promise.reject(new Error('Server is not configured.')) : server.getModels()),
-      enabled: enabled && server != null,
+      enabled: enabled && server != null && withModels,
     },
     queryClient,
   );
@@ -214,7 +221,11 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
       onSuccess: async (_saved, names) => {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models() }),
+          // With Auto off nothing here reads the listing, so it is only marked stale for pickers to refetch on mount.
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.catalog.models(),
+            refetchType: withModels ? 'active' : 'none',
+          }),
           queryClient.invalidateQueries({ queryKey: queryKeys.settings.configuration() }),
         ]);
         refreshCapabilities?.();
@@ -245,8 +256,8 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
     accounts,
     selectedNames,
     models: modelsQuery.data ?? NO_MODELS,
-    modelsReady: modelsQuery.isSuccess,
-    loading: enabled && (providersQuery.isPending || catalogQuery.isPending || modelsQuery.isPending),
+    modelsReady: !withModels || modelsQuery.isSuccess,
+    loading: enabled && (providersQuery.isPending || catalogQuery.isPending || (withModels && modelsQuery.isPending)),
     loadError,
     saving: saveMutation.isPending,
     saveSelection,

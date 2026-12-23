@@ -34,7 +34,7 @@ type TenantModelSettingsProps = {
  * provider row per account, and configures Auto routing on those same rows.
  */
 const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) => {
-  const tenant = useTenantModels({ enabled: true });
+  const tenant = useTenantModels({ enabled: true, withModels: showAutoMode && auto.switchedOn });
   const decisionModelServer = useDecisionModelServer();
   const listboxId = useId();
   const [query, setQuery] = useState('');
