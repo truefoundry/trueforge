@@ -535,6 +535,41 @@ describe('DraftCompositeSelector', () => {
     expect(updateAgentSpec).toHaveBeenCalledWith({ mcpServers: [{ id: 'slack', name: 'Slack' }], skills: [] });
   });
 
+  it('hides skills Select all until capabilities load so it cannot clear mounts', async () => {
+    agentSpec = { ...agentSpec, skills: [{ id: 'research', name: 'Research' }] };
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    renderSelector({
+      getCapabilities: async () => {
+        await gate;
+        return {
+          data: {
+            sandbox: { enabled: true, environments: { enabled: true } },
+            skill: { enabled: true },
+            autoModelRouting: { status: 'not_supported' },
+            sessionSharing: tenantSessionSharing,
+          },
+        };
+      },
+      getSkills: async () => [
+        { id: 'research', name: 'Research' },
+        { id: 'writer', name: 'Writer' },
+      ],
+    });
+    openAddMenu();
+    openSubmenu(/Skills/);
+    await screen.findByRole('menuitemcheckbox', { name: /Writer/ });
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Select all skills' })).not.toBeInTheDocument();
+
+    release();
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    fireEvent.click(selectAll);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('opens settings from the empty skills state', async () => {
     renderSelector({ getSkills: async () => [] });
     openAddMenu();

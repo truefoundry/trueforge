@@ -60,7 +60,8 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onSetSkillsSelected,
   const selectedFilteredSkills = filteredSkills.filter(s => selectedFamilyIds.has(skillFamilyId(s.id)));
   // A disabled catalog cannot add skills, but already-mounted ones can still be cleared.
   const bulkSelectableSkills = skillsDisabled ? [] : filteredSkills;
-  const showBulkAction = bulkSelectableSkills.length > 0 || selectedFilteredSkills.length > 0;
+  // Until capabilities load, `skillsDisabled` only means "unknown", so Select all stays hidden rather than clearing mounts.
+  const showBulkAction = capabilities != null && (bulkSelectableSkills.length > 0 || selectedFilteredSkills.length > 0);
   const allSelected = filteredSkills.length > 0 && selectedFilteredSkills.length === filteredSkills.length;
   const someSelected = selectedFilteredSkills.length > 0;
 
