@@ -84,22 +84,21 @@ function renderTenant({
     rows = next;
   };
 
-  const createModelProvider = vi.fn(
-    async (request: { type: string; name: string; apiKey: string; models: ModelEntry[] }) => {
+  const replaceModelProviders = vi.fn(
+    async ({ providers }: { providers: { type: string; name: string; apiKey: string; models: ModelEntry[] }[] }) => {
       if (failWrite) throw failWrite;
-      const created = { id: request.name, type: request.type, name: request.name, models: request.models };
-      persist([...rows.filter(row => row.name !== request.name), created]);
-      return created;
+      persist(providers.map(({ type, name, models: saved }) => ({ id: name, type, name, models: saved })));
+      return rows;
     },
   );
-  const updateModelProvider = vi.fn(
-    async (request: { id: string; type: string; name: string; apiKey: string; models: ModelEntry[] }) => {
-      if (failWrite) throw failWrite;
-      const updated = { id: request.id, type: request.type, name: request.name, models: request.models };
-      persist(rows.map(row => (row.id === request.id ? updated : row)));
-      return updated;
-    },
-  );
+  const deleteModel = vi.fn(async ({ providerId, modelName }: { providerId: string; modelName: string }) => {
+    if (failWrite) throw failWrite;
+    persist(
+      rows.map(row =>
+        row.id === providerId ? { ...row, models: row.models.filter(model => model.name !== modelName) } : row,
+      ),
+    );
+  });
   const deleteModelProvider = vi.fn(async ({ id }: { id: string }) => {
     if (failWrite) throw failWrite;
     persist(rows.filter(row => row.id !== id));
@@ -111,8 +110,8 @@ function renderTenant({
     manageProviders: true,
     catalog,
     providers: rows,
-    createModelProvider,
-    updateModelProvider,
+    replaceModelProviders,
+    deleteModel,
     deleteModelProvider,
     ...(decisionModelCatalog === undefined ? {} : { decisionModelCatalog }),
     configuration: { getConfiguration: async () => config, updateConfiguration },
@@ -121,7 +120,7 @@ function renderTenant({
   // After a write the list query refetches; point the mock at the mutated rows.
   rendered.listModelProviders.mockImplementation(async () => rows);
 
-  return { ...rendered, createModelProvider, updateModelProvider, deleteModelProvider, updateConfiguration };
+  return { ...rendered, replaceModelProviders, deleteModel, deleteModelProvider, updateConfiguration };
 }
 
 const autoSwitch = () => screen.findByRole('switch', { name: 'Auto model routing' });
@@ -267,8 +266,8 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       expect(save()).toBeDisabled();
     });
 
-    it('saves the chosen models onto the account row, closes the picker and refreshes capabilities', async () => {
-      const { getCapabilities, updateModelProvider } = renderTenant({ selected: ['acct/haiku'] });
+    it('saves the complete list in one call, closes the picker and refreshes capabilities', async () => {
+      const { getCapabilities, replaceModelProviders } = renderTenant({ selected: ['acct/haiku'] });
       await openPicker();
       await waitFor(() => expect(getCapabilities).toHaveBeenCalled());
       const callsBeforeSave = getCapabilities.mock.calls.length;
@@ -276,31 +275,35 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       fireEvent.click(option('sonnet'));
       fireEvent.click(save());
 
-      await waitFor(() => expect(updateModelProvider).toHaveBeenCalled());
-      expect(updateModelProvider.mock.calls[0]?.[0].models.map((model: ModelEntry) => model.name).sort()).toEqual([
-        'haiku',
-        'sonnet',
-      ]);
+      await waitFor(() => expect(replaceModelProviders).toHaveBeenCalled());
+      expect(
+        replaceModelProviders.mock.calls[0]?.[0].providers.flatMap(row => row.models.map(model => model.name)).sort(),
+      ).toEqual(['haiku', 'sonnet']);
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add models' })).toBeNull());
       expect(await screen.findByRole('button', { name: 'Remove sonnet' })).toBeInTheDocument();
       await waitFor(() => expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBeforeSave));
     });
 
-    it('creates a row when models from a second account are added', async () => {
-      const { createModelProvider } = renderTenant({ selected: ['acct/haiku'] });
+    it('saves every account in one call when models from a second account are added', async () => {
+      const { replaceModelProviders } = renderTenant({ selected: ['acct/haiku'] });
       await openPicker();
 
       fireEvent.click(screen.getByRole('tab', { name: /other/ }));
       fireEvent.click(option('mini'));
       fireEvent.click(save());
 
-      await waitFor(() => expect(createModelProvider).toHaveBeenCalled());
-      expect(createModelProvider.mock.calls[0]?.[0]).toMatchObject({ type: 'truefoundry', name: 'other' });
+      await waitFor(() => expect(replaceModelProviders).toHaveBeenCalledTimes(1));
+      expect(replaceModelProviders.mock.calls[0]?.[0]).toMatchObject({
+        providers: [
+          { type: 'truefoundry', name: 'acct', models: [{ name: 'haiku' }] },
+          { type: 'truefoundry', name: 'other', models: [{ name: 'mini' }] },
+        ],
+      });
       expect(await screen.findByRole('button', { name: 'Remove mini' })).toBeInTheDocument();
     });
 
     it('asks before saving an empty selection that would make every gateway model available', async () => {
-      const { updateModelProvider, deleteModelProvider } = renderTenant({ selected: ['acct/haiku'] });
+      const { replaceModelProviders, deleteModelProvider } = renderTenant({ selected: ['acct/haiku'] });
       await openPicker();
 
       fireEvent.click(option('haiku'));
@@ -308,7 +311,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
       expect(await screen.findByText('Remove the model allow-list?')).toBeInTheDocument();
       expect(screen.getByText(/every TrueFoundry model becomes available again/)).toBeInTheDocument();
-      expect(updateModelProvider).not.toHaveBeenCalled();
+      expect(replaceModelProviders).not.toHaveBeenCalled();
       expect(deleteModelProvider).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -334,15 +337,17 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     });
 
     it('warns and drops a saved model the platform no longer lists on save', async () => {
-      const { updateModelProvider } = renderTenant({ selected: ['acct/gone'] });
+      const { replaceModelProviders } = renderTenant({ selected: ['acct/gone'] });
       await openPicker();
 
       expect(within(dialog()).getByText('1 unavailable model will be removed on save.')).toBeInTheDocument();
       fireEvent.click(option('haiku'));
       fireEvent.click(save());
 
-      await waitFor(() => expect(updateModelProvider).toHaveBeenCalled());
-      expect(updateModelProvider.mock.calls[0]?.[0].models.map((model: ModelEntry) => model.name)).toEqual(['haiku']);
+      await waitFor(() => expect(replaceModelProviders).toHaveBeenCalled());
+      expect(
+        replaceModelProviders.mock.calls[0]?.[0].providers.flatMap(row => row.models.map(model => model.name)),
+      ).toEqual(['haiku']);
     });
 
     it('shows the refusal in the footer and keeps the picker open', async () => {
@@ -360,7 +365,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     });
 
     it('discards the draft when the picker is closed without saving', async () => {
-      const { updateModelProvider } = renderTenant({ selected: ['acct/haiku'] });
+      const { replaceModelProviders } = renderTenant({ selected: ['acct/haiku'] });
       await openPicker();
 
       fireEvent.click(option('sonnet'));
@@ -369,7 +374,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       dialog().dispatchEvent(new Event('cancel', { cancelable: true }));
 
       await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-      expect(updateModelProvider).not.toHaveBeenCalled();
+      expect(replaceModelProviders).not.toHaveBeenCalled();
       await openPicker();
       expect(option('sonnet')).toHaveAttribute('aria-selected', 'false');
     });
@@ -381,18 +386,19 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
         name: 'Remove Model',
       });
 
-    it('asks first, then saves the account without the model', async () => {
-      const { updateModelProvider } = renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
+    it('asks first, then deletes just that model', async () => {
+      const { deleteModel, replaceModelProviders } = renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
       expect(await screen.findByText('Remove model from TrueForge?')).toBeInTheDocument();
       expect(screen.getByText(/will no longer be available in TrueForge/)).toBeInTheDocument();
-      expect(updateModelProvider).not.toHaveBeenCalled();
+      expect(deleteModel).not.toHaveBeenCalled();
 
       fireEvent.click(confirm());
 
-      await waitFor(() => expect(updateModelProvider).toHaveBeenCalled());
-      expect(updateModelProvider.mock.calls[0]?.[0].models.map((model: ModelEntry) => model.name)).toEqual(['sonnet']);
+      await waitFor(() => expect(deleteModel).toHaveBeenCalled());
+      expect(deleteModel).toHaveBeenCalledWith({ providerId: 'acct', modelName: 'haiku' });
+      expect(replaceModelProviders).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull());
     });
 
@@ -423,29 +429,29 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     });
 
     it('closes the dialog without saving on Cancel', async () => {
-      const { updateModelProvider } = renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
+      const { deleteModel } = renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
 
       await waitFor(() => expect(screen.queryByText('Remove model from TrueForge?')).toBeNull());
-      expect(updateModelProvider).not.toHaveBeenCalled();
+      expect(deleteModel).not.toHaveBeenCalled();
     });
   });
 
   describe('Auto routing on the same rows', () => {
     it('holds Use-in-Auto while the allow-list save is in flight', async () => {
       const updateConfiguration = echoing();
-      const { updateModelProvider } = renderTenant({
+      const { deleteModel } = renderTenant({
         selected: covering,
         config: configuration({ candidates: covering }),
         updateConfiguration,
       });
 
-      let release: (value: ModelProviderBase) => void = () => undefined;
-      updateModelProvider.mockImplementation(
+      let release: () => void = () => undefined;
+      deleteModel.mockImplementation(
         () =>
-          new Promise<ModelProviderBase>(resolve => {
+          new Promise<void>(resolve => {
             release = resolve;
           }),
       );
@@ -457,19 +463,12 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
         }),
       );
 
-      await waitFor(() => expect(updateModelProvider).toHaveBeenCalled());
+      await waitFor(() => expect(deleteModel).toHaveBeenCalled());
       expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeDisabled();
       fireEvent.click(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' }));
       expect(updateConfiguration).not.toHaveBeenCalled();
 
-      release({
-        id: 'acct',
-        type: 'truefoundry',
-        name: 'acct',
-        models: covering
-          .filter(name => name !== 'acct/gemini')
-          .map(name => ({ id: name.slice('acct/'.length), name: name.slice('acct/'.length) })),
-      });
+      release();
       await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
     });
 

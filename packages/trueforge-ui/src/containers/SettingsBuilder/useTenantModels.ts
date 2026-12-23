@@ -53,12 +53,6 @@ function modelNameOf(fullName: string): string {
   return slash > 0 ? fullName.slice(slash + 1) : fullName;
 }
 
-function sameNames(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every(name => rightSet.has(name));
-}
-
 /** Models to write for one account: catalog rows for names still offered, else the stored row so an unavailable model can stay until it is dropped. */
 function modelsForAccount({
   account,
@@ -91,8 +85,8 @@ function modelsForAccount({
 }
 
 /**
- * Writes the selection as one TrueFoundry provider row per gateway account. Creates and updates run before deletes so a
- * mid-save failure does not drop the tenant back to "every gateway model is reachable".
+ * Saves the selection. Removing a single model is a delete, which skips the server's slow gateway lookup; anything else
+ * is one all-or-nothing save of the complete list.
  */
 async function writeSelection({
   names,
@@ -105,52 +99,49 @@ async function writeSelection({
   accounts: readonly ModelProviderCatalogEntry[];
   modelCatalog: ModelCatalogServer;
 }): Promise<void> {
-  const wanted = new Map<string, string[]>();
-  for (const fullName of names) {
+  const wanted = new Set(names);
+  const stored = providers.flatMap(provider =>
+    provider.models.map(model => ({ provider, model, fullName: fullModelName({ provider, model }) })),
+  );
+  const storedNames = new Set(stored.map(row => row.fullName));
+  const removed = stored.filter(row => !wanted.has(row.fullName));
+  const hasAdditions = names.some(name => !storedNames.has(name));
+  if (removed.length === 0 && !hasAdditions) return;
+
+  const [onlyRemoval] = removed;
+  if (onlyRemoval !== undefined && removed.length === 1 && !hasAdditions) {
+    const { provider, model } = onlyRemoval;
+    if (provider.models.length === 1 && modelCatalog.deleteModelProvider !== undefined) {
+      await modelCatalog.deleteModelProvider({ id: provider.id });
+      return;
+    }
+    if (modelCatalog.deleteModel !== undefined) {
+      await modelCatalog.deleteModel({ providerId: provider.id, modelName: model.name });
+      return;
+    }
+  }
+
+  if (modelCatalog.replaceModelProviders === undefined) {
+    throw new Error('This host cannot save a model selection.');
+  }
+  const namesByAccount = new Map<string, string[]>();
+  for (const fullName of wanted) {
     const account = accountOf(fullName);
-    const list = wanted.get(account) ?? [];
-    list.push(fullName);
-    wanted.set(account, list);
+    namesByAccount.set(account, [...(namesByAccount.get(account) ?? []), fullName]);
   }
-  const storedByName = new Map(providers.map(provider => [provider.name, provider]));
-
-  for (const [account, accountNames] of wanted) {
-    const models = modelsForAccount({
-      account,
-      names: accountNames,
-      catalog: accounts,
-      stored: storedByName.get(account),
-    });
-    if (models.length === 0) continue;
-    const stored = storedByName.get(account);
-    if (stored === undefined) {
-      await modelCatalog.createModelProvider({ type: 'truefoundry', name: account, apiKey: '', models });
-      continue;
-    }
-    if (
-      !sameNames(
-        stored.models.map(model => model.name),
-        models.map(model => model.name),
-      )
-    ) {
-      await modelCatalog.updateModelProvider({
-        id: stored.id,
-        type: 'truefoundry',
-        name: account,
-        apiKey: '',
-        models,
-      });
-    }
-  }
-
-  const deleteModelProvider = modelCatalog.deleteModelProvider;
-  for (const provider of providers) {
-    if (wanted.has(provider.name)) continue;
-    if (deleteModelProvider === undefined) {
-      throw new Error('This host cannot delete model providers.');
-    }
-    await deleteModelProvider({ id: provider.id });
-  }
+  await modelCatalog.replaceModelProviders({
+    providers: [...namesByAccount].map(([account, accountNames]) => ({
+      type: 'truefoundry',
+      name: account,
+      apiKey: '',
+      models: modelsForAccount({
+        account,
+        names: accountNames,
+        catalog: accounts,
+        stored: providers.find(provider => provider.name === account),
+      }),
+    })),
+  });
 }
 
 /**

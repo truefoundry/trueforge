@@ -83,7 +83,7 @@ class ListedModelsStore extends SqliteModelProviderStore {
       model_id: name,
       provider: { name: 'acct' },
       properties: {},
-      canonical_model: canonicalModels[name] ?? null,
+      canonical_model: canonicalModels[name],
       cost: 1,
     }));
   }

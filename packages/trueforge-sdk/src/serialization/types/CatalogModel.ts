@@ -3,22 +3,22 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ModelProperties } from "./ModelProperties.js";
-import { ResourceName } from "./ResourceName.js";
+import { CatalogModelProperties } from "./CatalogModelProperties.js";
+import { TrueFoundryGatewayName } from "./TrueFoundryGatewayName.js";
 
 export const CatalogModel: core.serialization.ObjectSchema<serializers.CatalogModel.Raw, TrueForge.CatalogModel> =
     core.serialization.object({
         canonicalModel: core.serialization.property("canonical_model", core.serialization.string().optional()),
         modelId: core.serialization.property("model_id", core.serialization.string()),
-        name: ResourceName,
-        properties: ModelProperties,
+        name: TrueFoundryGatewayName,
+        properties: CatalogModelProperties,
     });
 
 export declare namespace CatalogModel {
     export interface Raw {
         canonical_model?: string | null;
         model_id: string;
-        name: ResourceName.Raw;
-        properties: ModelProperties.Raw;
+        name: TrueFoundryGatewayName.Raw;
+        properties: CatalogModelProperties.Raw;
     }
 }

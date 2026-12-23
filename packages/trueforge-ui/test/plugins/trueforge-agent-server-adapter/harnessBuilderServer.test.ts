@@ -23,11 +23,19 @@ describe('harnessBuilderServer', () => {
       {
         type: 'openai',
         logo: 'https://assets.example/openai.svg',
-        models: [{ modelId: 'gpt', name: 'gpt', properties: {} }],
+        models: [
+          { modelId: 'gpt', name: 'gpt', properties: { autoRouting: { supported: true, categories: ['basic'] } } },
+        ],
       },
       {
         type: 'anthropic',
-        models: [{ modelId: 'claude', name: 'claude', properties: {} }],
+        models: [
+          {
+            modelId: 'claude',
+            name: 'claude',
+            properties: { autoRouting: { supported: true, categories: ['basic'] } },
+          },
+        ],
       },
       { type: 'custom', supportedReasoningEfforts: ['low'] },
     ]);
@@ -73,7 +81,6 @@ describe('harnessBuilderServer', () => {
           modelId: 'gpt-4o',
           name: 'openai/gpt-4o',
           provider: { name: 'openai' },
-          canonicalModel: null,
           properties: {
             autoRouting: { supported: false, unsupportedReason: 'The model has no canonical model mapping.' },
           },

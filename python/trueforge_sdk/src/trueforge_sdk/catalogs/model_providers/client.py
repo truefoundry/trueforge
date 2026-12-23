@@ -25,7 +25,7 @@ class ModelProvidersClient:
 
     def list(self, *, request_options: typing.Optional[RequestOptions] = None) -> GetModelProviderCatalogResponse:
         """
-        Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
+        Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
 
         Parameters
         ----------
@@ -68,7 +68,7 @@ class AsyncModelProvidersClient:
 
     async def list(self, *, request_options: typing.Optional[RequestOptions] = None) -> GetModelProviderCatalogResponse:
         """
-        Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
+        Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
 
         Parameters
         ----------

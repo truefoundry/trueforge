@@ -2,7 +2,7 @@
 
 import typing
 
-from .supported_auto_routing import SupportedAutoRouting
-from .unsupported_auto_routing import UnsupportedAutoRouting
+from .auto_routing_categories import AutoRoutingCategories
+from .auto_routing_unsupported_reason import AutoRoutingUnsupportedReason
 
-AutoRouting = typing.Union[SupportedAutoRouting, UnsupportedAutoRouting]
+AutoRouting = typing.Union[AutoRoutingCategories, AutoRoutingUnsupportedReason]

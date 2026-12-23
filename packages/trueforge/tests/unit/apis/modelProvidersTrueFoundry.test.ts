@@ -20,7 +20,12 @@ const OTHER_ACCOUNT = 'anthropic-main';
 const UNAVAILABLE_MODEL = 'gpt-retired';
 
 function integration({ modelName, accountName }: { modelName: string; accountName: string }) {
-  return { name: modelName, manifest: { model_types: ['chat'] }, providerAccount: { name: accountName } };
+  return {
+    name: modelName,
+    manifest: { model_types: ['chat'] },
+    providerAccount: { name: accountName },
+    metadata: modelName === 'claude' ? { canonical_model: 'anthropic/claude-sonnet-5-5' } : {},
+  };
 }
 
 function gatewayModel(modelName: string) {
@@ -82,7 +87,7 @@ async function createRouter({ candidateModels, storedModels }: { candidateModels
       resolveRequestContext: () => requestContext,
     }),
   );
-  return { router, configurationStore, inner, agentStore, requestContext };
+  return { router, configurationStore, inner, agentStore, requestContext, client, store };
 }
 
 async function autoRouting(configurationStore: SqliteConfigurationStore) {
@@ -94,7 +99,7 @@ function putInit(modelNames: string[]): RequestInit {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      manifest: { type: 'truefoundry', name: ACCOUNT, models: modelNames.map(gatewayModel) },
+      manifest: [{ type: 'truefoundry', name: ACCOUNT, models: modelNames.map(gatewayModel) }],
     }),
   };
 }
@@ -238,5 +243,150 @@ describe('TrueFoundry model provider writes with agents in use', () => {
 
     expect(response.status).toBe(404);
     expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
+  });
+});
+
+describe('TrueFoundry model provider responses and gateway calls', () => {
+  const claude = { name: 'claude', model_id: `${OTHER_ACCOUNT}/claude`, properties: {} };
+  const claudeProvider = { type: 'truefoundry', name: OTHER_ACCOUNT, models: [claude] };
+
+  function jsonInit(method: 'POST' | 'PUT', manifest: unknown): RequestInit {
+    return { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ manifest }) };
+  }
+
+  it('PUT saves several accounts with one gateway fetch and returns them in full', async () => {
+    const { router, client } = await createRouter({
+      candidateModels: [`${OTHER_ACCOUNT}/claude`],
+      storedModels: ['gpt-4'],
+    });
+
+    const response = await router.request(
+      '/',
+      jsonInit('PUT', [{ type: 'truefoundry', name: ACCOUNT, models: [gatewayModel('gpt-5')] }, claudeProvider]),
+    );
+
+    expect(response.status).toBe(200);
+    const saved = await response.json();
+    expect(saved).toMatchObject({
+      data: [
+        {
+          name: OTHER_ACCOUNT,
+          manifest: {
+            base_url: 'https://gateway.example',
+            models: [
+              {
+                name: 'claude',
+                canonical_model: 'anthropic/claude-sonnet-5-5',
+                properties: { auto_routing: { supported: true, enabled: true } },
+              },
+            ],
+          },
+        },
+        { name: ACCOUNT, manifest: { models: [{ name: 'gpt-5' }] } },
+      ],
+    });
+    expect(client.listProviderIntegrations).toHaveBeenCalledTimes(1);
+    expect(await (await router.request('/')).json()).toEqual(saved);
+  });
+
+  it('PUT with a model the caller cannot access changes nothing', async () => {
+    const { router, inner, configurationStore } = await createRouter({
+      candidateModels: [`${ACCOUNT}/gpt-4`],
+      storedModels: ['gpt-4'],
+    });
+
+    const response = await router.request(
+      '/',
+      jsonInit('PUT', [claudeProvider, { type: 'truefoundry', name: 'nope', models: [gatewayModel('x')] }]),
+    );
+
+    expect(response.status).toBe(400);
+    expect((await inner.listProviders({ tenant_id: TENANT })).map(row => row.name)).toEqual([ACCOUNT]);
+    expect((await autoRouting(configurationStore))?.candidate_models).toEqual([`${ACCOUNT}/gpt-4`]);
+  });
+
+  it.each(['POST', 'PUT'] as const)('%s rejects any other provider type before calling the gateway', async method => {
+    const { router, client, inner } = await createRouter({ candidateModels: [] });
+    const openai = { type: 'openai', auth: { api_key: 'sk' }, models: [gatewayModel('gpt-4')] };
+
+    const response = await router.request('/', jsonInit(method, method === 'PUT' ? [claudeProvider, openai] : openai));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: { message: 'Only truefoundry model providers can be configured in TrueFoundry mode.' },
+    });
+    expect(client.listProviderIntegrations).not.toHaveBeenCalled();
+    expect(await inner.listProviders({ tenant_id: TENANT })).toEqual([]);
+  });
+
+  it('POST adds one account with one gateway fetch', async () => {
+    const { router, client, inner } = await createRouter({ candidateModels: [], storedModels: ['gpt-4'] });
+
+    const response = await router.request('/', jsonInit('POST', claudeProvider));
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      data: { name: OTHER_ACCOUNT, manifest: { models: [{ canonical_model: 'anthropic/claude-sonnet-5-5' }] } },
+    });
+    expect(client.listProviderIntegrations).toHaveBeenCalledTimes(1);
+    expect(await inner.listProviders({ tenant_id: TENANT })).toHaveLength(2);
+  });
+
+  it('marks only the models the gateway dropped as unavailable', async () => {
+    const { router } = await createRouter({ candidateModels: [], storedModels: ['gpt-4', UNAVAILABLE_MODEL] });
+
+    expect(await (await router.request('/')).json()).toMatchObject({
+      data: [
+        {
+          manifest: {
+            models: [
+              { name: 'gpt-4', warning: expect.any(String) },
+              {
+                name: UNAVAILABLE_MODEL,
+                model_id: `${ACCOUNT}/${UNAVAILABLE_MODEL}`,
+                unavailable: true,
+                properties: {
+                  auto_routing: {
+                    supported: false,
+                    unsupported_reason: 'The model is no longer available in TrueFoundry.',
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const body = JSON.stringify(await (await router.request('/')).json());
+    expect(body.match(/"unavailable"/g)).toHaveLength(1);
+    expect(body.match(/"warning"/g)).toHaveLength(1);
+  });
+
+  it('a catalog model can be sent back as it was read', async () => {
+    const { router, store, inner } = await createRouter({ candidateModels: [] });
+    const [first] = await store.listGatewayCatalog({ tenant_id: TENANT });
+    expect(first?.models[0]?.properties.auto_routing).toEqual({ supported: true, categories: expect.any(Array) });
+
+    expect((await router.request('/', jsonInit('PUT', [first]))).status).toBe(200);
+    const [row] = await inner.listProviders({ tenant_id: TENANT });
+    expect(row?.manifest.models).toEqual([claude]);
+  });
+
+  it('deleting a model or an account never calls the gateway', async () => {
+    const { router, client, inner, configurationStore } = await createRouter({
+      candidateModels: [`${ACCOUNT}/gpt-4`, `${ACCOUNT}/${UNAVAILABLE_MODEL}`, 'other/model'],
+      storedModels: ['gpt-4', UNAVAILABLE_MODEL],
+    });
+
+    const model = await router.request(`/${ACCOUNT}/models/${UNAVAILABLE_MODEL}`, { method: 'DELETE' });
+    expect(model.status).toBe(200);
+    expect((await inner.listProviders({ tenant_id: TENANT }))[0]?.manifest.models.map(({ name }) => name)).toEqual([
+      'gpt-4',
+    ]);
+    expect((await autoRouting(configurationStore))?.candidate_models).toEqual([`${ACCOUNT}/gpt-4`, 'other/model']);
+
+    expect((await router.request(`/${ACCOUNT}`, { method: 'DELETE' })).status).toBe(200);
+    expect(client.listProviderIntegrations).not.toHaveBeenCalled();
+    expect(client.listGatewayInstallations).not.toHaveBeenCalled();
   });
 });

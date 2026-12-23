@@ -11,6 +11,7 @@ export interface ModelProviderRecord {
   tenant_id: string;
   name: ResourceName;
   manifest: ModelProviderManifest;
+  /** TrueFoundry only: selected model names the gateway no longer offers. */
   unavailable_models?: string[];
   /** ISO-8601 UTC instant. */
   created_at: string;
@@ -22,7 +23,7 @@ export interface ListModelProvidersInput {
   tenant_id: string;
 }
 
-/** Store model. `canonical_model` is null when unknown; `cost` is undefined without integration metadata. */
+/** Store model. `cost` is undefined without integration metadata. */
 export interface ModelInfo extends Omit<AvailableModel, 'properties'> {
   /** Configured properties only; `auto_routing` is computed per request. */
   properties: ModelProperties;
@@ -121,7 +122,7 @@ export function flattenProviderModels(records: ModelProviderRecord[]): ModelInfo
         model_id: model.model_id,
         provider: { name: record.name },
         properties: model.properties,
-        canonical_model: model.canonical_model ?? null,
+        ...(model.canonical_model === undefined ? {} : { canonical_model: model.canonical_model }),
         ...(warning === undefined ? {} : { warning }),
         cost: undefined,
       };
