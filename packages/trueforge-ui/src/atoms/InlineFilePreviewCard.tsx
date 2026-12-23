@@ -252,8 +252,20 @@ export function InlineFilePreviewCard({
   downloadBusy = false,
   typeLabel,
 }: InlineFilePreviewCardProps) {
-  // Binary, empty, oversized, or failed-to-load files have nothing to enlarge, so the card is a static row with Save / Download.
+  // Binary, empty, oversized, or failed-to-load files have no thumbnail, so the card is a plain row with Save / Download.
+  // A folder keeps `onEnlarge` so its other files stay reachable in the panel.
   if (view.status === 'unavailable' || view.status === 'error') {
+    const fileSummary = (
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-bg text-text-secondary">
+          <Icon name="file" size={16} />
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-sm text-text-primary">{name}</span>
+          {typeLabel != null ? <span className="text-xs text-text-secondary">{typeLabel}</span> : null}
+        </div>
+      </div>
+    );
     return (
       <article
         data-slot="aui_inline-file-preview"

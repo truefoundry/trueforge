@@ -143,6 +143,9 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   // Same rules as ArtifactsTable: no folder download until there is an archive route, and reading needs READ.
   const canDownload = !artifact.filesMetadata.isDir && artifactAllows('READ');
 
+  // A single file with no preview has nothing in the panel beyond Download; a folder still needs it for its file list.
+  const staticFile =
+    !artifact.filesMetadata.isDir && (loaded.view.status === 'unavailable' || loaded.view.status === 'error');
   const typeLabel = fileTypeLabel({ name: artifact.name, path: artifact.filesMetadata.entryPoint });
 
   return (
@@ -150,7 +153,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
       name={artifact.name}
       status={PushArtifactStatus.Ready}
       enlarged={enlarged}
-      onOpen={handleOpen}
+      {...(staticFile ? {} : { onOpen: handleOpen })}
       downloadBusy={downloadBusy}
       {...(canDownload ? { onDownload: handleDownload } : {})}
       {...(previewView != null ? { previewView } : {})}
