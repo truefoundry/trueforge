@@ -117,6 +117,7 @@ import { createController } from './controller';
 import { memoryIngestFromConfig } from './controller/memoryIngest';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { IAgentStore } from './db/agentStore';
+import { applyAgentRolesFromServiceFoundryMigration } from './db/applyAgentRolesFromServiceFoundryMigration';
 import type { IArtifactStore } from './db/artifactStore';
 import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
@@ -484,6 +485,7 @@ async function createDistributedPersistence(options: {
     { PostgresArtifactStore },
   ] = postgresStores;
 
+  const serviceFoundryClient = createServiceFoundryServerClient(logger);
   logger.info('Connecting to Postgres');
   const db = createDb({
     connectionString: databaseUrl,
@@ -492,8 +494,10 @@ async function createDistributedPersistence(options: {
     idleInTransactionSessionTimeoutMs,
     ssl: databaseSsl,
   });
+  let pendingMigrations: string[] = [];
   if (configuration.NODE_ENV === 'development') {
     const pending = await migratePostgres.listPendingMigrations(db);
+    pendingMigrations = pending;
     if (pending.length > 0) {
       logger.warn(
         `Development mode: ${String(pending.length)} pending Postgres migration(s) not applied ` +
@@ -514,6 +518,15 @@ async function createDistributedPersistence(options: {
       await migrationDb.destroy();
     }
   }
+  // Needs the `roles_migrated_at` column, which a development server only has once `pnpm migrate` ran.
+  if (configuration.AGENT_RBAC_ENABLED && serviceFoundryClient !== undefined && pendingMigrations.length === 0) {
+    await applyAgentRolesFromServiceFoundryMigration({
+      agentStore: new PostgresAgentStore(db),
+      accessControlStore: new PostgresAccessControlStore(db),
+      withTransaction: callback => db.transaction().execute(callback),
+      client: serviceFoundryClient,
+    });
+  }
   logger.info(`Executor id: ${executorId}`);
   if (redisConnection === undefined) {
     throw new Error(
@@ -521,7 +534,6 @@ async function createDistributedPersistence(options: {
         'REDIS_SENTINEL_ENABLED with REDIS_SENTINEL_NODES and REDIS_SENTINEL_MASTER_NAME.',
     );
   }
-  const serviceFoundryClient = createServiceFoundryServerClient(logger);
   const tokenStore = new PostgresOAuthTokenStore(db);
   const agentStore = new PostgresAgentStore(db);
   const modelProviderStore = new PostgresModelProviderStore(db);

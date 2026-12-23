@@ -27,6 +27,7 @@ const INTEGRATIONS_PATH = 'v1/provider-integrations';
 const INSTALLATIONS_PATH = 'v1/llm-gateway/installations';
 const MCP_SERVERS_PATH = 'v1/mcp';
 const TFG_AGENTS_PATH = 'internal/tfg/agents';
+const TFG_AGENT_ROLE_GRANTS_PATH = 'internal/tfg/agent-role-grants';
 const TFG_AGENT_SKILL_VERSIONS_RESOLVE_PATH = 'internal/tfg/agent-skill-versions/resolve';
 const AGENT_SKILLS_PATH = 'v1/agent-skills';
 const AGENT_SKILL_VERSIONS_PATH = 'v1/agent-skill-versions';
@@ -108,6 +109,7 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   readonly getMcpServerByName: ServiceFoundryOperation;
   readonly putRemoteAgent: ServiceFoundryOperation;
   readonly deleteRemoteAgent: ServiceFoundryOperation;
+  readonly listAgentRoleGrants: ServiceFoundryOperation;
   readonly listAgentSkills: ServiceFoundryOperation;
   readonly listAgentSkillVersions: ServiceFoundryOperation;
   readonly resolveAgentSkillVersions: ServiceFoundryOperation;
@@ -131,6 +133,7 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   getMcpServerByName: 'mcp_servers',
   putRemoteAgent: 'agents',
   deleteRemoteAgent: 'agents',
+  listAgentRoleGrants: 'agents',
   listAgentSkills: 'skills',
   listAgentSkillVersions: 'skills',
   resolveAgentSkillVersions: 'skills',
@@ -157,6 +160,25 @@ const ServiceFoundryErrorSchema = z.object({
 const PutRemoteAgentResponseSchema = z.object({
   agentId: z.string().min(1),
 });
+
+const AgentRoleGrantsResponseSchema = z.object({
+  agents: z.array(
+    z.object({
+      agentId: z.string().min(1),
+      tenantName: z.string().min(1),
+      grants: z.array(
+        z.object({
+          subjectType: z.string(),
+          subjectId: z.string().min(1),
+          roleId: z.string().min(1),
+        }),
+      ),
+    }),
+  ),
+  notFoundAgentIds: z.array(z.string()),
+});
+
+export type AgentRoleGrantsResponse = z.infer<typeof AgentRoleGrantsResponseSchema>;
 
 const AgentPermissionSchema = z.enum(['READ_AGENT', 'USE_AGENT', 'MANAGE_AGENT', 'DELETE_AGENT']);
 export type AgentPermission = z.infer<typeof AgentPermissionSchema>;
@@ -404,6 +426,31 @@ export class TrueFoundryServiceFoundryServerClient {
       timeoutMs: this.#httpAgentTimeoutMs,
       notFoundOk: true,
     });
+  }
+
+  /**
+   * `GET /internal/tfg/agent-role-grants` with the service API key — role grants of agents across tenants.
+   * ServiceFoundry rejects an empty list and more than 100 ids.
+   */
+  async listAgentRoleGrants(input: { externalIds: readonly string[] }): Promise<AgentRoleGrantsResponse> {
+    const payload = await this.#requestJson({
+      operation: SERVICE_FOUNDRY_OPERATIONS.listAgentRoleGrants,
+      url: this.#url(TFG_AGENT_ROLE_GRANTS_PATH, { agentIds: JSON.stringify(input.externalIds) }),
+      accessToken: this.#apiKey,
+      method: 'GET',
+    });
+    const parsed = AgentRoleGrantsResponseSchema.safeParse(payload);
+    if (!parsed.success) {
+      this.#logger.error('TrueFoundry ServiceFoundry agent role grants response was malformed', {
+        ...extractErrorLogFields(parsed.error),
+        reportable_error: { error: parsed.error },
+      });
+      throw new HTTPException(424, {
+        message: 'TrueFoundry ServiceFoundry agent role grants response was malformed',
+        cause: parsed.error,
+      });
+    }
+    return parsed.data;
   }
 
   /** `GET /v1/agent-skills` with empty skills excluded. */
