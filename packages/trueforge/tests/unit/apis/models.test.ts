@@ -22,7 +22,7 @@ class ListedModelsStore extends SqliteModelProviderStore {
   }
 }
 
-const model = (name: string, canonical_model: string | null): ModelInfo => ({
+const model = (name: string, canonical_model: string | undefined): ModelInfo => ({
   name,
   model_id: name,
   provider: { name: 'acct' },
@@ -33,7 +33,7 @@ const model = (name: string, canonical_model: string | null): ModelInfo => ({
 
 interface ListedModel {
   name: string;
-  canonical_model: string | null;
+  canonical_model?: string;
   properties: { auto_routing: unknown };
 }
 
@@ -47,7 +47,6 @@ async function listModels({ models, enabled }: { models: ModelInfo[]; enabled: s
       web_search: { enabled: true },
       memory: { enabled: true },
       auto_model_routing: { enabled: true, candidate_models: enabled },
-      models: { names: [] },
     },
   });
   const router = createModelsRouter({
@@ -92,7 +91,7 @@ describe('GET /models auto_routing', () => {
 
   it('says why a model cannot be routed to', async () => {
     const listed = await listModels({
-      models: [model('acct/custom', null), model('acct/unlisted', 'acme/custom-llm')],
+      models: [model('acct/custom', undefined), model('acct/unlisted', 'acme/custom-llm')],
       enabled: [],
     });
 
@@ -106,13 +105,13 @@ describe('GET /models auto_routing', () => {
     });
   });
 
-  it('returns the canonical model when it is known and null otherwise', async () => {
+  it('returns the canonical model when it is known and omits it otherwise', async () => {
     const listed = await listModels({
-      models: [model('acct/sonnet', 'anthropic/claude-sonnet-5-5'), model('acct/custom', null)],
+      models: [model('acct/sonnet', 'anthropic/claude-sonnet-5-5'), model('acct/custom', undefined)],
       enabled: [],
     });
 
     expect(listed.get('acct/sonnet')?.canonical_model).toBe('anthropic/claude-sonnet-5-5');
-    expect(listed.get('acct/custom')?.canonical_model).toBeNull();
+    expect(listed.get('acct/custom')).not.toHaveProperty('canonical_model');
   });
 });

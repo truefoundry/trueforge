@@ -5,4 +5,4 @@ import type * as TrueForge from "../index.js";
 /**
  * Whether the model supports Auto routing and, if so, how.
  */
-export type AutoRouting = TrueForge.SupportedAutoRouting | TrueForge.UnsupportedAutoRouting;
+export type AutoRouting = TrueForge.AutoRoutingCategories | TrueForge.AutoRoutingUnsupportedReason;

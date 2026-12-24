@@ -17,7 +17,7 @@ class CatalogWellKnownModelProvider(UncheckedBaseModel):
 
     models: typing.List[CatalogModel] = pydantic.Field()
     """
-    Preset models
+    Models this provider offers.
     """
 
     type: CatalogWellKnownModelProviderType

@@ -5,13 +5,13 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .model_provider_manifest import ModelProviderManifest
-from .resource_name import ResourceName
+from .model_provider_manifest_output import ModelProviderManifestOutput
+from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
 class ConfiguredModelProvider(UncheckedBaseModel):
-    manifest: ModelProviderManifest
-    name: ResourceName
+    manifest: ModelProviderManifestOutput
+    name: TrueFoundryGatewayName
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

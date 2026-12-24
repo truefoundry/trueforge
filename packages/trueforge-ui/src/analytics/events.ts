@@ -60,6 +60,7 @@ export const AnalyticsEvents = {
     MEMORY_TENANT_TOGGLED: 'trueforge.settings.memory_tenant_toggled',
     AUTO_MODE_TENANT_TOGGLED: 'trueforge.settings.auto_mode_tenant_toggled',
     AUTO_MODE_CANDIDATE_MODELS_SAVED: 'trueforge.settings.auto_mode_candidate_models_saved',
+    TENANT_MODELS_SAVED: 'trueforge.settings.tenant_models_saved',
     MEMORY_PROVIDER_SAVED: 'trueforge.settings.memory_provider_saved',
     DECISION_MODEL_SAVED: 'trueforge.settings.decision_model_saved',
     DECISION_MODEL_DEFAULT_CHANGED: 'trueforge.settings.decision_model_default_changed',
@@ -84,6 +85,7 @@ export const AnalyticsEvents = {
     AGENT_EDITED: 'trueforge.library.agent_edited',
     AGENT_DETAILS_OPENED: 'trueforge.library.agent_details_opened',
     AGENT_SCHEDULES_OPENED: 'trueforge.library.agent_schedules_opened',
+    AGENT_CHANNEL_OPENED: 'trueforge.library.agent_channel_opened',
   },
   AgentDetails: {
     OPENED: 'trueforge.agent_details.opened',
@@ -104,6 +106,12 @@ export const AnalyticsEvents = {
     RUN_NOW: 'trueforge.schedule.run_now',
     OPENED_FROM_SESSION: 'trueforge.schedule.opened_from_session',
     RUN_SESSION_OPENED: 'trueforge.schedule.run_session_opened',
+  },
+  Channel: {
+    CREATED: 'trueforge.channel.created',
+    EDITED: 'trueforge.channel.edited',
+    TOGGLED: 'trueforge.channel.toggled',
+    DELETED: 'trueforge.channel.deleted',
   },
   Environment: {
     PAGE_OPENED: 'trueforge.environment.page_opened',

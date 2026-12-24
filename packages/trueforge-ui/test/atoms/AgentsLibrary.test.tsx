@@ -17,8 +17,31 @@ import {
   createMockAgentMetricsServer,
   createMockAgentSessionsServer,
   createMockAgentUIServer,
+  createMockChannelServer,
   createMockScheduleServer,
 } from '../server/mockServer.js';
+
+vi.mock('react-chartjs-2', () => {
+  function SparklineLine({
+    options,
+    role,
+    'aria-label': ariaLabel,
+  }: {
+    options?: {
+      onHover?: (event: { native: Event | null }, elements: Array<{ index: number }>) => void;
+    };
+    role?: string;
+    'aria-label'?: string;
+  }) {
+    const handlePointerMove = (event: { nativeEvent: Event }) => {
+      options?.onHover?.({ native: event.nativeEvent }, [{ index: 0 }]);
+    };
+    return (
+      <canvas role={role} aria-label={ariaLabel} onMouseMove={handlePointerMove} onTouchMove={handlePointerMove} />
+    );
+  }
+  return { Line: SparklineLine };
+});
 
 beforeAll(() => {
   // jsdom does not implement HTMLDialogElement showModal/close.
@@ -1108,8 +1131,7 @@ describe('AgentsLibraryButton', () => {
 
     expect(await screen.findByLabelText('7 sessions')).toHaveTextContent('7');
     const sparkline = screen.getByRole('img', { name: 'Daily sessions over 30 days for metrics-agent' });
-    expect(sparkline).toHaveClass('text-indigo-500');
-    expect(sparkline.querySelector('linearGradient')).not.toBeNull();
+    expect(sparkline.tagName).toBe('CANVAS');
     fireEvent.mouseMove(sparkline, { clientX: 0, clientY: 8 });
     const utcDay = new Intl.DateTimeFormat(undefined, {
       month: 'short',
@@ -1118,6 +1140,9 @@ describe('AgentsLibraryButton', () => {
     }).format(new Date('2026-10-01T00:00:00.000Z'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(utcDay);
     expect(screen.getByRole('tooltip')).toHaveTextContent('1 session');
+    fireEvent.mouseLeave(sparkline);
+    fireEvent.touchMove(sparkline, { touches: [{ clientX: 4, clientY: 8 }] });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('1 session');
     expect(listSessions).not.toHaveBeenCalledWith(expect.objectContaining({ agentId: 'metrics-agent', limit: 1 }));
   });
 
@@ -1164,5 +1189,134 @@ describe('AgentsLibraryButton', () => {
     expect(spendTooltip).toHaveTextContent('Total spend —');
     expect(spendTooltip).toHaveTextContent('Cost per session $0.40');
     expect(spendTooltip).toHaveTextContent('The agent-wide total is only visible to people who manage this agent.');
+  });
+
+  it('shows a connected chat channel and opens the tab', async () => {
+    const listChannels = vi.fn(async () => ({
+      data: [
+        {
+          id: 'ch-1',
+          agentId: 'alpha-agent',
+          agentName: 'alpha-agent',
+          status: 'active' as const,
+          manifest: {
+            type: 'slack' as const,
+            appId: 'A0123PROD01',
+            teamId: 'T07ABC12345',
+            signingSecret: '***',
+            botToken: '***',
+            continuesConversation: true,
+          },
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-10T12:00:00.000Z',
+        },
+      ],
+    }));
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({
+        data: [
+          { name: 'alpha-agent', agentId: 'alpha-agent' },
+          { name: 'beta-agent', agentId: 'beta-agent' },
+        ],
+      })),
+      sessions: {
+        getAgent: vi.fn(),
+        getCodeSnippets: vi.fn(),
+        listSessions: vi.fn(async () => ({ data: [] })),
+        listSessionEvents: vi.fn(async () => ({ data: [] })),
+      },
+      channels: createMockChannelServer({ listChannels }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    await waitFor(() => {
+      expect(listChannels).toHaveBeenCalledWith(expect.objectContaining({ agentIds: ['alpha-agent', 'beta-agent'] }));
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open chat channel for alpha-agent' }));
+    expect(screen.getByTestId('library-agent-id')).toHaveTextContent('alpha-agent');
+    expect(new URL(window.location.href).searchParams.get('tab')).toBe('channels');
+    expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add chat channel for beta-agent' }));
+    expect(screen.getByTestId('library-agent-id')).toHaveTextContent('beta-agent');
+    expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBe('true');
+  });
+
+  it('shows every chat channel returned for an agent', async () => {
+    const channel = {
+      agentId: 'alpha-agent',
+      agentName: 'alpha-agent',
+      status: 'active' as const,
+      manifest: {
+        type: 'slack' as const,
+        teamId: 'T07ABC12345',
+        signingSecret: '***',
+        botToken: '***',
+        continuesConversation: true,
+      },
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-10T12:00:00.000Z',
+    };
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({ data: [{ name: 'alpha-agent', agentId: 'alpha-agent' }] })),
+      sessions: {
+        getAgent: vi.fn(),
+        getCodeSnippets: vi.fn(),
+        listSessions: vi.fn(async () => ({ data: [] })),
+        listSessionEvents: vi.fn(async () => ({ data: [] })),
+      },
+      channels: createMockChannelServer({
+        listChannels: async () => ({
+          data: [
+            { ...channel, id: 'ch-1', manifest: { ...channel.manifest, appId: 'A0123PROD01' } },
+            {
+              ...channel,
+              id: 'ch-2',
+              status: 'paused' as const,
+              manifest: { ...channel.manifest, appId: 'A0456PROD02' },
+            },
+          ],
+        }),
+      }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Open chat channel A0123PROD01 for alpha-agent' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open chat channel A0456PROD02 for alpha-agent' })).toBeInTheDocument();
+    expect(screen.queryByText('A0123PROD01')).not.toBeInTheDocument();
+    expect(screen.queryByText('A0456PROD02')).not.toBeInTheDocument();
+  });
+
+  it('hides + Add when the caller cannot manage the agent', async () => {
+    const server = createMockAgentUIServer({
+      searchAgents: vi.fn(async () => ({ data: [{ name: 'alpha-agent', agentId: 'alpha-agent' }] })),
+      sessions: {
+        getAgent: vi.fn(),
+        getCodeSnippets: vi.fn(),
+        listSessions: vi.fn(async () => ({ data: [] })),
+        listSessionEvents: vi.fn(async () => ({ data: [] })),
+      },
+      channels: createMockChannelServer({ listChannels: async () => ({ data: [] }) }),
+      permissions: {
+        listPermissions: vi.fn(async (): Promise<ListPermissionsResponse> => ({
+          data: { type: 'agent', permissions: { 'alpha-agent': ['USE'] } },
+        })),
+      },
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    await screen.findByRole('button', { name: 'Chat with agent alpha-agent' });
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Add chat channel for alpha-agent' })).not.toBeInTheDocument();
+    });
   });
 });
