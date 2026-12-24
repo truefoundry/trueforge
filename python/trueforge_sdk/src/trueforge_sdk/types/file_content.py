@@ -13,12 +13,20 @@ class FileContent(UncheckedBaseModel):
     Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.
     """
 
+    data_type: typing.Optional[typing.Literal["raw_bytes"]] = pydantic.Field(default=None)
+    """
+    File bytes are inline in `data`. Assumed when omitted.
+    """
+
     name: str = pydantic.Field()
     """
     Filename presented to the agent.
     """
 
-    type: typing.Literal["file"] = "file"
+    type: typing.Literal["file"] = pydantic.Field(default="file")
+    """
+    File attachment content part.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

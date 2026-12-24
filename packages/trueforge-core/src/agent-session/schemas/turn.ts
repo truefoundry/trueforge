@@ -1,9 +1,9 @@
 import { z } from '@hono/zod-openapi';
 import {
   ActionRequiredEventSchema,
-  FileContentPartSchema,
   MAX_ATTACHED_ARTIFACTS,
   ModelMessageEventSchema,
+  RawFileContentPartSchema,
   TextContentPartSchema,
   UserMessageSchema,
   UserToolApprovalMessageSchema,
@@ -161,6 +161,20 @@ const AttachArtifactContentPartSchema = z
   })
   .openapi('AttachArtifactContent');
 
+// keeping this separate cause in the edit and rerun request we will receive only attachment_id, not the other properties which we store in db for the persisted attachment
+const StoredFileReferenceContentPartSchema = z
+  .object({
+    type: z.literal('file').describe('Existing stored file content part.'),
+    data_type: z.literal('attachment_ref').describe('Reuses the stored file identified by `attachment_id`.'),
+    attachment_id: z.string().min(1).describe('Id of the stored session file to reuse.'),
+  })
+  .openapi('StoredFileReferenceContent');
+
+const CreateTurnFileContentPartSchema = z
+  .discriminatedUnion('data_type', [RawFileContentPartSchema, StoredFileReferenceContentPartSchema])
+  // Empty mapping for the same reason as FileContentPartSchema.
+  .openapi('CreateTurnFileContent', { discriminator: { propertyName: 'data_type', mapping: {} } });
+
 /**
  * Wire type for the previous_turn_id field. Includes the default so the schema
  * can be referenced directly without re-wrapping (re-wrapping strips the $ref).
@@ -179,7 +193,7 @@ export const CreateTurnRequestSchema = z
               z.array(
                 z.discriminatedUnion('type', [
                   TextContentPartSchema,
-                  FileContentPartSchema,
+                  CreateTurnFileContentPartSchema,
                   AttachArtifactContentPartSchema,
                 ]),
               ),

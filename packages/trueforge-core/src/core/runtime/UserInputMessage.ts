@@ -1,10 +1,16 @@
-import type { ChatCompletionContentPart } from 'openai/resources/chat';
-import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
+import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
+import {
+  AgentSandboxRequiredError,
+  AttachmentDownloadError,
+  InvalidAgentSendInputError,
+  InvalidFileInputError,
+} from '../errors';
 import {
   type ArtifactContentPart,
   EventType,
-  type FileContentPart,
   MAX_ATTACHED_ARTIFACTS,
+  type RawFileContentPart,
+  type StoredFileContentPart,
   type TextContentPart,
   type UserContentPart,
   type UserMessage,
@@ -14,14 +20,10 @@ import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
 import type { AgentSendInput } from './AgentThread.types';
 import { internalSystemTag } from './contextUtils';
 
-export type { FileContentPart, TextContentPart, UserContentPart, UserMessage };
+export type { RawFileContentPart, TextContentPart, UserContentPart, UserMessage };
 
 export type AgentUserMessageContent = UserMessage['content'];
 export type AgentUserContentPart = UserContentPart;
-
-function isFileContentPart(part: UserContentPart): part is FileContentPart {
-  return part.type === 'file';
-}
 
 export function isAgentUserMessage(msg: AgentSendInput): msg is UserMessage {
   return 'type' in msg && msg.type === EventType.USER_MESSAGE;
@@ -141,17 +143,23 @@ export function extractAttachedArtifactNamesInAnnouncement(text: string): string
 }
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {
-  fileParts: FileContentPart[];
+  fileParts: RawFileContentPart[];
   textParts: TextContentPart[];
   artifactParts: ArtifactContentPart[];
+  storedFileParts: StoredFileContentPart[];
 } {
-  const fileParts: FileContentPart[] = [];
+  const fileParts: RawFileContentPart[] = [];
   const textParts: TextContentPart[] = [];
   const artifactParts: ArtifactContentPart[] = [];
+  const storedFileParts: StoredFileContentPart[] = [];
 
   for (const part of parts) {
-    if (isFileContentPart(part)) {
-      fileParts.push(part);
+    if (part.type === 'file') {
+      if (part.data_type === 'attachment_ref') {
+        storedFileParts.push(part);
+      } else {
+        fileParts.push(part);
+      }
     } else if (part.type === 'artifact') {
       artifactParts.push(part);
     } else {
@@ -159,7 +167,7 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
     }
   }
 
-  return { fileParts, textParts, artifactParts };
+  return { fileParts, textParts, artifactParts, storedFileParts };
 }
 
 export interface ProcessAgentUserInputResult {
@@ -171,14 +179,15 @@ export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
   artifactToolsMounted: boolean,
+  attachmentResolver?: IAttachmentReader,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
   }
 
-  const { fileParts, textParts, artifactParts } = partitionContent(msg.content);
+  const { fileParts, textParts, artifactParts, storedFileParts } = partitionContent(msg.content);
 
-  if (fileParts.length === 0 && artifactParts.length === 0) {
+  if (fileParts.length === 0 && artifactParts.length === 0 && storedFileParts.length === 0) {
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
   }
 
@@ -189,7 +198,7 @@ export async function processAgentUserInput(
     );
   }
 
-  const modelParts: ChatCompletionContentPart[] = [];
+  const modelParts: Exclude<LLMUserMessage['content'], string> = [];
   const filesToUploadToSandbox: { filename: string; buffer: Buffer; mime: string }[] = [];
 
   for (const filePart of fileParts) {
@@ -256,6 +265,52 @@ export async function processAgentUserInput(
     }
     if (uploadedFiles.length > 0) {
       modelParts.push({ type: 'text', text: buildUploadedFilesAnnouncement(uploadedFiles) });
+    }
+  }
+
+  for (const storedFile of storedFileParts) {
+    const filename = storedFile.name.replace(/^\/+/, '');
+    validatePublicFilename(filename);
+    if (isInlineMime(storedFile.mime_type)) {
+      modelParts.push({
+        type: 'attachment',
+        attachment_id: storedFile.attachment_id,
+        name: filename,
+        mime_type: storedFile.mime_type,
+        size_bytes: storedFile.size_bytes,
+      });
+      continue;
+    }
+    if (!sandbox) {
+      throw new AgentSandboxRequiredError(
+        'File uploads requiring sandbox are not supported: no sandbox configured for this agent',
+      );
+    }
+    try {
+      if (attachmentResolver === undefined) {
+        throw new Error('Attachment storage is not configured for this execution');
+      }
+      const presignedUrl = await attachmentResolver.getDownloadUrl({ attachment_id: storedFile.attachment_id });
+      const downloaded = await sandbox.downloadUserFiles({
+        attachmentId: storedFile.attachment_id,
+        files: [{ relative_path: filename, url: presignedUrl }],
+      });
+      if (downloaded.sandboxCreated) {
+        sandboxCreated = downloaded.sandboxCreated;
+      }
+      modelParts.push({
+        type: 'text',
+        text: buildUploadedFilesAnnouncement(
+          downloaded.filePaths.map(path => ({
+            filename,
+            path,
+            mime: storedFile.mime_type,
+            size: storedFile.size_bytes,
+          })),
+        ),
+      });
+    } catch (error) {
+      throw new AttachmentDownloadError(filename, { cause: error });
     }
   }
 

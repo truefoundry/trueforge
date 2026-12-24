@@ -35,11 +35,17 @@ import type {
   IArtifactsProvider,
   IChannelAdapter,
   ILLM,
+  IObjectStore,
   IWebSearchProvider,
   LLMRequestOptions,
   McpConnection,
   ModelRouterDeps,
+  ObjectStoreObjectMetadata,
+  RawFileContentPart,
   ResolveHeadersResult,
+  StoredFileContentPart,
+  UserContentPart,
+  UserMessage,
 } from '@truefoundry/trueforge-core/core';
 import {
   AgentHarnessError,
@@ -68,9 +74,17 @@ import {
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
+import { createHash } from 'node:crypto';
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
+import {
+  resolveAttachedArtifacts,
+  resolveTurnArtifactsProvider,
+  type ArtifactResolvedUserMessage,
+} from '../artifacts/turnArtifacts';
+import { attachmentObjectKey } from '../attachments/attachmentPath';
+import { decodeFileDataUri } from '../attachments/dataUri';
+import { ATTACHMENT_TRANSFER_CONCURRENCY, SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
 import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
@@ -138,6 +152,189 @@ import { canReadAgentBoundResource, canReadSession } from './agentAccess';
 const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this session';
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
 const MAX_OWNERSHIP_ATTEMPTS = 3;
+const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
+// This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
+const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
+
+function storedFileFromMetadata(input: {
+  attachment_id: string;
+  metadata: ObjectStoreObjectMetadata | undefined;
+}): StoredFileContentPart {
+  if (input.metadata === undefined) {
+    throw new HTTPException(404, { message: `Attachment not found: ${input.attachment_id}` });
+  }
+  const encodedName = input.metadata.metadata[ATTACHMENT_NAME_METADATA_KEY];
+  const mimeType = input.metadata.content_type;
+  if (encodedName === undefined || mimeType === undefined || mimeType.length === 0) {
+    throw new Error(`Attachment ${input.attachment_id} has invalid object metadata`);
+  }
+  const nameBytes = Buffer.from(encodedName, 'base64');
+  const name = nameBytes.toString('utf8');
+  if (
+    name.length === 0 ||
+    nameBytes.toString('base64') !== encodedName ||
+    !Buffer.from(name, 'utf8').equals(nameBytes)
+  ) {
+    throw new Error(`Attachment ${input.attachment_id} has invalid filename metadata`);
+  }
+  return {
+    type: 'file',
+    data_type: 'attachment_ref',
+    attachment_id: input.attachment_id,
+    name,
+    mime_type: mimeType,
+    size_bytes: input.metadata.size_bytes,
+  };
+}
+
+async function uploadStoredFiles(input: {
+  objectStore: IObjectStore;
+  tenant_id: string;
+  session_id: string;
+  files: readonly {
+    part: RawFileContentPart;
+    decoded: ReturnType<typeof decodeFileDataUri>;
+    attachment_id: string;
+  }[];
+}): Promise<void> {
+  let nextIndex = 0;
+  let uploadFailed = false;
+  const uploadNext = async (): Promise<void> => {
+    while (!uploadFailed) {
+      const file = input.files[nextIndex];
+      nextIndex += 1;
+      if (file === undefined) {
+        return;
+      }
+      try {
+        await input.objectStore.presignPut({
+          relative_path: attachmentObjectKey({
+            tenant_id: input.tenant_id,
+            session_id: input.session_id,
+            attachment_id: file.attachment_id,
+          }),
+          size_bytes: file.decoded.body.byteLength,
+          sha256_b64: createHash('sha256').update(file.decoded.body).digest('base64'),
+          file_content: file.decoded.body,
+          content_type: file.decoded.mime_type,
+          metadata: { [ATTACHMENT_NAME_METADATA_KEY]: Buffer.from(file.part.name, 'utf8').toString('base64') },
+        });
+      } catch (error) {
+        uploadFailed = true;
+        throw error;
+      }
+    }
+  };
+  const results = await Promise.allSettled(
+    Array.from({ length: Math.min(ATTACHMENT_TRANSFER_CONCURRENCY, input.files.length) }, uploadNext),
+  );
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      throw result.reason;
+    }
+  }
+}
+
+export async function prepareStoredAttachments(input: {
+  messages: ArtifactResolvedUserMessage[] | undefined;
+  objectStore: IObjectStore | undefined;
+  tenant_id: string;
+  session_id: string;
+  inline_max_bytes: number;
+}): Promise<UserMessage[] | undefined> {
+  if (input.messages === undefined) {
+    return undefined;
+  }
+  const resolver =
+    input.objectStore === undefined
+      ? undefined
+      : new SessionAttachmentResolver({
+          objectStore: input.objectStore,
+          tenant_id: input.tenant_id,
+          session_id: input.session_id,
+        });
+  const files: { part: RawFileContentPart; decoded: ReturnType<typeof decodeFileDataUri> }[] = [];
+  const reusedFiles = new Map<object, StoredFileContentPart>();
+  for (const message of input.messages) {
+    if (typeof message.content !== 'string') {
+      for (const part of message.content) {
+        if (part.type !== 'file') {
+          continue;
+        }
+        if (part.data_type !== 'attachment_ref') {
+          files.push({ part, decoded: decodeFileDataUri(part.data) });
+        } else {
+          if (resolver === undefined) {
+            throw new HTTPException(404, { message: `Attachment not found: ${part.attachment_id}` });
+          }
+          reusedFiles.set(
+            part,
+            storedFileFromMetadata({
+              attachment_id: part.attachment_id,
+              metadata: await resolver.getMetadata({ attachment_id: part.attachment_id }),
+            }),
+          );
+        }
+      }
+    }
+  }
+  const totalFileBytes = files.reduce((total, file) => total + file.decoded.body.byteLength, 0);
+  const objectStore = input.objectStore;
+  const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
+  const storedFiles = new Map<RawFileContentPart, StoredFileContentPart>();
+  if (objectStore !== undefined && shouldStoreFiles) {
+    const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
+    await uploadStoredFiles({
+      objectStore,
+      tenant_id: input.tenant_id,
+      session_id: input.session_id,
+      files: uploads,
+    });
+    for (const file of uploads) {
+      storedFiles.set(file.part, {
+        type: 'file',
+        data_type: 'attachment_ref',
+        attachment_id: file.attachment_id,
+        name: file.part.name,
+        mime_type: file.decoded.mime_type,
+        size_bytes: file.decoded.body.byteLength,
+      });
+    }
+  }
+  const messages: UserMessage[] = [];
+  for (const message of input.messages) {
+    if (typeof message.content === 'string') {
+      messages.push({ type: message.type, content: message.content });
+      continue;
+    }
+    const content: UserContentPart[] = [];
+    for (const part of message.content) {
+      if (part.type !== 'file') {
+        content.push(part);
+        continue;
+      }
+      if (part.data_type === 'attachment_ref') {
+        const reusedFile = reusedFiles.get(part);
+        if (reusedFile === undefined) {
+          throw new Error(`Reused file result missing for ${part.attachment_id}`);
+        }
+        content.push(reusedFile);
+        continue;
+      }
+      if (!shouldStoreFiles) {
+        content.push({ ...part, data_type: 'raw_bytes' });
+        continue;
+      }
+      const storedFile = storedFiles.get(part);
+      if (storedFile === undefined) {
+        throw new Error(`Stored attachment result missing for ${part.name}`);
+      }
+      content.push(storedFile);
+    }
+    messages.push({ type: message.type, content });
+  }
+  return messages;
+}
 
 export function toWireTurn(record: TurnRecordWithoutSnapshot): Turn {
   return {
@@ -450,6 +647,7 @@ function createTurnResolver(deps: {
   trueforgeMcp: McpConnection | undefined;
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
+  attachmentResolver: SessionAttachmentResolver | undefined;
   channelAdapter: IChannelAdapter | undefined;
 }): TurnResourceResolver {
   const {
@@ -470,6 +668,7 @@ function createTurnResolver(deps: {
     capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
+    attachmentResolver,
     channelAdapter,
   } = deps;
   const tenant_id = session.tenant_id;
@@ -477,6 +676,7 @@ function createTurnResolver(deps: {
 
   return new TurnResourceResolver({
     modelRouting,
+    attachmentResolver,
     llm: async name => {
       const resolved = await getModelDetails({
         tenant_id,
@@ -863,6 +1063,15 @@ async function prepareTurnExecution<TTransaction>(input: {
           resolveObjectStore: input.deps.resolveObjectStore,
           artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
+  const objectStore = input.deps.resolveObjectStore?.(input.session.tenant_id);
+  const attachmentResolver =
+    objectStore === undefined
+      ? undefined
+      : new SessionAttachmentResolver({
+          objectStore,
+          tenant_id: input.session.tenant_id,
+          session_id: input.session.session_id,
+        });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -887,6 +1096,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
+    attachmentResolver,
     channelAdapter,
   });
   let executionTimer: NodeJS.Timeout | undefined;
@@ -990,7 +1200,15 @@ export async function beginTurnExecution<TTransaction>(
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
   const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
-  const resolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
+  const artifactResolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
+  const objectStore = deps.resolveObjectStore?.(tenantId);
+  const preparedAttachments = await prepareStoredAttachments({
+    messages: artifactResolvedInput,
+    objectStore,
+    tenant_id: tenantId,
+    session_id: sessionId,
+    inline_max_bytes: DEFAULT_ATTACHMENT_INLINE_MAX_BYTES,
+  });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
   // turn stays in memory until the keepalive timer offloads it. That is deliberate.
@@ -1000,7 +1218,7 @@ export async function beginTurnExecution<TTransaction>(
     resolver,
     abortController,
     previous_turn_id: previousTurnId,
-    input: resolvedInput,
+    input: preparedAttachments,
     update_session_title_if_not_exist: title,
   });
 
@@ -1231,6 +1449,7 @@ export function getTurnExecutionError(error: unknown): TurnExecutionError | unde
         return { status: 400, message: error.message };
       case 'invalid_send_input':
       case 'agent_sandbox_required':
+      case 'attachment_download_failed':
       case 'tool_name_collision':
       case 'auto_model_unavailable':
         return { status: 422, message: error.message };

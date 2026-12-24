@@ -10,6 +10,7 @@ from ..core.stream import AsyncStream, Stream, StreamEvent
 from ..types.cancel_session_response import CancelSessionResponse
 from ..types.create_session_agent import CreateSessionAgent
 from ..types.create_turn_event_response import CreateTurnEventResponse
+from ..types.get_attachments_response import GetAttachmentsResponse
 from ..types.get_session_response import GetSessionResponse
 from ..types.get_turn_response import GetTurnResponse
 from ..types.list_session_artifacts_response import ListSessionArtifactsResponse
@@ -326,6 +327,46 @@ class SessionsClient:
         )
         """
         _response = self._raw_client.list_artifacts(session_id=session_id, request_options=request_options)
+        return _response.data
+
+    def list_attachments(
+        self, *, session_id: str, attachment_ids: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetAttachmentsResponse:
+        """
+        Get short-lived download URLs for attachments in a session.
+
+        Parameters
+        ----------
+        session_id : str
+            Session identifier.
+
+        attachment_ids : str
+            Comma-separated attachment ids, up to 50.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        GetAttachmentsResponse
+            Requested attachments with download URLs.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.sessions.list_attachments(
+            session_id="session_id",
+            attachment_ids="attachment_ids",
+        )
+        """
+        _response = self._raw_client.list_attachments(
+            session_id=session_id, attachment_ids=attachment_ids, request_options=request_options
+        )
         return _response.data
 
     def cancel(
@@ -1297,6 +1338,54 @@ class AsyncSessionsClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.list_artifacts(session_id=session_id, request_options=request_options)
+        return _response.data
+
+    async def list_attachments(
+        self, *, session_id: str, attachment_ids: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> GetAttachmentsResponse:
+        """
+        Get short-lived download URLs for attachments in a session.
+
+        Parameters
+        ----------
+        session_id : str
+            Session identifier.
+
+        attachment_ids : str
+            Comma-separated attachment ids, up to 50.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        GetAttachmentsResponse
+            Requested attachments with download URLs.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.sessions.list_attachments(
+                session_id="session_id",
+                attachment_ids="attachment_ids",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.list_attachments(
+            session_id=session_id, attachment_ids=attachment_ids, request_options=request_options
+        )
         return _response.data
 
     async def cancel(

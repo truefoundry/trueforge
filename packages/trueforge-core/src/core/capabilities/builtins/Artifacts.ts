@@ -347,7 +347,7 @@ class ArtifactTools extends LocalToolMCP {
       const files = await Promise.all(
         keys.map(async key => ({
           relative_path: key.slice(prefix.length),
-          url: await provider.objectStore.presignGet({ relative_path: key }),
+          url: (await provider.objectStore.presignGet({ relative_path: key })).url,
         })),
       );
       const downloaded = await sandbox.downloadArtifactFiles({

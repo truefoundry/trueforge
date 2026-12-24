@@ -17,7 +17,13 @@ import {
   UpdateSessionRequestSchema,
 } from '../schemas/session';
 import { ListSessionGrantsResponseSchema, UpdateSessionGrantsRequestSchema } from '../schemas/sessionGrant';
-import { CancelSessionRequestSchema, CancelSessionResponseSchema } from '../schemas/turn';
+import {
+  CancelSessionRequestSchema,
+  CancelSessionResponseSchema,
+  GetAttachmentsRequestQuerySchema,
+  GetAttachmentsResponseSchema,
+  ObjectKeySegmentSchema,
+} from '../schemas/turn';
 import { TOKEN_PAGINATION } from './fernExtensions';
 import { OpenApiTag } from './openapiTags';
 
@@ -319,6 +325,38 @@ export const listSessionArtifactsRoute = createRoute({
     404: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Session not found.',
+    },
+  },
+});
+
+export const listAttachmentsRoute = createRoute({
+  method: 'get',
+  path: '/{session_id}/attachments',
+  tags: [OpenApiTag.AGENT_SESSIONS],
+  summary: 'List session attachments',
+  description: 'Get short-lived download URLs for attachments in a session.',
+  'x-fern-sdk-group-name': ['sessions'],
+  'x-fern-sdk-method-name': 'list_attachments',
+  request: {
+    params: SessionIdParamsSchema.extend({ session_id: ObjectKeySegmentSchema.describe('Session identifier.') }),
+    query: GetAttachmentsRequestQuerySchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: GetAttachmentsResponseSchema } },
+      description: 'Requested attachments with download URLs.',
+    },
+    400: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session or attachment identifiers are invalid.',
+    },
+    403: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Caller cannot read this session.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Session or attachment not found.',
     },
   },
 });

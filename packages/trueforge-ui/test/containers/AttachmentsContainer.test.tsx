@@ -19,7 +19,9 @@ import {
   MessageAttachmentsContainer,
 } from '@/containers/AttachmentsContainer.js';
 import { FilePreviewProvider, useFilePreview } from '@/filePreview/FilePreviewContext.js';
+import { ServerProvider } from '@/server/ServerContext.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
+import { createMockAgentUIServer } from '../server/mockServer.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
 beforeAll(() => {
@@ -377,6 +379,50 @@ describe('attachment containers', () => {
       'src',
       'data:image/png;base64,iVBORw0KGgo=',
     );
+  });
+
+  it('requests stored image URLs across messages in one call and keeps the chip when a load fails', async () => {
+    class FakeImage {
+      onload?: () => void;
+      set src(url: string) {
+        if (!url.includes('missing')) queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', FakeImage);
+    const listAttachments = vi.fn(async ({ attachmentIds }: { attachmentIds: string[] }) =>
+      attachmentIds.map(id => ({ id, s3Url: `https://s3.test/${id}` })),
+    );
+    const stored = (attachmentId: string, type: 'image' | 'file') => ({
+      id: attachmentId,
+      type,
+      name: attachmentId,
+      contentType: type === 'image' ? 'image/png' : 'application/pdf',
+      status: { type: 'complete' as const },
+      content: [],
+      attachmentId,
+      attachmentSessionId: 's1',
+    });
+
+    render(
+      <ServerProvider server={createMockAgentUIServer({ listAttachments })}>
+        <RuntimeHarness
+          messages={[
+            { role: 'user', content: 'one', attachments: [stored('a.png', 'image'), stored('report.pdf', 'file')] },
+            { role: 'user', content: 'two', attachments: [stored('b.png', 'image'), stored('missing.png', 'image')] },
+          ]}
+        >
+          <ThreadPrimitive.Messages>{() => <MessageAttachmentsContainer />}</ThreadPrimitive.Messages>
+        </RuntimeHarness>
+      </ServerProvider>,
+    );
+
+    expect(await screen.findByRole('img', { name: 'a.png' })).toHaveAttribute('src', 'https://s3.test/a.png');
+    expect(await screen.findByRole('img', { name: 'b.png' })).toHaveAttribute('src', 'https://s3.test/b.png');
+    expect(screen.getByText('missing.png')).toBeInTheDocument();
+    expect(listAttachments.mock.calls).toEqual([
+      [{ sessionId: 's1', attachmentIds: ['a.png', 'b.png', 'missing.png'] }],
+    ]);
+    vi.unstubAllGlobals();
   });
 
   it('renders artifact attachments as named chips without a byte size', () => {

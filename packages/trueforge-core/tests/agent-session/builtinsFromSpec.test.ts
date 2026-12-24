@@ -179,8 +179,9 @@ describe('builtinsFromSpec artifacts', () => {
     createVersion: () => Promise.resolve({ version: 1 }),
     updateArtifact: () => Promise.resolve(undefined),
     objectStore: {
+      headObject: () => Promise.reject(new Error('unused')),
       presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
-      presignGet: () => Promise.resolve('https://s3.test/a'),
+      presignGet: () => Promise.resolve({ url: 'https://s3.test/a', object: undefined }),
       listObjects: () => Promise.resolve([]),
       deleteObjects: () => Promise.resolve(),
     },

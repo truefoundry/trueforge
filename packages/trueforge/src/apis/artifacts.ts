@@ -130,7 +130,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
           : {
               path: entryPath,
               is_dir: false,
-              s3_url: await objectStore.presignGet(entry),
+              s3_url: (await objectStore.presignGet({ relative_path: entry.relative_path })).url,
               size_bytes: entry.size_bytes,
               last_modified: entry.last_modified,
             };

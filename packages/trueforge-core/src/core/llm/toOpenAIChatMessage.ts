@@ -73,6 +73,10 @@ function toOpenAIUserContent(content: LLMUserMessage['content']): string | ChatC
       });
       continue;
     }
+    // ideally the attachments should be materialised before this function call, this is kept just to align with typescript
+    if (part.type === 'attachment') {
+      throw new Error(`Attachment ${part.attachment_id} was not materialized before the model call`);
+    }
     parts.push({
       type: 'file',
       file: {

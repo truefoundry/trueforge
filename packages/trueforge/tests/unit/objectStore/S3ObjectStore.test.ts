@@ -30,7 +30,7 @@ describe('S3ObjectStore', () => {
   it('presigns a GET under the store prefix', async () => {
     const { store } = createStore();
 
-    const url = new URL(await store.presignGet({ relative_path: OBJECT.relative_path }));
+    const url = new URL((await store.presignGet({ relative_path: OBJECT.relative_path })).url);
     expect(url.pathname).toBe('/trueforge/artifacts/t1/a1/p1/index.html');
     expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('host');
     expect(url.searchParams.get('X-Amz-Expires')).toBe('300');

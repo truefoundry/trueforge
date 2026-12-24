@@ -21,6 +21,9 @@ function base64DataUriByteSize(data: string): number | undefined {
 
 function useAttachmentSizeBytes(): number | undefined {
   const isArtifact = useAuiState(s => isArtifactAttachment(s.attachment));
+  const storedSize = useAuiState(s =>
+    'sizeBytes' in s.attachment && typeof s.attachment.sizeBytes === 'number' ? s.attachment.sizeBytes : undefined,
+  );
   const fileSize = useAuiState(s => ('file' in s.attachment ? s.attachment.file?.size : undefined));
   const data = useAuiState(s => {
     const filePart = s.attachment.content?.find(part => part.type === 'file');
@@ -28,7 +31,7 @@ function useAttachmentSizeBytes(): number | undefined {
   });
   // Artifact ids are not file payloads; skip the data-URI byte-size estimate.
   if (isArtifact) return undefined;
-  return fileSize ?? (data == null ? undefined : base64DataUriByteSize(data));
+  return storedSize ?? fileSize ?? (data == null ? undefined : base64DataUriByteSize(data));
 }
 
 function ComposerAttachmentItem() {

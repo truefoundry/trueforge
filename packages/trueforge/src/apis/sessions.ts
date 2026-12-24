@@ -29,6 +29,8 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Logger } from 'winston';
 import { z } from 'zod';
+import { sessionAttachmentsPrefix } from '../attachments/attachmentPath';
+import { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import type { Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext, type ResolveRequestContext } from '../auth/identity';
 import configuration from '../config';
@@ -46,12 +48,14 @@ import type { WithTransaction } from '../db/transaction';
 import type { IUserStore } from '../db/userStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import { updateLogContext } from '../logger';
+import type { ResolveObjectStore } from '../resolvers';
 import {
   cancelSessionRoute,
   createSessionRoute,
   deleteSessionRoute,
   getOrCreateSessionByExternalIdRoute,
   getSessionRoute,
+  listAttachmentsRoute,
   listSessionArtifactsRoute,
   listSessionEventsRoute,
   listSessionGrantsRoute,
@@ -130,6 +134,7 @@ export interface SessionsRouterDeps<TTransaction = never> {
     runAsAgent?: AgentRecord;
   }) => IModelProviderStore;
   resolveRequestContext: ResolveRequestContext;
+  resolveObjectStore?: ResolveObjectStore | undefined;
   resolveSkillStore: (input: { c: Context; allowInlineResources?: boolean }) => ISkillStore;
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
   sandboxProviderStore: ISandboxProviderStore;
@@ -599,6 +604,12 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     ) {
       return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
     }
+    await deps.resolveObjectStore?.(requestContext.tenant_id)?.deleteObjects({
+      prefix: sessionAttachmentsPrefix({
+        tenant_id: requestContext.tenant_id,
+        session_id: sessionId,
+      }),
+    });
     await deps.sessionStore.deleteSession({
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,
@@ -797,6 +808,45 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     return c.json({ data: artifacts.map(toWireArtifact) }, 200);
   };
 
+  const listAttachmentsHandler: RouteHandler<typeof listAttachmentsRoute> = async c => {
+    const { session_id: sessionId } = c.req.valid('param');
+    const { attachment_ids: attachmentIds } = c.req.valid('query');
+    const requestContext = deps.resolveRequestContext(c);
+    const session = await deps.sessions.get({
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    if (!session) {
+      return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
+    }
+    const allowed = await canReadSession({
+      session_id: session.record.session_id,
+      accessControlStore: deps.accessControlStore,
+      store: deps.resolveAgentStore(c),
+      context: requestContext,
+      authorizer: deps.authorizer,
+      agent_id: session.record.agent.type === 'reference' ? session.record.agent.id : undefined,
+      created_by_subject_id: session.record.created_by_subject.subject_id,
+    });
+    if (!allowed) {
+      return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
+    }
+
+    const objectStore = deps.resolveObjectStore?.(requestContext.tenant_id);
+    if (objectStore === undefined) {
+      return c.json({ error: { message: 'Object store is not configured.' } }, 404);
+    }
+    const resolver = new SessionAttachmentResolver({
+      objectStore,
+      tenant_id: requestContext.tenant_id,
+      session_id: sessionId,
+    });
+    const data = await Promise.all(
+      attachmentIds.map(async id => ({ id, s3_url: await resolver.getDownloadUrl({ attachment_id: id }) })),
+    );
+    return c.json({ data }, 200);
+  };
+
   const listSessionGrantsHandler: RouteHandler<typeof listSessionGrantsRoute> = async c => {
     const { session_id: sessionId } = c.req.valid('param');
     const { requestContext } = await requireOwnedSession(deps, { c, session_id: sessionId });
@@ -862,6 +912,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
   router.openapi(cancelSessionRoute, cancelSessionHandler);
   router.openapi(listSessionEventsRoute, listSessionEventsHandler);
   router.openapi(listSessionArtifactsRoute, listSessionArtifactsHandler);
+  router.openapi(listAttachmentsRoute, listAttachmentsHandler);
   router.openapi(listSessionGrantsRoute, listSessionGrantsHandler);
   router.openapi(updateSessionGrantsRoute, updateSessionGrantsHandler);
   deps.requestReplyRouter.registerRoute(SESSIONS_CANCEL_PATH, cancelSessionTurnPeerHandler(deps.activeTurns));

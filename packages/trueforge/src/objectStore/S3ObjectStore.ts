@@ -1,20 +1,53 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
+  NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
-  type ArtifactFile,
   type IObjectStore,
   OBJECT_STORE_ERROR,
   type ObjectStoreEntry,
+  type ObjectStoreGetInput,
+  type ObjectStoreObject,
+  type ObjectStoreObjectMetadata,
+  type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
+
+/** Must see the raw S3 error, so apply it before `labelS3Error`. */
+async function undefinedIfNotFound<T>(call: Promise<T>): Promise<T | undefined> {
+  try {
+    return await call;
+  } catch (error) {
+    if (error instanceof NotFound || error instanceof NoSuchKey) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function objectMetadata(input: {
+  ContentLength?: number | undefined;
+  ContentType?: string | undefined;
+  Metadata?: Record<string, string> | undefined;
+}): ObjectStoreObjectMetadata {
+  if (input.ContentLength === undefined) {
+    throw new Error(`${OBJECT_STORE_ERROR}: response did not include content length`);
+  }
+  return {
+    size_bytes: input.ContentLength,
+    content_type: input.ContentType,
+    metadata: input.Metadata ?? {},
+  };
+}
 
 async function labelS3Error<T>(call: Promise<T>): Promise<T> {
   try {
@@ -38,13 +71,60 @@ export class S3ObjectStore implements IObjectStore {
     this.#presignTtlSeconds = input.presignTtlSeconds;
   }
 
-  async presignPut({ relative_path, size_bytes, sha256_b64 }: ArtifactFile) {
-    const command = new PutObjectCommand({
+  async headObject({ relative_path }: { relative_path: string }) {
+    const response = await labelS3Error(
+      undefinedIfNotFound(
+        this.#client.send(new HeadObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
+      ),
+    );
+    return response === undefined ? undefined : objectMetadata(response);
+  }
+
+  async #download({ relative_path }: { relative_path: string }): Promise<ObjectStoreObject | undefined> {
+    const response = await labelS3Error(
+      undefinedIfNotFound(
+        this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
+      ),
+    );
+    if (response === undefined) {
+      return undefined;
+    }
+    const metadata = objectMetadata(response);
+    if (response.Body === undefined) {
+      throw new Error(`${OBJECT_STORE_ERROR}: response did not include a body`);
+    }
+    const body = await labelS3Error(response.Body.transformToByteArray());
+    return { ...metadata, body };
+  }
+
+  async presignPut({
+    relative_path,
+    size_bytes,
+    sha256_b64,
+    file_content,
+    content_type,
+    metadata,
+  }: ObjectStorePutInput) {
+    const input = {
       Bucket: this.#bucket,
       Key: this.#key(relative_path),
       ContentLength: size_bytes,
       ChecksumSHA256: sha256_b64,
-    });
+    };
+    if (file_content) {
+      await labelS3Error(
+        this.#client.send(
+          new PutObjectCommand({
+            ...input,
+            Body: file_content,
+            ContentType: content_type,
+            Metadata: metadata,
+            IfNoneMatch: '*',
+          }),
+        ),
+      );
+    }
+    const command = new PutObjectCommand(input);
     // Keeps the checksum a signed header, so S3 rejects a body that does not match it.
     const url = await labelS3Error(
       getSignedUrl(this.#client, command, {
@@ -56,9 +136,11 @@ export class S3ObjectStore implements IObjectStore {
     return { url, headers: { 'content-length': String(size_bytes), 'x-amz-checksum-sha256': sha256_b64 } };
   }
 
-  async presignGet({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
-    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) });
-    return labelS3Error(getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds }));
+  async presignGet(input: ObjectStoreGetInput) {
+    const object = input.download === true ? await this.#download(input) : undefined;
+    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(input.relative_path) });
+    const url = await labelS3Error(getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds }));
+    return { url, object };
   }
 
   async listObjects({ prefix, single_level }: { prefix: string; single_level: boolean }) {

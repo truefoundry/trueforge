@@ -26,6 +26,8 @@ export interface AskUserQuestionInterruptPayload {
 
 export type StoredToolResponse = Pick<UserToolResponseInputEvent, 'content'>;
 
+type TurnWithInput = Pick<Turn, 'input'>;
+
 export type RespondToToolResponseOptions = Pick<UserToolResponseInputEvent, 'toolCallId' | 'content'>;
 
 type ToolCallPart = Extract<ThreadMessage['content'][number], { type: 'tool-call' }>;
@@ -273,7 +275,7 @@ export function applyUserToolResponsesToFold(fold: PeerThreadFoldState, inputs: 
 }
 
 export function collectSubsequentToolResponses(
-  turns: readonly Pick<Turn, 'input'>[],
+  turns: readonly TurnWithInput[],
   fromIndex: number,
 ): Map<string, StoredToolResponse> {
   const responses = new Map<string, StoredToolResponse>();

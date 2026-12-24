@@ -596,8 +596,9 @@ export function useTrueForgeAgentMessages({
         cache.set(messageId, fallback);
         return fallback;
       },
+      ...(sessionId === undefined ? {} : { attachmentSessionId: sessionId }),
     }),
-    [],
+    [sessionId],
   );
 
   const messages = useMemo(() => projectSessionMessages(snapshot, projectOptions), [snapshot, projectOptions]);

@@ -100,6 +100,7 @@ if typing.TYPE_CHECKING:
     from .create_schedule_run_response import CreateScheduleRunResponse
     from .create_session_agent import CreateSessionAgent
     from .create_turn_event_response import CreateTurnEventResponse
+    from .create_turn_file_content import CreateTurnFileContent
     from .cron_expression import CronExpression
     from .custom_decision_model import CustomDecisionModel
     from .custom_model_provider_input import CustomModelProviderInput
@@ -131,6 +132,7 @@ if typing.TYPE_CHECKING:
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
     from .get_artifact_response import GetArtifactResponse
+    from .get_attachments_response import GetAttachmentsResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_channel_response import GetChannelResponse
@@ -291,6 +293,7 @@ if typing.TYPE_CHECKING:
     from .session_agent_name_ref import SessionAgentNameRef
     from .session_agent_reference import SessionAgentReference
     from .session_agent_spec_body import SessionAgentSpecBody
+    from .session_attachment import SessionAttachment
     from .session_event import SessionEvent
     from .session_event_item import SessionEventItem
     from .session_grant import SessionGrant
@@ -323,6 +326,8 @@ if typing.TYPE_CHECKING:
     from .skill_capability import SkillCapability
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
+    from .stored_file_content import StoredFileContent
+    from .stored_file_reference_content import StoredFileReferenceContent
     from .subject import Subject
     from .tenant_list_permissions_data import TenantListPermissionsData
     from .text_content import TextContent
@@ -382,6 +387,7 @@ if typing.TYPE_CHECKING:
     from .user_message import UserMessage
     from .user_message_content import UserMessageContent
     from .user_message_content_item import UserMessageContentItem
+    from .user_message_file_content import UserMessageFileContent
     from .user_tool_approval_event import UserToolApprovalEvent
     from .user_tool_approval_input_event import UserToolApprovalInputEvent
     from .user_tool_approval_policy_event import UserToolApprovalPolicyEvent
@@ -490,6 +496,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateScheduleRunResponse": ".create_schedule_run_response",
     "CreateSessionAgent": ".create_session_agent",
     "CreateTurnEventResponse": ".create_turn_event_response",
+    "CreateTurnFileContent": ".create_turn_file_content",
     "CronExpression": ".cron_expression",
     "CustomDecisionModel": ".custom_decision_model",
     "CustomModelProviderInput": ".custom_model_provider_input",
@@ -521,6 +528,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
     "GetArtifactResponse": ".get_artifact_response",
+    "GetAttachmentsResponse": ".get_attachments_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetChannelResponse": ".get_channel_response",
@@ -681,6 +689,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionAgentNameRef": ".session_agent_name_ref",
     "SessionAgentReference": ".session_agent_reference",
     "SessionAgentSpecBody": ".session_agent_spec_body",
+    "SessionAttachment": ".session_attachment",
     "SessionEvent": ".session_event",
     "SessionEventItem": ".session_event_item",
     "SessionGrant": ".session_grant",
@@ -713,6 +722,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillCapability": ".skill_capability",
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
+    "StoredFileContent": ".stored_file_content",
+    "StoredFileReferenceContent": ".stored_file_reference_content",
     "Subject": ".subject",
     "TenantListPermissionsData": ".tenant_list_permissions_data",
     "TextContent": ".text_content",
@@ -772,6 +783,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "UserMessage": ".user_message",
     "UserMessageContent": ".user_message_content",
     "UserMessageContentItem": ".user_message_content_item",
+    "UserMessageFileContent": ".user_message_file_content",
     "UserToolApprovalEvent": ".user_tool_approval_event",
     "UserToolApprovalInputEvent": ".user_tool_approval_input_event",
     "UserToolApprovalPolicyEvent": ".user_tool_approval_policy_event",
@@ -904,6 +916,7 @@ __all__ = [
     "CreateScheduleRunResponse",
     "CreateSessionAgent",
     "CreateTurnEventResponse",
+    "CreateTurnFileContent",
     "CronExpression",
     "CustomDecisionModel",
     "CustomModelProviderInput",
@@ -935,6 +948,7 @@ __all__ = [
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
     "GetArtifactResponse",
+    "GetAttachmentsResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetChannelResponse",
@@ -1095,6 +1109,7 @@ __all__ = [
     "SessionAgentNameRef",
     "SessionAgentReference",
     "SessionAgentSpecBody",
+    "SessionAttachment",
     "SessionEvent",
     "SessionEventItem",
     "SessionGrant",
@@ -1127,6 +1142,8 @@ __all__ = [
     "SkillCapability",
     "SkillManifest",
     "SkillVersion",
+    "StoredFileContent",
+    "StoredFileReferenceContent",
     "Subject",
     "TenantListPermissionsData",
     "TextContent",
@@ -1186,6 +1203,7 @@ __all__ = [
     "UserMessage",
     "UserMessageContent",
     "UserMessageContentItem",
+    "UserMessageFileContent",
     "UserToolApprovalEvent",
     "UserToolApprovalInputEvent",
     "UserToolApprovalPolicyEvent",

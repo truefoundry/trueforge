@@ -15,9 +15,11 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
+  FileContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
   SessionEventItem,
+  StoredFileContent,
   Turn,
   TurnCreatedEvent,
   TurnEvent,
@@ -939,6 +941,31 @@ function fileContentToAttachment(file: FileContent, attachmentId: string): Compl
   };
 }
 
+type StoredCompleteAttachment = CompleteAttachment & {
+  attachmentId: string;
+  attachmentSessionId: string | undefined;
+  sizeBytes: number;
+};
+const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+
+function storedFileToAttachment(
+  part: StoredFileContent,
+  attachmentId: string,
+  options?: ProjectSessionMessagesOptions,
+): StoredCompleteAttachment {
+  return {
+    id: attachmentId,
+    type: INLINE_ATTACHMENT_TYPES.has(part.mimeType.toLowerCase()) ? 'image' : 'file',
+    name: part.name,
+    contentType: part.mimeType,
+    attachmentId: part.attachmentId,
+    attachmentSessionId: options?.attachmentSessionId,
+    sizeBytes: part.sizeBytes,
+    status: { type: 'complete' },
+    content: [],
+  };
+}
+
 /** Projects gateway turn input onto an assistant-ui user message (text + attachments). */
 export function buildUserMessageFromTurnInput(
   turnId: string,
@@ -971,7 +998,13 @@ export function buildUserMessageFromTurnInput(
           content.push({ type: 'text', text: part.text });
           break;
         case 'file':
-          attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          if (part.dataType !== 'attachment_ref') {
+            attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          } else {
+            attachments.push(
+              storedFileToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
+            );
+          }
           break;
         case 'artifact':
           attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
@@ -1478,6 +1511,7 @@ function abandonSupersededPausedMessages(messages: readonly ThreadMessage[]): Th
 
 function projectHistoryTurns(snapshot: SessionSnapshot, options?: ProjectSessionMessagesOptions): ThreadMessage[] {
   const messages: ThreadMessage[] = [];
+  const turnInputs = snapshot.turns.map(turn => ({ input: turn.input ?? [] }));
   let lastAssistantIndex: number | undefined;
   let groupRootIds: string[] = [];
   let sandboxId: string | undefined;
@@ -1499,12 +1533,12 @@ function projectHistoryTurns(snapshot: SessionSnapshot, options?: ProjectSession
     const turnUpdate = buildTurnUpdateFromFold(snapshot.fold, record, groupRootIds);
     let content = turnUpdate.content;
 
-    const subsequentDecisions = collectSubsequentApprovalDecisions(snapshot.turns, turnIndex);
+    const subsequentDecisions = collectSubsequentApprovalDecisions(turnInputs, turnIndex);
     if (subsequentDecisions.size > 0) {
       content = applyApprovalDecisionsToContent(content, subsequentDecisions);
     }
 
-    const subsequentResponses = collectSubsequentToolResponses(snapshot.turns, turnIndex);
+    const subsequentResponses = collectSubsequentToolResponses(turnInputs, turnIndex);
     if (subsequentResponses.size > 0) {
       content = applyStagedResponsesToContent(content, subsequentResponses);
     }
@@ -1978,7 +2012,7 @@ export async function convertTurnsToThreadMessages(
   sessionId: string,
 ): Promise<ConvertTurnsResult> {
   const snapshot = await buildSnapshotFromSession(server, sessionId);
-  const messages = projectSessionMessages(snapshot);
+  const messages = projectSessionMessages(snapshot, { attachmentSessionId: sessionId });
 
   return {
     messages,
@@ -2007,7 +2041,6 @@ export function getTurnMessageContent(message: AppendMessage): string {
 }
 
 type UserMessageContentItem = Exclude<UserMessageContent, string>[number];
-type FileContent = Extract<UserMessageContentItem, { type: 'file' }>;
 type TextContent = Extract<UserMessageContentItem, { type: 'text' }>;
 
 function toFileDataUri(data: string, mimeType: string): string {
@@ -2104,8 +2137,7 @@ export function userMessageContentToText(content: UserMessageContent): string {
     return content;
   }
   return content
-    .filter((item): item is TextContent => item.type === 'text')
-    .map(item => item.text)
+    .flatMap(item => (item.type === 'text' ? [item.text] : []))
     .join('\n')
     .trim();
 }
@@ -2141,7 +2173,7 @@ export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined
 
 /**
  * Builds resubmit content for a text-only edit: replaces text with `editedText`
- * while preserving original file and artifact parts from the turn record.
+ * while preserving original inline file, stored file, and artifact parts.
  */
 export function buildEditedUserMessageContent(
   editedText: string,

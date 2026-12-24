@@ -334,13 +334,39 @@ export const TOOL_APPROVAL_POLICY_ACTION_TYPE = {
 // Turn input / state — what runtime sends and reads
 // ---------------------------------------------------------------------------
 
-export type UserMessageContent =
-  | string
-  | (
-      | { type: 'text'; text: string }
-      | { type: 'file'; name: string; data: string }
-      | { type: 'artifact'; name: string; artifactId: string }
-    )[];
+export interface TextContent {
+  type: 'text';
+  text: string;
+}
+export interface FileContent {
+  type: 'file';
+  /** Missing on turns saved before stored files existed; those are always inline. */
+  dataType?: 'raw_bytes' | undefined;
+  name: string;
+  data: string;
+}
+export interface ArtifactContent {
+  type: 'artifact';
+  name: string;
+  artifactId: string;
+}
+/** A file kept in the object store; told apart from `FileContent` by `dataType`. */
+export interface StoredFileContent {
+  type: 'file';
+  dataType: 'attachment_ref';
+  attachmentId: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+/** Where to download a stored file; `id` is the `attachmentId` of its `StoredFileContent`. */
+export interface SessionAttachment {
+  id: string;
+  /** Short-lived download URL. */
+  s3Url: string;
+}
+
+export type UserMessageContent = string | (TextContent | FileContent | StoredFileContent | ArtifactContent)[];
 
 export interface UserMessage {
   type: typeof EVENT_TYPE.USER_MESSAGE;
@@ -534,6 +560,8 @@ export interface AgentChatServer<
     order?: ListSessionsOrder;
   }): Promise<ListResult<TTurn>>;
   getTurn(req: { sessionId: string; turnId: string }): Promise<TTurn>;
+  /** Download URLs for the requested stored files. When omitted, stored images show as file chips. */
+  listAttachments?(req: { sessionId: string; attachmentIds: string[] }): Promise<SessionAttachment[]>;
   listEvents(req: {
     sessionId: string;
     pageToken?: string;

@@ -7,7 +7,7 @@ import {
   extractUploadedFilesInAnnouncement,
   isEmptyMessageContent,
   processAgentUserInput,
-  type FileContentPart,
+  type RawFileContentPart,
   type UserMessage,
 } from '../../../src/core/runtime/UserInputMessage';
 import '../harnessMocks';
@@ -34,7 +34,7 @@ describe('UserInputMessage validation', () => {
           type: 'file',
           name: 'notes.txt',
           data: 'data:text/plain;base64,bm90ZXM=',
-        } satisfies FileContentPart,
+        } satisfies RawFileContentPart,
       ],
     };
 
@@ -95,7 +95,7 @@ describe('UserInputMessage validation', () => {
           type: 'file',
           name: '',
           data: 'data:text/plain;base64,bm90ZXM=',
-        } satisfies FileContentPart,
+        } satisfies RawFileContentPart,
       ],
     };
 
@@ -113,7 +113,7 @@ describe('UserInputMessage validation', () => {
           type: 'file',
           name: '../secrets.txt',
           data: 'data:text/plain;base64,c2VjcmV0',
-        } satisfies FileContentPart,
+        } satisfies RawFileContentPart,
       ],
     };
 
@@ -131,7 +131,7 @@ describe('UserInputMessage validation', () => {
           type: 'file',
           name: 'broken.txt',
           data: 'not-a-data-uri',
-        } satisfies FileContentPart,
+        } satisfies RawFileContentPart,
       ],
     };
 

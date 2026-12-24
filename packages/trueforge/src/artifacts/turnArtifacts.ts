@@ -1,9 +1,5 @@
-import {
-  InvalidPageTokenError,
-  type CreateTurnUserMessage,
-  type UserMessage,
-} from '@truefoundry/trueforge-core/agent-session';
-import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
+import { InvalidPageTokenError, type CreateTurnUserMessage } from '@truefoundry/trueforge-core/agent-session';
+import type { IArtifactsProvider, UserContentPart } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
 import { callerArtifactRoleGrantSubjects, type Authorizer } from '../auth/authorizer';
@@ -16,10 +12,18 @@ import type { ResolveObjectStore } from '../resolvers';
 /**
  * Rejects artifacts the user cannot pull and adds each attached artifact's stored name to the persisted part.
  */
+type CreateTurnContentPart = Exclude<CreateTurnUserMessage['content'], string>[number];
+type ArtifactResolvedContentPart =
+  Exclude<CreateTurnContentPart, { type: 'artifact' }> | Extract<UserContentPart, { type: 'artifact' }>;
+export interface ArtifactResolvedUserMessage {
+  type: CreateTurnUserMessage['type'];
+  content: string | ArtifactResolvedContentPart[];
+}
+
 export async function resolveAttachedArtifacts(input: {
   messages: CreateTurnUserMessage[] | undefined;
   artifactsProvider: IArtifactsProvider | undefined;
-}): Promise<UserMessage[] | undefined> {
+}): Promise<ArtifactResolvedUserMessage[] | undefined> {
   const { messages, artifactsProvider } = input;
   if (messages === undefined) {
     return undefined;

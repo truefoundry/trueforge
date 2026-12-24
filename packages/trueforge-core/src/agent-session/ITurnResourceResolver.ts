@@ -1,5 +1,5 @@
 import type { Logger } from 'winston';
-import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
+import type { IArtifactsProvider, IAttachmentReader } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import type { RouteInput } from '../core/modelRouting/router';
@@ -30,6 +30,8 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
   readonly webSearchProvider?: IWebSearchProvider | undefined;
   /** Host artifacts provider for this turn. When set, a root thread with a sandbox gets `push_artifact`. */
   readonly artifactsProvider?: IArtifactsProvider | undefined;
+  /** Session-scoped object-store reads for attachment references. */
+  readonly attachmentResolver?: IAttachmentReader | undefined;
   /** Set for a turn started from a channel message; the root thread then gets channel tools. */
   readonly channelAdapter: IChannelAdapter | undefined;
   /** Forwarded to AgentThread / orchestrator / RemoteMCP. */

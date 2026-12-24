@@ -47,6 +47,7 @@ export type AgentHarnessErrorCode =
   | 'invalid_file_input'
   | 'invalid_send_input'
   | 'agent_sandbox_required'
+  | 'attachment_download_failed'
   | 'tool_name_collision'
   | 'mcp_connection_failed'
   | 'capability_state_error'
@@ -81,6 +82,14 @@ export class AgentSandboxRequiredError extends AgentHarnessError {
   constructor(message: string, options?: ErrorOptions) {
     super('agent_sandbox_required', message, options);
     this.name = 'AgentSandboxRequiredError';
+  }
+}
+
+/** The message reaches the API caller, so download details stay in `cause`. */
+export class AttachmentDownloadError extends AgentHarnessError {
+  constructor(filename: string, options: ErrorOptions) {
+    super('attachment_download_failed', `Failed to download attachment into the sandbox: ${filename}`, options);
+    this.name = 'AttachmentDownloadError';
   }
 }
 

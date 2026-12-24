@@ -12,16 +12,48 @@ export interface ArtifactFile {
   sha256_b64: string;
 }
 
+export interface ObjectStorePutInput {
+  relative_path: string;
+  size_bytes: number;
+  sha256_b64: string;
+  /** When set, the backend uploads these bytes itself, without replacing an existing object. */
+  file_content?: Uint8Array | undefined;
+  /** Stored with `file_content`; ignored when only presigning. */
+  content_type?: string | undefined;
+  /** Stored with `file_content`; keys and values must be portable across object-store providers. */
+  metadata?: Record<string, string> | undefined;
+}
+
+export interface ObjectStoreGetInput {
+  relative_path: string;
+  download?: boolean | undefined;
+}
+
+export interface ObjectStoreObjectMetadata {
+  size_bytes: number;
+  content_type: string | undefined;
+  metadata: Record<string, string>;
+}
+
+export interface ObjectStoreObject extends ObjectStoreObjectMetadata {
+  body: Uint8Array;
+}
+
 /** Starts the message of every object store failure. Production alerts count log lines with this text. */
 export const OBJECT_STORE_ERROR = 'Object store error';
 
 // TODO: make this generic enough for a local file system store.
-/** Object storage that clients read from and write to directly with presigned URLs. */
+/** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {
-  /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. */
-  presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
-  /** Short-lived GET URL for the file. */
-  presignGet(file: Pick<ArtifactFile, 'relative_path'>): Promise<string>;
+  /** Metadata for an object, or undefined when it does not exist. */
+  headObject(input: { relative_path: string }): Promise<ObjectStoreObjectMetadata | undefined>;
+  /**
+   * PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. Uploads first when
+   * `file_content` is set.
+   */
+  presignPut(input: ObjectStorePutInput): Promise<{ url: string; headers: Record<string, string> }>;
+  /** Short-lived GET URL for the file. `object` is set only when `download` is true and the file exists. */
+  presignGet(input: ObjectStoreGetInput): Promise<{ url: string; object: ObjectStoreObject | undefined }>;
   /**
    * Every file whose path starts with `prefix`, or with `single_level` only the immediate children of the
    * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).
@@ -29,6 +61,16 @@ export interface IObjectStore {
   listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
   /** Deletes every file whose path starts with `prefix`. */
   deleteObjects(input: { prefix: string }): Promise<void>;
+}
+
+/** Attachment access already bound by the host to one session, shared by all threads of one execution. */
+export interface IAttachmentReader {
+  getDownloadUrl(input: { attachment_id: string }): Promise<string>;
+  /**
+   * Undefined when the attachment does not exist; rejects when it cannot be read. Called before every model
+   * call, so the host should cache.
+   */
+  getObject(input: { attachment_id: string }): Promise<ObjectStoreObject | undefined>;
 }
 
 /** `last_modified` is an ISO-8601 UTC instant. */

@@ -11,7 +11,7 @@ from .user_message_content import UserMessageContent
 class UserMessage(UncheckedBaseModel):
     content: UserMessageContent = pydantic.Field()
     """
-    Plain string or structured text/file content parts.
+    Plain string or structured user content parts.
     """
 
     type: typing.Literal["user.message"] = "user.message"

@@ -3,7 +3,10 @@
 export interface FileContent {
     /** Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI. */
     data: string;
+    /** File bytes are inline in `data`. Assumed when omitted. */
+    dataType?: "raw_bytes";
     /** Filename presented to the agent. */
     name: string;
+    /** File attachment content part. */
     type: "file";
 }

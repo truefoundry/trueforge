@@ -119,6 +119,7 @@ async function postTurnRejectingWith(error: AgentHarnessError): Promise<Response
 describe('harness rejections on POST /{session_id}/turns', () => {
   it.each([
     ['agent_sandbox_required', 422],
+    ['attachment_download_failed', 422],
     ['invalid_send_input', 422],
     ['tool_name_collision', 422],
     ['auto_model_unavailable', 422],

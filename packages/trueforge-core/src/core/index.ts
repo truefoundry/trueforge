@@ -34,7 +34,7 @@ export type {
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
 export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
-export type { UserMessage } from './runtime/UserInputMessage';
+export type { UserContentPart, UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts
 export type { AgentCapability, CapabilityState, JsonValue } from './capabilities/AgentCapability';
@@ -159,6 +159,7 @@ export {
   ModelMessageDeltaEventSchema,
   ModelMessageEventSchema,
   SandboxCreatedEventSchema,
+  StoredFileContentPartSchema,
   ThreadContextCompactionFinishedEventSchema,
   ThreadContextCompactionStartedEventSchema,
   ThreadCreatedEventSchema,
@@ -167,7 +168,9 @@ export {
   ToolApprovalRequiredEventSchema,
   ToolResponseEventSchema,
   ToolResponseRequiredEventSchema,
+  UserContentPartSchema,
   UserMCPAuthContinueEventSchema,
+  UserMessageSchema,
   UserToolApprovalEventSchema,
   UserToolApprovalPolicyEventSchema,
   UserToolResponseEventSchema,
@@ -176,9 +179,12 @@ export {
 export type {
   AgentOutputEvent,
   CompactionTrigger,
+  FileContentPart,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
   MCPServerInitInfo,
+  RawFileContentPart,
+  StoredFileContentPart,
   ThreadContextCompactionFinishedEvent,
   ThreadContextCompactionStartedEvent,
   ThreadDoneEvent,
@@ -237,7 +243,7 @@ export type {
 } from './observability/operationMetrics';
 
 // Errors / utils
-export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
+export { AgentHarnessError, InvalidFileInputError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
 export {
@@ -354,8 +360,13 @@ export {
   type ArtifactFile,
   type ArtifactPushLimits,
   type IArtifactsProvider,
+  type IAttachmentReader,
   type IObjectStore,
   type ObjectStoreEntry,
+  type ObjectStoreGetInput,
+  type ObjectStoreObject,
+  type ObjectStoreObjectMetadata,
+  type ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
 
 // Channels

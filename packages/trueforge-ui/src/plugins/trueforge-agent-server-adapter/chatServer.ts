@@ -19,6 +19,7 @@ import type {
   ListResult,
   Model,
   Session,
+  SessionAttachment,
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
@@ -175,8 +176,12 @@ function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnS
   if (typeof content === 'string') return content;
   return content.map(part => {
     if (part.type === 'text') return part;
-    // When resending an edited turn the part carries the stored name; the server sets it, so only the id is sent.
+    // When a turn is edited or rerun, artifacts and stored files still carry their display details.
+    // The server looks those up itself, so only the id is sent.
     if (part.type === 'artifact') return { type: 'artifact', artifactId: part.artifactId };
+    if (part.dataType === 'attachment_ref') {
+      return { type: 'file', dataType: 'attachment_ref', attachmentId: part.attachmentId };
+    }
     const { name, data } = part;
     if (typeof name !== 'string' || typeof data !== 'string') {
       throw new Error('File attachment must carry a string `name` and a data-URI `data`');
@@ -193,11 +198,25 @@ function toHarnessInboundEvents(events: TurnInboundEventItem[]): TrueForgeApi.Tu
   return events.map(event => ({ ...event }));
 }
 
+/** When a thread shows more images than the API accepts per call, the ids are sent in groups of this size. */
+const LIST_ATTACHMENTS_MAX_IDS = 50;
+
 export function createHarnessChatServer(
   options: CreateHarnessChatServerOptions = {},
 ): AgentChatServer<HarnessAgentSpec, HarnessUiSession, HarnessCreateSessionRequest> {
   const client = options.client ?? createTrueForgeClient(options);
   return {
+    async listAttachments({ sessionId, attachmentIds }) {
+      const attachments: SessionAttachment[] = [];
+      for (let start = 0; start < attachmentIds.length; start += LIST_ATTACHMENTS_MAX_IDS) {
+        const response = await client.sessions.listAttachments(sessionId, {
+          attachmentIds: attachmentIds.slice(start, start + LIST_ATTACHMENTS_MAX_IDS).join(','),
+        });
+        attachments.push(...response.data);
+      }
+      return attachments;
+    },
+
     // The sandbox is resolved server-side from the turn, so `sandboxId` is accepted for parity
     // with hosts that address sandboxes directly and deliberately not forwarded.
     async downloadSandboxFile({ sessionId, turnId, path }) {
