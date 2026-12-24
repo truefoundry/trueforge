@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ZoomPanViewport } from '@/atoms/primitives/ZoomPanViewport.js';
@@ -71,5 +71,38 @@ describe('ZoomPanViewport', () => {
     expect(Number(screen.getByRole('button', { name: 'Reset zoom' }).textContent?.replace('%', ''))).toBeGreaterThan(
       105,
     );
+  });
+
+  it('stays hidden while a closed dialog gives the frame no size, then fits once it is observed', () => {
+    let notifyResize: () => void = () => undefined;
+    class ResizeObserverProbe implements ResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        notifyResize = () => callback([], this);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    const originalObserver = globalThis.ResizeObserver;
+    const clientWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
+    vi.stubGlobal('ResizeObserver', ResizeObserverProbe);
+    try {
+      clientWidth.mockReturnValue(0);
+      clientHeight.mockReturnValue(0);
+      const content = renderViewport();
+      expect(content.style.visibility).toBe('hidden');
+
+      // The dialog opens: the frame now has layout, and the observer reports it.
+      clientWidth.mockReturnValue(50);
+      clientHeight.mockReturnValue(25);
+      act(() => notifyResize());
+      expect(content.style.visibility).toBe('visible');
+      expect(content.style.transform).toContain('scale(0.5)');
+    } finally {
+      clientWidth.mockReturnValue(800);
+      clientHeight.mockReturnValue(600);
+      vi.stubGlobal('ResizeObserver', originalObserver);
+    }
   });
 });
