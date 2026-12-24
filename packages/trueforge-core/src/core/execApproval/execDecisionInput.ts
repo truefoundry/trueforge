@@ -8,7 +8,7 @@ import { isSandboxExecToolCall, SANDBOX_EXEC_TOOL_NAME } from '../sandbox/Sandbo
 /** How much of the thread's own exec history the classifier sees. Older calls are the first thing cut. */
 const MAX_HISTORY_EXEC_CALLS = 20;
 /** Command output says what a command did, not what the pending one will do, so it is kept short. */
-const OUTPUT_EDGE_CHARS = 100;
+const OUTPUT_EDGE_CHARS = 500;
 const OUTPUT_TRUNCATION_MARKER = '\n[… truncated …]\n';
 
 /** The classifier's input, split by what truncation may drop. */

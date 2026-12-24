@@ -82,7 +82,7 @@ describe('buildExecDecisionInput', () => {
       cwd: undefined,
     });
     const pending = execCall({ id: 'call-run', command: 'python3 /tmp/add_comment.py', cwd: undefined });
-    const output = `START-${'x'.repeat(300)}-END`;
+    const output = `START-${'x'.repeat(1200)}-END`;
 
     const input = buildExecDecisionInput({
       context: [
@@ -97,7 +97,7 @@ describe('buildExecDecisionInput', () => {
     expect(history).toContain('START-');
     expect(history).toContain('-END');
     expect(history).toContain('[… truncated …]');
-    expect(history).not.toContain('x'.repeat(300));
+    expect(history).not.toContain('x'.repeat(1200));
   });
 
   it('keeps the pending cwd on the command itself', () => {
