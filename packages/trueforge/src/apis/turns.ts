@@ -68,6 +68,7 @@ import {
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
+import { createHash } from 'node:crypto';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
@@ -358,6 +359,24 @@ export function headersForwardedWithTurnEvents(
     }
   }
   return Object.keys(forwarded).length === 0 ? undefined : forwarded;
+}
+
+/**
+ * The caller inputs a turn's resources are resolved from: who calls, with which credential,
+ * and the turn-resource headers. A paused turn kept in memory takes a send only from the same key;
+ * any other caller rebuilds it, so its tools run with that caller's MCP headers and credential.
+ */
+export function turnCallerKey(input: {
+  userRef: string;
+  userCredential: string | null;
+  requestHeaders: Record<string, string> | undefined;
+}): string {
+  const headers = Object.entries(headersForwardedWithTurnEvents(input.requestHeaders) ?? {})
+    .map(([name, value]): [string, string] => [name.toLowerCase(), value])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return createHash('sha256')
+    .update(JSON.stringify({ user_ref: input.userRef, user_credential: input.userCredential, headers }))
+    .digest('hex');
 }
 
 async function executionDepsForCaller<TTransaction>(input: {
@@ -809,6 +828,7 @@ async function prepareTurnExecution<TTransaction>(input: {
   resolver: TurnResourceResolver;
   executionTimeout: TurnExecutionTimeout;
   artifactsProvider: IArtifactsProvider | undefined;
+  callerKey: string;
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
@@ -919,6 +939,11 @@ async function prepareTurnExecution<TTransaction>(input: {
     resolver,
     executionTimeout,
     artifactsProvider,
+    callerKey: turnCallerKey({
+      userRef: input.userRef,
+      userCredential: input.deps.requestContext?.user_credential ?? null,
+      requestHeaders: input.requestHeaders,
+    }),
   };
 }
 
@@ -981,7 +1006,7 @@ export async function beginTurnExecution<TTransaction>(
     session_id: sessionId,
     turn_id: turnId,
   });
-  const { abortController, resolver, executionTimeout, artifactsProvider } = await prepareTurnExecution({
+  const { abortController, resolver, executionTimeout, artifactsProvider, callerKey } = await prepareTurnExecution({
     session,
     turnId,
     userRef,
@@ -1012,6 +1037,7 @@ export async function beginTurnExecution<TTransaction>(
     abortController,
     stream: turn.stream(),
     turn,
+    callerKey,
   });
 
   // Held for the whole turn. A missing stream is restored from the durable log on resume.
@@ -1089,7 +1115,7 @@ async function resumePausedTurn<TTransaction>(input: {
     session_id: input.session.session_id,
     turn_id: input.turnId,
   });
-  const { abortController, resolver, executionTimeout } = await prepareTurnExecution({
+  const { abortController, resolver, executionTimeout, callerKey } = await prepareTurnExecution({
     session: input.session,
     turnId: input.turnId,
     userRef: input.requestContext.subject.id,
@@ -1158,6 +1184,7 @@ async function resumePausedTurn<TTransaction>(input: {
       abortController,
       stream: turn.stream(),
       turn,
+      callerKey,
     });
     await tracked.return(undefined);
     throw error;
@@ -1176,6 +1203,7 @@ async function resumePausedTurn<TTransaction>(input: {
         abortController,
         stream: turn.stream(),
         turn,
+        callerKey,
       });
       // Resume starts execute already paused, so no new paused `turn.update` is yielded
       // unless the turn runs and pauses again. Arm here or this run never offloads.
@@ -1420,7 +1448,22 @@ async function rebuildOptionallyAndRun<TTransaction>(input: {
   const sessionId = input.session.session_id;
   const turnId = input.turn.turn_id;
   try {
-    const handle = input.deps.activeTurns.getTurnHandle({ sessionId, turnId });
+    let handle = input.deps.activeTurns.getTurnHandle({ sessionId, turnId });
+    if (
+      handle?.state.status === 'paused' &&
+      input.turn.state.status === 'paused' &&
+      input.deps.activeTurns.callerKeyOf({ sessionId, turnId }) !==
+        turnCallerKey({
+          userRef: input.requestContext.subject.id,
+          userCredential: input.requestContext.user_credential,
+          requestHeaders: input.requestHeaders,
+        })
+    ) {
+      // The kept run resolved its MCP connections and credentials for another caller, so a
+      // tool this send approves would run as that caller. Offload it and rebuild for this one.
+      await input.deps.activeTurns.dropLocalTurn({ sessionId, turnId, cause: 'caller-changed' });
+      handle = undefined;
+    }
     const hasLocalActiveTurn = handle !== undefined;
     let action: TurnOwnershipAction;
     if (!isNonTerminalTurnState(input.turn.state)) {
@@ -1808,7 +1851,7 @@ async function sendTurnEvents<TTransaction>(input: {
   }
 
   // If the turn got paused and parked and then stolen, we need to drop the local turn
-  await input.deps.activeTurns.dropLocalTurn({ sessionId, turnId: input.turnId });
+  await input.deps.activeTurns.dropLocalTurn({ sessionId, turnId: input.turnId, cause: 'not-owner' });
 
   input.deps.logger.info('Turn send forwarding', {
     activeExecutorId: turn.active_executor_id,
