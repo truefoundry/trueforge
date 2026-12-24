@@ -93,12 +93,17 @@ function toolCallOutcome(response: CallToolResponse): ToolCallOutcome {
   return 'success';
 }
 
-/** MCP identity recorded with a tool call; a changed catalog can route the same name to another server. */
+/**
+ * MCP identity recorded with a tool call. Mount names can point at a different connector (inline headers
+ * shadow registry servers), so the connector fingerprint must match too. A legacy record without one
+ * fails closed against a remote server.
+ */
 function isSameToolDestination(saved: InternalToolCallInfo, fresh: InternalToolCallInfo): boolean {
   return (
     saved.mcp_server_id === fresh.mcp_server_id &&
     saved.mcp_server_name === fresh.mcp_server_name &&
-    saved.original_tool_name === fresh.original_tool_name
+    saved.original_tool_name === fresh.original_tool_name &&
+    saved.connector_fingerprint === fresh.connector_fingerprint
   );
 }
 

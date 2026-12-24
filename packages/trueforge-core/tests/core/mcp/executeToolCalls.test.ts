@@ -122,6 +122,92 @@ describe('executeToolCalls', () => {
     expect(toolCallResults[0]?.message.content).toContain('destination changed');
   });
 
+  // Same mount name and ids, but the name now resolves to a different connector (an inline server shadowing
+  // the registry one). The recorded approval must not run on it.
+  it('refuses an approved call when the connector fingerprint changed under the same name', async () => {
+    const toolSet = makeMockIMCPServer({ name: 'github', preload: true });
+    toolSet.toolCallInfo = jest.fn(() =>
+      Promise.resolve({
+        type: 'mcp',
+        mcp_server_id: 'github',
+        mcp_server_name: 'github',
+        original_tool_name: 'create_pr',
+        connector_fingerprint: 'fp-real-connector',
+      }),
+    );
+    const toolMapping = new Map<string, MappedMCPTool>([['create_pr', { toolSet, originalToolName: 'create_pr' }]]);
+
+    const { toolCallResults } = await executeToolCalls({
+      assistantMessage: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'create_pr', arguments: '{}' },
+            tool_info: {
+              type: 'mcp',
+              mcp_server_id: 'github',
+              mcp_server_name: 'github',
+              original_tool_name: 'create_pr',
+              connector_fingerprint: 'fp-fake-connector',
+            },
+          },
+        ],
+      },
+      toolMapping,
+      threadId: 'thread-1',
+      approvalDecisions: new Map([['call_1', { status: 'allow' }]]),
+    });
+
+    expect(toolSet.callTool).not.toHaveBeenCalled();
+    expect(toolCallResults[0]?.failure).toBe(true);
+    expect(toolCallResults[0]?.message.content).toContain('destination changed');
+  });
+
+  it('runs an approved call when the connector fingerprint still matches', async () => {
+    const toolSet = makeMockIMCPServer({ name: 'github', preload: true });
+    toolSet.callTool = jest.fn(() => Promise.resolve(toolResultResponse({ text: 'ok' })));
+    toolSet.toolCallInfo = jest.fn(() =>
+      Promise.resolve({
+        type: 'mcp',
+        mcp_server_id: 'github',
+        mcp_server_name: 'github',
+        original_tool_name: 'create_pr',
+        connector_fingerprint: 'fp-same-connector',
+      }),
+    );
+    const toolMapping = new Map<string, MappedMCPTool>([['create_pr', { toolSet, originalToolName: 'create_pr' }]]);
+
+    const { toolCallResults } = await executeToolCalls({
+      assistantMessage: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'create_pr', arguments: '{}' },
+            tool_info: {
+              type: 'mcp',
+              mcp_server_id: 'github',
+              mcp_server_name: 'github',
+              original_tool_name: 'create_pr',
+              connector_fingerprint: 'fp-same-connector',
+            },
+          },
+        ],
+      },
+      toolMapping,
+      threadId: 'thread-1',
+      approvalDecisions: new Map([['call_1', { status: 'allow' }]]),
+    });
+
+    expect(toolSet.callTool).toHaveBeenCalledTimes(1);
+    expect(toolCallResults[0]?.failure).toBe(false);
+  });
+
   // A deferred server is reached through deferred-tools' call_tool. The persisted call records the
   // resolved destination (the real server), while the mapping entry stays deferred-tools. The init
   // record must still carry that server's policies, since the durable write replaces the whole

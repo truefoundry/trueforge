@@ -118,16 +118,21 @@ describe('TurnHandle.stream()', () => {
     });
   });
 
-  it('keeps approval policies on the checkpoint but omits them from mcp.initialize', async () => {
+  it('keeps approval policies and connector fingerprint on the checkpoint but omits them from mcp.initialize', async () => {
     const { store, session } = await createSession();
     const policy: ToolApprovalPolicy = { type: 'allow_session' };
     const connection = { id: 'notes', name: 'notes', session_id: 'sess-1' };
+    const connectorFingerprint = 'fp-notes-1';
     const toolSet = new ToolSet({
       source: {
         name: 'notes',
         id: 'notes',
         serverClass: 'local',
-        listTools: () => Promise.resolve({ result: { tools: [] }, newConnectionInfo: connection }),
+        listTools: () =>
+          Promise.resolve({
+            result: { tools: [] },
+            newConnectionInfo: { ...connection, connector_fingerprint: connectorFingerprint },
+          }),
         callTool: jest.fn(),
         toolCallInfo: jest.fn(),
       },
@@ -159,6 +164,7 @@ describe('TurnHandle.stream()', () => {
     expect(stored?.snapshot.mcp_servers?.['notes']).toEqual({
       ...connection,
       approval_policies: { write_note: policy },
+      connector_fingerprint: connectorFingerprint,
     });
   });
 

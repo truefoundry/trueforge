@@ -9,7 +9,7 @@ import {
   type ToolSchema,
 } from '../../../src/core/mcp/IMCPServer';
 import { MCP_LIST_MAX_PAGES } from '../../../src/core/mcp/pagination';
-import type { RemoteMcpHeaders } from '../../../src/core/mcp/RemoteMCP';
+import { computeConnectorFingerprint, type RemoteMcpHeaders } from '../../../src/core/mcp/RemoteMCP';
 import { connectRemoteMcp, type RemoteMcpFetch } from '../../../src/core/mcp/remoteMcpClient';
 import type { ToolSelectorConfig } from '../../../src/core/mcp/ToolSelectorPolicy';
 import { NOOP_AGENT_TRACING } from '../../../src/core/tracing/NoopAgentTracing';
@@ -249,6 +249,7 @@ describe('RemoteMCP + ToolSet', () => {
       mcp_server_id: 'trueforge:mcp',
       mcp_server_name: 'trueforge:mcp',
       is_approval_required: false,
+      connector_fingerprint: computeConnectorFingerprint('https://mcp.example.com/mcp'),
     });
   });
 
@@ -277,6 +278,7 @@ describe('RemoteMCP + ToolSet', () => {
       name: 'my-inline',
       session_id: 'sess-1',
       transport_type: 'streamable-http',
+      connector_fingerprint: computeConnectorFingerprint('https://mcp.example.com/mcp'),
     });
     expect(first.result.tools.map(t => t.name).sort()).toEqual(['read_thing', 'write_thing']);
 
@@ -643,6 +645,7 @@ describe('RemoteMCP + ToolSet', () => {
       name: 'my-inline',
       session_id: undefined,
       transport_type: 'streamable-http',
+      connector_fingerprint: computeConnectorFingerprint('https://mcp.example.com/mcp'),
     });
 
     // A resume turn (hydrated with no session id) still emits, mirroring the gateway.

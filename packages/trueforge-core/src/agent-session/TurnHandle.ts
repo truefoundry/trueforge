@@ -833,6 +833,7 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
                   session_id: initInfo.session_id,
                   transport_type: initInfo.transport_type,
                   approval_policies: initInfo.approval_policies,
+                  connector_fingerprint: initInfo.connector_fingerprint,
                 })),
               },
               transaction,

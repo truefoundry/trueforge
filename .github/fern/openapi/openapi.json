@@ -3819,6 +3819,10 @@
             "description": "Sticky per-tool approval policies (keyed by tool name) that auto-allow future calls.",
             "type": "object"
           },
+          "connector_fingerprint": {
+            "description": "Opaque fingerprint of the resolved MCP connector endpoint.",
+            "type": "string"
+          },
           "id": {
             "description": "Internal MCP server id.",
             "type": "string"

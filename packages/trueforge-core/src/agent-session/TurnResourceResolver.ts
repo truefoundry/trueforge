@@ -2,12 +2,12 @@ import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import { AgentHarnessError } from '../core/errors';
-import type { ToolApprovalPolicy } from '../core/events/schema';
+import type { MCPServerInitInfo } from '../core/events/schema';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
 import type { ToolSource } from '../core/mcp/IMCPServer';
-import { RemoteMCP, type McpConnection } from '../core/mcp/RemoteMCP';
+import { computeConnectorFingerprint, RemoteMCP, type McpConnection } from '../core/mcp/RemoteMCP';
 import type { ToolSelectorConfig } from '../core/mcp/ToolSelectorPolicy';
 import {
   DEFAULT_DISABLE_TOOLS,
@@ -47,6 +47,18 @@ export type TurnSandboxFactory = (input: {
 
 function specWantsSandbox(spec: AgentSpec): boolean {
   return spec.config.sandbox.enabled;
+}
+
+/** True only when the previous turn's record carries a fingerprint matching the current connector. */
+function matchesConnectorFingerprint(
+  previousServerInfo: MCPServerInitInfo | undefined,
+  currentFingerprint: string | undefined,
+): boolean {
+  return (
+    previousServerInfo?.connector_fingerprint !== undefined &&
+    currentFingerprint !== undefined &&
+    previousServerInfo.connector_fingerprint === currentFingerprint
+  );
 }
 
 /** A saved effort replaces the freshly resolved one. `null` means the thread ran with none. */
@@ -259,6 +271,7 @@ export class TurnResourceResolver<
     const { spec, agent_info: agentInfo, previousTurn, signal, tracing } = input;
     const toolSets = await Promise.all(
       (spec.mcp_servers ?? []).map(async entry => {
+        const previousRecord = previousTurn?.snapshot.mcp_servers?.[entry.name];
         const source = await this.getOrCreateToolSource({
           id: entry.name,
           create: async () => {
@@ -266,10 +279,13 @@ export class TurnResourceResolver<
             if (connection === undefined) {
               throw new Error(`Unknown MCP server "${entry.name}" — not configured`);
             }
+            const currentFingerprint = computeConnectorFingerprint(connection.url);
             return new RemoteMCP({
               id: entry.name,
               connection,
-              sessionId: previousTurn?.snapshot.mcp_servers?.[entry.name]?.session_id,
+              sessionId: matchesConnectorFingerprint(previousRecord, currentFingerprint)
+                ? previousRecord?.session_id
+                : undefined,
               requestTimeoutMs: this.deps.mcpRequestTimeoutMs,
               connectTimeoutMs: this.deps.mcpConnectTimeoutMs,
               ...(this.deps.mcpMaxResponseBytes !== undefined
@@ -285,14 +301,16 @@ export class TurnResourceResolver<
           source,
           selectors: toSelectors(entry),
           preload: entry.preload,
-          approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
+          approvalPolicies: matchesConnectorFingerprint(previousRecord, source.connectorFingerprint)
+            ? previousRecord?.approval_policies
+            : undefined,
         });
       }),
     );
     const trueforgeToolSet = await this.trueforgeToolSet({
       signal,
       tracing,
-      approvalPolicies: previousTurn?.snapshot.mcp_servers?.[TRUEFORGE_MCP_ID]?.approval_policies,
+      previousRecord: previousTurn?.snapshot.mcp_servers?.[TRUEFORGE_MCP_ID],
     });
     const extraCapabilities = [
       ...(trueforgeToolSet === undefined ? [] : [{ systemToolSets: [trueforgeToolSet] }]),
@@ -408,7 +426,7 @@ export class TurnResourceResolver<
   private async trueforgeToolSet(input: {
     signal: AbortSignal;
     tracing: AgentTracing;
-    approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
+    previousRecord: MCPServerInitInfo | undefined;
   }): Promise<ToolSet | undefined> {
     const connection = await this.deps.mcp(TRUEFORGE_MCP_ID);
     if (connection === undefined) {
@@ -435,7 +453,9 @@ export class TurnResourceResolver<
       source,
       selectors: TRUEFORGE_MCP_SELECTORS,
       preload: false,
-      approvalPolicies: input.approvalPolicies,
+      approvalPolicies: matchesConnectorFingerprint(input.previousRecord, source.connectorFingerprint)
+        ? input.previousRecord?.approval_policies
+        : undefined,
     });
   }
 
