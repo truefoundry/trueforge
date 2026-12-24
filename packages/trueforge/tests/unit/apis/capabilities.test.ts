@@ -60,7 +60,7 @@ const AUTO_TENANT_OFF_REASON = 'Auto mode is turned off for this tenant - it can
 const AUTO_MODELS_RESTRICTED_REASON =
   'Auto mode has no usable models - models need to be added to the global list of candidate models in settings.';
 
-function routableModel({ name, canonical_model }: { name: string; canonical_model: string | null }): ModelInfo {
+function routableModel({ name, canonical_model }: { name: string; canonical_model: string | undefined }): ModelInfo {
   return {
     name,
     model_id: name,
@@ -485,7 +485,7 @@ describe('capabilities routers', () => {
             models: [
               routableModel({ name: sol, canonical_model: 'openai/gpt-6-1-sol' }),
               routableModel({ name: haiku, canonical_model: 'anthropic/claude-haiku-5-5' }),
-              routableModel({ name: outsideClusters, canonical_model: null }),
+              routableModel({ name: outsideClusters, canonical_model: undefined }),
             ],
           }),
         }).request('/');

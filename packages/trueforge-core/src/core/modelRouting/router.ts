@@ -13,7 +13,7 @@ export interface RoutableModel {
   /** `provider/model`, as the harness resolves it. */
   name: string;
   /** Provider-neutral model id (e.g. `anthropic/claude-haiku-5-5`); matched against the clusters. */
-  canonical_model: string | null;
+  canonical_model?: string | undefined;
   /** Blended USD per million tokens: 0.75 × input + 0.25 × output. */
   cost: number | undefined;
 }
@@ -62,7 +62,7 @@ function isRoutingCategory(category: string): category is RoutingCategory {
 function categoryOf(model: ModelSnapshot, models: readonly RoutableModel[]): RoutingCategory | undefined {
   const canonicalModel = models.find(candidate => candidate.name === model.name)?.canonical_model;
   const effort = SUPPORTED_REASONING_EFFORTS.find(candidate => candidate === model.effort);
-  if (canonicalModel == null || effort === undefined) {
+  if (canonicalModel === undefined || effort === undefined) {
     return undefined;
   }
   return Object.keys(ROUTING_CLUSTERS)

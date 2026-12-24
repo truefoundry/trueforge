@@ -89,10 +89,11 @@ describe('syncedAutoModel', () => {
     });
   });
 
-  it('tops a too-short list up from the workspace models', () => {
-    expect(
-      syncedAutoModel({ model: { type: 'auto', candidateModels: ['a/one', 'a/two', 'gone/model'] }, models }),
-    ).toEqual({ type: 'auto', candidateModels: ['a/one', 'a/two', 'a/three'] });
+  it('does not pad a short list with models that cover no missing tier', () => {
+    expect(syncedAutoModel({ model: { type: 'auto', candidateModels: ['a/one', 'gone/model'] }, models })).toEqual({
+      type: 'auto',
+      candidateModels: ['a/one'],
+    });
   });
 
   it('adds the workspace model that covers a tier the remaining candidates miss', () => {
@@ -122,10 +123,18 @@ describe('autoSelectionProblem', () => {
     model({ name: 'b/five', enabled: true, categories: ['basic'] }),
   ];
 
-  it('accepts a list that is available, long enough and covers every tier', () => {
+  it('accepts a list that is available and covers every tier', () => {
     expect(
       autoSelectionProblem({ candidateModels: ['b/one', 'b/two', 'b/three', 'b/four'], models: tiered }),
     ).toBeNull();
+  });
+
+  it('accepts a single model that covers every tier', () => {
+    const allTiers = [
+      model({ name: 'c/all', enabled: true, categories: ['basic', 'standard', 'advanced', 'frontier'] }),
+    ];
+
+    expect(autoSelectionProblem({ candidateModels: ['c/all'], models: allTiers })).toBeNull();
   });
 
   it('asks to untick candidates the workspace no longer offers', () => {
@@ -134,8 +143,10 @@ describe('autoSelectionProblem', () => {
     ).toBe('untick 1 unavailable model');
   });
 
-  it('asks for more models when below the minimum', () => {
-    expect(autoSelectionProblem({ candidateModels: ['b/one', 'b/two'], models: tiered })).toBe('pick at least 3');
+  it('asks for the tiers a short list misses', () => {
+    expect(autoSelectionProblem({ candidateModels: ['b/one', 'b/two'], models: tiered })).toBe(
+      'add a model that handles Frontier',
+    );
   });
 
   it('names the tiers no chosen model handles', () => {

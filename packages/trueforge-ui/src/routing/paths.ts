@@ -1,5 +1,6 @@
 import { artifactRef } from '../utils/artifactRef.js';
 import { SHARED_ARTIFACT_QUERY } from '../utils/artifactShareUrl.js';
+import { clearChannelShareSearch, readChannelShareSearch, writeChannelShareSearch } from '../utils/channelShareUrl.js';
 import { clearEnvironmentShareSearch } from '../utils/environmentShareUrl.js';
 import { clearLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import {
@@ -212,6 +213,7 @@ export function buildArtifactShareHref({
     });
     clearScheduleShareSearch(url.searchParams);
     clearEnvironmentShareSearch(url.searchParams);
+    clearChannelShareSearch(url.searchParams);
     clearLibraryShareSearch(url.searchParams);
     url.searchParams.set(SHARED_ARTIFACT_QUERY, ref);
     url.hash = '';
@@ -239,6 +241,7 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
     writeSessionShareSearch(params, { tab: null });
     clearScheduleShareSearch(params);
     clearEnvironmentShareSearch(params);
+    clearChannelShareSearch(params);
     clearLibraryShareSearch(params);
   } else if (place.type === 'library') {
     writeSessionShareSearch(params, {
@@ -251,10 +254,12 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
     });
     clearScheduleShareSearch(params);
     clearEnvironmentShareSearch(params);
+    clearChannelShareSearch(params);
     // Keep `agent_name` — owned by the library place.
   } else if (place.type === 'libraryAgent') {
     const share = readSessionShareSearch(search);
     const scheduleShare = readScheduleShareSearch(search);
+    const channelShare = readChannelShareSearch(search);
     writeSessionShareSearch(params, {
       view: null,
       timeRange: null,
@@ -263,6 +268,7 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
     });
     clearScheduleShareSearch(params);
     clearEnvironmentShareSearch(params);
+    clearChannelShareSearch(params);
     clearLibraryShareSearch(params);
     if (share.tab === 'schedules') {
       // Pin + filters owned by the embedded Schedules tab (same as global /schedules).
@@ -272,6 +278,9 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
         isNew: scheduleShare.isNew,
         scheduleId: scheduleShare.scheduleId,
       });
+    }
+    if (share.tab === 'channels') {
+      writeChannelShareSearch(params, { isNew: channelShare.isNew });
     }
   } else if (place.type === 'schedules') {
     writeSessionShareSearch(params, {
@@ -283,6 +292,7 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
       createdByMe: null,
     });
     clearEnvironmentShareSearch(params);
+    clearChannelShareSearch(params);
     clearLibraryShareSearch(params);
     // Keep `agent` / `status` / `q` / `scheduleId` — owned by the schedules place.
   } else if (place.type === 'environments') {
@@ -295,6 +305,7 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
       createdByMe: null,
     });
     clearScheduleShareSearch(params);
+    clearChannelShareSearch(params);
     clearLibraryShareSearch(params);
     // Keep `envQ` / `envIsNew` — owned by the environments place.
   } else {
@@ -308,6 +319,7 @@ export function sanitizeSearchForPlace(place: RoutePlace, search: string): strin
     });
     clearScheduleShareSearch(params);
     clearEnvironmentShareSearch(params);
+    clearChannelShareSearch(params);
     clearLibraryShareSearch(params);
   }
   const next = params.toString();

@@ -10,7 +10,19 @@ describe("ModelProvidersClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
         const rawResponseBody = {
-            data: [{ logo: "logo", models: [{ model_id: "model_id", name: "name", properties: {} }], type: "openai" }],
+            data: [
+                {
+                    logo: "logo",
+                    models: [
+                        {
+                            model_id: "model_id",
+                            name: "name",
+                            properties: { auto_routing: { categories: ["basic"], supported: true } },
+                        },
+                    ],
+                    type: "openai",
+                },
+            ],
         };
 
         server
@@ -30,7 +42,12 @@ describe("ModelProvidersClient", () => {
                         {
                             modelId: "model_id",
                             name: "name",
-                            properties: {},
+                            properties: {
+                                autoRouting: {
+                                    categories: ["basic"],
+                                    supported: true,
+                                },
+                            },
                         },
                     ],
                     type: "openai",

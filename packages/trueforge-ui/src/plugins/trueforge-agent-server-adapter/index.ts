@@ -15,6 +15,7 @@ import { createModelProviderCatalog } from './catalogs/modelProviderCatalog.js';
 import { createSandboxProviderCatalog } from './catalogs/sandboxProviderCatalog.js';
 import { createSkillCatalog } from './catalogs/skillCatalog.js';
 import { createWebSearchProviderCatalog } from './catalogs/webSearchProviderCatalog.js';
+import { createChannelServer } from './channels/channelServer.js';
 import { createHarnessChatServer } from './chatServer.js';
 import { createTrueForgeClient, type CreateTrueForgeClientOptions } from './client.js';
 import { createConfigurationServer } from './configurationServer.js';
@@ -87,6 +88,7 @@ export {
   toUiCatalogEntry as toUiWebSearchCatalogEntry,
   toUiWebSearchProvider,
 } from './catalogs/webSearchProviderCatalog.js';
+export { createChannelServer, slackWebhookUrl } from './channels/channelServer.js';
 export {
   createHarnessChatServer,
   toHarnessAgentSpec,
@@ -143,6 +145,7 @@ export function createTrueForgeAgentUIServer(options: CreateTrueForgeAgentUIServ
     sessions: createHarnessAgentSessionsServer({ ...clientOptions, client }),
     metrics: createHarnessAgentMetricsServer({ ...clientOptions, client }),
     schedules: createScheduleServer({ client }),
+    channels: createChannelServer({ client, baseUrl: clientOptions.baseUrl }),
     sandboxEnvironments: createSandboxEnvironmentServer({ client }),
     artifacts: artifacts ?? createArtifactServer(client),
     permissions: permissions ?? createHarnessPermissionsServer({ client }),

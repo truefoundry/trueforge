@@ -3,25 +3,20 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ModelProviderManifest } from "./ModelProviderManifest.js";
+import { ModelProviderManifestOutput } from "./ModelProviderManifestOutput.js";
 import { TrueFoundryGatewayName } from "./TrueFoundryGatewayName.js";
 
 export const ConfiguredModelProvider: core.serialization.ObjectSchema<
     serializers.ConfiguredModelProvider.Raw,
     TrueForge.ConfiguredModelProvider
 > = core.serialization.object({
-    manifest: ModelProviderManifest,
+    manifest: ModelProviderManifestOutput,
     name: TrueFoundryGatewayName,
-    unavailableModels: core.serialization.property(
-        "unavailable_models",
-        core.serialization.list(TrueFoundryGatewayName).optional(),
-    ),
 });
 
 export declare namespace ConfiguredModelProvider {
     export interface Raw {
-        manifest: ModelProviderManifest.Raw;
+        manifest: ModelProviderManifestOutput.Raw;
         name: TrueFoundryGatewayName.Raw;
-        unavailable_models?: TrueFoundryGatewayName.Raw[] | null;
     }
 }

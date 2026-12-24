@@ -44,9 +44,6 @@ export const LegacyModelSchema = z
   .describe('Deprecated: send a fixed model with `type: "fixed"` instead.')
   .openapi('LegacyModel', { deprecated: true });
 
-/** Fewest models an auto spec may name. */
-export const MIN_AUTO_CANDIDATE_MODELS = 3;
-
 export const MAX_AUTO_CANDIDATE_MODELS = 10;
 
 /** Split `provider/model` FQN. Returns undefined when the shape is not exactly one slash. */
@@ -73,14 +70,11 @@ export const AutoModelSchema = z
         MAX_AUTO_CANDIDATE_MODELS,
         `model.candidate_models takes at most ${String(MAX_AUTO_CANDIDATE_MODELS)} models`,
       )
-      .refine(names => names.length === 0 || names.length >= MIN_AUTO_CANDIDATE_MODELS, {
-        message: `model.candidate_models needs at least ${String(MIN_AUTO_CANDIDATE_MODELS)} models`,
-      })
       .refine(names => new Set(names).size === names.length, {
         message: 'model.candidate_models must not contain duplicates',
       })
       .describe(
-        `Full names (account/model) of ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${String(MAX_AUTO_CANDIDATE_MODELS)} models the router may choose from.`,
+        `Full names (account/model) of up to ${String(MAX_AUTO_CANDIDATE_MODELS)} models the router may choose from. Together they must cover every routing tier.`,
       ),
   })
   .strict()

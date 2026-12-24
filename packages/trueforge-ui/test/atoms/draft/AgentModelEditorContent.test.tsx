@@ -253,7 +253,7 @@ describe('AgentModelEditorContent with Auto', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('applies the edited candidates and blocks Apply below the minimum', async () => {
+  it('applies the edited candidates and blocks Apply while a tier has no model', async () => {
     const { onChange } = renderWithAuto({ spec: autoSpec });
     await screen.findByRole('button', { name: 'Auto 4' });
 
@@ -264,11 +264,25 @@ describe('AgentModelEditorContent with Auto', () => {
       model: { type: 'auto', candidateModels: [...savedCandidates, 'openai/gpt-5-mini'] },
     });
 
+    // Leaves only basic-tier models.
     fireEvent.click(screen.getByRole('option', { name: /gpt-5-mini/ }));
     fireEvent.click(screen.getByRole('option', { name: /sonnet/ }));
-    fireEvent.click(screen.getByRole('option', { name: /haiku/ }));
+    fireEvent.click(screen.getByRole('option', { name: /^gpt-5$/ }));
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
-    expect(screen.getByText(/pick at least 3/)).toBeInTheDocument();
+    expect(screen.getByText(/add a model that handles Standard, Advanced, and Frontier/)).toBeInTheDocument();
+  });
+
+  it('applies a single candidate that covers every tier', async () => {
+    const { onChange } = renderWithAuto({ spec: autoSpec });
+    await screen.findByRole('button', { name: 'Auto 4' });
+
+    for (const name of [/haiku/, /opus/, /^gpt-5$/]) fireEvent.click(screen.getByRole('option', { name }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(onChange).toHaveBeenCalledWith({
+      ...autoSpec,
+      model: { type: 'auto', candidateModels: ['anthropic/sonnet'] },
+    });
   });
 
   it('lists only models Auto supports and settings enable, grouped by provider', async () => {

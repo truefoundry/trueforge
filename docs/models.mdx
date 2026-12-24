@@ -58,7 +58,7 @@ Auto is a [tenant setting](/tenant-settings). It is off until an admin turns it 
     Go to **Settings → Models** and turn on **Auto model routing**.
   </Step>
   <Step title="Add models">
-    Click **Add models** and select the models Auto can use. Pick 3 to 10 models that together cover every [tier](#tiers). The card shows which tiers each model covers and flags any tier that has no model.
+    Click **Add models** and select the models Auto can use. Pick up to 10 models that together cover every [tier](#tiers). The card shows which tiers each model covers and flags any tier that has no model.
   </Step>
   <Step title="Save">
     Click **Save**. Auto turns on together with your models.
@@ -67,7 +67,7 @@ Auto is a [tenant setting](/tenant-settings). It is off until an admin turns it 
 
 In open source (standalone) deployments, first set up a **decision model** under **Settings → Models**. Auto uses it to classify each task, and the switch stays locked until one is set.
 
-Only admins can change these settings. One model can cover several tiers, so three models can be enough. A model that Auto can't route to is locked in the picker, with the reason on hover. To change the list later, edit it and click **Update**. Once saved, the list can't be emptied.
+Only admins can change these settings. One model can cover several tiers, so a single model that covers all four is enough. A model that Auto can't route to is locked in the picker, with the reason on hover. To change the list later, edit it and click **Update**. Once saved, the list can't be emptied.
 
 Turning the switch off turns off routing for the whole tenant:
 
@@ -113,7 +113,7 @@ Auto agents have no model `params`. Parameters such as `temperature`, `max_token
 
 ### Manage Auto through the API
 
-- `PATCH /api/v1/settings/configuration` turns Auto on and sets its models. Turning it on needs 3 to 10 models you can access that support Auto and cover every tier, so send both fields together. The list can't be emptied once set.
+- `PATCH /api/v1/settings/configuration` turns Auto on and sets its models. Turning it on needs up to 10 models you can access that support Auto and cover every tier, so send both fields together. The list can't be emptied once set.
 
   ```json wrap
   { "manifest": { "auto_model_routing": { "enabled": true, "candidate_models": ["openai/gpt-5-mini", "anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5", "anthropic/claude-fable-5-2"] } } }
