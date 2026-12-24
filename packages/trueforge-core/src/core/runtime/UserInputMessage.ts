@@ -33,6 +33,11 @@ export function isEmptyMessageContent(content: AgentUserMessageContent): boolean
 
 const INLINE_MIME_PREFIXES = ['image/', 'application/pdf'];
 
+/** Caps file parts per turn so one request cannot start an unbounded number of uploads. */
+const MAX_FILE_ATTACHMENTS_PER_TURN = 20;
+/** Bounds in-flight sandbox uploads for one turn. */
+const MAX_CONCURRENT_SANDBOX_UPLOADS = 4;
+
 function isInlineMime(mime: string): boolean {
   return INLINE_MIME_PREFIXES.some(prefix => mime.startsWith(prefix));
 }
@@ -140,6 +145,19 @@ export function extractAttachedArtifactNamesInAnnouncement(text: string): string
   return names;
 }
 
+/** Runs `run` over `items` in fixed-size batches so at most `batchSize` calls are in flight. */
+async function settleInBatches<TItem, TResult>(
+  items: readonly TItem[],
+  batchSize: number,
+  run: (item: TItem) => Promise<TResult>,
+): Promise<PromiseSettledResult<TResult>[]> {
+  const results: PromiseSettledResult<TResult>[] = [];
+  for (let start = 0; start < items.length; start += batchSize) {
+    results.push(...(await Promise.allSettled(items.slice(start, start + batchSize).map(run))));
+  }
+  return results;
+}
+
 function partitionContent(parts: readonly AgentUserContentPart[]): {
   fileParts: FileContentPart[];
   textParts: TextContentPart[];
@@ -177,6 +195,12 @@ export async function processAgentUserInput(
   }
 
   const { fileParts, textParts, artifactParts } = partitionContent(msg.content);
+
+  if (fileParts.length > MAX_FILE_ATTACHMENTS_PER_TURN) {
+    throw new InvalidFileInputError(
+      `Too many file attachments: at most ${String(MAX_FILE_ATTACHMENTS_PER_TURN)} per turn`,
+    );
+  }
 
   if (fileParts.length === 0 && artifactParts.length === 0) {
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
@@ -223,14 +247,12 @@ export async function processAgentUserInput(
       );
     }
 
-    const uploadResults = await Promise.allSettled(
-      filesToUploadToSandbox.map(file =>
-        sandbox.uploadUserFile({
-          fileName: file.filename,
-          content: file.buffer,
-          mime: file.mime,
-        }),
-      ),
+    const uploadResults = await settleInBatches(filesToUploadToSandbox, MAX_CONCURRENT_SANDBOX_UPLOADS, file =>
+      sandbox.uploadUserFile({
+        fileName: file.filename,
+        content: file.buffer,
+        mime: file.mime,
+      }),
     );
 
     const uploadedFiles: { filename: string; path: string; mime: string; size: number }[] = [];

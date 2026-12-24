@@ -105,6 +105,22 @@ describe('UserInputMessage validation', () => {
     });
   });
 
+  it('rejects more file attachments than a turn may carry', async () => {
+    const msg: UserMessage = {
+      type: EventType.USER_MESSAGE,
+      content: Array.from({ length: 21 }, (_, i): FileContentPart => ({
+        type: 'file',
+        name: `file-${i}.txt`,
+        data: 'data:text/plain;base64,bm90ZXM=',
+      })),
+    };
+
+    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toBeInstanceOf(InvalidFileInputError);
+    await expect(processAgentUserInput(msg, sandbox, false)).rejects.toMatchObject({
+      message: 'Too many file attachments: at most 20 per turn',
+    });
+  });
+
   it('rejects path traversal in file names', async () => {
     const msg: UserMessage = {
       type: EventType.USER_MESSAGE,
