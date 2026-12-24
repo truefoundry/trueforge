@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
+import { svgIntrinsicSize } from '../filePreview/svgIntrinsicSize.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
@@ -21,6 +22,7 @@ import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
 import { Spinner } from './primitives/Spinner.js';
 import { LightTooltip } from './primitives/Tooltip.js';
+import { ZoomPanViewport } from './primitives/ZoomPanViewport.js';
 
 export type FilePreviewView =
   | { status: 'loading' }
@@ -51,6 +53,72 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+function ZoomableImage({ name, objectUrl }: { name: string; objectUrl: string }) {
+  const [probe, setProbe] = useState<
+    { status: 'loading' } | { status: 'ready'; width: number; height: number } | { status: 'failed' }
+  >({ status: 'loading' });
+
+  // Size comes from an off-screen probe so the visible img mounts once; remounting would restart animated GIFs.
+  useEffect(() => {
+    setProbe({ status: 'loading' });
+    const image = new Image();
+    image.onload = () =>
+      setProbe(
+        image.naturalWidth > 0 && image.naturalHeight > 0
+          ? { status: 'ready', width: image.naturalWidth, height: image.naturalHeight }
+          : { status: 'failed' },
+      );
+    image.onerror = () => setProbe({ status: 'failed' });
+    image.src = objectUrl;
+    return () => {
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [objectUrl]);
+
+  if (probe.status === 'loading') {
+    return (
+      <div className="flex h-full items-center justify-center text-text-secondary">
+        <Spinner size={20} />
+      </div>
+    );
+  }
+
+  // Undecodable images keep the plain element so the browser's broken-image alt text still shows.
+  if (probe.status === 'failed') {
+    return (
+      <div className="flex h-full items-center justify-center p-4">
+        <img src={objectUrl} alt={name} className="max-h-full max-w-full object-contain" />
+      </div>
+    );
+  }
+
+  return (
+    <ZoomPanViewport contentSize={{ width: probe.width, height: probe.height }}>
+      <img src={objectUrl} alt={name} draggable={false} className="block h-full w-full" />
+    </ZoomPanViewport>
+  );
+}
+
+// Injected so the frame's default body margin and inline baseline gap do not clip the SVG.
+const SVG_FRAME_RESET = '<style>html,body{margin:0}svg{display:block}</style>';
+
+function ZoomableSvg({ name, text }: { name: string; text: string }) {
+  return (
+    <ZoomPanViewport contentSize={svgIntrinsicSize(text)}>
+      <iframe
+        title={name}
+        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
+        sandbox=""
+        referrerPolicy="no-referrer"
+        srcDoc={SVG_FRAME_RESET + text}
+        // The wrapper owns pan and zoom gestures, so the frame must not swallow pointer events.
+        className="pointer-events-none block h-full w-full border-0 bg-white"
+      />
+    </ZoomPanViewport>
+  );
+}
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -85,11 +153,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
 
   if (view.status === 'media') {
     if (view.media === 'image') {
-      return (
-        <div className="flex h-full items-center justify-center p-4">
-          <img src={view.objectUrl} alt={name} className="max-h-full max-w-full object-contain" />
-        </div>
-      );
+      return <ZoomableImage key={view.objectUrl} name={name} objectUrl={view.objectUrl} />;
     }
     return (
       <iframe
@@ -101,16 +165,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'svg') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
-        sandbox=""
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
+    return <ZoomableSvg key={view.text} name={name} text={view.text} />;
   }
 
   if (view.status === 'html') {
