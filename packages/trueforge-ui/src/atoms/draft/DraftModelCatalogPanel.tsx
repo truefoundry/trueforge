@@ -11,6 +11,21 @@ import { AUTO_MODEL, AUTO_MODEL_LABEL, AUTO_MODEL_TOOLTIP_BODY, AUTO_MODEL_TOOLT
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { modelMatchesQuery, normalizeModelSearchText } from './modelSearch.js';
 
+/** Moves only the catalog list so the selected row is visible. False while the row or sheet layout is not ready. */
+function scrollSelectedCatalogOption(listbox: HTMLElement): boolean {
+  const selected = listbox.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+  const scroller = listbox.parentElement;
+  if (!selected || !scroller) return false;
+  const dialog = scroller.closest('dialog');
+  if (dialog instanceof HTMLDialogElement && !dialog.open) return false;
+  const scrollerRect = scroller.getBoundingClientRect();
+  if (scrollerRect.height === 0) return false;
+  const selectedRect = selected.getBoundingClientRect();
+  if (selectedRect.top < scrollerRect.top) scroller.scrollTop -= scrollerRect.top - selectedRect.top;
+  else if (selectedRect.bottom > scrollerRect.bottom) scroller.scrollTop += selectedRect.bottom - scrollerRect.bottom;
+  return true;
+}
+
 function monogram(value: string): string {
   const trimmed = value.trim();
   return trimmed ? trimmed.charAt(0).toUpperCase() : '?';
@@ -179,24 +194,33 @@ export function DraftModelCatalogPanel({
   const detailedGridClass = 'grid-cols-[minmax(0,1fr)_5rem_1rem]';
   const listActiveClass = 'bg-dropdown-selected-item-bg text-dropdown-selected-item-text';
   const listboxRef = useRef<HTMLDivElement>(null);
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
 
   useEffect(() => {
-    if (loading) return;
-    // Scroll after paint: the popup height is ready then, and the mobile sheet has opened.
-    const frame = requestAnimationFrame(() => {
-      const selected = listboxRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
-      if (!selected) return;
-      selected.scrollIntoView?.({ block: 'nearest' });
-      const scroller = listboxRef.current?.parentElement;
-      if (!scroller) return;
-      const scrollerRect = scroller.getBoundingClientRect();
-      const selectedRect = selected.getBoundingClientRect();
-      if (selectedRect.top < scrollerRect.top) scroller.scrollTop -= scrollerRect.top - selectedRect.top;
-      else if (selectedRect.bottom > scrollerRect.bottom)
-        scroller.scrollTop += selectedRect.bottom - scrollerRect.bottom;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [loading, selectedName, models, showAuto]);
+    let cancelled = false;
+    let frame = 0;
+    const tryScroll = () => {
+      if (cancelled) return;
+      const listbox = listboxRef.current;
+      if (!listbox) {
+        frame = requestAnimationFrame(tryScroll);
+        return;
+      }
+      const selected = listbox.querySelector('[role="option"][aria-selected="true"]');
+      // Keep waiting while the first model fetch is still filling the list; ignore later catalog refreshes.
+      if (!selected) {
+        if (modelsRef.current.length === 0) frame = requestAnimationFrame(tryScroll);
+        return;
+      }
+      if (!scrollSelectedCatalogOption(listbox)) frame = requestAnimationFrame(tryScroll);
+    };
+    frame = requestAnimationFrame(tryScroll);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [selectedName]);
 
   return (
     <>
