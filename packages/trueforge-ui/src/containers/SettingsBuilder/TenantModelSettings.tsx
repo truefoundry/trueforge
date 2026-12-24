@@ -6,6 +6,7 @@ import { Button } from '@/atoms/primitives/Button.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import { Skeleton } from '@/atoms/primitives/Skeleton.js';
+import { Spinner } from '@/atoms/primitives/Spinner.js';
 import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
 import AutoTurnOnBar from '@/containers/SettingsBuilder/AutoTurnOnBar.js';
 import {
@@ -46,7 +47,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
   const selectedNames = tenant.selectedNames;
   // Nothing stored means every gateway model is reachable, which is also the set Auto may pick from.
   const unrestricted = tenant.providers !== undefined && tenant.providers.length === 0;
-  const gatewayProviders = useMemo(() => providersFromGatewayAccounts(tenant.accounts), [tenant.accounts]);
+  const gatewayProviders = useMemo(() => providersFromGatewayAccounts(tenant.accounts ?? []), [tenant.accounts]);
   const selectedNameSet = useMemo(() => {
     if (unrestricted) {
       return new Set(
@@ -79,6 +80,9 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
   );
 
   const loadError = tenant.loadError;
+  // Saved models can show before the catalog arrives. The picker drops saved models missing from the catalog, so it
+  // must not open without one.
+  const pickerLoading = tenant.accounts === undefined && loadError === null;
   const trimmedQuery = query.trim();
   const removalInAuto =
     pendingRemoval !== null &&
@@ -133,8 +137,18 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
             className="w-56"
             autoFocus={false}
           />
-          <Button.Primary type="button" aria-haspopup="dialog" disabled={tenant.loading} onClick={handleOpenPicker}>
-            <Icon name="plus" size="1rem" className="mr-1" />
+          <Button.Primary
+            type="button"
+            aria-haspopup="dialog"
+            aria-busy={pickerLoading}
+            disabled={tenant.loading || tenant.accounts === undefined}
+            onClick={handleOpenPicker}
+          >
+            {pickerLoading ? (
+              <Spinner size={16} className="mr-1" aria-hidden role="presentation" />
+            ) : (
+              <Icon name="plus" size="1rem" className="mr-1" />
+            )}
             Add Models
           </Button.Primary>
         </div>
@@ -199,7 +213,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
         />
       )}
 
-      {pickerOpen ? (
+      {pickerOpen && tenant.accounts !== undefined ? (
         <TenantModelPickerModal
           open
           onOpenChange={setPickerOpen}

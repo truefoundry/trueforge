@@ -155,6 +155,75 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     expect(screen.queryByTestId('tenant-models-skeleton')).toBeNull();
   });
 
+  describe('while the gateway catalog is still loading', () => {
+    /** Holds the catalog request open until `resolveCatalog` or `rejectCatalog` is called. */
+    function renderWithSlowCatalog(input: Parameters<typeof renderTenant>[0]) {
+      let resolveCatalog: () => void = () => undefined;
+      let rejectCatalog: (error: Error) => void = () => undefined;
+      const rendered = renderTenant(input);
+      rendered.getModelProviderCatalog.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            resolveCatalog = () => resolve(catalogFromModels(platform));
+            rejectCatalog = reject;
+          }),
+      );
+      return {
+        ...rendered,
+        resolveCatalog: () => resolveCatalog(),
+        rejectCatalog: (error: Error) => rejectCatalog(error),
+      };
+    }
+
+    it('shows the saved models and holds Add Models until the catalog arrives', async () => {
+      const { resolveCatalog } = renderWithSlowCatalog({ selected: ['acct/haiku'], config: configuration() });
+
+      expect(await screen.findByRole('button', { name: 'Remove haiku' })).toBeEnabled();
+      expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled();
+      const addModels = screen.getByRole('button', { name: 'Add Models' });
+      expect(addModels).toBeDisabled();
+      expect(addModels).toHaveAttribute('aria-busy', 'true');
+
+      resolveCatalog();
+      await waitFor(() => expect(addModels).toBeEnabled());
+      fireEvent.click(addModels);
+      expect(await screen.findByRole('option', { name: 'haiku' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('removes a saved model without waiting for the catalog', async () => {
+      const { deleteModel } = renderWithSlowCatalog({ selected: ['acct/haiku', 'acct/sonnet'] });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Model' }));
+
+      await waitFor(() => expect(deleteModel).toHaveBeenCalledWith({ providerId: 'acct', modelName: 'haiku' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull());
+      expect(screen.getByRole('button', { name: 'Remove sonnet' })).toBeInTheDocument();
+    });
+
+    it('waits for the catalog after the last saved model is removed', async () => {
+      const { resolveCatalog } = renderWithSlowCatalog({ selected: ['acct/haiku'] });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Model' }));
+
+      expect(await screen.findByTestId('tenant-models-skeleton')).toBeInTheDocument();
+      resolveCatalog();
+      expect(await screen.findByText(/Every TrueFoundry model is available/)).toBeInTheDocument();
+    });
+
+    it('keeps the saved models and the picker closed when the catalog fails', async () => {
+      const { rejectCatalog } = renderWithSlowCatalog({ selected: ['acct/haiku'] });
+      await screen.findByRole('button', { name: 'Remove haiku' });
+
+      rejectCatalog(new Error('Gateway catalog unavailable'));
+
+      expect(await screen.findByText('Gateway catalog unavailable')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add Models' })).toBeDisabled();
+    });
+  });
+
   it('prompts to add models when nothing is selected', async () => {
     renderTenant({ selected: [] });
 

@@ -96,7 +96,7 @@ const ModelSettings = () => {
     capabilities.autoModelRouting.status !== 'not_supported' &&
     isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
 
-  // TrueFoundry mode is the only deployment whose picker catalog lists gateway accounts.
+  // Only TrueFoundry mode has gateway accounts, in its picker catalog and in its saved providers.
   const catalogQuery = useModelProviderCatalogQuery({ enabled: canManageProviders });
   const providersQuery = useModelProvidersQuery({ enabled: canManageProviders });
   const configured = providersQuery.data ?? NO_PROVIDERS;
@@ -112,6 +112,9 @@ const ModelSettings = () => {
     trueFoundryRef.current = true;
   } else if (catalogQuery.data?.some(entry => entry.type !== 'truefoundry') === true) {
     trueFoundryRef.current = false;
+  } else if (configured.some(provider => provider.type === 'truefoundry')) {
+    // The gateway catalog can take seconds longer than the saved models, so they open the tenant page without it.
+    trueFoundryRef.current = true;
   }
   const trueFoundryMode = trueFoundryRef.current;
 
@@ -364,7 +367,7 @@ const ModelSettings = () => {
     editingCatalogType != null ? (catalog.find(item => item.type === editingCatalogType) ?? null) : null;
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
-  if (canManageProviders && catalogQuery.isPending) {
+  if (canManageProviders && catalogQuery.isPending && !trueFoundryMode) {
     return (
       <>
         <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
@@ -373,7 +376,7 @@ const ModelSettings = () => {
     );
   }
   // Only a failed first load blocks the page; a failed refetch keeps the last good catalog.
-  if (canManageProviders && catalogQuery.isLoadingError) {
+  if (canManageProviders && catalogQuery.isLoadingError && !trueFoundryMode) {
     return (
       <>
         <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
