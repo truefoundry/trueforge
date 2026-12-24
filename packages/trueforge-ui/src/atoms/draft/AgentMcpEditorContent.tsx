@@ -267,6 +267,9 @@ export function AgentMcpEditorContent({
 }: AgentMcpEditorContentProps) {
   const [toolQuery, setToolQuery] = useState('');
   const [collapsedMountIds, setCollapsedMountIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedToolSectionIds, setCollapsedToolSectionIds] = useState<ReadonlySet<McpToolSectionId>>(
+    () => new Set(),
+  );
   // Freeze open-time selected MCPs at the top; live picks must not reshuffle the list.
   const [openSelectedKeys] = useState(() => {
     const keys = new Set<string>();
@@ -339,6 +342,15 @@ export function AgentMcpEditorContent({
   const openMountConnector = (mount: (typeof mcpMounts)[number]) => {
     const match = catalogConnectors.find(item => item.id === mount.id || item.name === mount.name);
     onSelectConnector(match?.id ?? mount.id);
+  };
+
+  const handleToggleToolSection = (sectionId: McpToolSectionId) => {
+    setCollapsedToolSectionIds(prev => {
+      const next = new Set(prev);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
   };
 
   const commitEnabledTools = ({
@@ -641,18 +653,34 @@ export function AgentMcpEditorContent({
                         sectionId === 'others' || sectionId === 'destructive'
                           ? MCP_TOOL_SECTION_APPROVAL_ALL_LABELS[sectionId]
                           : undefined;
+                      const sectionExpanded =
+                        !showSectionHeader || normalizedToolQuery !== '' || !collapsedToolSectionIds.has(sectionId);
                       return (
                         <div key={sectionId} className="mb-3">
                           {showSectionHeader ? (
                             <div className="flex items-center justify-between gap-2 px-2 py-2">
-                              <p
-                                className={cn(
-                                  'min-w-0 truncate text-sm font-semibold',
-                                  sectionId === 'destructive' ? 'text-failure-bg' : 'text-text-primary',
-                                )}
+                              <button
+                                type="button"
+                                aria-expanded={sectionExpanded}
+                                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md text-left"
+                                onClick={() => handleToggleToolSection(sectionId)}
                               >
-                                {MCP_TOOL_SECTION_LABELS[sectionId]}
-                              </p>
+                                <Icon
+                                  name="chevron-down"
+                                  className={cn(
+                                    'text-text-secondary size-3.5 shrink-0 transition-transform',
+                                    !sectionExpanded && '-rotate-90',
+                                  )}
+                                />
+                                <span
+                                  className={cn(
+                                    'min-w-0 truncate text-sm font-semibold',
+                                    sectionId === 'destructive' ? 'text-failure-bg' : 'text-text-primary',
+                                  )}
+                                >
+                                  {MCP_TOOL_SECTION_LABELS[sectionId]}
+                                </span>
+                              </button>
                               <div className="flex shrink-0 items-center gap-3">
                                 {approvalAllLabel === undefined || sectionEnabledNames.length === 0 ? null : (
                                   <label className="text-text-secondary flex shrink-0 cursor-pointer items-center gap-2 text-xs">
@@ -678,55 +706,57 @@ export function AgentMcpEditorContent({
                               </div>
                             </div>
                           ) : null}
-                          {sectionTools.map(tool => {
-                            const checked = enabledTools === 'all' || enabledTools.includes(tool.name);
-                            const approvalRequired = toolMatchesSelectors({ tool, selectors: approvalSelectors });
-                            return (
-                              <div
-                                key={tool.id}
-                                className="hover:bg-ghost-button-hover flex w-full items-center gap-1 rounded-md pr-2"
-                              >
-                                <button
-                                  type="button"
-                                  role="menuitemcheckbox"
-                                  aria-checked={checked}
-                                  aria-label={tool.name}
-                                  disabled={!canAddActiveConnector && activeMount === undefined}
-                                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                                  onClick={() => toggleTool(tool.name)}
-                                >
-                                  <Checkbox checked={checked} />
-                                  <span className="min-w-0 flex-1">
-                                    <span className="text-text-primary block truncate text-sm font-medium">
-                                      {tool.name}
-                                    </span>
-                                    {tool.description ? (
-                                      <Tooltip
-                                        content={tool.description}
-                                        side="bottom"
-                                        className="max-w-sm whitespace-normal text-left"
-                                        triggerClassName="block min-w-0 w-full"
-                                        interactive={false}
-                                      >
-                                        <span className="text-text-secondary block truncate text-xs">
-                                          {tool.description}
+                          {sectionExpanded
+                            ? sectionTools.map(tool => {
+                                const checked = enabledTools === 'all' || enabledTools.includes(tool.name);
+                                const approvalRequired = toolMatchesSelectors({ tool, selectors: approvalSelectors });
+                                return (
+                                  <div
+                                    key={tool.id}
+                                    className="hover:bg-ghost-button-hover flex w-full items-center gap-1 rounded-md pr-2"
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitemcheckbox"
+                                      aria-checked={checked}
+                                      aria-label={tool.name}
+                                      disabled={!canAddActiveConnector && activeMount === undefined}
+                                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                                      onClick={() => toggleTool(tool.name)}
+                                    >
+                                      <Checkbox checked={checked} />
+                                      <span className="min-w-0 flex-1">
+                                        <span className="text-text-primary block truncate text-sm font-medium">
+                                          {tool.name}
                                         </span>
-                                      </Tooltip>
+                                        {tool.description ? (
+                                          <Tooltip
+                                            content={tool.description}
+                                            side="bottom"
+                                            className="max-w-sm whitespace-normal text-left"
+                                            triggerClassName="block min-w-0 w-full"
+                                            interactive={false}
+                                          >
+                                            <span className="text-text-secondary block truncate text-xs">
+                                              {tool.description}
+                                            </span>
+                                          </Tooltip>
+                                        ) : null}
+                                      </span>
+                                    </button>
+                                    {checked ? (
+                                      <ToolApprovalToggle
+                                        approvalRequired={approvalRequired}
+                                        toolName={tool.name}
+                                        onToggle={() =>
+                                          setToolsApproval({ toolNames: [tool.name], required: !approvalRequired })
+                                        }
+                                      />
                                     ) : null}
-                                  </span>
-                                </button>
-                                {checked ? (
-                                  <ToolApprovalToggle
-                                    approvalRequired={approvalRequired}
-                                    toolName={tool.name}
-                                    onToggle={() =>
-                                      setToolsApproval({ toolNames: [tool.name], required: !approvalRequired })
-                                    }
-                                  />
-                                ) : null}
-                              </div>
-                            );
-                          })}
+                                  </div>
+                                );
+                              })
+                            : null}
                         </div>
                       );
                     })

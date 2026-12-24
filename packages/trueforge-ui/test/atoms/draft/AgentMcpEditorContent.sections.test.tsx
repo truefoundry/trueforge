@@ -191,4 +191,44 @@ describe('AgentMcpEditorContent tool sections', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'rename_item' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'tag_item' })).toBeInTheDocument();
   });
+
+  it('collapses and expands the Read-only Actions section', () => {
+    render(
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[{ id: 'linear', name: 'Linear', authenticated: true }]}
+          query=""
+          activeConnectorId="linear"
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    const readOnlyHeader = screen.getByRole('button', { name: 'Read-only Actions' });
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'rename_item' })).toBeInTheDocument();
+
+    fireEvent.click(readOnlyHeader);
+
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'list_items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'get_item' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'rename_item' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Enable all read-only tools' })).toBeInTheDocument();
+
+    fireEvent.click(readOnlyHeader);
+
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+  });
 });
