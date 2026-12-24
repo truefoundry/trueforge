@@ -31,7 +31,12 @@ import {
   rootModelMessageIdsSinceBaseline,
   userMessageContentToText,
 } from './convertTurnMessages.js';
-import { deriveLastUsedModel, ingestTurnEvent, resolveToolApprovalPolicyTarget } from './foldPeerThreads.js';
+import {
+  deriveLastUsedModel,
+  ingestTurnEvent,
+  resolveToolApprovalPolicyTarget,
+  turnLifecycleFor,
+} from './foldPeerThreads.js';
 import { loadSessionSnapshot } from './loadSessionSnapshot.js';
 import { withOptimisticMcpAuthContinue } from './mcpAuth.js';
 import { isMcpServerAuthInfoList, MESSAGE_CUSTOM_KEY } from './messageCustomMetadata.js';
@@ -949,7 +954,6 @@ export function useTrueForgeAgentMessages({
 
       if (loadedSnapshot.runningTurn != null) {
         const turn = loadedSnapshot.runningTurn;
-
         // subscribeToTurn is optional, so a server can leave us without
         // a reconnect path. The turn still runs on the backend: show the
         // loaded history as running and let the host explain the gap.
@@ -957,6 +961,12 @@ export function useTrueForgeAgentMessages({
           setIsRunning(true);
           markResumeUnavailable(true);
           return;
+        }
+
+        // After a reload the fold knows nothing about this turn's state. The server's own answer
+        // keeps the resumed stream from guessing paused for a prompt that only waits on the host.
+        if (turn.state.status === TURN_STATUS.RUNNING || turn.state.status === TURN_STATUS.PAUSED) {
+          turnLifecycleFor(loadedSnapshot.fold, turn.id).authoritative = turn.state.status;
         }
 
         // Use loadedSnapshot directly — snapshotRef.current still points at

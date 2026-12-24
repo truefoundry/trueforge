@@ -17,7 +17,9 @@ import {
   recordToolApprovalInFold,
   recordToolResponseInFold,
   resolveToolApprovalPolicyTarget,
-  retireHarnessApprovals,
+  retireFinishedTurn,
+  retireSupersededTurns,
+  turnLifecycleFor,
 } from '../src/foldPeerThreads.js';
 
 const createdAt = new Date().toISOString();
@@ -721,11 +723,141 @@ describe('foldPeerThreads', () => {
     const bucket = state.threads.get(ROOT_THREAD_ID)!;
     expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
 
-    retireHarnessApprovals(state);
+    retireFinishedTurn({
+      state,
+      turnId: 'turn-1',
+      turnState: { status: 'done', completedAt: createdAt },
+    });
 
     // Nobody can answer it once the turn is over, and a leftover entry would mark every later
     // turn as needing input.
     expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+  });
+
+  it('a finished turn retires unanswered questions and direct approvals, not the ones it still awaits', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(state, {
+      type: 'model.message',
+      id: 'm1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      content: '',
+      toolCalls: [
+        { id: 'ask-1', type: 'function', function: { name: 'ask_user_question', arguments: '{}' } },
+        { id: 'bash-1', type: 'function', function: { name: 'bash', arguments: '{}' } },
+        { id: 'bash-2', type: 'function', function: { name: 'bash', arguments: '{}' } },
+      ],
+    });
+    ingestTurnEvent(state, {
+      type: 'tool.response_required',
+      id: 'rr-1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [{ id: 'ask-1', sourceEventId: 'm1' }],
+    });
+    ingestTurnEvent(state, {
+      type: 'tool.approval_required',
+      id: 'ar-1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [
+        { id: 'bash-1', sourceEventId: 'm1' },
+        { id: 'bash-2', sourceEventId: 'm1' },
+      ],
+    });
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+
+    retireFinishedTurn({
+      state,
+      turnId: 'turn-1',
+      turnState: {
+        status: 'done',
+        completedAt: createdAt,
+        requiredActions: [
+          {
+            type: 'tool.approval_required',
+            id: 'ar-1',
+            createdAt,
+            threadId: ROOT_THREAD_ID,
+            toolCalls: [{ id: 'bash-2', sourceEventId: 'm1' }],
+          },
+        ],
+      },
+    });
+
+    expect([...bucket.pendingApprovals.keys()]).toEqual(['bash-2']);
+    expect(bucket.pendingResponses.size).toBe(0);
+
+    retireFinishedTurn({
+      state,
+      turnId: 'turn-1',
+      turnState: { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt },
+    });
+
+    expect(bucket.pendingApprovals.size).toBe(0);
+  });
+
+  describe('turn-scoped prompts', () => {
+    function seedPrompts(): PeerThreadFoldState {
+      const state = new PeerThreadFoldState();
+      for (const turnId of ['turn-old', 'turn-new']) {
+        ingestTurnEvent(
+          state,
+          modelMessage({
+            id: `m-${turnId}`,
+            threadId: ROOT_THREAD_ID,
+            toolCalls: [{ id: `call-${turnId}`, type: 'function', function: { name: 'bash', arguments: '{}' } }],
+          }),
+          turnId,
+        );
+        ingestTurnEvent(
+          state,
+          {
+            type: 'tool.approval_required',
+            id: `ar-${turnId}`,
+            createdAt,
+            threadId: ROOT_THREAD_ID,
+            toolCalls: [{ id: `call-${turnId}`, sourceEventId: `m-${turnId}` }],
+          },
+          turnId,
+        );
+      }
+      return state;
+    }
+
+    it('a finished turn leaves a newer turn’s prompts alone', () => {
+      const state = seedPrompts();
+      const bucket = state.threads.get(ROOT_THREAD_ID)!;
+
+      retireFinishedTurn({
+        state,
+        turnId: 'turn-old',
+        turnState: { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt },
+      });
+
+      expect([...bucket.pendingApprovals.keys()]).toEqual(['call-turn-new']);
+    });
+
+    it('starting a turn retires earlier turns’ prompts and lifecycles but keeps its own', () => {
+      const state = seedPrompts();
+      const bucket = state.threads.get(ROOT_THREAD_ID)!;
+      turnLifecycleFor(state, 'turn-old').authoritative = 'paused';
+      turnLifecycleFor(state, 'turn-new').authoritative = 'running';
+
+      retireSupersededTurns({ state, turnId: 'turn-new' });
+
+      expect([...bucket.pendingApprovals.keys()]).toEqual(['call-turn-new']);
+      expect([...state.turnLifecycles.keys()]).toEqual(['turn-new']);
+    });
+
+    it('finishing a turn drops its lifecycle tracker', () => {
+      const state = seedPrompts();
+      turnLifecycleFor(state, 'turn-old').authoritative = 'paused';
+
+      retireFinishedTurn({ state, turnId: 'turn-old', turnState: { status: 'done', completedAt: createdAt } });
+
+      expect(state.turnLifecycles.has('turn-old')).toBe(false);
+    });
   });
 
   it('a Code Mode call resolves into a completed tool call once its outcome arrives', () => {

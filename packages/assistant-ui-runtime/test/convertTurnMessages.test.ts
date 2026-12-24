@@ -38,6 +38,7 @@ import {
 import {
   buildRootAssistantContent,
   findFirstPendingApprovalThreadId,
+  findFirstPendingResponseThreadId,
   ingestTurnEvent,
   PeerThreadFoldState,
 } from '../src/foldPeerThreads.js';
@@ -2559,6 +2560,309 @@ describe('convertTurnMessages', () => {
       ]);
     });
 
+    it('reports running again once a host-settled approval resolves without a turn.update', async () => {
+      const foldState = new PeerThreadFoldState();
+      const updates = await collectStream(
+        streamTurnEvents(
+          streamFrom([
+            modelMessage({
+              id: 'm1',
+              threadId: ROOT_THREAD_ID,
+              content: 'running code',
+              toolCalls: [{ id: 'code-1', type: 'function', function: { name: 'exec', arguments: '{}' } }],
+            }),
+            approvalRequired({
+              id: 'approval-event-1',
+              threadId: ROOT_THREAD_ID,
+              toolCalls: [{ id: 'code-1', sourceEventId: 'm1' }],
+            }),
+            {
+              type: 'tool.response',
+              id: 'response-1',
+              threadId: ROOT_THREAD_ID,
+              toolCallId: 'code-1',
+              content: 'ok',
+              createdAt,
+            },
+            modelMessage({ id: 'm2', threadId: ROOT_THREAD_ID, content: 'next step' }),
+            { type: 'turn.done', id: 'done-1', createdAt, state: { status: 'done', completedAt: createdAt } },
+          ]),
+          foldState,
+        ),
+      );
+
+      expect(updates.map(update => update.turnState?.status)).toEqual([
+        undefined,
+        'paused',
+        'running',
+        undefined,
+        'done',
+      ]);
+    });
+
+    it('waits for turn.update running after an authoritative pause even when the prompt resolves', async () => {
+      const foldState = new PeerThreadFoldState();
+      const updates = await collectStream(
+        streamTurnEvents(
+          streamFrom([
+            modelMessage({
+              id: 'm1',
+              threadId: ROOT_THREAD_ID,
+              content: 'needs approval',
+              toolCalls: [{ id: 'call-1', type: 'function', function: { name: 'bash', arguments: '{}' } }],
+            }),
+            approvalRequired({
+              id: 'approval-event-1',
+              threadId: ROOT_THREAD_ID,
+              toolCalls: [{ id: 'call-1', sourceEventId: 'm1' }],
+            }),
+            { type: 'turn.update', id: 'pause-1', createdAt, threadId: null, state: { status: 'paused' } },
+            {
+              type: 'tool.response',
+              id: 'response-1',
+              threadId: ROOT_THREAD_ID,
+              toolCallId: 'call-1',
+              content: 'ok',
+              createdAt,
+            },
+            { type: 'turn.done', id: 'done-1', createdAt, state: { status: 'done', completedAt: createdAt } },
+          ]),
+          foldState,
+        ),
+      );
+
+      expect(updates.map(update => update.turnState?.status)).toEqual([
+        undefined,
+        'paused',
+        'paused',
+        undefined,
+        'done',
+      ]);
+    });
+
+    it('does not report a new turn as paused for a question left unanswered by a cancelled turn', async () => {
+      const foldState = new PeerThreadFoldState();
+      ingestTurnEvent(
+        foldState,
+        modelMessage({
+          id: 'm-ask',
+          threadId: ROOT_THREAD_ID,
+          content: '',
+          toolCalls: [
+            { id: 'ask-1', type: 'function', function: { name: 'ask_user_question', arguments: '{"question":"q?"}' } },
+          ],
+        }),
+        'turn-old',
+      );
+      ingestTurnEvent(
+        foldState,
+        responseRequired({
+          id: 'response-required-1',
+          threadId: ROOT_THREAD_ID,
+          toolCalls: [{ id: 'ask-1', sourceEventId: 'm-ask' }],
+        }),
+        'turn-old',
+      );
+      expect(findFirstPendingResponseThreadId(foldState)).toBe(ROOT_THREAD_ID);
+
+      const updates = await collectStream(
+        streamTurnEvents(
+          streamFrom([
+            { type: 'turn.created', id: 'created-new', turnId: 'turn-new', createdAt },
+            modelMessage({ id: 'm-new', threadId: ROOT_THREAD_ID, content: 'working on it' }),
+            { type: 'turn.done', id: 'done-new', createdAt, state: { status: 'done', completedAt: createdAt } },
+          ]),
+          foldState,
+        ),
+      );
+
+      expect(updates.map(update => update.turnState?.status)).toEqual([undefined, 'done']);
+      expect(findFirstPendingResponseThreadId(foldState)).toBeUndefined();
+    });
+
+    it('keeps a resumed turn paused when its replay starts at turn.created', async () => {
+      const foldState = new PeerThreadFoldState();
+      ingestTurnEvent(
+        foldState,
+        modelMessage({
+          id: 'm1',
+          threadId: ROOT_THREAD_ID,
+          content: 'needs approval',
+          toolCalls: [{ id: 'call-1', type: 'function', function: { name: 'bash', arguments: '{}' } }],
+        }),
+        'turn-1',
+      );
+      ingestTurnEvent(
+        foldState,
+        approvalRequired({
+          id: 'approval-event-1',
+          threadId: ROOT_THREAD_ID,
+          toolCalls: [{ id: 'call-1', sourceEventId: 'm1' }],
+        }),
+        'turn-1',
+      );
+
+      const updates = await collectStream(
+        streamTurnEvents(
+          streamFrom([
+            { type: 'turn.created', id: 'created-1', turnId: 'turn-1', createdAt },
+            modelMessage({ id: 'm2', threadId: ROOT_THREAD_ID, content: 'still waiting' }),
+          ]),
+          foldState,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          'turn-1',
+        ),
+      );
+
+      expect(updates.length).toBeGreaterThan(0);
+      expect(updates.every(update => update.turnState?.status === 'paused')).toBe(true);
+      expect(findFirstPendingApprovalThreadId(foldState)).toBe(ROOT_THREAD_ID);
+    });
+
+    describe('across resubscribes and superseded streams', () => {
+      const codeModeCall = (id: string) =>
+        modelMessage({
+          id,
+          threadId: ROOT_THREAD_ID,
+          content: 'running a script',
+          toolCalls: [{ id: 'call_cm_1', type: 'function', function: { name: 'search', arguments: '{}' } }],
+        });
+      const codeModeApproval = approvalRequired({
+        id: 'approval-event-1',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [{ id: 'call_cm_1', sourceEventId: 'm1' }],
+      });
+      const resumeOf = (events: TurnStreamData['event'][], foldState: PeerThreadFoldState) =>
+        streamTurnEvents(streamFrom(events), foldState, undefined, undefined, undefined, undefined, 'turn-1');
+      const toolResponse = {
+        type: 'tool.response' as const,
+        id: 'response-1',
+        threadId: ROOT_THREAD_ID,
+        toolCallId: 'call_cm_1',
+        content: 'ok',
+        createdAt,
+      };
+      const done = {
+        type: 'turn.done' as const,
+        id: 'done-1',
+        createdAt,
+        state: { status: 'done' as const, completedAt: createdAt },
+      };
+
+      it('keeps the inferred pause when a resubscribe starts after it', async () => {
+        const foldState = new PeerThreadFoldState();
+        await collectStream(
+          streamTurnEvents(
+            streamFrom([
+              { type: 'turn.created', id: 'created-1', turnId: 'turn-1', createdAt },
+              codeModeCall('m1'),
+              codeModeApproval,
+            ]),
+            foldState,
+          ),
+        );
+
+        const resumed = await collectStream(
+          resumeOf(
+            [toolResponse, modelMessage({ id: 'm2', threadId: ROOT_THREAD_ID, content: 'next' }), done],
+            foldState,
+          ),
+        );
+
+        expect(resumed.map(update => update.turnState?.status)).toEqual(['running', undefined, 'done']);
+      });
+
+      it('does not infer running early when a resubscribe follows an authoritative pause', async () => {
+        const foldState = new PeerThreadFoldState();
+        await collectStream(
+          streamTurnEvents(
+            streamFrom([
+              { type: 'turn.created', id: 'created-1', turnId: 'turn-1', createdAt },
+              codeModeCall('m1'),
+              codeModeApproval,
+              { type: 'turn.update', id: 'pause-1', createdAt, threadId: null, state: { status: 'paused' } },
+            ]),
+            foldState,
+          ),
+        );
+
+        const resumed = await collectStream(
+          resumeOf(
+            [
+              codeModeCall('m1b'),
+              {
+                type: 'user.tool_approval',
+                id: 'user-approval-1',
+                createdAt,
+                threadId: ROOT_THREAD_ID,
+                toolCallId: 'call_cm_1',
+                approval: { status: 'allow' },
+              },
+              modelMessage({ id: 'm2', threadId: ROOT_THREAD_ID, content: 'after approval' }),
+              { type: 'turn.update', id: 'running-1', createdAt, threadId: null, state: { status: 'running' } },
+              done,
+            ],
+            foldState,
+          ),
+        );
+
+        const states = resumed.map(update => update.turnState?.status);
+        expect(states.slice(0, -2)).not.toContain('running');
+        expect(states.slice(-2)).toEqual(['running', 'done']);
+      });
+
+      it('lets a superseded stream finish late without clearing the new turn’s prompt', async () => {
+        const foldState = new PeerThreadFoldState();
+        let releaseOldStream: (() => void) | undefined;
+        const oldStreamGate = new Promise<void>(resolve => {
+          releaseOldStream = resolve;
+        });
+        async function* oldSource(): AsyncGenerator<TurnStreamData> {
+          yield { event: { type: 'turn.created', id: 'created-old', turnId: 'turn-old', createdAt } };
+          yield { event: modelMessage({ id: 'm-old', threadId: ROOT_THREAD_ID, content: 'asking' }) };
+          await oldStreamGate;
+          yield {
+            event: {
+              type: 'turn.done',
+              id: 'done-old',
+              createdAt,
+              state: { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt },
+            },
+          };
+        }
+        const oldStream = streamTurnEvents(oldSource(), foldState);
+        await oldStream.next();
+        const newStream = streamTurnEvents(
+          streamFrom([
+            { type: 'turn.created', id: 'created-new', turnId: 'turn-new', createdAt },
+            modelMessage({
+              id: 'm-new',
+              threadId: ROOT_THREAD_ID,
+              content: 'needs approval',
+              toolCalls: [{ id: 'new-call', type: 'function', function: { name: 'bash', arguments: '{}' } }],
+            }),
+            approvalRequired({
+              id: 'approval-new',
+              threadId: ROOT_THREAD_ID,
+              toolCalls: [{ id: 'new-call', sourceEventId: 'm-new' }],
+            }),
+          ]),
+          foldState,
+        );
+        await collectStream(newStream);
+        expect(findFirstPendingApprovalThreadId(foldState)).toBe(ROOT_THREAD_ID);
+
+        releaseOldStream?.();
+        const lateDone = await oldStream.next();
+
+        expect(lateDone.value).toMatchObject({ turnState: { status: 'cancelled' } });
+        expect(findFirstPendingApprovalThreadId(foldState)).toBe(ROOT_THREAD_ID);
+      });
+    });
+
     it('defers mcp auth until stream end and appends auth prompt', async () => {
       const foldState = new PeerThreadFoldState();
       const updates = await collectStream(
@@ -3826,6 +4130,60 @@ describe('buildSnapshotFromSessionEvents', () => {
     expect(messages[0]?.createdAt).toEqual(new Date(turnStartedAt));
     expect(messages[1]?.role).toBe('assistant');
     expect(messages[1]?.createdAt).toEqual(new Date(turnCompletedAt));
+  });
+
+  it('leaves no pending question behind after a turn cancelled while it waited on one', async () => {
+    const items: SessionEventItem[] = [
+      {
+        turnId: 't1',
+        event: {
+          type: 'turn.created',
+          id: 'evt-c1',
+          turnId: 't1',
+          input: [{ type: 'user.message', content: 'ask me something' }],
+          state: { status: 'running' },
+          createdAt,
+        },
+      },
+      {
+        turnId: 't1',
+        event: modelMessage({
+          id: 'm-ask',
+          threadId: ROOT_THREAD_ID,
+          content: '',
+          toolCalls: [
+            { id: 'ask-1', type: 'function', function: { name: 'ask_user_question', arguments: '{"question":"q?"}' } },
+          ],
+        }),
+      },
+      {
+        turnId: 't1',
+        event: responseRequired({
+          id: 'evt-rr1',
+          threadId: ROOT_THREAD_ID,
+          toolCalls: [{ id: 'ask-1', sourceEventId: 'm-ask' }],
+        }),
+      },
+      {
+        turnId: 't1',
+        event: { type: 'turn.update', id: 'evt-u1', createdAt, threadId: null, state: { status: 'paused' } },
+      },
+      {
+        turnId: 't1',
+        event: {
+          type: 'turn.done',
+          id: 'evt-d1',
+          state: { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt },
+          createdAt,
+        } as TurnDoneEvent,
+      },
+    ];
+
+    const snapshot = await buildSnapshotFromSessionEvents(mockServerWithEvents([], items), SESSION_ID);
+
+    // A reload must not hand the next send a fold that already reports the turn as waiting.
+    expect(findFirstPendingResponseThreadId(snapshot.fold)).toBeUndefined();
+    expect(findFirstPendingApprovalThreadId(snapshot.fold)).toBeUndefined();
   });
 
   it('does not attach a running turn that listEvents omits', async () => {
@@ -5753,6 +6111,18 @@ describe('rewindLoadedSnapshotThroughTurn', () => {
       createdAt: '2026-01-01T00:01:00.000Z',
       previousTurnId: 't1',
       input: [{ type: 'user.message', content: 'spawn' }],
+      // The turn ends awaiting this approval, so the fold must keep it pending until the rewind.
+      state: {
+        status: 'done',
+        requiredActions: [
+          approvalRequired({
+            id: 'approval-1',
+            threadId: ROOT_THREAD_ID,
+            toolCalls: [{ id: 'spawn-1', sourceEventId: 'root-spawn' }],
+          }),
+        ],
+        completedAt: '2026-01-01T00:01:30.000Z',
+      },
       events: [
         modelMessage({
           id: 'root-spawn',

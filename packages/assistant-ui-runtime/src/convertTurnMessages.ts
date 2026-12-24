@@ -44,8 +44,11 @@ import {
   ingestStreamEvent,
   ingestTurnEvent,
   PeerThreadFoldState,
-  retireHarnessApprovals,
+  retireFinishedTurn,
+  retireSupersededTurns,
+  turnLifecycleFor,
   type ThreadBucket,
+  type TurnLifecycle,
 } from './foldPeerThreads.js';
 import { drainListPages } from './listPages.js';
 import { buildMcpAuthTextParts, mcpAuthAssistantStatus, mcpAuthMessageCustom } from './mcpAuth.js';
@@ -420,6 +423,9 @@ export function prependFoldState(older: PeerThreadFoldState, newer: PeerThreadFo
   for (const eventId of [...older.ingestedEventIds, ...newer.ingestedEventIds]) {
     result.ingestedEventIds.add(eventId);
   }
+  for (const [lifecycleTurnId, lifecycle] of newer.turnLifecycles) {
+    result.turnLifecycles.set(lifecycleTurnId, { ...lifecycle });
+  }
   return result;
 }
 
@@ -455,7 +461,7 @@ function ingestSessionEventsIntoSnapshot(
       currentContentEvents = [];
       beforeCount = snapshot.fold.threads.get(ROOT_THREAD_ID)?.modelMessageIds.length ?? 0;
     } else if (event.type === EVENT_TYPE.TURN_DONE) {
-      retireHarnessApprovals(snapshot.fold);
+      retireFinishedTurn({ state: snapshot.fold, turnId, turnState: event.state });
       if (currentTurnId == null || currentCreatedEvent == null) {
         continue;
       }
@@ -2263,24 +2269,39 @@ export async function* streamTurnEvents(
     findFirstPendingApprovalThreadId(foldState) != null ||
     findFirstPendingResponseThreadId(foldState) != null;
 
-  // Authoritative turn.update status. Content events must not invent paused just
-  // because a sibling prompt is still open after the orchestrator resumed.
-  let lastTurnLifecycleStatus: typeof TURN_STATUS.RUNNING | typeof TURN_STATUS.PAUSED | undefined;
+  // Lifecycle lives on the fold, not in this call: a resubscribe or reconnect starts a new call
+  // for the same turn and must continue from what the previous one learned. Content events must
+  // not invent paused just because a sibling prompt is still open after the orchestrator resumed.
+  // Before turn.created names the turn there is nothing to share, so a local tracker stands in.
+  const unnamedTurnLifecycle: TurnLifecycle = { authoritative: undefined, inferredPause: false };
+  const lifecycle = (): TurnLifecycle =>
+    activeTurnId === undefined ? unnamedTurnLifecycle : turnLifecycleFor(foldState, activeTurnId);
 
   const requiredActionTurnState = (): { status: typeof TURN_STATUS.RUNNING | typeof TURN_STATUS.PAUSED } => ({
-    status: lastTurnLifecycleStatus ?? TURN_STATUS.PAUSED,
+    status: lifecycle().authoritative ?? TURN_STATUS.PAUSED,
   });
 
   const withSequence = (update: TurnStreamUpdate, sequenceNumber: number | undefined): TurnStreamUpdate =>
     sequenceNumber === undefined ? update : { ...update, sequenceNumber };
 
+  // When a host-settled prompt (e.g. a Code Mode approval) is pending before any turn.update,
+  // we report paused; its tool.response then clears it with no turn.update running, so we
+  // report running ourselves or the thread stays idle while the stream keeps going.
   const yieldContentOrRequiredAction = (sequenceNumber: number | undefined): TurnStreamUpdate => {
     if (foldStillNeedsUserInput()) {
+      lifecycle().inferredPause = lifecycle().authoritative === undefined;
       return withSequence(
         {
           ...buildRequiredActionUpdate(),
           turnState: requiredActionTurnState(),
         },
+        sequenceNumber,
+      );
+    }
+    if (lifecycle().inferredPause) {
+      lifecycle().inferredPause = false;
+      return withSequence(
+        buildRootContentUpdate(foldState, groupRootBaseline, { turnState: { status: TURN_STATUS.RUNNING } }),
         sequenceNumber,
       );
     }
@@ -2311,6 +2332,10 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_CREATED) {
+      // When the user sends while the previous turn waits on a prompt, the client stops reading
+      // that stream and may never see its turn.done. We retire the earlier turns' prompts here so
+      // they do not report this turn as paused; this turn's own prompts are kept for a replay.
+      retireSupersededTurns({ state: foldState, turnId: event.turnId });
       onTurnIdAvailable?.(event.turnId, event.previousTurnId);
       continue;
     }
@@ -2332,8 +2357,9 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_UPDATE) {
+      lifecycle().inferredPause = false;
       if (event.state.status === TURN_STATUS.RUNNING) {
-        lastTurnLifecycleStatus = TURN_STATUS.RUNNING;
+        lifecycle().authoritative = TURN_STATUS.RUNNING;
         // Approving one sub-agent resumes the turn while a sibling may still need
         // MCP auth (or another approval). Keep required-action chrome until continue.
         if (foldStillNeedsUserInput()) {
@@ -2360,7 +2386,7 @@ export async function* streamTurnEvents(
         continue;
       }
 
-      lastTurnLifecycleStatus = TURN_STATUS.PAUSED;
+      lifecycle().authoritative = TURN_STATUS.PAUSED;
       // Pause is in-stream: the same SSE continues through apply-only echoes,
       // turn.update running, and turn.done. Do not detach the consumer.
       yield withSandbox(
@@ -2377,7 +2403,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_DONE) {
-      retireHarnessApprovals(foldState);
+      retireFinishedTurn({ state: foldState, turnId: activeTurnId, turnState: event.state });
       // Live cancel: stash wire reason for UI banner and mark open sub-agents cancelled.
       if (event.state.status === TURN_STATUS.CANCELLED) {
         const previousParentTerminal = foldState.parentTerminalStatus;
