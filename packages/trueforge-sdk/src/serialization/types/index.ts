@@ -66,6 +66,7 @@ export * from "./CatalogWellKnownModelProviderType.js";
 export * from "./Channel.js";
 export * from "./ChannelManifest.js";
 export * from "./ChannelStatus.js";
+export * from "./ChannelsCapability.js";
 export * from "./ChatCompletionChunkDeltaToolCall.js";
 export * from "./ChatCompletionChunkDeltaToolCallFunction.js";
 export * from "./ChatCompletionContentPartRefusal.js";

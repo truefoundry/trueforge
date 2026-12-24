@@ -240,6 +240,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -621,6 +622,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -642,6 +644,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -888,6 +891,7 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          channels: { enabled: false },
         },
       });
 
@@ -911,8 +915,29 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          channels: { enabled: false },
         },
       });
+    });
+  });
+
+  describe('channels', () => {
+    it('reflects CHANNELS_ENABLED', async () => {
+      disableOidcAuth();
+      const previous = configuration.CHANNELS_ENABLED;
+      try {
+        configuration.CHANNELS_ENABLED = true;
+        const enabledRes = await makeRouter().request('/');
+        expect(enabledRes.status).toBe(200);
+        expect(await enabledRes.json()).toHaveProperty('data.channels', { enabled: true });
+
+        configuration.CHANNELS_ENABLED = false;
+        const disabledRes = await makeRouter().request('/');
+        expect(disabledRes.status).toBe(200);
+        expect(await disabledRes.json()).toHaveProperty('data.channels', { enabled: false });
+      } finally {
+        configuration.CHANNELS_ENABLED = previous;
+      }
     });
   });
 });
