@@ -350,6 +350,18 @@ function parseNonNegativeInt(options: { envKey: string; raw: string | undefined;
   return value;
 }
 
+function parseProbability(options: { envKey: string; raw: string | undefined; defaultValue: number }): number {
+  const { envKey, raw, defaultValue } = options;
+  if (raw === undefined || raw.trim() === '') {
+    return defaultValue;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error(`Environment variable ${envKey} must be a number between 0 and 1, got "${raw}"`);
+  }
+  return value;
+}
+
 /** Parses a boolean env var; anything but `true`/`false` throws instead of reading as `false`. */
 function parseBoolean(options: { envKey: string; raw: string | undefined; defaultValue: boolean }): boolean {
   const { envKey, raw, defaultValue } = options;
@@ -1082,6 +1094,11 @@ export interface SharedServerConfiguration {
    * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 1 minute.
    */
   CODE_MODE_APPROVAL_TIMEOUT_MS: number;
+  /**
+   * How sure the classifier must be for a command to run without asking. Anything below goes to the user.
+   * Env: `EXEC_APPROVAL_MIN_CONFIDENCE`. Default 0.6.
+   */
+  EXEC_APPROVAL_MIN_CONFIDENCE: number;
   SENTRY_ENABLED: boolean;
   SENTRY_DSN: string | undefined;
   SENTRY_ADDITIONAL_TAGS: Record<string, string>;
@@ -1558,6 +1575,11 @@ const shared: SharedServerConfiguration = {
     envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
     raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
     defaultValue: 60_000,
+  }),
+  EXEC_APPROVAL_MIN_CONFIDENCE: parseProbability({
+    envKey: 'EXEC_APPROVAL_MIN_CONFIDENCE',
+    raw: getEnv('EXEC_APPROVAL_MIN_CONFIDENCE'),
+    defaultValue: 0.6,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',

@@ -43,6 +43,7 @@ import type {
 } from '@truefoundry/trueforge-core/core';
 import {
   AgentHarnessError,
+  ExecApprovalGate,
   existingSandboxIdForProvider,
   extractErrorLogFields,
   getOperationMetrics,
@@ -427,6 +428,28 @@ async function turnModelRouting(input: {
 }
 
 /**
+ * This turn's shell-command gate, or undefined when the tenant has no decision model.
+ * Without it `exec` runs ungated.
+ */
+async function turnExecApprovalGate(input: {
+  resolveModelRouting: ResolveModelRouting;
+  tenant_id: string;
+  turnMetadata: TurnMetadata;
+  logger: Logger;
+}): Promise<ExecApprovalGate | undefined> {
+  const resolution = await input.resolveModelRouting(input.tenant_id);
+  if (resolution.status === 'unavailable') {
+    return undefined;
+  }
+  const { routing } = resolution;
+  return new ExecApprovalGate({
+    classifier: () => Promise.resolve(routing.decisionModelForTurn(input.turnMetadata)),
+    minConfidence: configuration.EXEC_APPROVAL_MIN_CONFIDENCE,
+    logger: input.logger,
+  });
+}
+
+/**
  * Builds the per-turn resolver. Agent / MCP / sandbox / LLM lookups are wired
  * the same way: async factories over the corresponding stores.
  */
@@ -451,6 +474,8 @@ function createTurnResolver(deps: {
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
   channelAdapter: IChannelAdapter | undefined;
+  /** Shell-command gate for this turn; undefined leaves `exec` ungated. */
+  execApprovalGate: ExecApprovalGate | undefined;
 }): TurnResourceResolver {
   const {
     mcpServerStore,
@@ -471,6 +496,7 @@ function createTurnResolver(deps: {
     trueforgeMcp,
     artifactsProvider,
     channelAdapter,
+    execApprovalGate,
   } = deps;
   const tenant_id = session.tenant_id;
   const sessionId = session.session_id;
@@ -580,6 +606,7 @@ function createTurnResolver(deps: {
     webSearchProvider,
     artifactsProvider,
     channelAdapter,
+    execApprovalGate,
     logger,
     // Client-side tools and memory belong only to the root thread.
     rootCapabilities: () => [
@@ -876,6 +903,12 @@ async function prepareTurnExecution<TTransaction>(input: {
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
       turnMetadata,
+    }),
+    execApprovalGate: await turnExecApprovalGate({
+      resolveModelRouting: input.deps.resolveModelRouting,
+      tenant_id: input.session.tenant_id,
+      turnMetadata,
+      logger: input.deps.logger,
     }),
     webSearchProvider,
     memoryCapability,

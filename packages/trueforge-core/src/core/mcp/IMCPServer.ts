@@ -136,7 +136,7 @@ export interface IToolSet {
   getAllowedToolNamesForSandbox?(): string[] | undefined;
 
   // True when tools can be approval-gated and the policy methods below record
-  // policies. Local tool sets never require approval and implement them as no-ops.
+  // policies. Local tool sets other than the sandbox implement them as no-ops.
   readonly supportsApprovals: boolean;
   setApprovalPolicy(toolName: string, policy: ToolApprovalPolicy): void;
   getApprovalPolicies(): Record<string, ToolApprovalPolicy>;

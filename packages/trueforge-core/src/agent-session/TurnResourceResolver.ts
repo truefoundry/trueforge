@@ -4,6 +4,7 @@ import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
+import type { ExecApprovalGate } from '../core/execApproval/ExecApprovalGate';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
@@ -25,7 +26,7 @@ import {
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
-import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
+import { SANDBOX_MCP_SERVER_ID, type HarnessSandbox, type SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
 import { onSignalAbort } from '../core/util/abort';
@@ -139,6 +140,8 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
+      /** Classifies shell commands before they run; undefined leaves `exec` ungated. */
+      execApprovalGate: ExecApprovalGate | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**
@@ -170,6 +173,10 @@ export class TurnResourceResolver<
 
   get artifactsProvider(): IArtifactsProvider | undefined {
     return this.deps.artifactsProvider;
+  }
+
+  get execApprovalGate(): ExecApprovalGate | undefined {
+    return this.deps.execApprovalGate;
   }
 
   get channelAdapter(): IChannelAdapter | undefined {
@@ -222,6 +229,9 @@ export class TurnResourceResolver<
     });
     this.#sandbox = sandbox;
     this.#signal = input.signal;
+    this.#sandbox.seedApprovalPolicies(
+      input.previousTurn?.snapshot.mcp_servers?.[SANDBOX_MCP_SERVER_ID]?.approval_policies,
+    );
     // A cancel must stop the sandbox straight away: close() only runs once the run has drained,
     // and that drain is waiting on the exec the cancel is meant to kill.
     onSignalAbort(input.signal, () => {

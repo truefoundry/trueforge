@@ -32,6 +32,7 @@ describe('TurnResourceResolver.resolveAgentSpec', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
 
@@ -52,6 +53,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
 
@@ -90,6 +92,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
@@ -134,6 +137,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
@@ -165,6 +169,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
@@ -219,6 +224,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
 
@@ -247,6 +253,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
         ),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({

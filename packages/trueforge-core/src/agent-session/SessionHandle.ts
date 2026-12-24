@@ -652,6 +652,7 @@ export class SessionHandle<
       threadId: input.threadId,
       title: input.previousThreadSnapshot?.agent_info?.name ?? (isChild ? input.threadId : 'main'),
       sandbox: input.sandbox,
+      execApprovalGate: input.resolver.execApprovalGate,
       context: input.previousThreadSnapshot?.context,
       currentContextUsage: input.previousThreadSnapshot?.current_context_usage,
       parent: input.previousThreadSnapshot?.parent ?? undefined,
@@ -725,6 +726,8 @@ export class SessionHandle<
         threadId: params.threadId,
         title: params.request.name,
         sandbox: input.sandbox,
+        // A sub-agent shares the sandbox, so it is gated by the same classifier.
+        execApprovalGate: input.resolver.execApprovalGate,
         parent: params.parent,
         agentInfo: params.request,
         capabilities,

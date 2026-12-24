@@ -17,7 +17,11 @@ export interface ToolApprovalChoice {
   label: string;
   isAllow: boolean;
   requiresReason?: boolean;
+  warning?: string;
 }
+
+/** Session allow on exec skips later classification for every shell command on that sandbox. */
+export const EXEC_SESSION_ALLOW_WARNING = 'Any exec can run without asking.';
 
 export const TOOL_APPROVAL_CHOICES: readonly ToolApprovalChoice[] = [
   { id: TOOL_APPROVAL_OPTION_ID.APPROVE_ONCE, label: 'Approve once', isAllow: true },
@@ -34,6 +38,23 @@ export const TOOL_APPROVAL_CHOICES: readonly ToolApprovalChoice[] = [
   { id: TOOL_APPROVAL_OPTION_ID.DENY, label: 'Deny', isAllow: false, requiresReason: true },
 ];
 
+const EXEC_TOOL_APPROVAL_CHOICES: readonly ToolApprovalChoice[] = [
+  { id: TOOL_APPROVAL_OPTION_ID.APPROVE_ONCE, label: 'Approve once', isAllow: true },
+  {
+    id: TOOL_APPROVAL_OPTION_ID.APPROVE_TEN_MINUTES,
+    label: 'Approve any exec for next 10 minutes',
+    isAllow: true,
+    warning: EXEC_SESSION_ALLOW_WARNING,
+  },
+  {
+    id: TOOL_APPROVAL_OPTION_ID.APPROVE_SESSION,
+    label: 'Approve any exec in this session',
+    isAllow: true,
+    warning: EXEC_SESSION_ALLOW_WARNING,
+  },
+  { id: TOOL_APPROVAL_OPTION_ID.DENY, label: 'Deny', isAllow: false, requiresReason: true },
+];
+
 const SESSION_POLICY_OPTION_IDS = new Set<ToolApprovalChoice['id']>([
   TOOL_APPROVAL_OPTION_ID.APPROVE_SESSION,
   TOOL_APPROVAL_OPTION_ID.APPROVE_TEN_MINUTES,
@@ -43,13 +64,16 @@ const SESSION_POLICY_OPTION_IDS = new Set<ToolApprovalChoice['id']>([
 // runtime resolves that target per pending approval; without one, offer only once/deny.
 export function approvalChoicesForTool({
   supportsSessionPolicy,
+  isExecApproval,
 }: {
   supportsSessionPolicy: boolean;
+  isExecApproval: boolean;
 }): readonly ToolApprovalChoice[] {
+  const choices = isExecApproval ? EXEC_TOOL_APPROVAL_CHOICES : TOOL_APPROVAL_CHOICES;
   if (supportsSessionPolicy) {
-    return TOOL_APPROVAL_CHOICES;
+    return choices;
   }
-  return TOOL_APPROVAL_CHOICES.filter(choice => !SESSION_POLICY_OPTION_IDS.has(choice.id));
+  return choices.filter(choice => !SESSION_POLICY_OPTION_IDS.has(choice.id));
 }
 
 export function approvalResponseForChoice({

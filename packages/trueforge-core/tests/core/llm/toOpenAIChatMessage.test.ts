@@ -191,6 +191,7 @@ describe('AgentThread LLM request mapping (end-to-end)', () => {
         }),
       // Prior-turn assistant in context — must be replayed with gateway semantics.
       context: [{ role: 'user', content: 'prev' }, assistant],
+      execApprovalGate: undefined,
     });
 
     for await (const event of thread.execute({ signal: new AbortController().signal })) {

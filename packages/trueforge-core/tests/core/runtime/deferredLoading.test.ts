@@ -238,6 +238,7 @@ async function toolNamesSentToModel(input: {
         decision: null,
       }),
     context: [{ role: 'user', content: 'hi' }],
+    execApprovalGate: undefined,
     ...(input.sandbox ? { sandbox: input.sandbox } : {}),
   });
   for await (const event of thread.execute({ signal: new AbortController().signal })) {
@@ -325,6 +326,7 @@ describe('AgentThread deferred meta tools', () => {
           decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
+      execApprovalGate: undefined,
     });
   }
 
@@ -436,6 +438,7 @@ describe('AgentThread deferred meta tools', () => {
           decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
+      execApprovalGate: undefined,
     });
 
     const modelDeltas: ModelMessageDeltaEvent[] = [];

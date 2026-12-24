@@ -148,6 +148,15 @@ export {
   type RoutingResult,
 } from './modelRouting/router';
 
+// Sandbox exec decision gate
+export {
+  ExecApprovalGate,
+  type ExecApprovalGateDeps,
+  type ExecSafetyScore,
+  type ExecVerdict,
+} from './execApproval/ExecApprovalGate';
+export { EXEC_DECISION_QUESTION } from './execApproval/question';
+
 // Event contracts
 export {
   ActionRequiredEventSchema,

@@ -1,7 +1,7 @@
 import type { VercelAIProviderName } from './VercelAILLM';
 
 /** Why a model call is made. */
-export type ModelUsageReason = 'session' | 'compaction' | 'auto_selection';
+export type ModelUsageReason = 'session' | 'compaction' | 'auto_selection' | 'exec_approval';
 
 export interface AgentMetadata extends Record<string, string> {
   'tfg.thread_id': string;

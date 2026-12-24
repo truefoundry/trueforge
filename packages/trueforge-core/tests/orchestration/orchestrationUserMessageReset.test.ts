@@ -84,6 +84,7 @@ function baseThreadInput(
     currentContextUsage: undefined,
     preComputedCompletion: undefined,
     sandbox: undefined,
+    execApprovalGate: undefined,
     capabilities: undefined,
     capabilityState: undefined,
     lastUsedModel: null,

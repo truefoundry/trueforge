@@ -2,11 +2,14 @@ import { context, propagation } from '@opentelemetry/api';
 import dedent from 'dedent';
 import type { Logger } from 'winston';
 import { z } from 'zod';
+import type { ToolApprovalPolicy } from '../events/schema';
 import { InstructionBuilder } from '../InstructionBuilder';
+import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import { estimateTokensForString } from '../llm/usage';
 import type { MappedMCPTool } from '../mcp/convertMCPServers';
 import { toolResultResponse, type CallToolResponse, type IToolSet, type ToolCallContext } from '../mcp/IMCPServer';
 import { defineTool, LocalToolMCP } from '../mcp/LocalToolMCP';
+import { ToolSet } from '../mcp/ToolSet';
 import {
   DEFERRED_TOOLS_SERVER_ID,
   GET_TOOL_INFO_NAME,
@@ -226,7 +229,7 @@ function injectMCPClientEnv(params: {
   };
 }
 
-const sandboxExecSchema = z.object({
+export const sandboxExecSchema = z.object({
   intent: z
     .string()
     .describe(
@@ -272,7 +275,12 @@ const CODE_MODE_APPROVAL_GUIDANCE = dedent`
     `;
 
 export const SANDBOX_MCP_SERVER_ID = 'sandbox';
-type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
+export type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
+
+/** True for the sandbox shell tool, whatever name the model was given for it. */
+export function isSandboxExecToolCall(toolInfo: InternalToolCallInfo): boolean {
+  return toolInfo.mcp_server_id === SANDBOX_MCP_SERVER_ID && toolInfo.original_tool_name === SANDBOX_EXEC_TOOL_NAME;
+}
 
 /**
  * Environment-erased sandbox for the harness (Daytona tip / TFY / local share one handle type).
@@ -285,6 +293,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   readonly name = SANDBOX_MCP_SERVER_ID;
   readonly displayName = 'Sandbox';
   override readonly description = 'Persistent sandbox environment for code execution';
+  override readonly supportsApprovals = true;
+
+  private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
 
   private readonly provider: SandboxProvider<TEnvironment>;
   private readonly environment: TEnvironment | undefined;
@@ -356,6 +367,33 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
 
     if (this.existingSandboxId) {
       this.existingSandboxInfo = { sandbox_id: this.existingSandboxId };
+    }
+  }
+
+  // Last write wins. Only `exec` is remembered; other sandbox tools stay ungated.
+  override setApprovalPolicy(toolName: string, policy: ToolApprovalPolicy): void {
+    if (toolName !== SANDBOX_EXEC_TOOL_NAME) {
+      return;
+    }
+    this.approvalPolicies.set(toolName, policy);
+  }
+
+  override getApprovalPolicies(): Record<string, ToolApprovalPolicy> {
+    return Object.fromEntries(this.approvalPolicies);
+  }
+
+  override hasApplicableApprovalPolicy(toolName: string): boolean {
+    const policy = this.approvalPolicies.get(toolName);
+    return policy !== undefined && ToolSet.isPolicyApplicable(policy, new Date());
+  }
+
+  /** Restore session allows from the previous turn. Expired entries are dropped. */
+  seedApprovalPolicies(policies: Record<string, ToolApprovalPolicy> | undefined): void {
+    const asOf = new Date();
+    for (const [toolName, policy] of Object.entries(policies ?? {})) {
+      if (ToolSet.isPolicyApplicable(policy, asOf)) {
+        this.setApprovalPolicy(toolName, policy);
+      }
     }
   }
 
@@ -742,6 +780,14 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     // raise its card in.
     if (context === undefined) {
       throw new Error('Sandbox exec requires a tool call id and a thread id');
+    }
+    // LocalToolMCP has no deny handling of its own, so a command the user refused would otherwise run.
+    if (context.approvalDecision?.status === 'deny') {
+      const reason = context.approvalDecision.reason ?? 'no reason provided';
+      return toolResultResponse({
+        text: JSON.stringify({ error: `User denied tool call: ${reason}` }),
+        isError: true,
+      });
     }
     const { toolCallId: sandboxToolCallId, threadId } = context;
     this.codeModeDispatcher?.beginExec({

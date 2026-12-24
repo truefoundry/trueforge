@@ -10,6 +10,7 @@ import {
   EVENT_TYPE,
   isEventDelta,
   isPendingApprovalToolCallRef,
+  isSystemToolInfoType,
   TOOL_INFO_TYPE,
   type ModelMessageEvent,
   type ThreadContextCompactionFinishedEvent,
@@ -815,6 +816,10 @@ function parseDeferredCallToolPolicyTarget(argsText: string): ToolApprovalPolicy
   }
 }
 
+/** Sandbox exec is a system tool, but its session allow is keyed like an MCP tool. */
+const SANDBOX_POLICY_SERVER_NAME = 'sandbox';
+const SANDBOX_EXEC_TOOL_NAME = 'exec';
+
 /**
  * Backend policy key is `(serverName, name)`. Direct and resolved deferred calls
  * expose it on `toolInfo`; unresolved deferred wrappers fall back to their arguments.
@@ -838,6 +843,13 @@ export function resolveToolApprovalPolicyTarget({
     const serverName: unknown = Reflect.get(toolInfo, 'serverName');
     const name: unknown = Reflect.get(toolInfo, 'name');
     if (typeof serverName === 'string' && typeof name === 'string') {
+      return { serverName, name };
+    }
+  }
+  if (toolInfo != null && isSystemToolInfoType(toolInfo.type)) {
+    const serverName: unknown = Reflect.get(toolInfo, 'serverName');
+    const name: unknown = Reflect.get(toolInfo, 'name');
+    if (serverName === SANDBOX_POLICY_SERVER_NAME && name === SANDBOX_EXEC_TOOL_NAME) {
       return { serverName, name };
     }
   }

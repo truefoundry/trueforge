@@ -149,6 +149,29 @@ describe('ToolApprovalBar', () => {
     }
   });
 
+  it('shows a warning on session allows that cover later commands', () => {
+    render(
+      <ToolApprovalBar
+        toolName="exec"
+        approveOptions={[
+          { id: 'approve-once', label: 'Approve once', variant: 'primary' },
+          {
+            id: 'approve-session',
+            label: 'Approve any exec in this session',
+            variant: 'secondary',
+            warning: 'Any exec can run without asking.',
+          },
+        ]}
+        onSelect={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'More approval options' }));
+    expect(screen.getByRole('menuitem', { name: /Approve any exec in this session/ })).toBeInTheDocument();
+    expect(screen.getByText('Any exec can run without asking.')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Approve any exec in this session/ })).toHaveClass('text-left');
+  });
+
   it('omits the countdown without a deadline and once the approval is decided', () => {
     const { rerender } = render(<ToolApprovalBar toolName="shell" onSelect={() => {}} />);
     expect(screen.queryByRole('timer')).not.toBeInTheDocument();
