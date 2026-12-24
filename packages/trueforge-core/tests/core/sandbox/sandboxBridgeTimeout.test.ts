@@ -165,7 +165,7 @@ describe('Code Mode timeouts', () => {
     expect(call.timeoutSeconds).toBe(450);
   });
 
-  it('creates the approval broker when Code Mode is configured', async () => {
+  it('holds the injected approval coordinator for Code Mode execs', async () => {
     const transport: CodeModeTransport = {
       getClientInstall: () => ({
         content: '#!/usr/bin/env python3\n',
@@ -183,34 +183,20 @@ describe('Code Mode timeouts', () => {
 
     sandbox.configureCodeMode([]);
     expect(sandbox.isCodeModeConfigured).toBe(false);
-    expect(sandbox.codeModeApprovalBroker).toBeUndefined();
+    expect(sandbox.codeModeApprovals).toBeUndefined();
 
     sandbox.configureCodeMode([makeMockIMCPServer({ name: 'github', preload: true })]);
     expect(sandbox.isCodeModeConfigured).toBe(true);
-    expect(sandbox.codeModeApprovalBroker).toBeInstanceOf(CodeModeApprovalBroker);
+    // The sandbox no longer creates the approval queue; the orchestrator builds the turn's
+    // coordinator and injects it, so nothing is wired until then.
+    expect(sandbox.codeModeApprovals).toBeUndefined();
 
-    const broker = sandbox.codeModeApprovalBroker;
-    if (broker === undefined) {
-      throw new Error('expected sandbox-owned broker');
-    }
-    const parked = broker.open({
-      threadId: 'thread_test',
-      toolCallId: 'call_cm_owned_by_sandbox',
-      sandboxSourceToolCallId: 'call_other_exec',
-      toolCall: {
-        id: 'call_cm_owned_by_sandbox',
-        type: 'function',
-        function: { name: 'tool_a', arguments: '{}' },
-        tool_info: {
-          type: 'mcp',
-          server_id: 'github',
-          server_name: 'github',
-          name: 'tool_a',
-        },
-      },
-    });
+    const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 60_000 });
+    sandbox.setCodeModeApprovals(approvals);
+    expect(sandbox.codeModeApprovals).toBe(approvals);
+
+    // Closing the sandbox only drops the reference; the orchestrator owns denial of parked calls.
     await sandbox.close();
-    expect(sandbox.codeModeApprovalBroker).toBeUndefined();
-    await expect(parked).resolves.toMatchObject({ cause: 'turn_ended' });
+    expect(sandbox.codeModeApprovals).toBeUndefined();
   });
 });

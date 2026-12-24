@@ -536,8 +536,15 @@ export class SessionHandle<
       pendingTurnEvents: input.pendingTurnEvents,
       mcpServers:
         previousMcpServers !== null && previousMcpServers !== undefined ? Object.values(previousMcpServers) : [],
-      codeModeApprovalBroker: sandbox?.codeModeApprovalBroker,
+      codeModeApprovalTimeoutMs: sandbox?.codeModeApprovalTimeoutMs,
     });
+
+    // The coordinator needs the turn's threads, so it is built with the orchestrator; hand its
+    // Code Mode view to the sandbox now so gated script calls park on the same entity.
+    if (sandbox?.isCodeModeConfigured) {
+      orchestrator.approvals.enableCodeMode();
+      sandbox.setCodeModeApprovals(orchestrator.approvals);
+    }
 
     const mainThreadModel: ModelSnapshot | null =
       spec.model.type === AUTO_MODEL
