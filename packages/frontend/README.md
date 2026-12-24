@@ -24,19 +24,37 @@ the host does **not** call `createTrueForgeServer` or maintain harness adapters.
 
 ## Local development
 
-For the full host workflow (standalone or non-standalone), see the root
-[`README.md`](../../README.md).
+Run the commands below from the **repository root**. Follow the [workspace setup](../../CONTRIBUTING.md#setup)
+first. The API and controller both load `packages/trueforge/.env`, even in standalone mode. On a new checkout,
+copy [the example](../trueforge/.env.example) there if the file is missing.
+
+**Standalone** uses SQLite and runs migrations on startup. No Postgres or Redis is needed.
 
 ```bash
-pnpm standalone:dev   # zero-env: SQLite, Vite :3000 + API :8790
-# or:
-pnpm dev:infra        # then in another terminal:
-pnpm dev              # Postgres + Redis, Vite :3000 + API :8790
+pnpm standalone:dev
 ```
 
-Open `http://localhost:3000`: Vite serves the UI from source (edits hot-reload) and
+**Distributed** mode requires a service key. Follow the [multi-replica setup](../../CONTRIBUTING.md#multi-replica-postgres--redis)
+and start Postgres and Redis in one terminal.
+
+```bash
+pnpm dev:infra
+```
+
+In another terminal, confirm that `DATABASE_URL` or the `POSTGRES_*` settings point at your local development
+database. `DATABASE_URL` takes precedence. Once Postgres is ready, apply any [pending migrations](../../CONTRIBUTING.md#migrations)
+before starting the app. In development the server reports pending Postgres migrations without applying them.
+
+```bash
+pnpm migrate
+pnpm dev
+```
+
+Open `http://localhost:3000` in your browser. Vite serves the UI from source (edits hot-reload) and
 proxies `/api/*` to `VITE_SERVER_URL` (default `http://localhost:8790`).
-`FRONTEND_PORT` moves Vite off `:3000`. Vite uses `strictPort` — if that port is
+Set `FRONTEND_PORT` in the shell to move Vite off `:3000`.
+For OAuth callbacks, set `PUBLIC_BASE_URL` in `packages/trueforge/.env` to the browser origin
+(e.g. `http://localhost:3000`). Vite uses `strictPort` — if that port is
 already bound, dev exits instead of picking another. Proxy wiring lives in
 [`vite.config.ts`](vite.config.ts). The Artifacts page shows when the server
 reports `artifacts.status=enabled` (from the `ARTIFACTS` env feature flag).
