@@ -301,12 +301,9 @@ export class AgentThreadOrchestrator {
         knownServerNames.add(toolSet.name);
       }
       for (const pending of thread.getPendingApprovalTools()) {
-        let tools = pendingToolsByServer.get(pending.server_name);
-        if (tools === undefined) {
-          tools = new Set<string>();
-          pendingToolsByServer.set(pending.server_name, tools);
-        }
+        const tools = pendingToolsByServer.get(pending.server_name) ?? new Set<string>();
         tools.add(pending.name);
+        pendingToolsByServer.set(pending.server_name, tools);
       }
     }
 
