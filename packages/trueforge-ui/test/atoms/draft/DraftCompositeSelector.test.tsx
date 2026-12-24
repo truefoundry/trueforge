@@ -315,7 +315,7 @@ describe('DraftCompositeSelector', () => {
     });
   });
 
-  it('skips connectors that still need to connect when selecting all', async () => {
+  it('selects connectors that still need to connect when selecting all', async () => {
     const unconnected = Object.assign(
       { id: 'notion', name: 'Notion', authenticated: false },
       { auth: { type: 'dcr' } },
@@ -326,9 +326,13 @@ describe('DraftCompositeSelector', () => {
     openAddMenu();
     openSubmenu(/Connectors/);
     await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Notion/ })).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' }));
-    const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' });
-    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(screen.getByRole('menuitemcheckbox', { name: /Notion/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });
@@ -337,6 +341,7 @@ describe('DraftCompositeSelector', () => {
       mcpServers: [
         { id: 'slack', name: 'Slack' },
         { id: 'github', name: 'GitHub' },
+        { id: 'notion', name: 'Notion' },
       ],
       skills: [{ id: 'research', name: 'Research' }],
     });

@@ -138,22 +138,17 @@ export function DraftConnectorsPanel({
   }, [catalogConnectors, needle]);
   const pinnedSelectedConnectors = filteredConnectors.filter(c => pinnedMcpIds.has(c.id));
   const pinnedAvailableConnectors = filteredConnectors.filter(c => !pinnedMcpIds.has(c.id));
-  // A connector that still needs its OAuth connect step cannot be mounted yet, so Select all skips it.
-  // Deselect all still clears one that is already mounted, for example after its OAuth expired.
-  const bulkSelectableConnectors = filteredConnectors.filter(c => !isUnauthenticatedDcrConnector(c));
   const selectedFilteredConnectors = filteredConnectors.filter(c => selectedMcpIds.has(c.id));
-  const showBulkAction = bulkSelectableConnectors.length > 0 || selectedFilteredConnectors.length > 0;
-  const allBulkSelected = showBulkAction && bulkSelectableConnectors.every(c => selectedMcpIds.has(c.id));
+  const showBulkAction = filteredConnectors.length > 0;
   const someSelected = selectedFilteredConnectors.length > 0;
-  // The header reads checked only when every visible row is checked. Rows that need Connect stay unchecked after Select all.
   const allVisibleSelected =
     filteredConnectors.length > 0 && selectedFilteredConnectors.length === filteredConnectors.length;
 
   const handleSelectAll = () => {
     onSetConnectorsSelected(
-      allBulkSelected
+      allVisibleSelected
         ? { connectors: selectedFilteredConnectors, selected: false }
-        : { connectors: bulkSelectableConnectors, selected: true },
+        : { connectors: filteredConnectors, selected: true },
     );
   };
 
