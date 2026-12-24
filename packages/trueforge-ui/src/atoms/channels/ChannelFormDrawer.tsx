@@ -4,11 +4,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
+import { useToasterOptional } from '../../containers/ToasterContainer.js';
 import { Icon } from '../../icons/Icon.js';
 import { useChannelServer } from '../../server/ServerContext.js';
 import { SLACK_CHANNEL_TYPE, type Channel, type ChannelManifest } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
-import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { Button } from '../primitives/Button.js';
 import { SideDrawer } from '../primitives/SideDrawer.js';
 import { defaultChannelFormValues, type ChannelFormValues } from './ChannelFormFields.js';
@@ -86,28 +86,25 @@ export function ChannelFormDrawer({
 }: ChannelFormDrawerProps) {
   const channelServer = useChannelServer();
   const ChannelFormFields = useSlot('ChannelFormFields');
+  const toaster = useToasterOptional();
   const track = useTrackAnalytics();
   const [form, setForm] = useState<ChannelFormValues>(defaultChannelFormValues);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const isEdit = mode === 'edit' && channel != null;
 
   useEffect(() => {
     if (!open) {
       setForm(defaultChannelFormValues());
-      setError(null);
       setSaving(false);
       return;
     }
     setForm(isEdit && channel != null ? valuesFromChannel(channel) : defaultChannelFormValues());
-    setError(null);
   }, [channel, isEdit, open]);
 
   const handleSave = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmitForm({ values: form, mode })) return;
     setSaving(true);
-    setError(null);
     try {
       const manifest = manifestFromForm({ values: form, channel, mode });
       if (isEdit && channel != null) {
@@ -128,7 +125,7 @@ export function ChannelFormDrawer({
       onSaved?.();
       onOpenChange(false);
     } catch (caught) {
-      setError(getErrorMessage(caught, 'Could not save the chat channel.'));
+      toaster?.showError(caught);
     } finally {
       setSaving(false);
     }
@@ -147,24 +144,13 @@ export function ChannelFormDrawer({
         </span>
       }
       footer={
-        <div className="flex flex-col gap-2">
-          {error != null ? (
-            <p role="alert" className="text-failure-bg text-sm">
-              {error}
-            </p>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <Button.Secondary type="button" onClick={() => onOpenChange(false)} disabled={saving}>
-              Cancel
-            </Button.Secondary>
-            <Button.Primary
-              type="submit"
-              form="channel-form"
-              disabled={!canSubmitForm({ values: form, mode }) || saving}
-            >
-              Save
-            </Button.Primary>
-          </div>
+        <div className="flex justify-end gap-2">
+          <Button.Secondary type="button" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button.Secondary>
+          <Button.Primary type="submit" form="channel-form" disabled={!canSubmitForm({ values: form, mode }) || saving}>
+            Save
+          </Button.Primary>
         </div>
       }
     >

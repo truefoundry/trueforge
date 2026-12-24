@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ChannelFormDrawer } from '@/atoms/channels/ChannelFormDrawer.js';
+import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Channel, ChannelServer } from '@/server/types.js';
 import { createMockAgentUIServer, createMockChannelServer } from '../../server/mockServer.js';
@@ -76,14 +77,16 @@ function renderDrawer({
   });
   render(
     <ServerProvider server={server}>
-      <ChannelFormDrawer
-        open
-        mode={mode}
-        agentId="agent-1"
-        agentName="alpha"
-        onOpenChange={() => undefined}
-        {...(channel == null ? {} : { channel })}
-      />
+      <ToasterProvider>
+        <ChannelFormDrawer
+          open
+          mode={mode}
+          agentId="agent-1"
+          agentName="alpha"
+          onOpenChange={() => undefined}
+          {...(channel == null ? {} : { channel })}
+        />
+      </ToasterProvider>
     </ServerProvider>,
   );
 }
@@ -252,7 +255,7 @@ describe('ChannelFormDrawer', () => {
     ['Slack rejected the credentials', '400'],
     ['This agent already has a Slack channel', '409'],
     ['Slack is unavailable', '502'],
-  ])('keeps the form and shows a %s error', async message => {
+  ])('keeps the form and toasts a %s error', async message => {
     const createChannel = vi.fn(async () => {
       throw httpError(message);
     });
