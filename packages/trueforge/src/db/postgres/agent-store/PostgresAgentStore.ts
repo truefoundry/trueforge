@@ -29,6 +29,7 @@ import {
   type UpdateAgentInput,
 } from '../../agentStore';
 import { AGENT_EXTERNAL_ID_UQ } from '../../indexes';
+import type { GetCreatorIdsInput } from '../../resourceOwnershipStore';
 import { isPgConstraint, isUniqueViolation } from '../client';
 import { json, now } from '../sqlExpressions';
 import type { AgentTable, Database } from '../types';
@@ -131,6 +132,15 @@ export class PostgresAgentStore
     if (input.external_ids !== undefined) {
       query = query.where('external_id', 'in', [...input.external_ids]);
     }
+    if (input.ids_or_created_by !== undefined) {
+      const { ids, created_by_subject_id } = input.ids_or_created_by;
+      query = query.where(eb =>
+        eb.or([
+          ...(ids.length > 0 ? [eb('id', 'in', [...ids])] : []),
+          eb(sql`created_by_subject->>'subject_id'`, '=', created_by_subject_id),
+        ]),
+      );
+    }
     if (input.agent_name !== undefined) {
       query = query.where(sql<boolean>`position(lower(${input.agent_name}) in lower(name)) > 0`);
     }
@@ -162,6 +172,23 @@ export class PostgresAgentStore
       .where(sql`created_by_subject->>'subject_id'`, '=', input.subject_id)
       .execute();
     return rows.map(row => row.id);
+  }
+
+  async getCreatorIds(
+    input: GetCreatorIdsInput,
+    transaction?: Transaction<Database>,
+  ): Promise<ReadonlyMap<string, string>> {
+    if (input.resource_ids.length === 0) {
+      return new Map();
+    }
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('agent')
+      .select(['id', sql<string>`created_by_subject->>'subject_id'`.as('creator_id')])
+      .where('tenant_id', '=', input.tenant_id)
+      .where('id', 'in', [...input.resource_ids])
+      .execute();
+    return new Map(rows.map(row => [row.id, row.creator_id]));
   }
 
   async getExternalIdsByIds(
@@ -287,8 +314,17 @@ export class PostgresAgentStore
   }
 
   async deleteAgent(input: DeleteAgentInput, transaction?: Transaction<Database>): Promise<void> {
-    const db = transaction ?? this.#db;
-    await db.deleteFrom('agent').where('tenant_id', '=', input.tenant_id).where('id', '=', input.id).execute();
+    if (transaction === undefined) {
+      await this.#db.transaction().execute(trx => this.deleteAgent(input, trx));
+      return;
+    }
+    await transaction
+      .deleteFrom('access_control')
+      .where('tenant_id', '=', input.tenant_id)
+      .where('resource_type', '=', 'agent')
+      .where('resource_id', '=', input.id)
+      .execute();
+    await transaction.deleteFrom('agent').where('tenant_id', '=', input.tenant_id).where('id', '=', input.id).execute();
   }
 
   async listAgentCatalogUsage(

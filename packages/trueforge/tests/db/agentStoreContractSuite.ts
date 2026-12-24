@@ -4,9 +4,11 @@
  */
 import { AgentSpecSchema, type AgentSpec, type Subject } from '@truefoundry/trueforge-core/agent-session';
 import type { z } from 'zod';
+import type { IAccessControlStore } from '../../src/db/accessControlStore';
 import { AgentExternalIdConflictError, AgentNameConflictError, type IAgentStore } from '../../src/db/agentStore';
 
 const TENANT = 'default';
+const OTHER_TENANT = 'other';
 
 const CREATED_BY_SUBJECT: Subject = {
   subject_id: 'tester',
@@ -25,7 +27,13 @@ function manifest(overrides: Partial<z.input<typeof AgentSpecSchema>> = {}): Age
 
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
-export function runAgentStoreContractSuite(getStore: () => IAgentStore): void {
+export function runAgentStoreContractSuite({
+  getStore,
+  getAccessControlStore,
+}: {
+  getStore: () => IAgentStore;
+  getAccessControlStore: () => IAccessControlStore;
+}): void {
   it('createAgent allocates an id and round-trips the manifest', async () => {
     const store = getStore();
     const created = await store.createAgent({
@@ -427,6 +435,39 @@ export function runAgentStoreContractSuite(getStore: () => IAgentStore): void {
     expect(cleared?.external_id).toBeNull();
   });
 
+  it('listAgents can filter to agents with given ids or created by a subject', async () => {
+    const store = getStore();
+    const create = (name: string, subject_id: string) =>
+      store.createAgent({
+        tenant_id: TENANT,
+        created_by_subject: { ...CREATED_BY_SUBJECT, subject_id },
+        name,
+        description: '',
+        manifest: manifest(),
+        external_id: null,
+      });
+    const listed = await create('listed', 'someone');
+    const mine = await create('mine', 'me');
+    await create('other', 'someone');
+
+    const names = async (ids: readonly string[]) =>
+      (
+        await store.listAgents({
+          tenant_id: TENANT,
+          ids_or_created_by: { ids, created_by_subject_id: 'me' },
+          agent_name: undefined,
+          limit: undefined,
+          page_token: undefined,
+        })
+      ).data
+        .map(agent => agent.name)
+        .sort();
+
+    expect(await names([listed.id])).toEqual(['listed', 'mine']);
+    expect(await names([])).toEqual(['mine']);
+    expect(mine.name).toBe('mine');
+  });
+
   describe('listAgentCatalogUsage', () => {
     async function seedReferencingAgents(store: IAgentStore): Promise<void> {
       await store.createAgent({
@@ -554,6 +595,54 @@ export function runAgentStoreContractSuite(getStore: () => IAgentStore): void {
       );
       expect(await store.listAgentCatalogUsage({ tenant_id: TENANT, entity: 'skill', names: [] })).toEqual([]);
     });
+  });
+
+  it('deleteAgent removes the agent with its role grants and keeps those of other agents', async () => {
+    const store = getStore();
+    const [deleted, kept] = await Promise.all(
+      ['deleted', 'kept'].map(name =>
+        store.createAgent({
+          tenant_id: TENANT,
+          created_by_subject: CREATED_BY_SUBJECT,
+          name,
+          description: 'Test agent.',
+          manifest: manifest(),
+          external_id: null,
+        }),
+      ),
+    );
+    if (deleted === undefined || kept === undefined) {
+      throw new Error('Expected two agents');
+    }
+    await getAccessControlStore().createRoleGrants({
+      tenant_id: TENANT,
+      grants: [deleted.id, kept.id].map(resource_id => ({
+        resource_type: 'agent',
+        resource_id,
+        subject: { subject_type: 'team', subject_id: 'eng' },
+        role: 'agent-access',
+      })),
+    });
+    const grants = async (resource_id: string) => {
+      const { data } = await getAccessControlStore().listResourceRoleGrants({
+        tenant_id: TENANT,
+        resource_type: 'agent',
+        resource_id,
+        limit: 10,
+        page_token: undefined,
+      });
+      return data;
+    };
+
+    await store.deleteAgent({ tenant_id: OTHER_TENANT, id: deleted.id });
+    expect(await store.getAgent({ tenant_id: TENANT, id: deleted.id })).toEqual(deleted);
+    expect(await grants(deleted.id)).toHaveLength(1);
+
+    await store.deleteAgent({ tenant_id: TENANT, id: deleted.id });
+    expect(await store.getAgent({ tenant_id: TENANT, id: deleted.id })).toBeUndefined();
+    expect(await grants(deleted.id)).toEqual([]);
+    expect(await grants(kept.id)).toHaveLength(1);
+    await store.deleteAgent({ tenant_id: TENANT, id: deleted.id });
   });
 
   it('updateAgent throws AgentExternalIdConflictError when external_id is taken', async () => {

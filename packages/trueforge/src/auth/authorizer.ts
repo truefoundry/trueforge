@@ -29,15 +29,22 @@ import {
 
 export type AgentAction = 'read' | 'use' | 'manage' | 'delete';
 
-export type AgentListAccess = { kind: 'all' } | { kind: 'agent_external_ids'; agent_external_ids: readonly string[] };
+/** Agents the caller may act on: all, those with these external ids, or those with these ids or created by the caller. */
+export type AgentListAccess =
+  | { kind: 'all' }
+  | { kind: 'agent_external_ids'; agent_external_ids: readonly string[] }
+  | { kind: 'agent_ids'; agent_ids: readonly string[]; created_by_subject_id: string };
 
 interface GetPermissionsBase {
   requestContext: RequestContext;
   resourceIds: readonly string[];
 }
 
+/** The agent reads agent permissions need. */
+export type AgentPermissionsStore = Pick<IAgentStore, 'getOwnedIds' | 'getExternalIdsByIds'>;
+
 export type GetPermissionsInput =
-  | (GetPermissionsBase & { resourceType: 'agent'; store: IAgentStore })
+  | (GetPermissionsBase & { resourceType: 'agent'; store: AgentPermissionsStore })
   | (GetPermissionsBase & { resourceType: 'schedule'; store: IScheduleStore })
   | (GetPermissionsBase & { resourceType: 'sandbox_environment'; store: ISandboxEnvironmentStore })
   | (GetPermissionsBase & {
@@ -54,7 +61,7 @@ export type GetPermissionsInput =
   | (GetPermissionsBase & { resourceType: 'tenant' });
 
 export interface Authorizer {
-  listAgentAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess>;
+  listAgentsWithAccess(input: { context: RequestContext; action: AgentAction }): Promise<AgentListAccess>;
   canAccessAgent(input: { context: RequestContext; action: AgentAction; agent: AgentRecord }): Promise<boolean>;
   getPermissions(input: GetPermissionsInput): Promise<ResolvedPermissions>;
 }
@@ -166,8 +173,8 @@ export async function resolveSessionPermissions(
   });
 }
 
-/** Artifact grant subjects matching the caller: the tenant, plus the user and their teams, or the virtual account. */
-export async function callerArtifactRoleGrantSubjects(input: {
+/** Role grant subjects matching the caller, for artifacts and agents: the tenant, plus the user and their teams, or the virtual account. */
+export async function callerRoleGrantSubjects(input: {
   requestContext: RequestContext;
   teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
 }): Promise<RoleGrantSubject[]> {
@@ -190,7 +197,7 @@ export async function resolveArtifactPermissions(
   return resolveRoleGrantPermissions({
     ...input,
     ownerPermissions: ARTIFACT_OWNER_PERMISSIONS,
-    subjects: await callerArtifactRoleGrantSubjects(input),
+    subjects: await callerRoleGrantSubjects(input),
   });
 }
 
@@ -204,7 +211,7 @@ function tenantCreatePermissions(requestContext: RequestContext): ResolvedPermis
 }
 
 export class TrueForgeAuthorizer implements Authorizer {
-  listAgentAccess(): Promise<AgentListAccess> {
+  listAgentsWithAccess(): Promise<AgentListAccess> {
     return Promise.resolve({ kind: 'all' });
   }
 

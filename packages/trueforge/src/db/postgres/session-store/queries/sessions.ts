@@ -14,6 +14,7 @@ import type { SessionRecord } from '@truefoundry/trueforge-core/agent-session/mo
 import type {
   CreateSessionInput,
   DeleteSessionInput,
+  GetAgentIdsByIdsInput,
   GetOwnedIdsInput,
   GetSessionByExternalIdInput,
   GetSessionByIdInput,
@@ -185,6 +186,23 @@ export async function getSessionById(
   }
 
   return mapRowToSessionRecord(row);
+}
+
+export async function getAgentIdsByIds(
+  db: Kysely<Database>,
+  input: GetAgentIdsByIdsInput,
+): Promise<ReadonlyMap<string, string>> {
+  if (input.ids.length === 0) {
+    return new Map();
+  }
+  const rows = await db
+    .selectFrom('session')
+    .select(['session_id', 'agent_id'])
+    .where('tenant_id', '=', input.tenant_id)
+    .where('session_id', 'in', [...input.ids])
+    .where('agent_id', 'is not', null)
+    .execute();
+  return new Map(rows.flatMap(row => (row.agent_id === null ? [] : [[row.session_id, row.agent_id] as const])));
 }
 
 export async function getOwnedIds(db: Kysely<Database>, input: GetOwnedIdsInput): Promise<readonly string[]> {

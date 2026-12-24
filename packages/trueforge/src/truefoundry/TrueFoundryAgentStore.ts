@@ -20,6 +20,7 @@ import {
 } from '../db/agentStore';
 import { PostgresAgentStore } from '../db/postgres/agent-store/PostgresAgentStore';
 import type { Database } from '../db/postgres/types';
+import type { GetCreatorIdsInput } from '../db/resourceOwnershipStore';
 import { AGENT_DESCRIPTION_MAX_LENGTH } from '../schemas/agent';
 import { callerAccessToken, type ResolveServiceFoundryAuthorization } from './accessToken';
 import {
@@ -106,6 +107,10 @@ export class TrueFoundryAgentStore implements IAgentStore<Transaction<Database>>
 
   getOwnedIds(input: GetOwnedIdsInput, transaction?: Transaction<Database>): Promise<readonly string[]> {
     return this.#inner.getOwnedIds(input, transaction);
+  }
+
+  getCreatorIds(input: GetCreatorIdsInput, transaction?: Transaction<Database>): Promise<ReadonlyMap<string, string>> {
+    return this.#inner.getCreatorIds(input, transaction);
   }
 
   getExternalIdsByIds(

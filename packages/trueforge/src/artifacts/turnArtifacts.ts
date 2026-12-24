@@ -6,7 +6,7 @@ import {
 import type { IArtifactsProvider } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
 import { toWireArtifact } from '../apis/artifacts';
-import { callerArtifactRoleGrantSubjects, type Authorizer } from '../auth/authorizer';
+import { callerRoleGrantSubjects, type Authorizer } from '../auth/authorizer';
 import { createdBySubjectFromRequestContext, type RequestContext } from '../auth/identity';
 import type { IAccessControlStore } from '../db/accessControlStore';
 import type { IArtifactStore } from '../db/artifactStore';
@@ -121,7 +121,7 @@ export function resolveTurnArtifactsProvider(input: {
       return { name: artifact.name, access, latest_file_metadata: artifact.latest_file_metadata };
     },
     listArtifacts: async ({ limit, page_token }) => {
-      const granted_to_subjects = await callerArtifactRoleGrantSubjects({
+      const granted_to_subjects = await callerRoleGrantSubjects({
         requestContext,
         teamStore,
       });

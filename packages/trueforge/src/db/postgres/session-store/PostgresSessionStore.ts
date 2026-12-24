@@ -12,6 +12,7 @@ import type {
   CreateTurnInput,
   DeleteSessionInput,
   FreezeAndGetTurnInput,
+  GetAgentIdsByIdsInput,
   GetOwnedIdsInput,
   GetSessionByExternalIdInput,
   GetSessionByIdInput,
@@ -58,6 +59,7 @@ import { patchThreadsMCPAuth as patchThreadsMCPAuthQuery } from './queries/mcpAu
 import {
   createSession as createSessionQuery,
   deleteSession as deleteSessionQuery,
+  getAgentIdsByIds as getAgentIdsByIdsQuery,
   getOwnedIds as getOwnedIdsQuery,
   getSessionByExternalId as getSessionByExternalIdQuery,
   getSessionById as getSessionByIdQuery,
@@ -129,6 +131,10 @@ export class PostgresSessionStore implements ISessionStore<Transaction<Database>
 
   getSessionById(input: GetSessionByIdInput): Promise<SessionRecord<SessionCustom> | undefined> {
     return getSessionByIdQuery(this.db, input);
+  }
+
+  getAgentIdsByIds(input: GetAgentIdsByIdsInput): Promise<ReadonlyMap<string, string>> {
+    return getAgentIdsByIdsQuery(this.db, input);
   }
 
   getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]> {

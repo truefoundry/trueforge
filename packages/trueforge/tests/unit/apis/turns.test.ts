@@ -254,7 +254,7 @@ describe('turns', () => {
       expect(await downloadResponse.json()).toEqual(forbiddenAccess);
     });
 
-    it('lets an agent manager use read routes but keeps create-turn and sandbox download creator-only', async () => {
+    it('lets a holder of an agent session role use read routes but keeps create-turn and sandbox download creator-only', async () => {
       const db = createSqliteDb(':memory:');
       await migrateSqliteToLatest(db);
       const sessionStore = new SqliteSessionStore(db);
@@ -277,6 +277,17 @@ describe('turns', () => {
         external_id: null,
         source: null,
       });
+      await new SqliteAccessControlStore(db).createRoleGrants({
+        tenant_id: 'default',
+        grants: [
+          {
+            resource_type: 'agent',
+            resource_id: agent.id,
+            subject: { subject_type: 'user', subject_id: STANDALONE_REQUEST_CONTEXT.subject.id },
+            role: 'agent-session-viewer',
+          },
+        ],
+      });
       const app = new OpenAPIHono();
       app.route(
         '/',
@@ -285,12 +296,7 @@ describe('turns', () => {
           accessControlStore: new SqliteAccessControlStore(db),
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: {
-            listAgentAccess: input =>
-              Promise.resolve(
-                input.action === 'manage'
-                  ? { kind: 'agent_external_ids', agent_external_ids: ['managed-agent-external'] }
-                  : { kind: 'agent_external_ids', agent_external_ids: [] },
-              ),
+            listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
             canAccessAgent: () => Promise.resolve(false),
             getPermissions: async ({ resourceType, resourceIds }) => ({
               type: resourceType,
@@ -308,6 +314,7 @@ describe('turns', () => {
           sessions: new Sessions({ sessionStore }),
           channelStore: new SqliteChannelStore(db),
           sessionStore,
+          agentRolesEnabled: true,
         }),
       );
 
@@ -854,7 +861,7 @@ describe('turns', () => {
       Promise.resolve(false),
     );
     const denyAllAuthorizer: Authorizer = {
-      listAgentAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
+      listAgentsWithAccess: () => Promise.resolve({ kind: 'agent_external_ids', agent_external_ids: [] }),
       canAccessAgent: deniedCanAccessAgent,
       getPermissions: async ({ resourceType, resourceIds }) => ({
         type: resourceType,

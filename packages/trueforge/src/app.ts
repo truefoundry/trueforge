@@ -49,7 +49,12 @@ import type { MemoryCatalog } from './catalog/MemoryCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
-import configuration, { getPublicUiBasePath, getTrueForgeAuthMode, TrueForgeAuthMode } from './config';
+import configuration, {
+  getPublicUiBasePath,
+  getTrueForgeAuthMode,
+  isAgentRbacEnabled,
+  TrueForgeAuthMode,
+} from './config';
 import type { IAccessControlStore } from './db/accessControlStore';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import type { IArtifactStore } from './db/artifactStore';
@@ -621,7 +626,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       createRoleAssignmentsRouter({
         authorizer: deps.authorizer,
         accessControlStore: deps.accessControlStore,
-        resourceStores: { artifact: deps.artifactStore },
+        resourceStores: { artifact: deps.artifactStore, agent: deps.agentStore },
         teamStore: deps.teamStore,
         userStore: deps.userStore,
         virtualAccountStore: deps.virtualAccountStore,
@@ -681,8 +686,10 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/internal/sessions',
     withAuth(
       createInternalSessionsRouter({
+        agentRolesEnabled: isAgentRbacEnabled(),
         accessControlStore: deps.accessControlStore,
         authorizer: deps.authorizer,
+        teamStore: deps.teamStore,
         resolveAgentStore: resolveHttpAgentStore,
         resolveMcpServerStore: deps.resolveMcpServerStore,
         resolveModelProviderStore: deps.resolveModelProviderStore,
@@ -742,6 +749,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   turnsRouter.route(
     '/',
     createTurnsRouter({
+      agentRolesEnabled: isAgentRbacEnabled(),
       accessControlStore: deps.accessControlStore,
       activeTurns: deps.activeTurns,
       artifactStore: deps.artifactStore,
@@ -768,10 +776,12 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/sessions',
     withAuth(
       createSessionsRouter({
+        agentRolesEnabled: isAgentRbacEnabled(),
         accessControlStore: deps.accessControlStore,
         activeTurns: deps.activeTurns,
         artifactStore: deps.artifactStore,
         authorizer: deps.authorizer,
+        teamStore: deps.teamStore,
         logger: deps.logger,
         redis: deps.redis,
         requestReplyRouter: deps.requestReplyRouter,

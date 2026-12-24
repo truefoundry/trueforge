@@ -92,6 +92,7 @@ export type {
   CreateTurnInput,
   DeleteSessionInput,
   FreezeAndGetTurnInput,
+  GetAgentIdsByIdsInput,
   GetOwnedIdsInput,
   GetSessionByExternalIdInput,
   GetSessionByIdInput,

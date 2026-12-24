@@ -2,7 +2,7 @@ import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
 import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
 import { artifactFilesPrefix } from '@truefoundry/trueforge-core/core';
 import { HTTPException } from 'hono/http-exception';
-import { callerArtifactRoleGrantSubjects, hasPermission } from '../auth/authorizer';
+import { callerRoleGrantSubjects, hasPermission } from '../auth/authorizer';
 import type { RequestContext, ResolveRequestContext } from '../auth/identity';
 import type { RoleGrantDeps } from '../auth/roleGrants';
 import { artifactsEnabledForTenant } from '../config';
@@ -70,7 +70,7 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
   const listHandler: RouteHandler<typeof listArtifactsRoute> = async c => {
     const query = c.req.valid('query');
     const requestContext = deps.resolveRequestContext(c);
-    const granted_to_subjects = await callerArtifactRoleGrantSubjects({
+    const granted_to_subjects = await callerRoleGrantSubjects({
       requestContext,
       teamStore: deps.teamStore,
     });

@@ -55,6 +55,11 @@ export interface GetSessionByIdInput {
   session_id: string;
 }
 
+export interface GetAgentIdsByIdsInput {
+  tenant_id: string;
+  ids: readonly string[];
+}
+
 export interface GetOwnedIdsInput {
   tenant_id: string;
   ids: readonly string[];
@@ -315,6 +320,12 @@ export interface ISessionStore<
    * Does **not** bump `last_activity_timestamp_ms`.
    */
   getOwnedIds(input: GetOwnedIdsInput): Promise<readonly string[]>;
+
+  /**
+   * Named agent id by session id, for the sessions among `ids` bound to a named agent; inline-agent
+   * sessions are left out. Empty `ids` → empty map. Does **not** bump `last_activity_timestamp_ms`.
+   */
+  getAgentIdsByIds(input: GetAgentIdsByIdsInput): Promise<ReadonlyMap<string, string>>;
 
   /**
    * Lookup by tenant-scoped `external_id`. Missing or null external ids are not found.

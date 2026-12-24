@@ -86,10 +86,6 @@ export const updateRoleAssignmentsRoute = createRoute({
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Resource not found or not accessible to the caller.',
     },
-    409: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'A subject already holds another role on the resource.',
-    },
     422: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Invalid role, subject or user.',

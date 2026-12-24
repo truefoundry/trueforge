@@ -11,6 +11,7 @@ import {
   type TokenPagination,
 } from '@truefoundry/trueforge-core/agent-session';
 import type { ResourceName } from '../schemas/common';
+import type { GetCreatorIdsInput, IResourceOwnershipStore } from './resourceOwnershipStore';
 
 export interface AgentRecord {
   id: string;
@@ -41,6 +42,8 @@ export interface ListAgentsInput {
   tenant_id: string;
   /** When set, only agents whose `external_id` is in this list. */
   external_ids?: readonly string[];
+  /** When set, only agents whose id is in `ids` or that `created_by_subject_id` created. */
+  ids_or_created_by?: { ids: readonly string[]; created_by_subject_id: string };
   /** Case-insensitive substring match on `name`. */
   agent_name: string | undefined;
   /** When undefined, return the full matching set (no SQL LIMIT). */
@@ -150,13 +153,15 @@ export class AgentExternalIdConflictError extends Error {
   }
 }
 
-export interface IAgentStore<TTransaction = never> {
+export interface IAgentStore<TTransaction = never> extends IResourceOwnershipStore {
   listAgents(
     input: ListAgentsInput,
     transaction?: TTransaction,
   ): Promise<{ data: AgentRecord[]; pagination: TokenPagination }>;
   /** Ids among `ids` owned by `subject_id`. Empty `ids` → `[]`. */
   getOwnedIds(input: GetOwnedIdsInput, transaction?: TTransaction): Promise<readonly string[]>;
+  /** Creator subject id by agent id, for the subset of `resource_ids` in the tenant. */
+  getCreatorIds(input: GetCreatorIdsInput, transaction?: TTransaction): Promise<ReadonlyMap<string, string>>;
   /** Agents with a non-null `external_id` among `ids`. Empty `ids` → `[]`. */
   getExternalIdsByIds(
     input: GetExternalIdsByIdsInput,
@@ -167,7 +172,7 @@ export interface IAgentStore<TTransaction = never> {
   createAgent(input: CreateAgentInput, transaction?: TTransaction): Promise<AgentRecord>;
   /** Patches `manifest`, `description`, and/or `external_id`. Throws AgentExternalIdConflictError on unique clash. Returns undefined if missing. */
   updateAgent(input: UpdateAgentInput, transaction?: TTransaction): Promise<AgentRecord | undefined>;
-  /** Deletes by immutable id. Idempotent if already missing. */
+  /** Deletes by immutable id, with the role grants on the agent. Idempotent if already missing. */
   deleteAgent(input: DeleteAgentInput, transaction?: TTransaction): Promise<void>;
   /** Which agents reference the named catalog entries — the pre-check for deleting one. */
   listAgentCatalogUsage(

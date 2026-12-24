@@ -301,6 +301,49 @@ export function runStoreContractSuite<TTransaction>(
       );
     });
 
+    it('getAgentIdsByIds maps sessions bound to a named agent, within the tenant', async () => {
+      const store = createStore();
+      const creator = { subject_id: 'user-1', subject_type: 'user' as const, subject_display_name: 'user-1' };
+      const create = (input: {
+        tenant_id: string;
+        session_id: string;
+        agent: Parameters<Store['createSession']>[0]['agent'];
+      }) =>
+        store.createSession({
+          ...input,
+          created_by_subject: creator,
+          custom: null,
+          metadata: {},
+          external_id: null,
+          source: null,
+        });
+      await create({
+        tenant_id: tenant,
+        session_id: 'named-1',
+        agent: { type: 'reference', id: 'agent-abc', name: null },
+      });
+      await create({
+        tenant_id: tenant,
+        session_id: 'named-2',
+        agent: { type: 'reference', id: 'agent-xyz', name: null },
+      });
+      await create({ tenant_id: tenant, session_id: 'inline-1', agent: { type: 'inline', spec: makeAgentSpec() } });
+      await create({
+        tenant_id: 'other',
+        session_id: 'other-1',
+        agent: { type: 'reference', id: 'agent-abc', name: null },
+      });
+
+      const ids = ['named-1', 'named-2', 'inline-1', 'other-1', 'missing'];
+      const found = await store.getAgentIdsByIds({ tenant_id: tenant, ids });
+
+      expect([...found.entries()].sort()).toEqual([
+        ['named-1', 'agent-abc'],
+        ['named-2', 'agent-xyz'],
+      ]);
+      expect((await store.getAgentIdsByIds({ tenant_id: tenant, ids: [] })).size).toBe(0);
+    });
+
     it('persists reference agents and listSessions filters by agent_id', async () => {
       const store = createStore();
       await store.createSession({

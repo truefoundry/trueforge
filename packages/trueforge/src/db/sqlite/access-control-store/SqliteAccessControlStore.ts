@@ -38,13 +38,14 @@ function toRoleGrantRecord(row: Selectable<AccessControlTable>): RoleGrantRecord
   };
 }
 
-/** Ids of `resource_type` resources granted to any of `subjects` with a role allowing `action`. */
+/** Ids of `resource_type` resources granted to any of `subjects` with a role allowing `action`, or one of `roles`. */
 export async function listGrantedResourceIds(
   db: Kysely<Database>,
   input: ListGrantedResourceIdsInput,
 ): Promise<string[]> {
   const subjects = toStoredGrantSubjects(input);
-  const roles = rolesGranting({ resource_type: input.resource_type, action: input.action });
+  const roles =
+    'roles' in input ? input.roles : rolesGranting({ resource_type: input.resource_type, action: input.action });
   if (subjects.length === 0 || roles.length === 0) {
     return [];
   }
@@ -106,6 +107,10 @@ export class SqliteAccessControlStore implements IAccessControlStore<Transaction
       )
       .execute();
     return rows.map(toRoleGrantRecord);
+  }
+
+  listGrantedResourceIds(input: ListGrantedResourceIdsInput): Promise<string[]> {
+    return listGrantedResourceIds(this.#db, input);
   }
 
   async listResourceRoleGrants(

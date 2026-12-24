@@ -259,26 +259,6 @@ describe("RoleAssignmentsClient", () => {
             .post("/api/v1/role-assignments")
             .jsonBody(rawRequestBody)
             .respondWith()
-            .statusCode(409)
-            .jsonBody(rawResponseBody)
-            .build();
-
-        await expect(async () => {
-            return await client.roleAssignments.update();
-        }).rejects.toThrow(TrueForgeTypes.ConflictError);
-    });
-
-    test("update (7)", async () => {
-        const server = mockServerPool.createServer();
-        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = {};
-        const rawResponseBody = { error: { message: "message" } };
-
-        server
-            .mockEndpoint()
-            .post("/api/v1/role-assignments")
-            .jsonBody(rawRequestBody)
-            .respondWith()
             .statusCode(422)
             .jsonBody(rawResponseBody)
             .build();

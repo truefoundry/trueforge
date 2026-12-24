@@ -78,13 +78,13 @@ export const ROLES = [
   },
 ] as const satisfies readonly RoleDefinition[];
 
-/** Resource types whose role grants the authorizer resolves and the role assignment API edits. */
-export type RoleResourceType = Exclude<(typeof ROLES)[number]['resource_type'], 'agent'>;
+export type RoleResourceType = (typeof ROLES)[number]['resource_type'];
 
 /** Subject types each resource type's roles can be granted to. */
 export const ROLE_SUBJECT_TYPES: Record<RoleResourceType, readonly RoleGrantSubject['subject_type'][]> = {
   session: ['user', 'tenant'],
   artifact: ['user', 'team', 'virtual_account', 'tenant'],
+  agent: ['user', 'team', 'virtual_account'],
 };
 
 /** Most distinct resource ids one role grant read accepts. */
@@ -97,6 +97,27 @@ export function roleActions(input: { role: string; resource_type: PermissionReso
       permission.resource_type === role.resource_type ? permission.actions : [],
     ),
   );
+}
+
+/** Actions an agent role grants on the sessions of the agent it is granted on; none for other roles. */
+export function agentRoleSessionActions(role: string): ResolvedPermission[] {
+  return ROLES.filter(definition => definition.name === role && definition.resource_type === 'agent').flatMap(
+    definition =>
+      definition.permissions.flatMap((permission): readonly ResolvedPermission[] =>
+        permission.resource_type === 'session' ? permission.actions : [],
+      ),
+  );
+}
+
+/** Agent roles that grant `action` on the sessions of the agent they are granted on. */
+export function agentRolesGrantingSessionAction(action: ResolvedPermission): Role[] {
+  return ROLES.filter(
+    role =>
+      role.resource_type === 'agent' &&
+      role.permissions.some(
+        permission => permission.resource_type === 'session' && permission.actions.some(granted => granted === action),
+      ),
+  ).map(role => role.name);
 }
 
 /** Roles that grant `action` on `resource_type`. */
