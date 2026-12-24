@@ -1,6 +1,6 @@
 /** DataTable is not virtualized, so the preview renders a bounded window of the file. */
 export const TABLE_PREVIEW_ROW_LIMIT = 500;
-export const TABLE_PREVIEW_COLUMN_LIMIT = 50;
+export const TABLE_PREVIEW_COLUMN_LIMIT = 100;
 
 export type ParsedTable = {
   headers: string[];

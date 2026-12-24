@@ -8,7 +8,7 @@ import { Spinner } from './primitives/Spinner.js';
 
 export function FilePreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
-  const Markdown = useSlot('Markdown');
+  const MarkupPreview = useSlot('MarkupPreview');
   const DelimitedTablePreview = useSlot('DelimitedTablePreview');
   const JsonPreview = useSlot('JsonPreview');
   const NotebookPreview = useSlot('NotebookPreview');
@@ -74,30 +74,8 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
     );
   }
 
-  if (view.status === 'svg') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
-        sandbox=""
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
-  }
-
-  if (view.status === 'html') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and forms run only after the page is opened. Popups stay off, and same-origin is omitted so the page cannot read the chat.
-        sandbox="allow-scripts allow-forms"
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
+  if (view.status === 'svg' || view.status === 'html' || view.status === 'markdown') {
+    return <MarkupPreview name={name} kind={view.status} text={view.text} />;
   }
 
   if (view.status === 'table') {
@@ -128,14 +106,6 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
     );
   }
 
-  if (view.status === 'markdown') {
-    return (
-      <div className="px-4 py-3">
-        <Markdown content={view.text} />
-      </div>
-    );
-  }
-
   if (view.language != null && view.text.length <= FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT) {
     return (
       <SyntaxHighlighter
@@ -144,7 +114,7 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
         showLineNumbers
         darkTheme={darkTheme}
         // Stretch the highlighted `pre` past the code so its theme background fills the panel.
-        className="my-0 flex h-full min-h-full flex-col rounded-none [&>pre]:flex-1"
+        className="my-0 flex h-full min-h-full flex-col rounded-none text-xs [&>pre]:flex-1"
       />
     );
   }

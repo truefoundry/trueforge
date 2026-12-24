@@ -26,11 +26,14 @@ function truncationNotice({
   rowsTruncated: boolean;
   columnsTruncated: boolean;
 }): string | null {
-  const parts: string[] = [];
-  if (rowsTruncated) parts.push(`the first ${TABLE_PREVIEW_ROW_LIMIT} rows`);
-  if (columnsTruncated) parts.push(`the first ${TABLE_PREVIEW_COLUMN_LIMIT} columns`);
-  if (parts.length === 0) return null;
-  return `Showing ${parts.join(' and ')}. Sorting applies to the rows shown.`;
+  if (rowsTruncated && columnsTruncated) {
+    return `Showing the first ${TABLE_PREVIEW_ROW_LIMIT} rows and ${TABLE_PREVIEW_COLUMN_LIMIT} columns. Download the file to see the rest.`;
+  }
+  if (rowsTruncated) return `Showing the first ${TABLE_PREVIEW_ROW_LIMIT} rows. Download the file to see the rest.`;
+  if (columnsTruncated) {
+    return `Showing the first ${TABLE_PREVIEW_COLUMN_LIMIT} columns. Download the file to see the rest.`;
+  }
+  return null;
 }
 
 /** Sortable grid for parsed tabular data (CSV, TSV). Column ids are positions because file headers can be blank, repeated or contain dots. */

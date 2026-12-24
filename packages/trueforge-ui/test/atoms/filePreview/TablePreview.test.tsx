@@ -44,10 +44,16 @@ describe('TablePreview', () => {
     expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
   });
 
-  it('says rows and columns were cut and that sorting covers the rows shown', () => {
-    render(<TablePreview headers={['a']} rows={[['1']]} rowsTruncated columnsTruncated />);
+  it('says rows or columns were cut and points to the download', () => {
+    const { rerender } = render(<TablePreview headers={['a']} rows={[['1']]} rowsTruncated />);
+    expect(screen.getByText('Showing the first 500 rows. Download the file to see the rest.')).toBeInTheDocument();
+
+    rerender(<TablePreview headers={['a']} rows={[['1']]} columnsTruncated />);
+    expect(screen.getByText('Showing the first 100 columns. Download the file to see the rest.')).toBeInTheDocument();
+
+    rerender(<TablePreview headers={['a']} rows={[['1']]} rowsTruncated columnsTruncated />);
     expect(
-      screen.getByText('Showing the first 500 rows and the first 50 columns. Sorting applies to the rows shown.'),
+      screen.getByText('Showing the first 500 rows and 100 columns. Download the file to see the rest.'),
     ).toBeInTheDocument();
   });
 });

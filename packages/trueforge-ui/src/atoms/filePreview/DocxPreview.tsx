@@ -30,19 +30,14 @@ export function DocxPreview({ name, blob }: DocxPreviewProps) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <p className="m-0 shrink-0 border-b border-border bg-secondary-bg px-4 py-2 text-xs text-text-secondary">
-        Layout is approximate. Download the file to see the original.
-      </p>
-      <iframe
-        title={name}
-        // Scripts and same-origin stay omitted so a document cannot run with the chat origin.
-        sandbox=""
-        referrerPolicy="no-referrer"
-        srcDoc={sandboxedDocument(parsed.value)}
-        className="min-h-0 w-full flex-1 border-0 bg-white"
-      />
-    </div>
+    <iframe
+      title={name}
+      // Scripts and same-origin stay omitted so a document cannot run with the chat origin.
+      sandbox=""
+      referrerPolicy="no-referrer"
+      srcDoc={sandboxedDocument(parsed.value)}
+      className="absolute inset-0 h-full w-full border-0 bg-white"
+    />
   );
 }
 

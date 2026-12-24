@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { PreviewHeaderControlsTarget } from '../filePreview/PreviewHeaderControls.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import type { ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
@@ -59,6 +60,7 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'svg':
     case 'table':
     case 'json':
+    case 'markdown':
     case 'document':
       return true;
     case 'media':
@@ -66,7 +68,6 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'loading':
     case 'error':
     case 'text':
-    case 'markdown':
     case 'notebook':
     case 'mermaid':
     case 'unavailable':
@@ -172,6 +173,7 @@ export function FilePreviewPanel({
 }: FilePreviewPanelProps) {
   const FilePreviewBody = useSlot('FilePreviewBody');
   const panelRef = useRef<HTMLElement>(null);
+  const [headerControls, setHeaderControls] = useState<HTMLElement | null>(null);
   // A folder has nothing to reload or download until one of its files is open.
   const previewing = folder == null || folder.fileOpen;
   // Maximized, the preview gets the whole width; the list returns when the pane is restored.
@@ -294,6 +296,12 @@ export function FilePreviewPanel({
           className="shrink-0 text-text-secondary"
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
+        {/* Renderers portal their view switches here, so the header owns every control. */}
+        <div
+          ref={setHeaderControls}
+          data-slot="aui_file-preview-controls"
+          className="flex shrink-0 items-center gap-1"
+        />
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">
             <Button.Ghost
@@ -372,7 +380,9 @@ export function FilePreviewPanel({
           )}
         >
           {previewing ? (
-            <FilePreviewBody name={name} view={view} />
+            <PreviewHeaderControlsTarget.Provider value={headerControls}>
+              <FilePreviewBody name={name} view={view} />
+            </PreviewHeaderControlsTarget.Provider>
           ) : (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">
               Select a file to preview

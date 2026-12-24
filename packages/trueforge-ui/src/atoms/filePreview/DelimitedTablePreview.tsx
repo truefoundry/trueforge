@@ -3,10 +3,11 @@
 import { useMemo, useState } from 'react';
 
 import { parseDelimitedText } from '../../filePreview/parseDelimitedText.js';
+import { PreviewHeaderControls } from '../../filePreview/PreviewHeaderControls.js';
 import type { TableDelimiter } from '../../filePreview/readFilePreview.js';
 import { usePreviewParse } from '../../filePreview/usePreviewParse.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
-import { SegmentedControl } from '../primitives/SegmentedControl.js';
+import { SegmentedControl, type SegmentedControlOption } from '../primitives/SegmentedControl.js';
 import { Spinner } from '../primitives/Spinner.js';
 
 export type DelimitedTablePreviewProps = {
@@ -17,9 +18,9 @@ export type DelimitedTablePreviewProps = {
 type ViewMode = 'table' | 'raw';
 
 const MODES = [
-  { value: 'table', label: 'Table' },
-  { value: 'raw', label: 'Raw' },
-] as const satisfies readonly { value: ViewMode; label: string }[];
+  { value: 'table', label: 'Table', icon: 'table' },
+  { value: 'raw', label: 'Raw', icon: 'code' },
+] as const satisfies readonly SegmentedControlOption<ViewMode>[];
 
 /** CSV or TSV as a table with a Raw toggle. Text that cannot be parsed as a table shows as raw text only. */
 export function DelimitedTablePreview({ text, delimiter }: DelimitedTablePreviewProps) {
@@ -45,9 +46,9 @@ export function DelimitedTablePreview({ text, delimiter }: DelimitedTablePreview
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center border-b border-border px-3 py-1.5">
-        <SegmentedControl options={MODES} value={mode} onChange={setMode} aria-label="Table view" />
-      </div>
+      <PreviewHeaderControls>
+        <SegmentedControl options={MODES} value={mode} onChange={setMode} aria-label="Table view" iconOnly />
+      </PreviewHeaderControls>
       <div className="min-h-0 flex-1 overflow-auto">
         {mode === 'table' ? (
           <TablePreview

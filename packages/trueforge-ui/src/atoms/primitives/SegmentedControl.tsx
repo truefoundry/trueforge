@@ -1,13 +1,24 @@
 'use client';
 
+import { Icon } from '../../icons/Icon.js';
 import { cn } from '../lib/cn.js';
 import { Button } from './Button.js';
+import { LightTooltip } from './Tooltip.js';
+
+export type SegmentedControlOption<T extends string> = {
+  value: T;
+  label: string;
+  /** Icon name, shown instead of the label when `iconOnly` is set. */
+  icon?: string;
+};
 
 export type SegmentedControlProps<T extends string> = {
-  options: readonly { value: T; label: string }[];
+  options: readonly SegmentedControlOption<T>[];
   value: T;
   onChange: (value: T) => void;
   'aria-label': string;
+  /** Shows each option as an icon button with the label as its tooltip and accessible name. */
+  iconOnly?: boolean;
   className?: string;
 };
 
@@ -17,6 +28,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   'aria-label': ariaLabel,
+  iconOnly = false,
   className,
 }: SegmentedControlProps<T>) {
   return (
@@ -24,18 +36,39 @@ export function SegmentedControl<T extends string>({
       {options.map(option => {
         const selected = option.value === value;
         // One component type for both states, so the clicked button keeps keyboard focus.
-        return (
-          <Button
-            key={option.value}
-            type="button"
-            variant={selected ? 'secondary' : 'ghost'}
-            size="small"
-            aria-pressed={selected}
-            className="shrink-0"
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </Button>
+        const button =
+          iconOnly && option.icon != null ? (
+            <Button
+              key={option.value}
+              type="button"
+              variant={selected ? 'secondary' : 'ghost'}
+              size="icon"
+              aria-pressed={selected}
+              aria-label={option.label}
+              className="h-7 w-7"
+              onClick={() => onChange(option.value)}
+            >
+              <Icon name={option.icon} size={14} />
+            </Button>
+          ) : (
+            <Button
+              key={option.value}
+              type="button"
+              variant={selected ? 'secondary' : 'ghost'}
+              size="small"
+              aria-pressed={selected}
+              className="shrink-0"
+              onClick={() => onChange(option.value)}
+            >
+              {option.label}
+            </Button>
+          );
+        return iconOnly && option.icon != null ? (
+          <LightTooltip key={option.value} title={option.label} side="bottom">
+            {button}
+          </LightTooltip>
+        ) : (
+          button
         );
       })}
     </div>

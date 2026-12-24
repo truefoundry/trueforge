@@ -13,6 +13,11 @@ beforeEach(() => {
   vi.mocked(parseSpreadsheet).mockReset();
 });
 
+function chooseSheet(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+}
+
 describe('SpreadsheetPreview', () => {
   it('shows the first sheet and switches tabs', async () => {
     vi.mocked(parseSpreadsheet).mockResolvedValue([
@@ -23,11 +28,11 @@ describe('SpreadsheetPreview', () => {
     render(<SpreadsheetPreview blob={new Blob(['x'])} />);
 
     expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Totals' }));
+    chooseSheet('Totals');
     expect(screen.getByRole('cell', { name: '9' })).toBeInTheDocument();
     expect(screen.queryByRole('cell', { name: 'Ada' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Blank' }));
+    chooseSheet('Blank');
     expect(screen.getByText('This sheet is empty.')).toBeInTheDocument();
   });
 
@@ -41,7 +46,7 @@ describe('SpreadsheetPreview', () => {
     fireEvent.click(await screen.findByRole('button', { name: /name/ }));
     expect(screen.getByRole('columnheader', { name: 'name' })).toHaveAttribute('aria-sort', 'ascending');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Second' }));
+    chooseSheet('Second');
     expect(screen.getByRole('columnheader', { name: 'city' })).toHaveAttribute('aria-sort', 'none');
     expect(
       screen
@@ -57,5 +62,15 @@ describe('SpreadsheetPreview', () => {
 
     expect(await screen.findByText('No preview available')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('shows no sheet picker when the workbook has one sheet', async () => {
+    vi.mocked(parseSpreadsheet).mockResolvedValue([
+      { name: 'Only', table: { headers: ['name'], rows: [['Ada']], ...TABLE } },
+    ]);
+    render(<SpreadsheetPreview blob={new Blob(['x'])} />);
+
+    expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sheet' })).not.toBeInTheDocument();
   });
 });

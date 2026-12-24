@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 describe('DocxPreview', () => {
-  it('renders converted html in a script-free frame and says layout is approximate', async () => {
+  it('renders converted html in a script-free frame with no notice', async () => {
     vi.mocked(convertDocx).mockResolvedValue('<p>Hello</p><script>alert(1)</script>');
     render(<DocxPreview name="brief.docx" blob={new Blob(['x'])} />);
 
@@ -20,7 +20,7 @@ describe('DocxPreview', () => {
     expect(frame).toHaveAttribute('sandbox', '');
     expect(frame.getAttribute('srcdoc')).toContain('<p>Hello</p>');
     expect(frame.getAttribute('srcdoc')).toContain("default-src 'none'");
-    expect(screen.getByText(/Layout is approximate/)).toBeInTheDocument();
+    expect(screen.queryByText(/approximate/)).not.toBeInTheDocument();
     expect(document.querySelector('script')).toBeNull();
   });
 

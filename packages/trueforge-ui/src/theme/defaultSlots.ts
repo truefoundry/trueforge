@@ -96,6 +96,7 @@ import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
 import { DelimitedTablePreview } from '../atoms/filePreview/DelimitedTablePreview.js';
 import { DocxPreview } from '../atoms/filePreview/DocxPreview.js';
 import { JsonPreview } from '../atoms/filePreview/JsonPreview.js';
+import { MarkupPreview } from '../atoms/filePreview/MarkupPreview.js';
 import { NotebookPreview } from '../atoms/filePreview/NotebookPreview.js';
 import { SpreadsheetPreview } from '../atoms/filePreview/SpreadsheetPreview.js';
 import { TablePreview } from '../atoms/filePreview/TablePreview.js';
@@ -274,6 +275,7 @@ export const defaultSlots = {
   DelimitedTablePreview,
   TablePreview,
   JsonPreview,
+  MarkupPreview,
   NotebookPreview,
   SpreadsheetPreview,
   DocxPreview,

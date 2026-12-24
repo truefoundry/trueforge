@@ -3,9 +3,10 @@
 import { useState } from 'react';
 
 import { parseSpreadsheet } from '../../filePreview/parseSpreadsheet.js';
+import { PreviewHeaderControls } from '../../filePreview/PreviewHeaderControls.js';
 import { usePreviewParse } from '../../filePreview/usePreviewParse.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
-import { SegmentedControl } from '../primitives/SegmentedControl.js';
+import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import { Spinner } from '../primitives/Spinner.js';
 
 export type SpreadsheetPreviewProps = {
@@ -38,9 +39,17 @@ export function SpreadsheetPreview({ blob }: SpreadsheetPreviewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center overflow-x-auto border-b border-border px-3 py-1.5">
-        <SegmentedControl options={sheetOptions} value={sheet.name} onChange={setChosenSheet} aria-label="Sheets" />
-      </div>
+      {sheets.length > 1 ? (
+        <PreviewHeaderControls>
+          <PopoverSelect
+            options={sheetOptions}
+            value={sheet.name}
+            onValueChange={setChosenSheet}
+            aria-label="Sheet"
+            className="max-w-48"
+          />
+        </PreviewHeaderControls>
+      ) : null}
       <div className="min-h-0 flex-1 overflow-auto">
         {sheet.table == null ? (
           <div className={MESSAGE_CLASS}>This sheet is empty.</div>

@@ -38,4 +38,19 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('button', { name: 'Beta' })).toBe(beta);
     expect(document.activeElement).toBe(beta);
   });
+
+  it('shows icon buttons named by their label when iconOnly is set', () => {
+    const onChange = vi.fn();
+    const iconOptions = [
+      { value: 'a', label: 'Alpha', icon: 'table' },
+      { value: 'b', label: 'Beta', icon: 'code' },
+    ] as const;
+    render(<SegmentedControl options={iconOptions} value="a" onChange={onChange} aria-label="Letters" iconOnly />);
+
+    const beta = screen.getByRole('button', { name: 'Beta' });
+    expect(beta).not.toHaveTextContent('Beta');
+    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(beta);
+    expect(onChange).toHaveBeenCalledWith('b');
+  });
 });

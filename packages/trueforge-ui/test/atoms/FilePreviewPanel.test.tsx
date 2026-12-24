@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
@@ -106,6 +106,50 @@ describe('FilePreviewPanel', () => {
       />,
     );
     expect(screen.getByText('hello')).toBeInTheDocument();
+  });
+
+  it('puts the view switch in the header, not in the content', async () => {
+    render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'a,b\n1,2\n', delimiter: ',' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('cell', { name: '1' });
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
+  });
+
+  it('offers Preview and Raw for html in the header', () => {
+    render(
+      <FilePreviewPanel
+        name="page.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Hi</h1>' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Preview' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
+  });
+
+  it('shows highlighted source in a small font', () => {
+    const { container } = render(
+      <FilePreviewPanel
+        name="Dockerfile"
+        placement="side"
+        view={{ status: 'text', text: 'FROM node:22', language: 'docker' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.aui-syntax-highlighter')).toHaveClass('text-xs');
   });
 
   it('renders svg in a script-free sandboxed frame without an object url', () => {

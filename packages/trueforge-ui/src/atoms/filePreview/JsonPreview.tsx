@@ -3,9 +3,10 @@
 import { useMemo, useState } from 'react';
 
 import { formatJson, parseJsonLines } from '../../filePreview/parseJson.js';
+import { PreviewHeaderControls } from '../../filePreview/PreviewHeaderControls.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT } from '../../filePreview/readFilePreview.js';
 import { useSlot, useThemeMode } from '../../theme/SlotsProvider.js';
-import { SegmentedControl } from '../primitives/SegmentedControl.js';
+import { SegmentedControl, type SegmentedControlOption } from '../primitives/SegmentedControl.js';
 
 export type JsonPreviewProps = {
   text: string;
@@ -15,7 +16,11 @@ export type JsonPreviewProps = {
 
 type ViewMode = 'table' | 'formatted' | 'raw';
 
-const MODE_LABELS: Record<ViewMode, string> = { table: 'Table', formatted: 'Formatted', raw: 'Raw' };
+const MODE_OPTIONS: Record<ViewMode, SegmentedControlOption<ViewMode>> = {
+  table: { value: 'table', label: 'Table', icon: 'table' },
+  formatted: { value: 'formatted', label: 'Formatted', icon: 'braces' },
+  raw: { value: 'raw', label: 'Raw', icon: 'code' },
+};
 
 const RAW_TEXT_CLASS = 'm-0 min-h-full whitespace-pre-wrap break-words p-4 font-mono text-sm text-text-primary';
 
@@ -53,14 +58,14 @@ export function JsonPreview({ text, lines }: JsonPreviewProps) {
     );
   }
 
-  const options = modes.map(value => ({ value, label: MODE_LABELS[value] }));
+  const options = modes.map(value => MODE_OPTIONS[value]);
   const shown = mode === 'raw' ? text : parsed.formatted;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center border-b border-border px-3 py-1.5">
-        <SegmentedControl options={options} value={mode} onChange={setChosen} aria-label="JSON view" />
-      </div>
+      <PreviewHeaderControls>
+        <SegmentedControl options={options} value={mode} onChange={setChosen} aria-label="JSON view" iconOnly />
+      </PreviewHeaderControls>
       <div className="min-h-0 flex-1 overflow-auto">
         {mode === 'table' && parsed.table != null ? (
           <TablePreview
@@ -76,7 +81,7 @@ export function JsonPreview({ text, lines }: JsonPreviewProps) {
             showLineNumbers
             darkTheme={darkTheme}
             // Stretch the highlighted `pre` past the code so its theme background fills the panel.
-            className="my-0 flex h-full min-h-full flex-col rounded-none [&>pre]:flex-1"
+            className="my-0 flex h-full min-h-full flex-col rounded-none text-xs [&>pre]:flex-1"
           />
         ) : (
           <pre className={RAW_TEXT_CLASS}>{shown}</pre>
