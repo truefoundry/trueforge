@@ -221,6 +221,7 @@ export const RuntimeConfigSchema = z
     web_search: WebSearchConfigSchema.default(() => ({ enabled: false })),
     memory: MemoryConfigSchema.default(() => ({ enabled: false })),
     artifacts: ArtifactsConfigSchema.default(() => ({ enabled: false })),
+    trueforge: z.object({ enabled: z.boolean() }).optional(),
   })
   .openapi('RuntimeConfig');
 
