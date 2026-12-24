@@ -97,9 +97,16 @@ const SessionSharingCapabilitySchema = z
   })
   .openapi('SessionSharingCapability');
 
+const ChannelsCapabilitySchema = z
+  .object({
+    enabled: z.boolean().describe('Whether agent channels are enabled.'),
+  })
+  .openapi('ChannelsCapability');
+
 export type AutoCapability = z.infer<typeof AutoCapabilitySchema>;
 export type ArtifactsCapability = z.infer<typeof ArtifactsCapabilitySchema>;
 export type SessionSharingCapability = z.infer<typeof SessionSharingCapabilitySchema>;
+export type ChannelsCapability = z.infer<typeof ChannelsCapabilitySchema>;
 
 const CapabilitiesDataSchema = z
   .object({
@@ -111,6 +118,7 @@ const CapabilitiesDataSchema = z
     auto_model_routing: AutoCapabilitySchema,
     artifacts: ArtifactsCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
+    channels: ChannelsCapabilitySchema,
   })
   .openapi('CapabilitiesData');
 

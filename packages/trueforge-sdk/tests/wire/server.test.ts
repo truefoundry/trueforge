@@ -13,6 +13,7 @@ describe("ServerClient", () => {
             data: {
                 artifacts: { reason: "reason", status: "not_supported" },
                 auto_model_routing: { reason: "reason", status: "not_supported" },
+                channels: { enabled: true },
                 memory: { enabled: true, reason: "reason" },
                 sandbox: { enabled: true, environments: { enabled: true } },
                 session_sharing: { granularity: "tenant" },
@@ -49,6 +50,9 @@ describe("ServerClient", () => {
                 autoModelRouting: {
                     reason: "reason",
                     status: "not_supported",
+                },
+                channels: {
+                    enabled: true,
                 },
                 memory: {
                     enabled: true,

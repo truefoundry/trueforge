@@ -19,6 +19,7 @@ import {
   useOptionalAgentSessionsServer,
   useOptionalChannelServer,
   useOptionalScheduleServer,
+  useServerCapabilities,
 } from '../../server/ServerContext.js';
 import { useShellMode } from '../../server/ShellModeContext.js';
 import type { AgentSessionsServer } from '../../server/types.js';
@@ -43,6 +44,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   const metricsServer = useOptionalAgentMetricsServer();
   const scheduleServer = useOptionalScheduleServer();
   const channelServer = useOptionalChannelServer();
+  const capabilities = useServerCapabilities();
   const shell = useShellMode();
   const isMobile = useIsMobile();
   const share = useSessionShareSearch();
@@ -51,7 +53,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   const requestedTab = libraryAgentTabFromSearch(share, agentId);
   const showMetrics = isMetricsChromeEnabled({ metrics: metricsServer });
   const showSchedules = isSchedulesChromeEnabled({ schedules: scheduleServer });
-  const showChannels = isChannelsChromeEnabled({ channels: channelServer });
+  const showChannels = isChannelsChromeEnabled({ channels: channelServer, capabilities });
   const activeTab =
     (requestedTab === 'metrics' && !showMetrics) ||
     (requestedTab === 'schedules' && !showSchedules) ||
