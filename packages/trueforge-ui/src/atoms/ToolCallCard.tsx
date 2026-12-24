@@ -106,6 +106,7 @@ export function ToolCallCard({
         onToggle={onToggle}
         status={derivedStatus}
         statusText={statusText}
+        {...(!awaiting && finishedText != null ? { statusTextClassName: 'font-normal text-text-secondary/70' } : {})}
         showConnector={showConnector}
         showContentConnector={true}
         showPersistentContentConnector={!hasApproval}

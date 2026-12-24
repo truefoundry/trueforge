@@ -47,7 +47,9 @@ describe('SandboxToolCallCard', () => {
         durationText="3.2s"
       />,
     );
-    expect(screen.getByText('3.2s')).toBeInTheDocument();
+    const duration = screen.getByText('3.2s');
+    expect(duration).toBeInTheDocument();
+    expect(duration).toHaveClass('font-normal', 'text-text-secondary/70');
 
     rerender(<SandboxToolCallCard name="run_command" status="success" expanded={false} onToggle={() => {}} />);
     expect(screen.queryByText('3.2s')).not.toBeInTheDocument();
