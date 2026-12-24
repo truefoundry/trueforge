@@ -193,6 +193,45 @@ describe('AgentSessionTimelineContainer', () => {
     });
   });
 
+  it('shows a scroll-to-top arrow after the session is scrolled and hides it at the top', async () => {
+    const { container } = render(
+      <SlotsProvider
+        overrides={{
+          AgentSessionEventTimeline: () => null,
+        }}
+      >
+        <ServerProvider server={createMockAgentUIServer()}>
+          <AgentSessionTimelineContainer sessionId="sess-1" events={events} />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByText('Turn 1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Scroll to top' })).not.toBeInTheDocument();
+
+    const scrollEl = container.querySelector('[data-slot="agent-session-scroll"]');
+    expect(scrollEl).toBeInstanceOf(HTMLElement);
+    if (!(scrollEl instanceof HTMLElement)) {
+      throw new Error('session scroll container is missing');
+    }
+
+    Object.defineProperty(scrollEl, 'scrollTop', { configurable: true, writable: true, value: 160 });
+    fireEvent.scroll(scrollEl);
+    const scrollToTop = await screen.findByRole('button', { name: 'Scroll to top' });
+    expect(scrollToTop).toHaveClass('text-text-secondary', 'bottom-4', 'right-4');
+
+    const scrollTo = vi.fn();
+    scrollEl.scrollTo = scrollTo;
+    fireEvent.click(scrollToTop);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+    Object.defineProperty(scrollEl, 'scrollTop', { configurable: true, writable: true, value: 0 });
+    fireEvent.scroll(scrollEl);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Scroll to top' })).not.toBeInTheDocument();
+    });
+  });
+
   it('keeps the scroll container mounted when events refresh for the same session', async () => {
     const server = createMockAgentUIServer();
     const overrides = { AgentSessionEventTimeline: () => null };

@@ -8,6 +8,9 @@ import {
 } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
+import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '../analytics/events.js';
+import { withSessionProps } from '../analytics/sessionProps.js';
 import { AssistantMessageBubble, type AssistantMessageBubbleProps } from '../atoms/AssistantMessageBubble.js';
 import { Markdown, type MarkdownProps } from '../atoms/Markdown.js';
 import { MessageActionBar } from '../atoms/MessageActionBar.js';
@@ -44,7 +47,8 @@ function ReadOnlyMarkdown(props: MarkdownProps) {
 function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-0 flex-1" data-slot="aui_file-preview-row">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      {/* Relative so the scroll-to-top arrow stays pinned to this pane, including when a file preview is open. */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
       <FilePreviewHost />
     </div>
   );
@@ -256,14 +260,18 @@ export function AgentSessionTimelineContainer({
   const AgentSessionTurnHeader = useSlot('AgentSessionTurnHeader');
   const AgentSessionEventTimeline = useSlot('AgentSessionEventTimeline');
   const AgentSessionMetricsStrip = useSlot('AgentSessionMetricsStrip');
+  const AgentSessionScrollToTopButton = useSlot('AgentSessionScrollToTopButton');
   const MessageListSkeleton = useSlot('MessageListSkeleton');
   const ThreadViewportShell = useSlot('ThreadViewportShell');
+  const track = useTrackAnalytics();
 
   const [loaded, setLoaded] = useState<{ sessionId: string; messages: ThreadMessageLike[] }>();
   // When events refresh for the same session(reload), keep the last messages so the scroll container stays mounted.
   const messages = loaded?.sessionId === sessionId ? loaded.messages : undefined;
   const [loadFailed, setLoadFailed] = useState(false);
   const sectionRefs = useRef(new Map<number, HTMLElement>());
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
 
   const allTurnViews = useMemo(() => buildSessionTurnViews(events), [events]);
   const renderableTurnViews = useMemo(() => allTurnViews.filter(turn => turn.renderable), [allTurnViews]);
@@ -289,6 +297,31 @@ export function AgentSessionTimelineContainer({
   const handleSelectTurn = useCallback((index: number) => {
     sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+
+  const updateScrollToTopVisibility = useCallback(() => {
+    const scrollEl = scrollRef.current;
+    // Hide at the top so the arrow is only there after the reader has left the timeline.
+    setShowScrollToTop(scrollEl != null && scrollEl.scrollTop > 0);
+  }, []);
+
+  const handleScrollToTop = useCallback(() => {
+    track(AnalyticsEvents.AgentDetails.SESSION_SCROLL_TO_TOP, withSessionProps(undefined, { sessionId }));
+    scrollRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  }, [sessionId, track]);
+
+  useEffect(() => {
+    if (messages === undefined) {
+      setShowScrollToTop(false);
+      return undefined;
+    }
+
+    const scrollEl = scrollRef.current;
+    if (scrollEl == null) return undefined;
+
+    updateScrollToTopVisibility();
+    scrollEl.addEventListener('scroll', updateScrollToTopVisibility, { passive: true });
+    return () => scrollEl.removeEventListener('scroll', updateScrollToTopVisibility);
+  }, [messages, sessionId, updateScrollToTopVisibility]);
 
   useEffect(() => {
     let cancelled = false;
@@ -344,6 +377,7 @@ export function AgentSessionTimelineContainer({
     <StandaloneFilePreviewProvider>
       <SessionDetailPreviewLayout>
         <div
+          ref={scrollRef}
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
           data-slot="agent-session-scroll"
         >
@@ -380,6 +414,7 @@ export function AgentSessionTimelineContainer({
             </div>
           </ThreadViewportShell>
         </div>
+        {showScrollToTop ? <AgentSessionScrollToTopButton onClick={handleScrollToTop} /> : null}
       </SessionDetailPreviewLayout>
     </StandaloneFilePreviewProvider>
   );
