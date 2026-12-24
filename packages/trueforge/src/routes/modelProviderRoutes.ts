@@ -18,6 +18,10 @@ const ModelProviderNameParamsSchema = z.object({
   name: z.string().min(1).describe('Model provider name.'),
 });
 
+const ModelProviderModelParamsSchema = ModelProviderNameParamsSchema.extend({
+  model_name: z.string().min(1).describe('Name of the model within the provider.'),
+});
+
 export const listModelProvidersRoute = createRoute({
   method: 'get',
   path: '/',
@@ -82,10 +86,10 @@ export const putModelProviderRoute = createRoute({
   method: 'put',
   path: '/',
   tags: [OpenApiTag.MODELS],
-  summary: 'Create or replace a model provider',
+  summary: 'Replace all model providers',
   description:
-    'Create or replace a provider (models included). Well-known types use `type` as `name` (one each); ' +
-    '`custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).',
+    'Saves the complete list of providers and their models, all or nothing. Providers left out are removed. ' +
+    '`auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).',
   'x-fern-sdk-group-name': ['settings', 'modelProviders'],
   'x-fern-sdk-method-name': 'create_or_update',
   request: {
@@ -96,16 +100,12 @@ export const putModelProviderRoute = createRoute({
   },
   responses: {
     200: {
-      content: { 'application/json': { schema: GetModelProviderResponseSchema } },
-      description: 'The saved provider',
+      content: { 'application/json': { schema: ListModelProvidersResponseSchema } },
+      description: 'The saved providers',
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'Invalid request body, or redacted API key with no stored secret to keep.',
-    },
-    409: {
-      content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'The update drops a model that one or more agents still use.',
     },
     424: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -137,6 +137,33 @@ export const deleteModelProviderRoute = createRoute({
     409: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
       description: 'One or more agents still use a model from this provider.',
+    },
+    424: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Unsupported operation because the model providers are managed by external system',
+    },
+  },
+});
+
+export const deleteModelProviderModelRoute = createRoute({
+  method: 'delete',
+  path: '/{name}/models/{model_name}',
+  tags: [OpenApiTag.MODELS],
+  summary: 'Delete a model from a provider',
+  description: 'Removes one model from a provider. Removing the last model removes the provider too.',
+  'x-fern-sdk-group-name': ['settings', 'modelProviders'],
+  'x-fern-sdk-method-name': 'delete_model',
+  request: {
+    params: ModelProviderModelParamsSchema,
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: DeleteModelProviderResponseSchema } },
+      description: 'Model removed.',
+    },
+    404: {
+      content: { 'application/json': { schema: RequestErrorResponseSchema } },
+      description: 'Model provider or model not found.',
     },
     424: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },

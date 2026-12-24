@@ -38,10 +38,18 @@ const anthropicBody = {
 /** What the body above is stored as: no name of its own, endpoint from its schema. */
 const anthropicProvider = { ...anthropicBody, base_url: 'https://api.anthropic.com/v1' };
 
+const NO_CANONICAL_MODEL = { supported: false, unsupported_reason: 'The model has no canonical model mapping.' };
+
+/** A model as the API returns it. */
+function resolved<T extends { properties: object }>(input: T, auto_routing: object = NO_CANONICAL_MODEL) {
+  return { ...input, properties: { ...input.properties, auto_routing } };
+}
+
 /** Wire view of anthropicProvider (secrets redacted). */
 const anthropicProviderWire = {
   ...anthropicProvider,
   auth: { api_key: toRedactedSecretValue(anthropicProvider.auth.api_key) },
+  models: [resolved(model)],
 };
 
 const customBody = {
@@ -55,6 +63,7 @@ const customBody = {
 const customBodyWire = {
   ...customBody,
   auth: { api_key: toRedactedSecretValue(customBody.auth.api_key) },
+  models: [resolved(model)],
 };
 
 function wrapManifest(manifest: unknown) {
@@ -65,11 +74,12 @@ function configured(name: string, manifest: unknown) {
   return { name, manifest };
 }
 
-function putInit(manifest: unknown): RequestInit {
+/** PUT takes the complete list of providers. */
+function putInit(...manifests: unknown[]): RequestInit {
   return {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(wrapManifest(manifest)),
+    body: JSON.stringify(wrapManifest(manifests)),
   };
 }
 
@@ -110,6 +120,11 @@ function withRedactedApiKey<T extends { auth: { api_key: string } }>(provider: T
     ...provider,
     auth: { api_key: toRedactedSecretValue(provider.auth.api_key) },
   };
+}
+
+/** `withRedactedApiKey`, with the shared model as the API returns it. */
+function wire<T extends { auth: { api_key: string } }>(provider: T) {
+  return { ...withRedactedApiKey(provider), models: [resolved(model)] };
 }
 
 async function createRouters(): Promise<{
@@ -176,7 +191,21 @@ describe('settings model-providers and models routers', () => {
       data: { type: string; supported_reasoning_efforts?: string[] }[];
     };
     const shipped = ModelCatalog.load().list();
-    expect(body.data.slice(0, -1)).toEqual([...shipped]);
+    expect(body.data.slice(0, -1)).toEqual(
+      shipped.map(provider => ({
+        ...provider,
+        models: provider.models.map(preset => ({
+          ...preset,
+          properties: {
+            ...preset.properties,
+            auto_routing: expect.objectContaining({ supported: expect.any(Boolean) }),
+          },
+        })),
+      })),
+    );
+    expect(JSON.stringify(body)).toContain('"supported":true');
+    // Nothing in the catalog is configured yet, so there is no enabled state to report.
+    expect(JSON.stringify(body)).not.toContain('"enabled"');
     expect(body.data.at(-1)).toEqual({
       type: 'custom',
       supported_reasoning_efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
@@ -186,7 +215,7 @@ describe('settings model-providers and models routers', () => {
   it('PUT upserts a well-known provider without base_url and returns redacted auth', async () => {
     const response = await settingsRouter.request('/model-providers', putInit(anthropicBody));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ data: configured('anthropic', anthropicProviderWire) });
+    expect(await response.json()).toEqual({ data: [configured('anthropic', anthropicProviderWire)] });
 
     const list = await settingsRouter.request('/model-providers');
     expect(list.status).toBe(200);
@@ -243,7 +272,7 @@ describe('settings model-providers and models routers', () => {
 
       const shrunk = await fresh.request('/model-providers', putInit(anthropicBody));
       expect(shrunk.status).toBe(200);
-      expect(await shrunk.json()).toEqual({ data: configured('anthropic', anthropicProviderWire) });
+      expect(await shrunk.json()).toEqual({ data: [configured('anthropic', anthropicProviderWire)] });
     });
 
     it('PUT still drops a model no agent references', async () => {
@@ -251,7 +280,7 @@ describe('settings model-providers and models routers', () => {
 
       const shrunk = await fresh.request('/model-providers', putInit(anthropicBody));
       expect(shrunk.status).toBe(200);
-      expect(await shrunk.json()).toEqual({ data: configured('anthropic', anthropicProviderWire) });
+      expect(await shrunk.json()).toEqual({ data: [configured('anthropic', anthropicProviderWire)] });
     });
   });
 
@@ -273,9 +302,11 @@ describe('settings model-providers and models routers', () => {
     const missingBaseUrl = await settingsRouter.request('/model-providers', putInit(withoutBaseUrl));
     expect(missingBaseUrl.status).toBe(400);
 
-    const created = await settingsRouter.request('/model-providers', putInit(customBody));
+    const created = await settingsRouter.request('/model-providers', putInit(anthropicBody, customBody));
     expect(created.status).toBe(200);
-    expect(await created.json()).toEqual({ data: configured('internal', customBodyWire) });
+    expect(await created.json()).toEqual({
+      data: [configured('anthropic', anthropicProviderWire), configured('internal', customBodyWire)],
+    });
   });
 
   it('PUT rejects invalid bodies at the Zod layer', async () => {
@@ -292,7 +323,6 @@ describe('settings model-providers and models routers', () => {
           name: 'anthropic/claude-sonnet-4-6',
           model_id: 'claude-sonnet-4-6',
           provider: { name: 'anthropic' },
-          canonical_model: null,
           properties: {
             ...model.properties,
             auto_routing: { supported: false, unsupported_reason: 'The model has no canonical model mapping.' },
@@ -302,7 +332,6 @@ describe('settings model-providers and models routers', () => {
           name: 'internal/claude-sonnet-4-6',
           model_id: 'claude-sonnet-4-6',
           provider: { name: 'internal' },
-          canonical_model: null,
           properties: {
             ...model.properties,
             auto_routing: { supported: false, unsupported_reason: 'The model has no canonical model mapping.' },
@@ -324,7 +353,12 @@ describe('canonical_model on configured models', () => {
     );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      data: configured('anthropic', { ...anthropicProviderWire, models: [routableModel] }),
+      data: [
+        configured('anthropic', {
+          ...anthropicProviderWire,
+          models: [resolved(routableModel, { supported: true, categories: expect.any(Array), enabled: false })],
+        }),
+      ],
     });
   });
 
@@ -332,7 +366,7 @@ describe('canonical_model on configured models', () => {
     const { settingsRouter, modelsRouter } = await createRouters();
     await settingsRouter.request('/model-providers', putInit({ ...anthropicBody, models: [routableModel] }));
     const body = (await (await modelsRouter.request('/')).json()) as {
-      data: { canonical_model: string | null; properties: { auto_routing: { supported: boolean } } }[];
+      data: { canonical_model?: string; properties: { auto_routing: { supported: boolean } } }[];
     };
     expect(body.data).toHaveLength(1);
     expect(body.data[0]?.canonical_model).toBe('anthropic/claude-sonnet-5-5');
@@ -372,11 +406,14 @@ describe('custom providers may omit auth', () => {
       models: [model],
     };
     const body = auth === undefined ? base : { ...base, auth };
-    const expectedWire = auth === undefined ? body : withRedactedApiKey({ ...base, auth });
+    const expectedWire = {
+      ...(auth === undefined ? body : withRedactedApiKey({ ...base, auth })),
+      models: [{ ...resolved(model), warning: expect.stringContaining('Context length') }],
+    };
 
     const put = await settingsRouter.request('/model-providers', putInit(body));
     expect(put.status).toBe(200);
-    expect(await put.json()).toEqual({ data: configured(name, expectedWire) });
+    expect(await put.json()).toEqual({ data: [configured(name, expectedWire)] });
 
     const list = await settingsRouter.request('/model-providers');
     expect(list.status).toBe(200);
@@ -450,12 +487,12 @@ describe('well-known types are limited to one provider', () => {
     const update = await settingsRouter.request('/model-providers', putInit(rotated));
     expect(update.status).toBe(200);
     expect(await update.json()).toEqual({
-      data: configured('anthropic', withRedactedApiKey({ ...anthropicProvider, auth: rotated.auth })),
+      data: [configured('anthropic', wire({ ...anthropicProvider, auth: rotated.auth }))],
     });
 
     const list = await settingsRouter.request('/model-providers');
     expect(await list.json()).toEqual({
-      data: [configured('anthropic', withRedactedApiKey({ ...anthropicProvider, auth: rotated.auth }))],
+      data: [configured('anthropic', wire({ ...anthropicProvider, auth: rotated.auth }))],
     });
     const models = await modelsRouter.request('/');
     expect(((await models.json()) as { data: { name: string }[] }).data.map(entry => entry.name)).toEqual([
@@ -483,19 +520,18 @@ describe('well-known types are limited to one provider', () => {
     const response = await settingsRouter.request('/model-providers', putInit(proxied));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      data: configured('anthropic', withRedactedApiKey({ ...anthropicProvider, base_url: proxied.base_url })),
+      data: [configured('anthropic', wire({ ...anthropicProvider, base_url: proxied.base_url }))],
     });
   });
 
   it('PUT allows several caller-supplied providers, which each name their own endpoint', async () => {
     const { settingsRouter } = await createRouters();
     const second = { ...customBody, name: 'internal-eu', base_url: 'https://llm.eu.example.com/v1' };
-    expect((await settingsRouter.request('/model-providers', putInit(customBody))).status).toBe(200);
-    expect((await settingsRouter.request('/model-providers', putInit(second))).status).toBe(200);
+    expect((await settingsRouter.request('/model-providers', putInit(customBody, second))).status).toBe(200);
 
     const list = await settingsRouter.request('/model-providers');
     expect(await list.json()).toEqual({
-      data: [configured('internal', customBodyWire), configured('internal-eu', withRedactedApiKey(second))],
+      data: [configured('internal', customBodyWire), configured('internal-eu', wire(second))],
     });
   });
 });
@@ -567,10 +603,10 @@ describe('model-provider secret redaction and strict PUT', () => {
     const update = await settingsRouter.request('/model-providers', putInit(redactedKeep));
     expect(update.status).toBe(200);
     const updateBody = (await update.json()) as {
-      data: { name: string; manifest: { auth: { api_key: string }; models: unknown[] } };
+      data: { name: string; manifest: { auth: { api_key: string }; models: unknown[] } }[];
     };
-    expect(updateBody.data.manifest.auth.api_key).toBe(toRedactedSecretValue(anthropicBody.auth.api_key));
-    expect(updateBody.data.manifest.models).toHaveLength(2);
+    expect(updateBody.data[0]?.manifest.auth.api_key).toBe(toRedactedSecretValue(anthropicBody.auth.api_key));
+    expect(updateBody.data[0]?.manifest.models).toHaveLength(2);
 
     const stored = await modelProviderStore.getProvider({
       tenant_id: 'default',
@@ -591,8 +627,8 @@ describe('model-provider secret redaction and strict PUT', () => {
     const rotated = { ...anthropicBody, auth: { api_key: rotatedKey } };
     const update = await settingsRouter.request('/model-providers', putInit(rotated));
     expect(update.status).toBe(200);
-    expect((await update.json()) as { data: { name: string; manifest: { auth: { api_key: string } } } }).toEqual({
-      data: configured('anthropic', withRedactedApiKey({ ...anthropicProvider, auth: { api_key: rotatedKey } })),
+    expect(await update.json()).toEqual({
+      data: [configured('anthropic', wire({ ...anthropicProvider, auth: { api_key: rotatedKey } }))],
     });
 
     const stored = await modelProviderStore.getProvider({
@@ -608,21 +644,132 @@ describe('model-provider secret redaction and strict PUT', () => {
 });
 
 describe('catalog presets are configurable', () => {
-  // A preset is copied into a PUT body with an api_key added, so every catalog type must parse.
+  // A preset is copied into a POST body with an api_key added, so every catalog type must parse.
   // `custom` is appended by the catalog route, not ModelCatalog — only well-known presets appear here.
-  it.each(ModelCatalog.load().list())('PUT accepts the $type preset', async preset => {
+  it.each(ModelCatalog.load().list())('POST accepts the $type preset', async preset => {
     const { settingsRouter } = await createRouters();
     // `logo` is catalog-only metadata and a well-known provider takes its name from `type`; the rest
-    // copies straight into a PUT body.
+    // copies straight into a POST body.
     const { logo, ...presetFields } = preset;
     const body = {
       ...presetFields,
       auth: { api_key: `sk-${preset.type}` },
     };
     expect(logo === undefined || typeof logo === 'string').toBe(true);
-    const response = await settingsRouter.request('/model-providers', putInit(body));
-    expect(response.status).toBe(200);
+    const response = await settingsRouter.request('/model-providers', postInit(body));
+    expect(response.status).toBe(201);
     const json = (await response.json()) as { data: { name: string; manifest: { auth: { api_key: string } } } };
     expect(json.data.manifest.auth.api_key).toBe(toRedactedSecretValue(`sk-${preset.type}`));
+  });
+});
+
+describe('PUT saves the complete list', () => {
+  const SETTINGS = '/model-providers';
+
+  it('removes providers left out, and all of them for an empty list', async () => {
+    const { settingsRouter } = await createRouters();
+    await settingsRouter.request(SETTINGS, putInit(anthropicBody, customBody));
+
+    const shrunk = await settingsRouter.request(SETTINGS, putInit(customBody));
+    expect(await shrunk.json()).toEqual({ data: [configured('internal', customBodyWire)] });
+
+    const emptied = await settingsRouter.request(SETTINGS, putInit());
+    expect(emptied.status).toBe(200);
+    expect(await emptied.json()).toEqual({ data: [] });
+    expect(await (await settingsRouter.request(SETTINGS)).json()).toEqual({ data: [] });
+  });
+
+  it('changes nothing when one provider in the list is invalid', async () => {
+    const { settingsRouter } = await createRouters();
+    await settingsRouter.request(SETTINGS, putInit(customBody));
+
+    // The new provider sends a redacted key, but there is no stored key to keep.
+    const failed = await settingsRouter.request(SETTINGS, putInit(withRedactedApiKey(anthropicBody)));
+    expect(failed.status).toBe(400);
+    expect(await (await settingsRouter.request(SETTINGS)).json()).toEqual({
+      data: [configured('internal', customBodyWire)],
+    });
+  });
+
+  it('rejects two providers with the same name', async () => {
+    const { settingsRouter } = await createRouters();
+    const response = await settingsRouter.request(SETTINGS, putInit(anthropicBody, anthropicBody));
+    expect(response.status).toBe(400);
+  });
+
+  it('rejects a TrueFoundry provider outside TrueFoundry mode, as does POST', async () => {
+    const { settingsRouter } = await createRouters();
+    const provider = { type: 'truefoundry', name: 'acct', models: [model] };
+    for (const init of [putInit(provider), postInit(provider)]) {
+      const response = await settingsRouter.request(SETTINGS, init);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: { message: 'TrueFoundry model providers are only available in TrueFoundry mode.' },
+      });
+    }
+  });
+});
+
+describe('fields only the server sets', () => {
+  const readBack = {
+    ...model,
+    properties: { ...model.properties, auto_routing: { supported: true, categories: ['made-up'] } },
+    warning: 'stale',
+    unavailable: true,
+  };
+
+  it.each([
+    { method: 'POST', init: postInit({ ...anthropicBody, models: [readBack] }) },
+    { method: 'PUT', init: putInit({ ...anthropicBody, models: [readBack] }) },
+  ])('$method ignores them and never stores them', async ({ init }) => {
+    const { settingsRouter, modelProviderStore } = await createRouters();
+    expect((await settingsRouter.request('/model-providers', init)).ok).toBe(true);
+
+    expect(await (await settingsRouter.request('/model-providers')).json()).toEqual({
+      data: [configured('anthropic', anthropicProviderWire)],
+    });
+    const [stored] = await modelProviderStore.listProviders({ tenant_id: 'default' });
+    expect(stored?.manifest.models).toEqual([model]);
+  });
+
+  it('still rejects other unknown fields', async () => {
+    const { settingsRouter } = await createRouters();
+    const response = await settingsRouter.request(
+      '/model-providers',
+      postInit({ ...anthropicBody, models: [{ ...model, colour: 'red' }] }),
+    );
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('DELETE /{name}/models/{model_name}', () => {
+  const secondModel = { model_id: 'claude-haiku-4-6', name: 'claude-haiku-4-6', properties: {} };
+  const path = (modelName: string) => `/model-providers/anthropic/models/${modelName}`;
+
+  it('removes one model and keeps the stored key', async () => {
+    const { settingsRouter, modelProviderStore } = await createRouters();
+    await settingsRouter.request('/model-providers', postInit({ ...anthropicBody, models: [model, secondModel] }));
+
+    const response = await settingsRouter.request(path(secondModel.name), { method: 'DELETE' });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({});
+    const [stored] = await modelProviderStore.listProviders({ tenant_id: 'default' });
+    expect(stored?.manifest).toEqual(anthropicProvider);
+  });
+
+  it('removes the provider with its last model', async () => {
+    const { settingsRouter } = await createRouters();
+    await settingsRouter.request('/model-providers', postInit(anthropicBody));
+
+    expect((await settingsRouter.request(path(model.name), { method: 'DELETE' })).status).toBe(200);
+    expect(await (await settingsRouter.request('/model-providers')).json()).toEqual({ data: [] });
+  });
+
+  it('returns 404 for an unknown provider or model', async () => {
+    const { settingsRouter } = await createRouters();
+    expect((await settingsRouter.request(path(model.name), { method: 'DELETE' })).status).toBe(404);
+    await settingsRouter.request('/model-providers', postInit(anthropicBody));
+    expect((await settingsRouter.request(path('nope'), { method: 'DELETE' })).status).toBe(404);
   });
 });

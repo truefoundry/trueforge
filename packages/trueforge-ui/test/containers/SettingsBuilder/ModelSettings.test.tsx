@@ -8,12 +8,13 @@ import { ServerProvider } from '@/server/ServerContext.js';
 import type {
   AgentBuilderCapabilitiesResponse,
   ConfigurationServer,
+  ModelCatalogServer,
   ModelProviderBase,
   UpdateModelProviderRequest,
   UpdateTenantConfigurationRequest,
 } from '@/server/types.js';
 import { createMockAgentUIServer, createMockCatalog } from '../../server/mockServer.js';
-import { autoOn, builtInProvider, renderAutoSettings, type TestModel } from './modelSettingsHarness.js';
+import { autoOn, builtInProvider, renderAutoSettings, toModelEntry, type TestModel } from './modelSettingsHarness.js';
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -148,6 +149,21 @@ describe('ModelSettings removal', () => {
     expect(updateModelProvider).not.toHaveBeenCalled();
   });
 
+  it('deletes just the model when others remain', async () => {
+    const deleteModel = vi.fn(async () => {});
+    renderAutoSettings({
+      autoModelRouting: { status: 'not_supported' },
+      configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
+      providers: [{ ...builtInProvider, models: [...builtInProvider.models, { id: 'gpt-5.4', name: 'gpt-5-4' }] }],
+      deleteModel,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove gpt-5-4' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(deleteModel).toHaveBeenCalledWith({ providerId: 'openai', modelName: 'gpt-5-4' }));
+  });
+
   it('hides the last model’s remove button when the host cannot delete providers', async () => {
     renderWithCatalog({});
 
@@ -199,13 +215,7 @@ describe('ModelSettings Auto mode switch', () => {
       id: 'acct',
       type: 'openai',
       name: 'acct',
-      models: [
-        { id: 'haiku', name: 'haiku' },
-        { id: 'sonnet', name: 'sonnet' },
-        { id: 'opus', name: 'opus' },
-        { id: 'gemini', name: 'gemini' },
-        { id: 'fable', name: 'fable' },
-      ],
+      models: catalog.map(toModelEntry),
     };
 
     const withModels = (candidateModels: string[], enabled = true) => ({
@@ -216,13 +226,14 @@ describe('ModelSettings Auto mode switch', () => {
     const renderStandalone = ({
       autoModelRouting = { status: 'enabled' },
       configuration,
-      models = catalog,
+      providers = [stdProvider],
+      deleteModel,
     }: {
       autoModelRouting?: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
       configuration: ConfigurationServer;
-      models?: TestModel[];
-    }) =>
-      renderAutoSettings({ autoModelRouting, manageProviders: true, models, providers: [stdProvider], configuration });
+      providers?: ModelProviderBase[];
+      deleteModel?: ModelCatalogServer['deleteModel'];
+    }) => renderAutoSettings({ autoModelRouting, manageProviders: true, providers, configuration, deleteModel });
 
     const findAutoSwitch = (fqn: string) => screen.findByRole('switch', { name: `Use ${fqn} in Auto` });
 
@@ -238,10 +249,17 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.queryByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeNull();
     });
 
-    it('shows plain rows with a sublabel and trash while Auto is off', async () => {
-      renderStandalone({
+    it('shows plain rows with the saved limits and trash while Auto is off, without listing models', async () => {
+      const { getModels } = renderStandalone({
         autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
-        models: [{ name: 'acct/haiku', categories: ['basic'], contextLength: 128000 }],
+        providers: [
+          {
+            ...stdProvider,
+            models: stdProvider.models.map(model =>
+              model.id === 'haiku' ? { ...model, properties: { contextLength: 128000 } } : model,
+            ),
+          },
+        ],
         configuration: { getConfiguration: async () => withModels(covering, false), updateConfiguration: vi.fn() },
       });
 
@@ -249,6 +267,24 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.getByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
       expect(screen.queryByText('Use in Auto')).toBeNull();
       expect(screen.queryByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeNull();
+      expect(getModels).not.toHaveBeenCalled();
+    });
+
+    it('refetches providers but never lists models when saving with Auto on', async () => {
+      const deleteModel = vi.fn(async () => {});
+      const { getModels, listModelProviders } = renderStandalone({
+        configuration: { getConfiguration: async () => withModels(covering), updateConfiguration: vi.fn() },
+        deleteModel,
+      });
+
+      expect(await findAutoSwitch('acct/haiku')).toBeEnabled();
+      const listCallsBeforeSave = listModelProviders.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Remove fable' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+      await waitFor(() => expect(deleteModel).toHaveBeenCalled());
+      await waitFor(() => expect(listModelProviders.mock.calls.length).toBeGreaterThan(listCallsBeforeSave));
+      expect(getModels).not.toHaveBeenCalled();
     });
 
     it('saves the candidate list immediately when a Use-in-Auto toggle flips', async () => {
@@ -385,7 +421,6 @@ describe('ModelSettings Auto mode switch', () => {
       renderAutoSettings({
         autoModelRouting: { status: 'not_supported' },
         manageProviders: true,
-        models: [{ name: 'acct/haiku', categories: ['basic'] }],
         catalog: [{ type: 'truefoundry', name: 'acct', models: [{ id: 'haiku', name: 'haiku' }] }],
         providers: [],
         configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },

@@ -7,7 +7,7 @@ from ...core.request_options import RequestOptions
 from ...types.delete_model_provider_response import DeleteModelProviderResponse
 from ...types.get_model_provider_response import GetModelProviderResponse
 from ...types.list_model_providers_response import ListModelProvidersResponse
-from ...types.model_provider_manifest import ModelProviderManifest
+from ...types.model_provider_manifest_input import ModelProviderManifestInput
 from .raw_client import AsyncRawModelProvidersClient, RawModelProvidersClient
 
 # this is used as the default value for optional parameters
@@ -57,14 +57,14 @@ class ModelProvidersClient:
         return _response.data
 
     def create(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
+        self, *, manifest: ModelProviderManifestInput, request_options: typing.Optional[RequestOptions] = None
     ) -> GetModelProviderResponse:
         """
         Creates a provider (models included). Fails if `name` is already taken. Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value required; redacted with no stored secret returns 400.
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : ModelProviderManifestInput
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -77,9 +77,9 @@ class ModelProvidersClient:
         Examples
         --------
         from trueforge_sdk import (
-            AlibabaModelProvider,
-            ConfiguredModel,
-            ModelProperties,
+            AlibabaModelProviderInput,
+            ConfiguredModelInput,
+            ModelPropertiesInput,
             ModelProviderAuth,
             TrueForge,
         )
@@ -89,15 +89,15 @@ class ModelProvidersClient:
             base_url="https://yourhost.com/path/to/api",
         )
         client.settings.model_providers.create(
-            manifest=AlibabaModelProvider(
+            manifest=AlibabaModelProviderInput(
                 auth=ModelProviderAuth(
                     api_key="api_key",
                 ),
                 models=[
-                    ConfiguredModel(
+                    ConfiguredModelInput(
                         model_id="model_id",
                         name="name",
-                        properties=ModelProperties(),
+                        properties=ModelPropertiesInput(),
                     )
                 ],
             ),
@@ -107,29 +107,33 @@ class ModelProvidersClient:
         return _response.data
 
     def create_or_update(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
-    ) -> GetModelProviderResponse:
+        self,
+        *,
+        manifest: typing.Sequence[ModelProviderManifestInput],
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ListModelProvidersResponse:
         """
-        Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : typing.Sequence[ModelProviderManifestInput]
+            The complete list of providers. Stored providers left out are removed.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
 
         Returns
         -------
-        GetModelProviderResponse
-            The saved provider
+        ListModelProvidersResponse
+            The saved providers
 
         Examples
         --------
         from trueforge_sdk import (
-            AlibabaModelProvider,
-            ConfiguredModel,
-            ModelProperties,
+            AlibabaModelProviderInput,
+            ConfiguredModelInput,
+            ModelPropertiesInput,
             ModelProviderAuth,
             TrueForge,
         )
@@ -139,18 +143,20 @@ class ModelProvidersClient:
             base_url="https://yourhost.com/path/to/api",
         )
         client.settings.model_providers.create_or_update(
-            manifest=AlibabaModelProvider(
-                auth=ModelProviderAuth(
-                    api_key="api_key",
-                ),
-                models=[
-                    ConfiguredModel(
-                        model_id="model_id",
-                        name="name",
-                        properties=ModelProperties(),
-                    )
-                ],
-            ),
+            manifest=[
+                AlibabaModelProviderInput(
+                    auth=ModelProviderAuth(
+                        api_key="api_key",
+                    ),
+                    models=[
+                        ConfiguredModelInput(
+                            model_id="model_id",
+                            name="name",
+                            properties=ModelPropertiesInput(),
+                        )
+                    ],
+                )
+            ],
         )
         """
         _response = self._raw_client.create_or_update(manifest=manifest, request_options=request_options)
@@ -188,6 +194,44 @@ class ModelProvidersClient:
         )
         """
         _response = self._raw_client.delete(name=name, request_options=request_options)
+        return _response.data
+
+    def delete_model(
+        self, *, name: str, model_name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> DeleteModelProviderResponse:
+        """
+        Removes one model from a provider. Removing the last model removes the provider too.
+
+        Parameters
+        ----------
+        name : str
+            Model provider name.
+
+        model_name : str
+            Name of the model within the provider.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        DeleteModelProviderResponse
+            Model removed.
+
+        Examples
+        --------
+        from trueforge_sdk import TrueForge
+
+        client = TrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+        client.settings.model_providers.delete_model(
+            name="name",
+            model_name="model_name",
+        )
+        """
+        _response = self._raw_client.delete_model(name=name, model_name=model_name, request_options=request_options)
         return _response.data
 
 
@@ -242,14 +286,14 @@ class AsyncModelProvidersClient:
         return _response.data
 
     async def create(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
+        self, *, manifest: ModelProviderManifestInput, request_options: typing.Optional[RequestOptions] = None
     ) -> GetModelProviderResponse:
         """
         Creates a provider (models included). Fails if `name` is already taken. Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value required; redacted with no stored secret returns 400.
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : ModelProviderManifestInput
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -264,10 +308,10 @@ class AsyncModelProvidersClient:
         import asyncio
 
         from trueforge_sdk import (
-            AlibabaModelProvider,
+            AlibabaModelProviderInput,
             AsyncTrueForge,
-            ConfiguredModel,
-            ModelProperties,
+            ConfiguredModelInput,
+            ModelPropertiesInput,
             ModelProviderAuth,
         )
 
@@ -279,15 +323,15 @@ class AsyncModelProvidersClient:
 
         async def main() -> None:
             await client.settings.model_providers.create(
-                manifest=AlibabaModelProvider(
+                manifest=AlibabaModelProviderInput(
                     auth=ModelProviderAuth(
                         api_key="api_key",
                     ),
                     models=[
-                        ConfiguredModel(
+                        ConfiguredModelInput(
                             model_id="model_id",
                             name="name",
-                            properties=ModelProperties(),
+                            properties=ModelPropertiesInput(),
                         )
                     ],
                 ),
@@ -300,32 +344,36 @@ class AsyncModelProvidersClient:
         return _response.data
 
     async def create_or_update(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
-    ) -> GetModelProviderResponse:
+        self,
+        *,
+        manifest: typing.Sequence[ModelProviderManifestInput],
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ListModelProvidersResponse:
         """
-        Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : typing.Sequence[ModelProviderManifestInput]
+            The complete list of providers. Stored providers left out are removed.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
 
         Returns
         -------
-        GetModelProviderResponse
-            The saved provider
+        ListModelProvidersResponse
+            The saved providers
 
         Examples
         --------
         import asyncio
 
         from trueforge_sdk import (
-            AlibabaModelProvider,
+            AlibabaModelProviderInput,
             AsyncTrueForge,
-            ConfiguredModel,
-            ModelProperties,
+            ConfiguredModelInput,
+            ModelPropertiesInput,
             ModelProviderAuth,
         )
 
@@ -337,18 +385,20 @@ class AsyncModelProvidersClient:
 
         async def main() -> None:
             await client.settings.model_providers.create_or_update(
-                manifest=AlibabaModelProvider(
-                    auth=ModelProviderAuth(
-                        api_key="api_key",
-                    ),
-                    models=[
-                        ConfiguredModel(
-                            model_id="model_id",
-                            name="name",
-                            properties=ModelProperties(),
-                        )
-                    ],
-                ),
+                manifest=[
+                    AlibabaModelProviderInput(
+                        auth=ModelProviderAuth(
+                            api_key="api_key",
+                        ),
+                        models=[
+                            ConfiguredModelInput(
+                                model_id="model_id",
+                                name="name",
+                                properties=ModelPropertiesInput(),
+                            )
+                        ],
+                    )
+                ],
             )
 
 
@@ -397,4 +447,52 @@ class AsyncModelProvidersClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.delete(name=name, request_options=request_options)
+        return _response.data
+
+    async def delete_model(
+        self, *, name: str, model_name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> DeleteModelProviderResponse:
+        """
+        Removes one model from a provider. Removing the last model removes the provider too.
+
+        Parameters
+        ----------
+        name : str
+            Model provider name.
+
+        model_name : str
+            Name of the model within the provider.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        DeleteModelProviderResponse
+            Model removed.
+
+        Examples
+        --------
+        import asyncio
+
+        from trueforge_sdk import AsyncTrueForge
+
+        client = AsyncTrueForge(
+            token="YOUR_TOKEN",
+            base_url="https://yourhost.com/path/to/api",
+        )
+
+
+        async def main() -> None:
+            await client.settings.model_providers.delete_model(
+                name="name",
+                model_name="model_name",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.delete_model(
+            name=name, model_name=model_name, request_options=request_options
+        )
         return _response.data
