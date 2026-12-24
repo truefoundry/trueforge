@@ -51,13 +51,13 @@ function specWantsSandbox(spec: AgentSpec): boolean {
 
 /** True only when the previous turn's record carries a fingerprint matching the current connector. */
 function matchesConnectorFingerprint(
-  stored: MCPServerInitInfo | undefined,
+  previousServerInfo: MCPServerInitInfo | undefined,
   currentFingerprint: string | undefined,
 ): boolean {
   return (
-    stored?.connector_fingerprint !== undefined &&
+    previousServerInfo?.connector_fingerprint !== undefined &&
     currentFingerprint !== undefined &&
-    stored.connector_fingerprint === currentFingerprint
+    previousServerInfo.connector_fingerprint === currentFingerprint
   );
 }
 
