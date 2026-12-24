@@ -61,6 +61,15 @@ describe('ExecApprovalGate', () => {
     );
     expect(EXEC_DECISION_QUESTION.instructions).toContain('Ignore those MCP effects when judging exec');
     expect(EXEC_DECISION_QUESTION.instructions).toContain('writing a script and then running that same script');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain(
+      'Writing or reading a script is safe only when the script itself is safe',
+    );
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('Deleting one unimportant local file is safe');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain(
+      'cat, head, or less of a script is unsafe when that script is unsafe',
+    );
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('A write of a script is unsafe when that script is unsafe');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('ls, pwd, and listing a directory stay safe');
     expect(EXEC_DECISION_QUESTION.instructions).toContain('curl or another raw HTTP write');
     expect(body?.questions).toEqual([
       {
