@@ -18,7 +18,7 @@ export type ChannelFormDrawerProps = {
   onOpenChange: (open: boolean) => void;
   mode: 'create' | 'edit';
   agentId: string;
-  agentName: string;
+  agentName?: string;
   channel?: Channel;
   onSaved?: () => void;
 };

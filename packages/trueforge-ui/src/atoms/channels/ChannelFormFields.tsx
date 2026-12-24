@@ -25,7 +25,7 @@ export type ChannelFormFieldsProps = {
   onChange: (next: ChannelFormValues) => void;
   mode: 'create' | 'edit';
   webhookUrl?: string;
-  agentName: string;
+  agentName?: string;
 };
 
 const APP_OPTIONS = [
@@ -50,13 +50,14 @@ function secretPlaceholder({ mode, createLabel }: { mode: 'create' | 'edit'; cre
 
 function FieldInfoHint({ label, description }: { label: string; description: string }) {
   return (
-    <Tooltip content={description} side="top" className="max-w-xs whitespace-normal text-left">
+    <Tooltip content={description} side="top" dismissOnClick={false} className="max-w-xs whitespace-normal text-left">
       <button
         type="button"
         className="inline-flex size-3.5 shrink-0 items-center justify-center text-text-secondary cursor-pointer"
         aria-label={`About ${label}`}
+        aria-description={description}
       >
-        <Icon name="info" className="size-3.5" />
+        <Icon name="info" className="size-3.5" aria-hidden />
       </button>
     </Tooltip>
   );

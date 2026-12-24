@@ -40,7 +40,7 @@ import { channelTypeIcon } from './channelTypeIcon.js';
 export type ChannelsPageProps = {
   /** Agent details embed — list is scoped to this agent. */
   agentId: string;
-  agentName: string;
+  agentName?: string;
 };
 
 type DrawerState = { kind: 'closed' } | { kind: 'create' } | { kind: 'edit'; channel: Channel };
