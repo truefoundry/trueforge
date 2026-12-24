@@ -71,6 +71,8 @@ type ToolCallRef = ToolResponseRequiredEvent['toolCalls'][number];
 export interface PendingResponseRef {
   id: string;
   sourceEventId: string;
+  /** Turn that opened the question, so a stale turn ending cannot retire a newer turn's prompt. */
+  turnId?: string;
   question?: string;
   options?: string[];
 }
@@ -85,6 +87,8 @@ export interface PendingApprovalRef {
   id: string;
   /** Deadline the approval stops being answerable. Absent when the wait is unbounded. */
   expiresAt?: string;
+  /** Turn that opened the approval, so a stale turn ending cannot retire a newer turn's prompt. */
+  turnId?: string;
 }
 
 export interface ThreadBucket {
@@ -143,8 +147,21 @@ function assertRootThreadEvent(threadId: string, eventType: string): void {
   warnUnexpectedRootThread(threadId, eventType);
 }
 
+/**
+ * What the client knows about a turn's running/paused state, kept on the fold so a resubscribe or
+ * reconnect continues from it instead of guessing again.
+ */
+export interface TurnLifecycle {
+  /** Last state a `turn.update` reported; absent until one arrives. */
+  authoritative: typeof TURN_STATUS.RUNNING | typeof TURN_STATUS.PAUSED | undefined;
+  /** We reported paused only because a prompt was pending, with no `turn.update` saying so. */
+  inferredPause: boolean;
+}
+
 export class PeerThreadFoldState {
   readonly threads = new Map<string, ThreadBucket>();
+  /** Keyed by turn id so a superseded stream that is still draining cannot overwrite a newer turn. */
+  readonly turnLifecycles = new Map<string, TurnLifecycle>();
   readonly threadParents = new Map<string, ThreadParentLink>();
   /** Which turn produced a model message, so a later turn does not resume from an older shell. */
   readonly modelMessageTurnIds = new Map<string, string>();
@@ -238,7 +255,7 @@ function isTurnScopedEvent(
   );
 }
 
-function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent): void {
+function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent, turnId: string | undefined): void {
   if (isTurnScopedEvent(message)) {
     return;
   }
@@ -300,6 +317,7 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
       bucket.pendingApprovals.set(toolCall.id, {
         id: toolCall.id,
         ...(message.expiresAt == null ? {} : { expiresAt: message.expiresAt }),
+        ...(turnId === undefined ? {} : { turnId }),
       });
       if (!isPendingApprovalToolCallRef(toolCall)) {
         minted.push(toolCall);
@@ -317,6 +335,7 @@ function ingestEventIntoBucket(bucket: ThreadBucket, message: TurnStreamingEvent
       bucket.pendingResponses.set(ref.id, {
         id: ref.id,
         sourceEventId: ref.sourceEventId,
+        ...(turnId === undefined ? {} : { turnId }),
         ...(resolved?.question != null ? { question: resolved.question } : {}),
         ...(resolved?.options != null ? { options: resolved.options } : {}),
       });
@@ -701,7 +720,7 @@ export function ingestStreamEvent(state: PeerThreadFoldState, message: TurnStrea
   }
 
   const bucket = state.getOrCreateBucket(message.threadId);
-  ingestEventIntoBucket(bucket, message);
+  ingestEventIntoBucket(bucket, message, turnId);
 
   return isContentAffectingEvent(message);
 }
@@ -731,7 +750,7 @@ export function ingestTurnEvent(state: PeerThreadFoldState, event: TurnEvent, tu
     assertRootThreadEvent(event.threadId, event.type);
   }
 
-  ingestEventIntoBucket(state.getOrCreateBucket(event.threadId), event);
+  ingestEventIntoBucket(state.getOrCreateBucket(event.threadId), event, turnId);
 }
 
 function resolveAskUserQuestionFromBucket(
@@ -1255,17 +1274,46 @@ export function buildRootAssistantFoldForIds(
   return buildThreadAssistantFold(state, ROOT_THREAD_ID, modelMessageIds);
 }
 
+function retirePrompts({
+  state,
+  shouldRetire,
+  stillAwaited = new Set<string>(),
+}: {
+  state: PeerThreadFoldState;
+  shouldRetire: (promptTurnId: string | undefined) => boolean;
+  stillAwaited?: ReadonlySet<string>;
+}): void {
+  for (const bucket of state.threads.values()) {
+    for (const prompts of [bucket.pendingApprovals, bucket.pendingResponses]) {
+      for (const [toolCallId, prompt] of prompts) {
+        if (!stillAwaited.has(toolCallId) && shouldRetire(prompt.turnId)) {
+          prompts.delete(toolCallId);
+        }
+      }
+    }
+  }
+}
+
 /**
- * Drops every approval and question a finished (or superseded) turn can no longer answer.
+ * Drops the approvals and questions a finished turn can no longer answer.
  *
- * Pending prompts live in the session-wide fold, not per turn. A turn cancelled while it waits on
- * an ask-user question, a tool approval or a Code Mode card never receives its outcome, and a
- * leftover entry would mark every later turn as needing input and report it as paused.
- * A `done` turn that ends awaiting input names those calls in `requiredActions`, so they stay.
+ * Pending prompts live in the session-wide fold. A turn cancelled while it waits on an ask-user
+ * question, a tool approval or a Code Mode card never receives its outcome, and a leftover entry
+ * would mark every later turn as needing input and report it as paused. Only this turn's prompts
+ * go, so a superseded stream finishing late cannot clear a newer turn's. A `done` turn that ends
+ * awaiting input names those calls in `requiredActions`, so they stay.
  */
-export function retirePendingPrompts(state: PeerThreadFoldState, turnState?: TerminalTurnState): void {
+export function retireFinishedTurn({
+  state,
+  turnId,
+  turnState,
+}: {
+  state: PeerThreadFoldState;
+  turnId: string | undefined;
+  turnState: TerminalTurnState;
+}): void {
   const stillAwaited = new Set<string>();
-  const requiredActions = turnState?.status === TURN_STATUS.DONE ? (turnState.requiredActions ?? []) : [];
+  const requiredActions = turnState.status === TURN_STATUS.DONE ? (turnState.requiredActions ?? []) : [];
   for (const action of requiredActions) {
     if (action.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED || action.type === EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
       for (const toolCall of action.toolCalls) {
@@ -1273,15 +1321,40 @@ export function retirePendingPrompts(state: PeerThreadFoldState, turnState?: Ter
       }
     }
   }
-  for (const bucket of state.threads.values()) {
-    for (const prompts of [bucket.pendingApprovals, bucket.pendingResponses]) {
-      for (const toolCallId of prompts.keys()) {
-        if (!stillAwaited.has(toolCallId)) {
-          prompts.delete(toolCallId);
-        }
-      }
+  retirePrompts({
+    state,
+    stillAwaited,
+    shouldRetire: promptTurnId => turnId === undefined || promptTurnId === undefined || promptTurnId === turnId,
+  });
+  if (turnId !== undefined) {
+    state.turnLifecycles.delete(turnId);
+  }
+}
+
+/**
+ * Drops the prompts and lifecycle state of every turn before `turnId`.
+ *
+ * A new turn only starts once the previous one is over, but a client that aborts its stream on
+ * send may never see that turn's `turn.done`. Its unanswered prompts would otherwise report the
+ * new turn as paused.
+ */
+export function retireSupersededTurns({ state, turnId }: { state: PeerThreadFoldState; turnId: string }): void {
+  retirePrompts({ state, shouldRetire: promptTurnId => promptTurnId !== turnId });
+  for (const lifecycleTurnId of state.turnLifecycles.keys()) {
+    if (lifecycleTurnId !== turnId) {
+      state.turnLifecycles.delete(lifecycleTurnId);
     }
   }
+}
+
+/** Lifecycle tracker for a turn, created on first use. */
+export function turnLifecycleFor(state: PeerThreadFoldState, turnId: string): TurnLifecycle {
+  let lifecycle = state.turnLifecycles.get(turnId);
+  if (lifecycle == null) {
+    lifecycle = { authoritative: undefined, inferredPause: false };
+    state.turnLifecycles.set(turnId, lifecycle);
+  }
+  return lifecycle;
 }
 
 export function findFirstPendingApprovalThreadId(state: PeerThreadFoldState): string | undefined {

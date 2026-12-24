@@ -1406,6 +1406,76 @@ describe('useTrueForgeAgentMessages', () => {
     expect(result.current.isRunning).toBe(false);
   });
 
+  it('restores isRunning when a resubscribe starts after an inferred Code Mode pause', async () => {
+    const actualStreamTurn = await vi.importActual<typeof import('../src/streamTurn.js')>('../src/streamTurn.js');
+    vi.mocked(streamTurnContent).mockImplementation(actualStreamTurn.streamTurnContent);
+    vi.mocked(resumeTurnStream).mockImplementation(actualStreamTurn.resumeTurnStream);
+    const at = new Date().toISOString();
+    let finishResumedStream: (() => void) | undefined;
+    const server: AgentChatServer = {
+      ...mockServer,
+      createTurn: async function* () {
+        yield { event: { type: 'turn.created', id: 'created-1', turnId: 'turn-1', createdAt: at } };
+        yield {
+          event: {
+            type: 'model.message',
+            id: 'm1',
+            threadId: ROOT_THREAD_ID,
+            createdAt: at,
+            content: 'Running a script',
+            toolCalls: [{ id: 'call_cm_1', type: 'function', function: { name: 'search', arguments: '{}' } }],
+          },
+        };
+        // The connection then drops while the approval is pending, so the turn is resubscribed.
+        yield {
+          event: {
+            type: 'tool.approval_required',
+            id: 'approval-event-1',
+            threadId: ROOT_THREAD_ID,
+            createdAt: at,
+            toolCalls: [{ id: 'call_cm_1', sourceEventId: 'm1' }],
+          },
+        };
+      },
+      subscribeToTurn: async function* () {
+        yield {
+          event: {
+            type: 'tool.response',
+            id: 'response-1',
+            threadId: ROOT_THREAD_ID,
+            toolCallId: 'call_cm_1',
+            content: 'ok',
+            createdAt: at,
+          },
+        };
+        yield { event: { type: 'model.message', id: 'm2', threadId: ROOT_THREAD_ID, createdAt: at, content: 'Next' } };
+        await new Promise<void>(resolve => {
+          finishResumedStream = resolve;
+        });
+        yield {
+          event: { type: 'turn.done', id: 'done-1', createdAt: at, state: { status: 'done', completedAt: at } },
+        };
+      },
+    };
+
+    const { result } = renderHook(() => useTrueForgeAgentMessages({ server, sessionId: 'session-1' }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      await result.current.sendTurn({ userMessage: 'Run the script' });
+    });
+    expect(result.current.isRunning).toBe(false);
+
+    const resumed = result.current.resumeRun();
+    await waitFor(() => expect(finishResumedStream).toBeDefined());
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+
+    await act(async () => {
+      finishResumedStream?.();
+      await resumed;
+    });
+    expect(result.current.isRunning).toBe(false);
+  });
+
   it('keeps isRunning for a new turn after a cancelled turn left a question unanswered', async () => {
     const actualStreamTurn = await vi.importActual<typeof import('../src/streamTurn.js')>('../src/streamTurn.js');
     vi.mocked(streamTurnContent).mockImplementation(actualStreamTurn.streamTurnContent);
