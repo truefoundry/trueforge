@@ -136,6 +136,20 @@ describe('InlineFilePreviewCard', () => {
     expect(screen.getByText('styles.css')).toBeInTheDocument();
   });
 
+  it('shows the first rows of a csv as a source thumbnail', () => {
+    render(
+      <InlineFilePreviewCard
+        name="rows.csv"
+        enlarged={false}
+        view={{ status: 'table', text: 'name,age\nAda,36', delimiter: ',' }}
+        onEnlarge={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTitle('Thumbnail of rows.csv')).toHaveTextContent('name,age');
+  });
+
   it('shows an Artifact badge instead of save when the card is already saved', () => {
     const onSave = vi.fn();
     render(

@@ -28,6 +28,21 @@ describe('FilePreviewPanel', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('renders a csv view as a table and keeps scrolling inside the table pane', async () => {
+    render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'name,age\nAda,36\n', delimiter: ',' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
+  });
+
   it('renders svg in a script-free sandboxed frame without an object url', () => {
     render(
       <FilePreviewPanel

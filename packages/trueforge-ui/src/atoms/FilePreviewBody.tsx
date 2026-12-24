@@ -9,6 +9,7 @@ import { Spinner } from './primitives/Spinner.js';
 export function FilePreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const Markdown = useSlot('Markdown');
+  const DelimitedTablePreview = useSlot('DelimitedTablePreview');
   const darkTheme = useThemeMode() === 'dark';
 
   if (view.status === 'loading') {
@@ -78,6 +79,10 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
         className="absolute inset-0 h-full w-full border-0 bg-white"
       />
     );
+  }
+
+  if (view.status === 'table') {
+    return <DelimitedTablePreview text={view.text} delimiter={view.delimiter} />;
   }
 
   if (view.status === 'markdown') {

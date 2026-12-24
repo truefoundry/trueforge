@@ -28,6 +28,7 @@ function isLoadedPreviewView(view: FilePreviewView): boolean {
     view.status === 'svg' ||
     view.status === 'text' ||
     view.status === 'markdown' ||
+    view.status === 'table' ||
     view.status === 'media'
   );
 }

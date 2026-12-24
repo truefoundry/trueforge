@@ -55,6 +55,23 @@ describe('readFilePreview', () => {
     });
   });
 
+  it('classifies csv and tsv files as tables by extension, not content', async () => {
+    await expect(readFilePreview(new Blob(['a,b\n1,2\n']), source('data.CSV'))).resolves.toEqual({
+      status: 'table',
+      text: 'a,b\n1,2\n',
+      delimiter: ',',
+    });
+    await expect(readFilePreview(new Blob(['a\tb\n1\t2\n']), source('Results', '/tmp/results.tsv'))).resolves.toEqual({
+      status: 'table',
+      text: 'a\tb\n1\t2\n',
+      delimiter: '\t',
+    });
+    await expect(readFilePreview(new Blob(['a,b\n']), source('data.txt'))).resolves.toEqual({
+      status: 'text',
+      text: 'a,b\n',
+    });
+  });
+
   it('uses the sandbox path when the chip label has no extension', async () => {
     const html = '<!DOCTYPE html><html><body><h1>Sample</h1></body></html>';
     await expect(readFilePreview(new Blob([html]), source('Sample HTML', '/tmp/sample.html'))).resolves.toEqual({
@@ -113,6 +130,8 @@ describe('readFilePreview', () => {
     expect(inlinePreviewKind(source('chart.png'))).toBe('image');
     expect(inlinePreviewKind(source('brief.pdf'))).toBe('pdf');
     expect(inlinePreviewKind(source('diagram.svg'))).toBe('svg');
+    expect(inlinePreviewKind(source('rows.csv'))).toBe('table');
+    expect(inlinePreviewKind(source('rows.tsv'))).toBe('table');
     expect(inlinePreviewKind(source('main.py'))).toBeNull();
     expect(inlinePreviewKind(source('Sample HTML', '/tmp/Sample HTML'))).toBeNull();
   });

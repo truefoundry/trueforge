@@ -89,6 +89,7 @@ export function artifactType({ name, isDir }: { name: string; isDir: boolean }):
   if (kind === 'image' || kind === 'svg') return { label: kind === 'svg' ? 'Svg' : 'Image', icon: 'image' };
   if (kind === 'html') return { label: 'Html', icon: 'file-code' };
   if (kind === 'pdf') return { label: 'Pdf', icon: 'file-text' };
+  if (kind === 'table') return { label: 'Table', icon: 'file-spreadsheet' };
   return FILE_TYPE;
 }
 

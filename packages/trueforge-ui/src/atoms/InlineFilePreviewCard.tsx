@@ -104,7 +104,7 @@ function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
-  if (view.status === 'text' || view.status === 'markdown') {
+  if (view.status === 'text' || view.status === 'markdown' || view.status === 'table') {
     return <SourceThumbnail name={name} view={view} />;
   }
 
@@ -120,7 +120,7 @@ function SourceThumbnail({
   view,
 }: {
   name: string;
-  view: Extract<FilePreviewView, { status: 'text' | 'markdown' }>;
+  view: Extract<FilePreviewView, { status: 'text' | 'markdown' | 'table' }>;
 }) {
   const Markdown = useSlot('Markdown');
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -142,7 +142,7 @@ function SourceThumbnail({
             code={snippet}
             darkTheme={darkTheme}
             className="m-0 h-full w-full !overflow-hidden rounded-none text-[0.625rem] leading-relaxed"
-            {...(view.language === undefined ? {} : { language: view.language })}
+            {...(view.status === 'text' && view.language !== undefined ? { language: view.language } : {})}
           />
         )}
       </div>

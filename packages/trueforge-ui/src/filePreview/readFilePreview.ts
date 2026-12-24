@@ -54,6 +54,14 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   toml: 'toml',
 };
 
+export type TableDelimiter = ',' | '\t';
+
+function tableDelimiter(extension: string): TableDelimiter | undefined {
+  if (extension === 'csv') return ',';
+  if (extension === 'tsv') return '\t';
+  return undefined;
+}
+
 const HTML_EXT = new Set(['html', 'htm']);
 const MARKDOWN_EXT = new Set(['md', 'markdown']);
 
@@ -62,6 +70,7 @@ export type ReadFilePreviewResult =
   | { status: 'markdown'; text: string }
   | { status: 'html'; text: string }
   | { status: 'svg'; text: string }
+  | { status: 'table'; text: string; delimiter: TableDelimiter }
   | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
   | { status: 'unavailable'; message: string };
 
@@ -113,8 +122,12 @@ export function fileTypeLabel(source: { name: string; path: string }): string | 
 }
 
 /** Media / document kind used for type labels; chat cards are shown for every file when preview is available. */
-export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'svg' | 'image' | 'pdf' | null {
+export function inlinePreviewKind(source: {
+  name: string;
+  path: string;
+}): 'html' | 'svg' | 'image' | 'pdf' | 'table' | null {
   const extension = previewExtension(source);
+  if (tableDelimiter(extension) != null) return 'table';
   if (HTML_EXT.has(extension)) return 'html';
   if (SVG_EXT.has(extension)) return 'svg';
   if (extension === 'pdf') return 'pdf';
@@ -176,6 +189,9 @@ export async function readFilePreview(
   if (MARKDOWN_EXT.has(extension) || (extension.length === 0 && looksLikeMarkdown(text))) {
     return { status: 'markdown', text };
   }
+
+  const delimiter = tableDelimiter(extension);
+  if (delimiter != null) return { status: 'table', text, delimiter };
 
   const language = LANGUAGE_BY_EXT[extension];
   if (language == null) return { status: 'text', text };

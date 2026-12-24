@@ -33,6 +33,7 @@ describe('artifactType', () => {
 
   it('keeps deriving file types from the extension', () => {
     expect(artifactType({ name: 'chart.png', isDir: false })).toEqual({ label: 'Image', icon: 'image' });
+    expect(artifactType({ name: 'rows.csv', isDir: false })).toEqual({ label: 'Table', icon: 'file-spreadsheet' });
     expect(artifactType({ name: 'diagram.svg', isDir: false })).toEqual({ label: 'Svg', icon: 'image' });
     expect(artifactType({ name: 'notes', isDir: false })).toEqual({ label: 'File', icon: 'file' });
   });
