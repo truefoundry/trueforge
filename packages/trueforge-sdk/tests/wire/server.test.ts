@@ -11,6 +11,7 @@ describe("ServerClient", () => {
 
         const rawResponseBody = {
             data: {
+                agent_rbac_enabled: true,
                 artifacts: { reason: "reason", status: "not_supported" },
                 auto_model_routing: { reason: "reason", status: "not_supported" },
                 memory: { enabled: true, reason: "reason" },
@@ -42,6 +43,7 @@ describe("ServerClient", () => {
         const response = await client.server.getCapabilities();
         expect(response).toEqual({
             data: {
+                agentRbacEnabled: true,
                 artifacts: {
                     reason: "reason",
                     status: "not_supported",

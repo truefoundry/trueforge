@@ -16,6 +16,10 @@ class Role(enum.StrEnum):
     ARTIFACT_VIEWER = "artifact-viewer"
     ARTIFACT_EDITOR = "artifact-editor"
     ARTIFACT_MANAGER = "artifact-manager"
+    AGENT_ACCESS = "agent-access"
+    AGENT_SESSION_VIEWER = "agent-session-viewer"
+    AGENT_SESSION_EDITOR = "agent-session-editor"
+    AGENT_MANAGER = "agent-manager"
     _UNKNOWN = "__ROLE_UNKNOWN__"
     """
     This member is used for forward compatibility. If the value is not recognized by the enum, it will be stored here, and the raw value is accessible through `.value`.
@@ -33,6 +37,10 @@ class Role(enum.StrEnum):
         artifact_viewer: typing.Callable[[], T_Result],
         artifact_editor: typing.Callable[[], T_Result],
         artifact_manager: typing.Callable[[], T_Result],
+        agent_access: typing.Callable[[], T_Result],
+        agent_session_viewer: typing.Callable[[], T_Result],
+        agent_session_editor: typing.Callable[[], T_Result],
+        agent_manager: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
         if self is Role.SESSION_VIEWER:
@@ -43,4 +51,12 @@ class Role(enum.StrEnum):
             return artifact_editor()
         if self is Role.ARTIFACT_MANAGER:
             return artifact_manager()
+        if self is Role.AGENT_ACCESS:
+            return agent_access()
+        if self is Role.AGENT_SESSION_VIEWER:
+            return agent_session_viewer()
+        if self is Role.AGENT_SESSION_EDITOR:
+            return agent_session_editor()
+        if self is Role.AGENT_MANAGER:
+            return agent_manager()
         return _unknown_member(self._value_)

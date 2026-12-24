@@ -1213,6 +1213,12 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    */
   TRUEFOUNDRY_MTLS_ENABLED: boolean;
   /**
+   * Agent role-based access control: agent and session access check the agent role grants stored in
+   * TrueForge instead of the original authorizer route, and TrueFoundry mode copies each agent's
+   * ServiceFoundry role grants at startup. Env: `AGENT_RBAC_ENABLED`. Default false.
+   */
+  AGENT_RBAC_ENABLED: boolean;
+  /**
    * Directory holding the internal mTLS material used when `TRUEFOUNDRY_MTLS_ENABLED` is true — the
    * cert triple `tls.crt` / `tls.key` / `ca.crt`, so one chart value configures every component.
    * Env: `TRUEFOUNDRY_MTLS_CERTS_DIR`. Default `/etc/tls/truefoundry`.
@@ -1656,6 +1662,11 @@ const configuration: ServerConfiguration = standalone
         raw: getEnv('TRUEFOUNDRY_MTLS_ENABLED'),
         defaultValue: false,
       }),
+      AGENT_RBAC_ENABLED: parseBoolean({
+        envKey: 'AGENT_RBAC_ENABLED',
+        raw: getEnv('AGENT_RBAC_ENABLED'),
+        defaultValue: false,
+      }),
       TRUEFOUNDRY_MTLS_CERTS_DIR:
         getEnv('TRUEFOUNDRY_MTLS_CERTS_DIR', { defaultValue: '/etc/tls/truefoundry' }) ?? '/etc/tls/truefoundry',
       TRUEFOUNDRY_SANDBOX_ENABLED: parseBoolean({
@@ -1716,6 +1727,11 @@ export function isTrueFoundryModeEnabled(
   config: ServerConfiguration = configuration,
 ): config is DistributedServerConfiguration & { TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL: string } {
   return !config.STANDALONE && config.TRUEFOUNDRY_SERVICEFOUNDRY_SERVER_URL !== undefined;
+}
+
+/** Whether agent role-based access control is on. Standalone mode has no agent roles, so it is always off. */
+export function isAgentRbacEnabled(config: ServerConfiguration = configuration): boolean {
+  return !config.STANDALONE && config.AGENT_RBAC_ENABLED;
 }
 
 /** Model routing config in TrueFoundry mode. Undefined in standalone mode. */

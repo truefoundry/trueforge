@@ -111,6 +111,7 @@ const CapabilitiesDataSchema = z
     auto_model_routing: AutoCapabilitySchema,
     artifacts: ArtifactsCapabilitySchema,
     session_sharing: SessionSharingCapabilitySchema,
+    agent_rbac_enabled: z.boolean().describe('Whether agent roles control access to agents and their sessions.'),
   })
   .openapi('CapabilitiesData');
 

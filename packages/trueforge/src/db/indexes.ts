@@ -13,6 +13,9 @@ export const SESSION_SOURCE_IDX = 'session_source_idx';
 /** Partial unique index on `agent (tenant_id, external_id) WHERE external_id IS NOT NULL`. */
 export const AGENT_EXTERNAL_ID_UQ = 'agent_external_id_uq';
 
+/** `(roles_migrated_at)` on agent — finds agents whose ServiceFoundry roles are not migrated yet. */
+export const AGENT_ROLES_MIGRATED_AT_IDX = 'agent_roles_migrated_at_idx';
+
 /** GIN index for `session.metadata` containment queries (`@>`). */
 export const SESSION_METADATA_GIN = 'session_metadata_gin';
 

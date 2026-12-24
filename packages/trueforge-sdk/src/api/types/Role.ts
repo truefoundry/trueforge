@@ -6,5 +6,9 @@ export const Role = {
     ArtifactViewer: "artifact-viewer",
     ArtifactEditor: "artifact-editor",
     ArtifactManager: "artifact-manager",
+    AgentAccess: "agent-access",
+    AgentSessionViewer: "agent-session-viewer",
+    AgentSessionEditor: "agent-session-editor",
+    AgentManager: "agent-manager",
 } as const;
 export type Role = (typeof Role)[keyof typeof Role];

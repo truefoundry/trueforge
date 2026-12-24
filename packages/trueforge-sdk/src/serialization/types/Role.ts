@@ -9,8 +9,20 @@ export const Role: core.serialization.Schema<serializers.Role.Raw, TrueForge.Rol
     "artifact-viewer",
     "artifact-editor",
     "artifact-manager",
+    "agent-access",
+    "agent-session-viewer",
+    "agent-session-editor",
+    "agent-manager",
 ]);
 
 export declare namespace Role {
-    export type Raw = "session-viewer" | "artifact-viewer" | "artifact-editor" | "artifact-manager";
+    export type Raw =
+        | "session-viewer"
+        | "artifact-viewer"
+        | "artifact-editor"
+        | "artifact-manager"
+        | "agent-access"
+        | "agent-session-viewer"
+        | "agent-session-editor"
+        | "agent-manager";
 }

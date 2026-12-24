@@ -13,15 +13,19 @@ import {
   type AgentCatalogUsageRow,
   type AgentExternalIdRow,
   type AgentRecord,
+  type AgentRolesMigrationRow,
   type CreateAgentInput,
   type DeleteAgentInput,
   type GetAgentInput,
   type GetExternalIdsByIdsInput,
   type GetOwnedIdsInput,
+  type IAgentRolesMigrationStore,
   type IAgentStore,
   type ListAgentCatalogUsageInput,
   type ListAgentNamesUsingSandboxEnvironmentInput,
   type ListAgentsInput,
+  type ListAgentsWithUnmigratedRolesInput,
+  type MarkAgentRolesMigratedInput,
   type UpdateAgentInput,
 } from '../../agentStore';
 import { AGENT_EXTERNAL_ID_UQ } from '../../indexes';
@@ -106,7 +110,9 @@ function catalogUsagePairs({ entity, tenant_id }: { entity: AgentCatalogEntity; 
   }
 }
 
-export class PostgresAgentStore implements IAgentStore<Transaction<Database>> {
+export class PostgresAgentStore
+  implements IAgentStore<Transaction<Database>>, IAgentRolesMigrationStore<Transaction<Database>>
+{
   readonly #db: Kysely<Database>;
 
   constructor(db: Kysely<Database>) {
@@ -174,6 +180,36 @@ export class PostgresAgentStore implements IAgentStore<Transaction<Database>> {
       .where('external_id', 'is not', null)
       .execute();
     return rows.flatMap(row => (row.external_id ? [{ id: row.id, external_id: row.external_id }] : []));
+  }
+
+  async listAgentsWithUnmigratedRoles(
+    input: ListAgentsWithUnmigratedRolesInput,
+    transaction?: Transaction<Database>,
+  ): Promise<readonly AgentRolesMigrationRow[]> {
+    const db = transaction ?? this.#db;
+    const rows = await db
+      .selectFrom('agent')
+      .select(['id', 'tenant_id', 'external_id'])
+      .where('roles_migrated_at', 'is', null)
+      .where('external_id', 'is not', null)
+      .orderBy('id')
+      .limit(input.limit)
+      .execute();
+    return rows.flatMap(row =>
+      row.external_id ? [{ id: row.id, tenant_id: row.tenant_id, external_id: row.external_id }] : [],
+    );
+  }
+
+  async markAgentRolesMigrated(input: MarkAgentRolesMigratedInput, transaction?: Transaction<Database>): Promise<void> {
+    if (input.ids.length === 0) {
+      return;
+    }
+    const db = transaction ?? this.#db;
+    await db
+      .updateTable('agent')
+      .set({ roles_migrated_at: now() })
+      .where('id', 'in', [...input.ids])
+      .execute();
   }
 
   async getAgent(input: GetAgentInput, transaction?: Transaction<Database>): Promise<AgentRecord | undefined> {
