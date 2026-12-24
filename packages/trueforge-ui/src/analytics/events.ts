@@ -92,6 +92,7 @@ export const AnalyticsEvents = {
     TAB_CHANGED: 'trueforge.agent_details.tab_changed',
     SESSIONS_REFRESHED: 'trueforge.agent_details.sessions_refreshed',
     SESSION_DETAIL_REFRESHED: 'trueforge.agent_details.session_detail_refreshed',
+    SESSION_SCROLL_TO_TOP: 'trueforge.agent_details.session_scroll_to_top',
   },
   SessionsBrowser: {
     OPENED: 'trueforge.sessions_browser.opened',
