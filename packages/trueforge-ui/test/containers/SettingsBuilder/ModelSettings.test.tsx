@@ -148,6 +148,21 @@ describe('ModelSettings removal', () => {
     expect(updateModelProvider).not.toHaveBeenCalled();
   });
 
+  it('deletes just the model when others remain', async () => {
+    const deleteModel = vi.fn(async () => {});
+    renderAutoSettings({
+      autoModelRouting: { status: 'not_supported' },
+      configuration: { getConfiguration: async () => autoOn, updateConfiguration: vi.fn() },
+      providers: [{ ...builtInProvider, models: [...builtInProvider.models, { id: 'gpt-5.4', name: 'gpt-5-4' }] }],
+      deleteModel,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove gpt-5-4' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(deleteModel).toHaveBeenCalledWith({ providerId: 'openai', modelName: 'gpt-5-4' }));
+  });
+
   it('hides the last model’s remove button when the host cannot delete providers', async () => {
     renderWithCatalog({});
 
@@ -313,7 +328,9 @@ describe('ModelSettings Auto mode switch', () => {
 
       const turnOn = await screen.findByRole('button', { name: 'Turn on Auto' });
       expect(turnOn).toBeDisabled();
-      expect(screen.getByRole('status')).toHaveTextContent('No models selected. Pick at least 3 to turn on Auto.');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No models selected. Pick models that cover every tier to turn on Auto.',
+      );
       expect(updateConfiguration).not.toHaveBeenCalled();
 
       // A partial list is still held back (here a tier is left uncovered).
@@ -334,6 +351,32 @@ describe('ModelSettings Auto mode switch', () => {
       // The save turns Auto on, settling the switch.
       await waitFor(() =>
         expect(screen.getByRole('switch', { name: 'Auto model routing' })).toHaveAttribute('aria-checked', 'true'),
+      );
+    });
+
+    it('turns Auto on with fewer than three models once they cover every tier', async () => {
+      const updateConfiguration = vi.fn(async (request: UpdateTenantConfigurationRequest) =>
+        withModels(request.autoModelRouting?.candidateModels ?? []),
+      );
+      renderStandalone({
+        autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
+        configuration: { getConfiguration: async () => withModels([], false), updateConfiguration },
+      });
+
+      (await screen.findByRole('switch', { name: 'Auto model routing' })).click();
+      for (const name of [haiku.name, opus.name]) {
+        await waitFor(() => expect(screen.getByRole('switch', { name: `Use ${name} in Auto` })).toBeEnabled());
+        fireEvent.click(screen.getByRole('switch', { name: `Use ${name} in Auto` }));
+      }
+
+      const turnOn = screen.getByRole('button', { name: 'Turn on Auto' });
+      expect(turnOn).toBeEnabled();
+      fireEvent.click(turnOn);
+
+      await waitFor(() =>
+        expect(updateConfiguration).toHaveBeenCalledWith({
+          autoModelRouting: { enabled: true, candidateModels: [haiku.name, opus.name] },
+        }),
       );
     });
 

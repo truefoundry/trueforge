@@ -4439,7 +4439,7 @@ await client.catalogs.memoryProviders.list();
 <dl>
 <dd>
 
-Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
+Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
 </dd>
 </dl>
 </dd>
@@ -6205,7 +6205,7 @@ await client.settings.modelProviders.create({
 </dl>
 </details>
 
-<details><summary><code>client.settings.modelProviders.<a href="/src/api/resources/settings/resources/modelProviders/client/Client.ts">createOrUpdate</a>({ ...params }) -> TrueForge.GetModelProviderResponse</code></summary>
+<details><summary><code>client.settings.modelProviders.<a href="/src/api/resources/settings/resources/modelProviders/client/Client.ts">createOrUpdate</a>({ ...params }) -> TrueForge.ListModelProvidersResponse</code></summary>
 <dl>
 <dd>
 
@@ -6217,7 +6217,7 @@ await client.settings.modelProviders.create({
 <dl>
 <dd>
 
-Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).
 </dd>
 </dl>
 </dd>
@@ -6233,17 +6233,17 @@ Create or replace a provider (models included). Well-known types use `type` as `
 
 ```typescript
 await client.settings.modelProviders.createOrUpdate({
-    manifest: {
-        auth: {
-            apiKey: "api_key"
-        },
-        models: [{
-                modelId: "model_id",
-                name: "name",
-                properties: {}
-            }],
-        type: "alibaba"
-    }
+    manifest: [{
+            auth: {
+                apiKey: "api_key"
+            },
+            models: [{
+                    modelId: "model_id",
+                    name: "name",
+                    properties: {}
+                }],
+            type: "alibaba"
+        }]
 });
 
 ```
@@ -6324,6 +6324,77 @@ await client.settings.modelProviders.delete("name");
 <dd>
 
 **name:** `string` — Model provider name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ModelProvidersClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.modelProviders.<a href="/src/api/resources/settings/resources/modelProviders/client/Client.ts">deleteModel</a>(name, model_name) -> TrueForge.DeleteModelProviderResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Removes one model from a provider. Removing the last model removes the provider too.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.settings.modelProviders.deleteModel("name", "model_name");
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**name:** `string` — Model provider name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**model_name:** `string` — Name of the model within the provider.
     
 </dd>
 </dl>

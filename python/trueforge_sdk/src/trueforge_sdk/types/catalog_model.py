@@ -5,8 +5,8 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .model_properties import ModelProperties
-from .resource_name import ResourceName
+from .catalog_model_properties import CatalogModelProperties
+from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
 class CatalogModel(UncheckedBaseModel):
@@ -20,8 +20,8 @@ class CatalogModel(UncheckedBaseModel):
     Upstream, provider-specific identifier sent to the provider API.
     """
 
-    name: ResourceName
-    properties: ModelProperties
+    name: TrueFoundryGatewayName
+    properties: CatalogModelProperties
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

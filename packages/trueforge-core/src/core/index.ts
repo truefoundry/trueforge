@@ -7,7 +7,6 @@
 export {
   AUTO_MODEL,
   MAX_AUTO_CANDIDATE_MODELS,
-  MIN_AUTO_CANDIDATE_MODELS,
   ModelDefinitionSchema,
   ModelParamsSchema,
   ModelSchema,
@@ -307,6 +306,7 @@ export type {
 export { absolutizeRelativeExecEnv } from './sandbox/provider/execEnv';
 export { ensureExecSuccess, shellEscape } from './sandbox/provider/Provider';
 export type {
+  CreateSandboxOptions,
   ExecErrorResult,
   ExecResult,
   ExecSuccessResult,

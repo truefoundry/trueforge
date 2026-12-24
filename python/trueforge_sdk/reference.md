@@ -5247,7 +5247,7 @@ client.catalogs.memory_providers.list()
 <dl>
 <dd>
 
-Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
+Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. Includes a `custom` sentinel with `supported_reasoning_efforts`.
 </dd>
 </dl>
 </dd>
@@ -7230,7 +7230,7 @@ Creates a provider (models included). Fails if `name` is already taken. Well-kno
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, AlibabaModelProvider, ModelProviderAuth, ConfiguredModel, ModelProperties
+from trueforge_sdk import TrueForge, AlibabaModelProviderInput, ModelProviderAuth, ConfiguredModelInput, ModelPropertiesInput
 
 client = TrueForge(
     token="<token>",
@@ -7238,15 +7238,15 @@ client = TrueForge(
 )
 
 client.settings.model_providers.create(
-    manifest=AlibabaModelProvider(
+    manifest=AlibabaModelProviderInput(
         auth=ModelProviderAuth(
             api_key="api_key",
         ),
         models=[
-            ConfiguredModel(
+            ConfiguredModelInput(
                 model_id="model_id",
                 name="name",
-                properties=ModelProperties(),
+                properties=ModelPropertiesInput(),
             )
         ],
         type="alibaba",
@@ -7267,7 +7267,7 @@ client.settings.model_providers.create(
 <dl>
 <dd>
 
-**manifest:** `ModelProviderManifest` 
+**manifest:** `ModelProviderManifestInput` 
     
 </dd>
 </dl>
@@ -7287,7 +7287,7 @@ client.settings.model_providers.create(
 </dl>
 </details>
 
-<details><summary><code>client.settings.model_providers.<a href="src/trueforge_sdk/settings/model_providers/client.py#L109-L157">create_or_update</a>(...) -> GetModelProviderResponse</code></summary>
+<details><summary><code>client.settings.model_providers.<a href="src/trueforge_sdk/settings/model_providers/client.py#L109-L163">create_or_update</a>(...) -> ListModelProvidersResponse</code></summary>
 <dl>
 <dd>
 
@@ -7299,7 +7299,7 @@ client.settings.model_providers.create(
 <dl>
 <dd>
 
-Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).
 </dd>
 </dl>
 </dd>
@@ -7314,7 +7314,7 @@ Create or replace a provider (models included). Well-known types use `type` as `
 <dd>
 
 ```python
-from trueforge_sdk import TrueForge, AlibabaModelProvider, ModelProviderAuth, ConfiguredModel, ModelProperties
+from trueforge_sdk import TrueForge, AlibabaModelProviderInput, ModelProviderAuth, ConfiguredModelInput, ModelPropertiesInput
 
 client = TrueForge(
     token="<token>",
@@ -7322,19 +7322,21 @@ client = TrueForge(
 )
 
 client.settings.model_providers.create_or_update(
-    manifest=AlibabaModelProvider(
-        auth=ModelProviderAuth(
-            api_key="api_key",
-        ),
-        models=[
-            ConfiguredModel(
-                model_id="model_id",
-                name="name",
-                properties=ModelProperties(),
-            )
-        ],
-        type="alibaba",
-    ),
+    manifest=[
+        AlibabaModelProviderInput(
+            auth=ModelProviderAuth(
+                api_key="api_key",
+            ),
+            models=[
+                ConfiguredModelInput(
+                    model_id="model_id",
+                    name="name",
+                    properties=ModelPropertiesInput(),
+                )
+            ],
+            type="alibaba",
+        )
+    ],
 )
 
 ```
@@ -7351,7 +7353,7 @@ client.settings.model_providers.create_or_update(
 <dl>
 <dd>
 
-**manifest:** `ModelProviderManifest` 
+**manifest:** `typing.List[ModelProviderManifestInput]` — The complete list of providers. Stored providers left out are removed.
     
 </dd>
 </dl>
@@ -7371,7 +7373,7 @@ client.settings.model_providers.create_or_update(
 </dl>
 </details>
 
-<details><summary><code>client.settings.model_providers.<a href="src/trueforge_sdk/settings/model_providers/client.py#L159-L191">delete</a>(...) -> DeleteModelProviderResponse</code></summary>
+<details><summary><code>client.settings.model_providers.<a href="src/trueforge_sdk/settings/model_providers/client.py#L165-L197">delete</a>(...) -> DeleteModelProviderResponse</code></summary>
 <dl>
 <dd>
 
@@ -7424,6 +7426,87 @@ client.settings.model_providers.delete(
 <dd>
 
 **name:** `str` — Model provider name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.settings.model_providers.<a href="src/trueforge_sdk/settings/model_providers/client.py#L199-L235">delete_model</a>(...) -> DeleteModelProviderResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Removes one model from a provider. Removing the last model removes the provider too.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.settings.model_providers.delete_model(
+    name="name",
+    model_name="model_name",
+)
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**name:** `str` — Model provider name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**model_name:** `str` — Name of the model within the provider.
     
 </dd>
 </dl>

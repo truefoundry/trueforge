@@ -3,14 +3,16 @@
 import type * as TrueForge from "../index.js";
 
 export interface AvailableModel {
-    /** Provider-neutral model id; null when unknown. */
-    canonicalModel: string | null;
+    /** Provider-neutral model id, e.g. "openai/gpt-5-4-mini". */
+    canonicalModel?: string;
     /** Upstream, provider-specific identifier sent to the provider API. */
     modelId: string;
     /** Fully qualified name `provider_name/model_name`, e.g. "openai/gpt-5-6-sol". Unique within a tenant. */
     name: string;
-    properties: TrueForge.ResolvedModelProperties;
+    properties: TrueForge.ModelPropertiesOutput;
     provider: TrueForge.AvailableModelProvider;
+    /** TrueFoundry only: true when the gateway no longer offers this selected model; omitted otherwise. */
+    unavailable?: boolean;
     /** Set when reasoning effort or context length is not configured; may affect TrueForge performance. */
     warning?: string;
 }
