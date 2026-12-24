@@ -352,6 +352,16 @@ describe('draft preference storage', () => {
     });
   });
 
+  it('keeps the Auto default applied in memory when storage cannot keep the marker', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+    markChatAutoModelDefaulted({ model: { type: 'fixed' as const, name: 'chat/model' } });
+    setItemSpy.mockRestore();
+
+    expect(chatAutoModelDefaultPending()).toBe(false);
+  });
+
   it('keeps the Auto-default marker when a later write stores a different model', () => {
     markChatAutoModelDefaulted({ model: { type: 'fixed' as const, name: 'chat/model' } });
     writeDraftSpecPreferences('chat', { model: { type: 'fixed' as const, name: 'gpt' } });

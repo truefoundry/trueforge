@@ -2,19 +2,20 @@
 
 import { ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { useTrueForgeAgentSpec, useTrueForgeCancel } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { withSessionProps } from '../analytics/sessionProps.js';
 import { isCatalogModelAvailable, keepsAutoModel, modelSelectionKey } from '../atoms/draft/autoModel.js';
 import { DraftCatalogProvider, useDraftCatalog } from '../atoms/draft/DraftCatalogProvider.js';
+import { newDraftCapabilityDefaultsPending } from '../atoms/draft/DraftSpecPreferenceBridge.js';
 import { useResolveDraftSandboxEnvironment } from '../atoms/environments/useResolveDraftSandboxEnvironment.js';
 import { PASTE_ATTACHMENT_MIN_CHARS, PASTED_TEXT_FILENAME_PREFIX } from '../constants/attachments.js';
 import { useComposerBusyState } from '../hooks/useComposerBusyState.js';
 import { useComposerPauseView } from '../hooks/useComposerPauseView.js';
 import { useActiveSessionCanManage } from '../hooks/useResourcePermissions.js';
-import { useServerCapabilities } from '../server/ServerContext.js';
+import { useServerCapabilities, useServerCapabilitiesSettled } from '../server/ServerContext.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { SlotsProvider, useSlot, useSlotIsDefault } from '../theme/SlotsProvider.js';
 import { takeComposerDraftHandoff } from '../utils/composerDraftHandoff.js';
@@ -260,9 +261,20 @@ function MutableDraftComposer({
   connectedToBanner?: boolean;
 }) {
   const { pending: sandboxPending } = useResolveDraftSandboxEnvironment();
-  const { agentSpec } = useTrueForgeAgentSpec();
+  const { agentSpec, draftSessionId } = useTrueForgeAgentSpec();
   const { models, loaded, loading, modelsSettled } = useDraftCatalog();
   const capabilities = useServerCapabilities();
+  const capabilitiesSettled = useServerCapabilitiesSettled();
+  const shell = useOptionalShellMode();
+  const preferenceKind =
+    shell?.mode.status === 'active' && shell.mode.isMutable && shell.mode.isCreateAgent ? 'agent' : 'chat';
+  const boundAgentId = shell?.mode.status === 'active' ? shell.mode.agentId : undefined;
+  const webSearchEnabled = capabilities?.webSearch?.enabled;
+  const previousWebSearchEnabledRef = useRef(webSearchEnabled);
+  const previousWebSearchEnabled = previousWebSearchEnabledRef.current;
+  useEffect(() => {
+    previousWebSearchEnabledRef.current = webSearchEnabled;
+  }, [webSearchEnabled]);
   const modelKey = agentSpec ? modelSelectionKey(agentSpec.model).trim() : '';
   const hasModel = modelKey.length > 0;
   // A saved chat can still name a model the catalog dropped. Send stays off until the user picks one,
@@ -276,14 +288,29 @@ function MutableDraftComposer({
       models,
       isAutoModelKept: keepsAutoModel(capabilities),
     });
+  // A saved chat or bound agent already stored its capability values. A new draft must wait so the
+  // first createSession does not freeze web search, artifacts, or Auto at the pre-capability seed.
+  const editsStoredSpec = preferenceKind === 'chat' ? draftSessionId != null : boundAgentId != null;
+  const capabilityDefaultsPending =
+    !editsStoredSpec &&
+    shell?.pendingSessionId == null &&
+    newDraftCapabilityDefaultsPending({
+      agentSpec,
+      capabilities,
+      capabilitiesSettled,
+      preferenceKind,
+      previousWebSearchEnabled,
+    });
   const sendBlockedReason =
     !hasModel && (!loaded || loading)
       ? 'Loading models…'
       : modelUnavailable
         ? 'Select an available model'
-        : sandboxPending
-          ? 'Loading environment…'
-          : undefined;
+        : capabilityDefaultsPending
+          ? 'Loading capabilities…'
+          : sandboxPending
+            ? 'Loading environment…'
+            : undefined;
 
   return (
     <ComposerBody
