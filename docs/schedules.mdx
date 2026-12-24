@@ -36,6 +36,10 @@ Click **Save**. The schedule becomes active and runs on that cadence.
 - The list shows the outcome of the **last five runs** for each schedule.
 - Use **Run now** to trigger a run immediately, without waiting for the next scheduled time.
 
+<Warning>
+  Nobody is watching a scheduled run. If the agent stops for [tool approval](/create-agent/overview#mcp_servers) or asks the user a question, the run waits until someone opens the session and answers. It does not time out, and no notification is sent. For agents you schedule, set `require_approval_for_tools` to `[]` on MCP servers whose tools may run unattended, and tell the agent in its instructions not to ask questions.
+</Warning>
+
 ## Managing schedules
 
 The **Scheduled Agents** page lists every schedule with its agent, cadence, status, and recent runs. From here you can:
