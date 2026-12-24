@@ -11,11 +11,13 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { openPreviewLink, withPreviewLinkHandler } from '../filePreview/htmlPreviewLinks.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
+import { ExternalUrlConfirmProvider, useOpenExternalLink } from './externalUrlConfirm.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
@@ -51,6 +53,39 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+function HtmlPreviewFrame({ name, html }: { name: string; html: string }) {
+  return (
+    <ExternalUrlConfirmProvider>
+      <HtmlPreviewIframe name={name} html={html} />
+    </ExternalUrlConfirmProvider>
+  );
+}
+
+function HtmlPreviewIframe({ name, html }: { name: string; html: string }) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const openWebLink = useOpenExternalLink();
+
+  // A link clicked inside the sandboxed page arrives here as a message, because only the app can open a tab.
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) =>
+      openPreviewLink({ event, frame: frameRef.current?.contentWindow ?? null, openWebLink });
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [openWebLink]);
+
+  return (
+    <iframe
+      ref={frameRef}
+      title={name}
+      // Popups stay off, and same-origin is omitted so the page cannot read the chat.
+      sandbox="allow-scripts allow-forms"
+      referrerPolicy="no-referrer"
+      srcDoc={withPreviewLinkHandler(html)}
+      className="absolute inset-0 h-full w-full border-0 bg-white"
+    />
+  );
+}
 
 function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -114,16 +149,7 @@ function PreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   }
 
   if (view.status === 'html') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and forms run only after the page is opened. Popups stay off, and same-origin is omitted so the page cannot read the chat.
-        sandbox="allow-scripts allow-forms"
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
+    return <HtmlPreviewFrame name={name} html={view.text} />;
   }
 
   if (view.status === 'markdown') {
@@ -294,6 +320,12 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
+    // A nested prompt (link confirm) owns Escape; a dialog that wraps the preview does not.
+    const nestedDialog = event.target instanceof Element ? event.target.closest('dialog') : null;
+    if (nestedDialog != null && event.currentTarget.contains(nestedDialog)) {
+      event.stopPropagation();
+      return;
+    }
     // preventDefault so a parent modal <dialog> does not also cancel (drawer close) on the same Escape.
     event.preventDefault();
     event.stopPropagation();
