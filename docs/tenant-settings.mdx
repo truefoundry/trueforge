@@ -14,13 +14,19 @@ In **TrueFoundry mode**, these settings are **per tenant**. Each tenant admin op
 | --- | --- | --- | --- |
 | **Allow web search** | **Settings → Web search** | On | Whether new chats and agents may turn on [web search](/web-search). Chats that already use it keep it. |
 | **Allow memory** | **Settings → Memory** | On | Whether agents may use [memory](/memory). Turning it off also stops memory in existing chats. |
-| **Auto model routing** | **Settings → Models** | Off | Whether agents may use [Auto](/models#auto-model-routing), which picks a model for each task. It can only be turned on with a list of up to 10 models that cover every tier. Turning it off blocks Auto agents and runs subagents on their parent's model. |
+| **Auto model routing** | **Settings → Models** | Off | Whether agents may use [Auto](/models#auto-model-routing), which picks a model for each task. It can only be turned on with a list of up to 10 models that cover every tier, picked with the **Use in Auto** toggle on each model row. Turning it off blocks Auto agents and runs subagents on their parent's model. |
+| **Allowed models** | **Settings → Models** (TrueFoundry mode) | All TrueFoundry models | Which TrueFoundry models agents in this tenant may use. With no subset saved, every TrueFoundry model is available. |
 
-Only admins can change these switches. In TrueFoundry mode, a tenant admin can open the Web search, Memory, and Models sections for the switches even when they cannot edit providers.
+Only admins can change these switches. In TrueFoundry mode, a tenant admin can open the Web search, Memory, and Models sections for the switches, and choose which TrueFoundry models agents can use, even when they cannot edit providers.
+
+<Warning>
+  Removing a model or saving a subset that excludes models automatically drops those models (and any unavailable models) from Auto's candidate list while leaving the Auto switch on. If that leaves a tier uncovered, Auto stops routing until you add models that cover every tier.
+</Warning>
 
 ## Manage through the API
 
 - `GET /api/v1/settings/configuration` reads the tenant switches.
 - `PATCH /api/v1/settings/configuration` updates any of them, for example `{ "manifest": { "web_search": { "enabled": false }, "memory": { "enabled": true } } }`. Fields you leave out keep their value.
 - `auto_model_routing` takes `enabled` and `candidate_models`. See [Manage Auto through the API](/models#manage-auto-through-the-api).
+- The TrueFoundry model selection is stored as this tenant's `truefoundry` model providers (one row per gateway account) via `/api/v1/settings/model-providers`, not in the configuration manifest above. No stored selection means every TrueFoundry model is reachable.
 - `GET /api/v1/capabilities` reports whether web search, memory, and Auto are available to agents, including when a tenant switch is off.

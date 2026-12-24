@@ -13,7 +13,7 @@ import type { AutoRoutingCategory } from '../../server/types.js';
 import { AUTO_ROUTING_TIERS } from './autoRoutingTiers.js';
 import { TierCells } from './TierCells.js';
 
-/** One configured model, already resolved against the model listing so rows render without knowing the mode. */
+/** One configured model, already resolved so rows render without knowing the mode. */
 export type ConfiguredModelRow = {
   key: string;
   /** `account/model`: the name Auto's candidate list and the configuration PATCH use. */
@@ -21,7 +21,7 @@ export type ConfiguredModelRow = {
   label: string;
   sublabel: string | null;
   categories: readonly AutoRoutingCategory[];
-  /** Why Auto can't route to the model; undefined when it can (or tiers aren't loaded yet). */
+  /** Why Auto can't route to the model; undefined when it can. */
   unsupportedReason?: string;
   /** Set when the platform no longer lists the model: Auto controls lock but the row can still be removed. */
   unavailableReason?: string;
@@ -139,12 +139,10 @@ export function PlainModelRow({ row, trash }: { row: ConfiguredModelRow; trash: 
 export function AutoModelRow({
   row,
   auto,
-  modelsLoading,
   trash,
 }: {
   row: ConfiguredModelRow;
   auto: AutoColumnState;
-  modelsLoading: boolean;
   trash: ReactNode;
 }) {
   const inAuto = auto.selected.has(row.fullName);
@@ -152,7 +150,7 @@ export function AutoModelRow({
   const unsupported = !inAuto && row.unsupportedReason !== undefined;
   const atLimitBlocked = !inAuto && auto.atLimit;
   // An unavailable model can't be routed to, so it leaves Auto only by being removed.
-  const disabled = auto.saving || modelsLoading || unsupported || atLimitBlocked || unavailable;
+  const disabled = auto.saving || unsupported || atLimitBlocked || unavailable;
   const hint = atLimitBlocked && !unsupported && !unavailable ? LIMIT_TOOLTIP : undefined;
 
   const toggle = (
