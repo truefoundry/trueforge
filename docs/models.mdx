@@ -45,18 +45,6 @@ Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any oth
   <img src="/images/add-custom-model-provider.png" alt="The Add custom provider dialog filled for a Groq endpoint: name, base URL, an optional API key, a model with its ID and name, and Advanced context length and max output tokens" />
 </Frame>
 
-## Choosing models in TrueFoundry mode
-
-In TrueFoundry mode, **Settings → Models** does not take provider API keys — gateway accounts stay platform-managed. By default, every gateway model is available to agents. A tenant admin can choose a subset of those gateway models for their tenant instead:
-
-1. Click **Add Models** under **Settings → Models**, select the gateway models this tenant may use, and save. Selected models appear under **Configured**, grouped by gateway account.
-2. Remove a model from the list at any time. Removing the last selected model makes every TrueFoundry gateway model available again.
-3. If a selected model is no longer offered on the gateway, it is flagged as unavailable in the list (with its **Use in Auto** toggle disabled) so you can remove it.
-
-What happens when the selection changes:
-
-- **Auto routing:** Removing a model or saving a subset that excludes models automatically drops those models (and any unavailable models) from Auto's candidate list while leaving the Auto switch on. If that leaves a tier uncovered, Auto stops routing until you add models that cover every tier.
-
 ## Auto model routing
 
 **Auto** picks a model for each task instead of running everything on one fixed model. Simple questions go to a small, cheap model; investigations and hard problems go to a stronger one. Agents and [subagents](/key-features/subagents) can both use it.
