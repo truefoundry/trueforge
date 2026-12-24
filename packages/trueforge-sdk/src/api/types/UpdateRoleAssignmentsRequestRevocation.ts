@@ -3,6 +3,6 @@
 export interface UpdateRoleAssignmentsRequestRevocation {
     /** ID of the resource. */
     resourceId: string;
-    /** ID of the subject; your tenant ID for a `tenant` subject. */
+    /** ID of the subject; `*` with subject type `user` is everyone in your tenant. */
     subjectId: string;
 }

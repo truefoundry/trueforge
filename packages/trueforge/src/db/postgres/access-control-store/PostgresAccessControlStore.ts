@@ -9,11 +9,7 @@ import { newId } from '../../../utils/id';
 import {
   ACCESS_CONTROL_SUBJECT_TYPES,
   distinctRoleGrantResourceIds,
-  fromStoredGrantSubject,
-  fromStoredRoleGrantSubject,
   SESSION_RESOURCE_TYPE,
-  toStoredGrantSubjects,
-  toStoredSubjectId,
   type AccessGrantRecord,
   type CreateAccessGrantsInput,
   type CreateRoleGrantsInput,
@@ -32,7 +28,8 @@ import type { AccessControlTable, Database } from '../types';
 function toRoleGrantRecord(row: Selectable<AccessControlTable>): RoleGrantRecord {
   return {
     resource_id: row.resource_id,
-    ...fromStoredRoleGrantSubject(row),
+    subject_type: row.subject_type,
+    subject_id: row.subject_id,
     role: row.role,
     created_at: row.created_at.toISOString(),
   };
@@ -43,7 +40,7 @@ export async function listGrantedResourceIds(
   db: Kysely<Database>,
   input: ListGrantedResourceIdsInput,
 ): Promise<string[]> {
-  const subjects = toStoredGrantSubjects(input);
+  const { subjects } = input;
   const roles = rolesGranting({ resource_type: input.resource_type, action: input.action });
   if (subjects.length === 0 || roles.length === 0) {
     return [];
@@ -93,7 +90,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
 
   async #listSubjectRoleGrants(input: ListSubjectRoleGrantsInput, db: Kysely<Database>): Promise<RoleGrantRecord[]> {
     const resource_ids = distinctRoleGrantResourceIds(input.resource_ids);
-    const subjects = toStoredGrantSubjects(input);
+    const { subjects } = input;
     if (resource_ids.length === 0 || subjects.length === 0) {
       return [];
     }
@@ -134,18 +131,16 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
   }
 
   async createRoleGrants(input: CreateRoleGrantsInput, transaction?: Transaction<Database>): Promise<void> {
-    const rows = input.grants.flatMap(grant =>
-      toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: [grant.subject] }).map(subject => ({
-        id: newId(),
-        tenant_id: input.tenant_id,
-        resource_type: grant.resource_type,
-        resource_id: grant.resource_id,
-        subject_type: subject.subject_type,
-        subject_id: subject.subject_id,
-        role: RoleSchema.parse(grant.role),
-        created_at: now(),
-      })),
-    );
+    const rows = input.grants.map(grant => ({
+      id: newId(),
+      tenant_id: input.tenant_id,
+      resource_type: grant.resource_type,
+      resource_id: grant.resource_id,
+      subject_type: grant.subject.subject_type,
+      subject_id: grant.subject.subject_id,
+      role: RoleSchema.parse(grant.role),
+      created_at: now(),
+    }));
     if (rows.length === 0) {
       return;
     }
@@ -159,10 +154,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
   }
 
   async deleteRoleGrants(input: DeleteRoleGrantsInput, transaction?: Transaction<Database>): Promise<void> {
-    const revocations = input.revocations.flatMap(revocation => {
-      const subject_id = toStoredSubjectId({ tenant_id: input.tenant_id, subject_id: revocation.subject_id });
-      return subject_id === undefined ? [] : [{ ...revocation, subject_id }];
-    });
+    const { revocations } = input;
     if (revocations.length === 0) {
       return;
     }
@@ -182,7 +174,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
   }
 
   async createAccessGrants(input: CreateAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {
-    const subjects = toStoredGrantSubjects(input);
+    const { subjects } = input;
     if (subjects.length === 0) {
       return;
     }
@@ -211,10 +203,7 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
     input: ListAccessGrantsInput,
     transaction?: Transaction<Database>,
   ): Promise<AccessGrantRecord[]> {
-    const subjects =
-      input.subjects === undefined
-        ? undefined
-        : toStoredGrantSubjects({ tenant_id: input.tenant_id, subjects: input.subjects });
+    const { subjects } = input;
     if (input.session_ids.length === 0 || subjects?.length === 0) {
       return [];
     }
@@ -235,19 +224,17 @@ export class PostgresAccessControlStore implements IAccessControlStore<Transacti
       );
     }
     const rows = await query.orderBy('resource_id').orderBy('created_at').orderBy('subject_id').execute();
-    return rows.flatMap(row => {
-      const subject = fromStoredGrantSubject(row);
-      if (subject === undefined) {
-        return [];
-      }
-      return [
-        { tenant_id: row.tenant_id, session_id: row.resource_id, ...subject, created_at: row.created_at.toISOString() },
-      ];
-    });
+    return rows.map(row => ({
+      tenant_id: row.tenant_id,
+      session_id: row.resource_id,
+      subject_type: row.subject_type,
+      subject_id: row.subject_id,
+      created_at: row.created_at.toISOString(),
+    }));
   }
 
   async deleteAccessGrants(input: DeleteAccessGrantsInput, transaction?: Transaction<Database>): Promise<void> {
-    const subjects = toStoredGrantSubjects(input);
+    const { subjects } = input;
     if (subjects.length === 0) {
       return;
     }

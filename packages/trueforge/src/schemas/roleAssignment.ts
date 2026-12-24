@@ -13,12 +13,12 @@ const ROLE_ASSIGNMENT_RESOURCE_TYPES = ['artifact'] as const satisfies readonly 
 export const RoleAssignmentSubjectSchema = SubjectSchema.omit({ subject_display_name: true })
   .extend({
     subject_type: z
-      .enum([...ACCESS_CONTROL_SUBJECT_TYPES, 'tenant'])
-      .describe('Kind of subject. A `tenant` subject is everyone in the tenant.')
+      .enum(ACCESS_CONTROL_SUBJECT_TYPES)
+      .describe('Kind of subject.')
       .openapi('RoleAssignmentSubjectType'),
     subject_id: SubjectSchema.shape.subject_id
       .max(255)
-      .describe('ID of the subject; your tenant ID for a `tenant` subject.'),
+      .describe('ID of the subject; `*` with subject type `user` is everyone in your tenant.'),
   })
   .openapi('RoleAssignmentSubject');
 

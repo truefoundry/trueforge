@@ -6,7 +6,7 @@ const grantsByArtifact = new Map<string, ArtifactAccessGrant[]>();
 function toGrant(subject: ArtifactAccessSubject): ArtifactAccessGrant {
   return {
     ...subject,
-    displayName: subject.subjectType === 'tenant' ? null : subject.subjectId,
+    displayName: subject.subjectId,
     email: null,
     createdAt: new Date().toISOString(),
   };

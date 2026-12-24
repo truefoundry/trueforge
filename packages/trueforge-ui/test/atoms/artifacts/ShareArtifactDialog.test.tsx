@@ -208,8 +208,8 @@ describe('ShareArtifactDialog', () => {
     renderDialog({
       grants: [
         {
-          subjectType: 'tenant',
-          subjectId: 'acme',
+          subjectType: 'user',
+          subjectId: '*',
           role: 'artifact-viewer',
           displayName: null,
           email: null,

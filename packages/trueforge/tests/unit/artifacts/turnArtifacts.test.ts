@@ -128,7 +128,7 @@ const LIST_CALLER = {
   tenant_id: 't1',
   created_by_subject_id: 'u1',
   granted_to_subjects: [
-    { subject_type: 'tenant', subject_id: 't1' },
+    { subject_type: 'user', subject_id: '*' },
     { subject_type: 'user', subject_id: 'u1' },
     { subject_type: 'team', subject_id: 'eng' },
   ],

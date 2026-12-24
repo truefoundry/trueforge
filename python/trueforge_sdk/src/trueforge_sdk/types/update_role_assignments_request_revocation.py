@@ -15,7 +15,7 @@ class UpdateRoleAssignmentsRequestRevocation(UncheckedBaseModel):
 
     subject_id: str = pydantic.Field()
     """
-    ID of the subject; your tenant ID for a `tenant` subject.
+    ID of the subject; `*` with subject type `user` is everyone in your tenant.
     """
 
     if IS_PYDANTIC_V2:

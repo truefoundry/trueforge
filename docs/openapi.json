@@ -5351,7 +5351,7 @@
         "additionalProperties": false,
         "properties": {
           "subject_id": {
-            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "description": "ID of the subject; `*` with subject type `user` is everyone in your tenant.",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
@@ -5367,12 +5367,11 @@
         "type": "object"
       },
       "RoleAssignmentSubjectType": {
-        "description": "Kind of subject. A `tenant` subject is everyone in the tenant.",
+        "description": "Kind of subject.",
         "enum": [
           "user",
           "team",
-          "virtual_account",
-          "tenant"
+          "virtual_account"
         ],
         "type": "string"
       },
@@ -8457,7 +8456,7 @@
             "type": "string"
           },
           "subject_id": {
-            "description": "ID of the subject; your tenant ID for a `tenant` subject.",
+            "description": "ID of the subject; `*` with subject type `user` is everyone in your tenant.",
             "maxLength": 255,
             "minLength": 1,
             "type": "string"
@@ -11744,16 +11743,6 @@
               }
             },
             "description": "Unauthenticated."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Caller cannot read the resource."
           },
           "404": {
             "content": {

@@ -1,4 +1,9 @@
-import type { ArtifactAccessGrant, ArtifactAccessSubject, Subject } from '../server/types.js';
+import {
+  TENANT_ACCESS_SUBJECT_ID,
+  type ArtifactAccessGrant,
+  type ArtifactAccessSubject,
+  type Subject,
+} from '../server/types.js';
 
 export type ArtifactShareOwner = {
   id: string;
@@ -7,6 +12,10 @@ export type ArtifactShareOwner = {
 
 export function isUserGrantFor(subjectId: string) {
   return (grant: ArtifactAccessGrant) => grant.subjectType === 'user' && grant.subjectId === subjectId;
+}
+
+export function isTenantGrant(grant: ArtifactAccessGrant) {
+  return isUserGrantFor(TENANT_ACCESS_SUBJECT_ID)(grant);
 }
 
 export function ownerFromSubject(subject: Subject | undefined): ArtifactShareOwner | undefined {

@@ -175,7 +175,7 @@ export function runArtifactStoreContractSuite(input: {
     const toOtherUser = await others('to other user');
     const ungranted = await others('ungranted');
     const team: RoleGrantSubject = { subject_type: 'team', subject_id: 'eng' };
-    const tenant: RoleGrantSubject = { subject_type: 'tenant', subject_id: TENANT };
+    const tenant: RoleGrantSubject = { subject_type: 'user', subject_id: '*' };
     const grant = async (grant: {
       resource_id: string;
       subject: RoleGrantSubject;
