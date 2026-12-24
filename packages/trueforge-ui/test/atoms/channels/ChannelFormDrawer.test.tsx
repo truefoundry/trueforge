@@ -135,7 +135,7 @@ describe('ChannelFormDrawer', () => {
 
     fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Listen to threads the agent starts' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent(
-      'When the agent posts a new message on its own, replies to it reach the agent.',
+      'After the agent posts in Slack, users can reply in the thread, and the agent can read the thread and keep answering with context.',
     );
   });
 
@@ -167,7 +167,17 @@ describe('ChannelFormDrawer', () => {
     fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
     fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
     fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
+    expect(
+      screen.queryByText(
+        'Replies in those threads can reach the agent without an @mention, including replies from anyone who can see the Slack channel. Each reply continues the session that started the thread, so that session’s history is available to the agent and all users in the channel. Turning this off later does not detach threads that were already started.',
+      ),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Listen to threads the agent starts' }));
+    expect(
+      screen.getByText(
+        'Replies in those threads can reach the agent without an @mention, including replies from anyone who can see the Slack channel. Each reply continues the session that started the thread, so that session’s history is available to the agent and all users in the channel. Turning this off later does not detach threads that were already started.',
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {

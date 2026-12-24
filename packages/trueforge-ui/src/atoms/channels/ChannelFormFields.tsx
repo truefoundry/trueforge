@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { auiInputClass } from '../lib/inputClasses.js';
+import { Alert } from '../primitives/Alert.js';
 import { Button } from '../primitives/Button.js';
 import { Switch } from '../primitives/Switch.js';
 import { Tooltip } from '../primitives/Tooltip.js';
@@ -38,7 +39,10 @@ const SIGNING_SECRET_HINT = 'Find this in the Slack app under Basic Information 
 const BOT_TOKEN_HINT =
   'Find this in the Slack app under OAuth & Permissions. The Bot User OAuth Token starts with xoxb-.';
 const KEEP_REPLYING_HINT = 'After the bot is mentioned in a thread, keep replying there without another mention.';
-const SELF_SUBSCRIBE_HINT = 'When the agent posts a new message on its own, replies to it reach the agent.';
+const SELF_SUBSCRIBE_HINT =
+  'After the agent posts in Slack, users can reply in the thread, and the agent can read the thread and keep answering with context.';
+const SELF_SUBSCRIBE_WARNING =
+  'Replies in those threads can reach the agent without an @mention, including replies from anyone who can see the Slack channel. Each reply continues the session that started the thread, so that session’s history is available to the agent and all users in the channel. Turning this off later does not detach threads that were already started.';
 
 function secretPlaceholder({ mode, createLabel }: { mode: 'create' | 'edit'; createLabel: string }): string {
   return mode === 'edit' ? KEEP_SECRET_PLACEHOLDER : createLabel;
@@ -277,19 +281,22 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentNam
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-secondary-bg/40 p-3">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <label className="text-sm font-medium text-text-primary" htmlFor={selfSubscribeField}>
-            Listen to threads the agent starts
-          </label>
-          <FieldInfoHint label="Listen to threads the agent starts" description={SELF_SUBSCRIBE_HINT} />
+      <div className="flex flex-col gap-2 rounded-md border border-border bg-secondary-bg/40 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <label className="text-sm font-medium text-text-primary" htmlFor={selfSubscribeField}>
+              Listen to threads the agent starts
+            </label>
+            <FieldInfoHint label="Listen to threads the agent starts" description={SELF_SUBSCRIBE_HINT} />
+          </div>
+          <Switch
+            id={selfSubscribeField}
+            checked={values.selfSubscribe}
+            onCheckedChange={checked => set('selfSubscribe', checked)}
+            aria-label="Listen to threads the agent starts"
+          />
         </div>
-        <Switch
-          id={selfSubscribeField}
-          checked={values.selfSubscribe}
-          onCheckedChange={checked => set('selfSubscribe', checked)}
-          aria-label="Listen to threads the agent starts"
-        />
+        {values.selfSubscribe ? <Alert>{SELF_SUBSCRIBE_WARNING}</Alert> : null}
       </div>
     </div>
   );
