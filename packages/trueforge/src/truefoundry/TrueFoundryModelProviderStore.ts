@@ -32,7 +32,13 @@ import {
   resolveDefaultGatewayUrl,
   type TrueFoundryEnabledModel,
 } from './mapEnabledModels';
-import { TrueFoundryServiceFoundryServerClient } from './TrueFoundryServiceFoundryServerClient';
+import {
+  TrueFoundryServiceFoundryServerClient,
+  type ProviderIntegrationFilter,
+} from './TrueFoundryServiceFoundryServerClient';
+
+/** Account names travel in the query string, so a larger selection reads the full list instead. */
+const MAX_ACCOUNTS_IN_FILTER = 50;
 
 /** One read of the caller's gateway: provider records, and the parsed models they're built from. */
 export interface GatewaySnapshot {
@@ -73,7 +79,13 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     if (persisted.length === 0) {
       return [];
     }
-    return this.describeSelection({ rows: persisted, gateway: await this.loadGateway(input) });
+    const gateway = await this.#records({
+      tenant_id: input.tenant_id,
+      ...(persisted.length <= MAX_ACCOUNTS_IN_FILTER
+        ? { filter: { provider_account_names: persisted.map(row => row.name) } }
+        : {}),
+    });
+    return this.describeSelection({ rows: persisted, gateway });
   }
 
   /** Everything the caller can reach in the gateway. Slow: it calls ServiceFoundry, so never inside a transaction. */
@@ -232,10 +244,7 @@ export class TrueFoundryModelProviderStore<TTransaction = never> implements IMod
     };
   }
 
-  async #records(input: {
-    tenant_id: string;
-    filter?: { provider_account_name: string; name: string };
-  }): Promise<GatewaySnapshot> {
+  async #records(input: { tenant_id: string; filter?: ProviderIntegrationFilter }): Promise<GatewaySnapshot> {
     const [serviceFoundryAccessToken, gatewayAuthorization] = await Promise.all([
       this.#resolveServiceFoundryAuthorization(),
       this.#resolveGatewayAuthorization(),

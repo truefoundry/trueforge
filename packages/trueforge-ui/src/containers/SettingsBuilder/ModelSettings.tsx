@@ -1,7 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
@@ -10,7 +9,7 @@ import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
 import AutoTurnOnBar from '@/containers/SettingsBuilder/AutoTurnOnBar.js';
-import { fullModelName, toProviderModelRow } from '@/containers/SettingsBuilder/configuredModelGroups.js';
+import { availableModelsByFullName, toProviderModelRow } from '@/containers/SettingsBuilder/configuredModelGroups.js';
 import ConfiguredModelProviders, {
   type ConfiguredProviderGroup,
 } from '@/containers/SettingsBuilder/ConfiguredModelProviders.js';
@@ -43,7 +42,6 @@ import { isSettingsSectionEnabled } from '@/server/serverChrome.js';
 import {
   useCatalogServer,
   useOptionalRefreshServerCapabilities,
-  useOptionalServer,
   useServerCapabilities,
   useServerCapabilitiesSettled,
 } from '@/server/ServerContext.js';
@@ -81,7 +79,6 @@ const NO_CATALOG: ModelProviderCatalogEntry[] = [];
 
 const ModelSettings = () => {
   const { modelCatalog } = useCatalogServer();
-  const server = useOptionalServer();
   const capabilities = useServerCapabilities();
   const capabilitiesSettled = useServerCapabilitiesSettled();
   const refreshCapabilities = useOptionalRefreshServerCapabilities();
@@ -98,30 +95,28 @@ const ModelSettings = () => {
     capabilities != null &&
     capabilities.autoModelRouting.status !== 'not_supported' &&
     isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
-  const autoActive = showAutoMode && auto.switchedOn;
 
-  // Only Auto tiers need the resolved listing; until the Auto switch is on, rows show the limits saved on each provider.
-  const modelsQuery = useQuery(
-    {
-      queryKey: queryKeys.catalog.models(),
-      queryFn: () => (server == null ? Promise.reject(new Error('Server is not configured.')) : server.getModels()),
-      enabled: server != null && canManageProviders && autoActive,
-    },
-    queryClient,
-  );
-  const modelsLoading = autoActive && modelsQuery.isPending;
-  const models = useMemo(() => (autoActive ? (modelsQuery.data ?? []) : []), [autoActive, modelsQuery.data]);
-  const modelsByFullName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
-
-  // TrueFoundry mode is the only deployment whose picker catalog lists gateway accounts.
+  // Only TrueFoundry mode has gateway accounts, in its picker catalog and in its saved providers.
   const catalogQuery = useModelProviderCatalogQuery({ enabled: canManageProviders });
   const providersQuery = useModelProvidersQuery({ enabled: canManageProviders });
   const configured = providersQuery.data ?? NO_PROVIDERS;
+  const modelsByFullName = useMemo(() => availableModelsByFullName(configured), [configured]);
   const catalog = catalogQuery.data ?? NO_CATALOG;
   const loading = canManageProviders && providersQuery.isPending;
   // Without a loaded list every catalog provider would look unconfigured; a failed refetch keeps the last good list.
   const providersReady = providersQuery.data !== undefined;
-  const trueFoundryMode = catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true;
+  // Gateway catalogs list only accounts, so an empty refetch still means TrueFoundry mode. Standalone catalogs always
+  // list the built-in providers, so mode cannot flip from the contents of a later fetch.
+  const trueFoundryRef = useRef(false);
+  if (catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true) {
+    trueFoundryRef.current = true;
+  } else if (catalogQuery.data?.some(entry => entry.type !== 'truefoundry') === true) {
+    trueFoundryRef.current = false;
+  } else if (configured.some(provider => provider.type === 'truefoundry')) {
+    // The gateway catalog can take seconds longer than the saved models, so they open the tenant page without it.
+    trueFoundryRef.current = true;
+  }
+  const trueFoundryMode = trueFoundryRef.current;
 
   // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
   const { columns: autoColumns, turnOn } = useAutoSelection({ auto, modelsByFullName, active: showAutoMode });
@@ -208,13 +203,10 @@ const ModelSettings = () => {
     setError(null);
     try {
       await fn();
-      // With Auto off nothing here reads the model listing, so it is only marked stale for pickers to refetch on mount.
+      // Nothing here reads the model listing, so it is only marked stale for pickers to refetch on mount.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.catalog.models(),
-          refetchType: autoActive ? 'active' : 'none',
-        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models(), refetchType: 'none' }),
       ]);
       refreshCapabilities?.();
       closeKeyEditor();
@@ -375,7 +367,10 @@ const ModelSettings = () => {
     editingCatalogType != null ? (catalog.find(item => item.type === editingCatalogType) ?? null) : null;
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
-  if (canManageProviders && catalogQuery.isPending) {
+  // An empty or failed catalog does not tell the mode, so wait for the saved providers too. Otherwise the standalone
+  // editor or the catalog error would show until they arrive and switch the page.
+  const modeUndecided = !trueFoundryMode && catalog.length === 0;
+  if (canManageProviders && modeUndecided && (catalogQuery.isPending || providersQuery.isPending)) {
     return (
       <>
         <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
@@ -383,7 +378,8 @@ const ModelSettings = () => {
       </>
     );
   }
-  if (canManageProviders && catalogQuery.isError) {
+  // Only a failed first load blocks the page; a failed refetch keeps the last good catalog.
+  if (canManageProviders && catalogQuery.isLoadingError && !trueFoundryMode) {
     return (
       <>
         <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>
@@ -429,8 +425,6 @@ const ModelSettings = () => {
         toProviderModelRow({
           provider,
           model,
-          selection: modelsByFullName.get(fullModelName({ provider, model })),
-          modelsLoading,
           removable: provider.models.length > 1 || canDeleteProvider,
         }),
       ),
@@ -500,7 +494,6 @@ const ModelSettings = () => {
 
                   <ConfiguredModelProviders
                     groups={configuredGroups}
-                    modelsLoading={modelsLoading}
                     busy={busy}
                     guardAutoRemoval
                     onRemoveModel={handleRemoveModel}

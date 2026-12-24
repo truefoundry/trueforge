@@ -100,6 +100,12 @@ export interface SandboxDeleteSecretParams {
   secretId: string;
 }
 
+/** Optional hooks for {@link SandboxProvider.createSandbox}. */
+export interface CreateSandboxOptions {
+  /** Invoked with the raw backend id as soon as it exists, before create finishes setup. */
+  onAllocated?: (sandboxId: string) => void;
+}
+
 /**
  * Sandbox backend. `TEnvironment` is provider-specific create/build input
  * (`DaytonaSandboxEnvironment` for Daytona; `undefined` when the provider has none).
@@ -121,8 +127,17 @@ export interface SandboxProvider<TEnvironment = undefined> {
    * Optional credential/access probe. Providers that need none may omit or resolve immediately.
    */
   validateAccess?(): Promise<void>;
-  /** Fresh sandbox; optional environment pins snapshot + create params. */
-  createSandbox(environment?: TEnvironment): Promise<{ sandboxId: string }>;
+  /**
+   * Fresh sandbox; optional environment pins snapshot + create params.
+   * `onAllocated` runs once the backend id exists, before create finishes setup, so a concurrent
+   * stop can reach the sandbox while init (for example local venv) is still running.
+   */
+  createSandbox(environment?: TEnvironment, options?: CreateSandboxOptions): Promise<{ sandboxId: string }>;
+  /**
+   * Kill everything running in the sandbox, keeping its filesystem so a later turn can reattach.
+   * Omit when the backend cannot stop a sandbox; callers treat absence as "nothing to stop".
+   */
+  stop?(sandboxId: string): Promise<void>;
   /** Env snapshot/image build. Only providers that have environments implement these. */
   build?(environment: TEnvironment): Promise<SandboxBuild>;
   getBuildStatus?(environment: TEnvironment): Promise<SandboxBuild>;
