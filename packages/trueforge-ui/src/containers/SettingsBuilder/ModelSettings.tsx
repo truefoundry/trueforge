@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
@@ -105,7 +105,15 @@ const ModelSettings = () => {
   const loading = canManageProviders && providersQuery.isPending;
   // Without a loaded list every catalog provider would look unconfigured; a failed refetch keeps the last good list.
   const providersReady = providersQuery.data !== undefined;
-  const trueFoundryMode = catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true;
+  // Gateway catalogs list only accounts, so an empty refetch still means TrueFoundry mode. Standalone catalogs always
+  // list the built-in providers, so mode cannot flip from the contents of a later fetch.
+  const trueFoundryRef = useRef(false);
+  if (catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true) {
+    trueFoundryRef.current = true;
+  } else if (catalogQuery.data?.some(entry => entry.type !== 'truefoundry') === true) {
+    trueFoundryRef.current = false;
+  }
+  const trueFoundryMode = trueFoundryRef.current;
 
   // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
   const { columns: autoColumns, turnOn } = useAutoSelection({ auto, modelsByFullName, active: showAutoMode });
