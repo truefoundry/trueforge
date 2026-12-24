@@ -33,7 +33,7 @@ export type TrueFoundrySandboxSettings = z.infer<typeof TrueFoundrySandboxSettin
  */
 export type TrueFoundrySandboxProviderConfig =
   | { type: 'daytona'; apiKey: string; settings: DaytonaSandboxSettings }
-  | { type: 'truefoundry'; serverUrl: string; natsBridgeUrl: string };
+  | { type: 'truefoundry'; serverUrl: string; natsBridgeUrl: string; apiKey: string };
 
 function parseSettingsJson(raw: string): unknown {
   try {
@@ -77,11 +77,15 @@ export function resolveTrueFoundrySandboxProviderConfig(
             'TRUEFOUNDRY_SANDBOX_SERVER_URL is required when TRUEFOUNDRY_SANDBOX_PROVIDER is truefoundry',
           );
         }
+        if (config.TRUEFOUNDRY_SANDBOX_API_KEY === undefined) {
+          throw new Error('TRUEFOUNDRY_SANDBOX_API_KEY is required when TRUEFOUNDRY_SANDBOX_PROVIDER is truefoundry');
+        }
         const settings = TrueFoundrySandboxSettingsSchema.parse(settingsJson);
         return {
           type: 'truefoundry',
           serverUrl: config.TRUEFOUNDRY_SANDBOX_SERVER_URL,
           natsBridgeUrl: settings.nats_bridge_url,
+          apiKey: config.TRUEFOUNDRY_SANDBOX_API_KEY,
         };
       }
     }

@@ -3,7 +3,7 @@ import { context } from '@opentelemetry/api';
 import { suppressTracing } from '@opentelemetry/core';
 import { randomUUID } from 'node:crypto';
 import type { Logger } from 'winston';
-import { WebSocket } from 'ws';
+import { WebSocket as WsWebSocket } from 'ws';
 import { extractErrorLogFields } from '../../../util/errorLogFields';
 import { withTimeout } from '../../../util/promiseUtils';
 import { DEFAULT_SANDBOX_NATS_WS_PORT } from '../../constants';
@@ -12,9 +12,13 @@ import type { CodeModeDispatcher } from '../CodeModeDispatcher';
 import type { CodeModeClientInstall, CodeModeTransport } from '../CodeModeTransport';
 import { CodeModeRequestSchema, type CodeModeReply, type CodeModeRequest } from '../types';
 
+// Capture Node's WebSocket before installing `ws` globally. The host `/nats` upgrade
+// needs Authorization headers, which Node's constructor accepts.
+const NodeWebSocket = globalThis.WebSocket;
+
 // `wsconnect` from @nats-io/nats-core relies on a global WebSocket constructor; in Node we
 // provide it from `ws`. Same pattern as `src/services/NatsService.ts`.
-Object.assign(global, { WebSocket });
+Object.assign(global, { WebSocket: WsWebSocket });
 
 const NATS_CONNECT_TIMEOUT_MS = 3_000;
 const NATS_CONNECT_RETRIES = 15;
@@ -31,6 +35,7 @@ const SANDBOX_NATS_MCP_LEAF = 'mcp';
 export class CodeModeNatsTransport implements CodeModeTransport {
   private readonly resolveHostUrl: (sandboxId: string) => Promise<string>;
   private readonly sandboxClientNatsUrl: string;
+  private readonly headers: Record<string, string> | undefined;
   private readonly logger: Logger;
 
   private sessionPromise: Promise<{ env: Record<string, string> }> | undefined;
@@ -43,12 +48,15 @@ export class CodeModeNatsTransport implements CodeModeTransport {
   constructor(params: {
     resolveHostUrl: (sandboxId: string) => Promise<string>;
     sandboxClientNatsUrl?: string;
+    /** Upgrade headers for the host websocket, e.g. the TFY sandbox API token. */
+    headers?: Record<string, string> | undefined;
     logger: Logger;
     /** Provider-owned MCP client layout (absolute or cwd-relative). */
     mcpClientInstall: { remotePath: string; pathBinSymlink?: string | undefined };
   }) {
     this.resolveHostUrl = params.resolveHostUrl;
     this.sandboxClientNatsUrl = params.sandboxClientNatsUrl ?? `ws://localhost:${String(DEFAULT_SANDBOX_NATS_WS_PORT)}`;
+    this.headers = params.headers;
     this.logger = params.logger.child({ module: 'CodeModeNatsTransport' });
     this.mcpClientRemotePath = params.mcpClientInstall.remotePath;
     this.mcpClientPathBinSymlink = params.mcpClientInstall.pathBinSymlink;
@@ -113,9 +121,7 @@ export class CodeModeNatsTransport implements CodeModeTransport {
     let nc: NatsConnection | undefined;
     for (let attempt = 1; attempt <= NATS_CONNECT_RETRIES; attempt++) {
       try {
-        nc = await context.with(suppressTracing(context.active()), () =>
-          wsconnect({ servers: [url], timeout: NATS_CONNECT_TIMEOUT_MS }),
-        );
+        nc = await context.with(suppressTracing(context.active()), () => this.connectNats(url));
         this.logger.info(`Connected to sandbox NATS (attempt ${String(attempt)})`, { subjectPrefix });
         break;
       } catch (e) {
@@ -151,6 +157,23 @@ export class CodeModeNatsTransport implements CodeModeTransport {
         TFY_CM_REQUEST_TIMEOUT_SECONDS: String(params.requestTimeoutSeconds),
       },
     };
+  }
+
+  private connectNats(url: string): Promise<NatsConnection> {
+    const headers = this.headers;
+    if (headers === undefined) {
+      return wsconnect({ servers: [url], timeout: NATS_CONNECT_TIMEOUT_MS });
+    }
+    // `wsconnect` has no header option; Node's WebSocket accepts them on the constructor.
+    return wsconnect({
+      servers: [url],
+      timeout: NATS_CONNECT_TIMEOUT_MS,
+      wsFactory: (u: string) =>
+        Promise.resolve({
+          socket: new NodeWebSocket(u, { headers }),
+          encrypted: u.startsWith('wss://'),
+        }),
+    });
   }
 
   private subscribe(nc: NatsConnection, subjectPrefix: string): void {

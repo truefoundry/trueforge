@@ -33,12 +33,14 @@ describe('StoredSandboxProviderManifestSchema', () => {
         type: 'truefoundry',
         server_url: 'http://sandbox-server',
         nats_bridge_url: 'ws://nats-bridge',
+        api_key: 'sandbox-token',
         exec_timeout_ms: 60_000,
       }),
     ).toEqual({
       type: 'truefoundry',
       server_url: 'http://sandbox-server',
       nats_bridge_url: 'ws://nats-bridge',
+      api_key: 'sandbox-token',
       exec_timeout_ms: 60_000,
     });
   });
@@ -52,6 +54,7 @@ describe('UpdateSandboxProviderRequestSchema', () => {
           type: 'truefoundry',
           server_url: 'http://sandbox-server',
           nats_bridge_url: 'ws://nats-bridge',
+          api_key: 'sandbox-token',
           exec_timeout_ms: 60_000,
         },
       }),

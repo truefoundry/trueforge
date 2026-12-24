@@ -7,6 +7,7 @@ describe('TFYSandboxProvider layout', () => {
     const provider = new TFYSandboxProvider({
       serverUrl: 'http://sandbox.example',
       natsBridgeUrl: 'ws://nats.example',
+      apiKey: 'sandbox-token',
       tenantName: 'acme',
       fileMaxBytesForDownload: 1024,
       logger: makeSilentLogger(),

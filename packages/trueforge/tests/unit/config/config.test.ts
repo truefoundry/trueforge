@@ -66,13 +66,14 @@ describe('resolveTrueFoundrySandboxProviderConfig', () => {
     });
   });
 
-  it('returns truefoundry with server URL and nats_bridge_url from settings', () => {
+  it('returns truefoundry with server URL, nats_bridge_url, and API key from settings', () => {
     expect(
       resolveTrueFoundrySandboxProviderConfig(
         distributed({
           TRUEFOUNDRY_SANDBOX_ENABLED: true,
           TRUEFOUNDRY_SANDBOX_PROVIDER: 'truefoundry',
           TRUEFOUNDRY_SANDBOX_SERVER_URL: 'http://sandbox-server',
+          TRUEFOUNDRY_SANDBOX_API_KEY: 'sandbox-token',
           TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ nats_bridge_url: 'ws://nats-bridge' }),
         }),
       ),
@@ -80,6 +81,7 @@ describe('resolveTrueFoundrySandboxProviderConfig', () => {
       type: 'truefoundry',
       serverUrl: 'http://sandbox-server',
       natsBridgeUrl: 'ws://nats-bridge',
+      apiKey: 'sandbox-token',
     });
   });
 
@@ -101,10 +103,24 @@ describe('resolveTrueFoundrySandboxProviderConfig', () => {
         distributed({
           TRUEFOUNDRY_SANDBOX_ENABLED: true,
           TRUEFOUNDRY_SANDBOX_PROVIDER: 'truefoundry',
+          TRUEFOUNDRY_SANDBOX_API_KEY: 'sandbox-token',
           TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ nats_bridge_url: 'ws://nats-bridge' }),
         }),
       ),
     ).toThrow(/TRUEFOUNDRY_SANDBOX_SERVER_URL/);
+  });
+
+  it('throws when truefoundry is enabled without API key', () => {
+    expect(() =>
+      resolveTrueFoundrySandboxProviderConfig(
+        distributed({
+          TRUEFOUNDRY_SANDBOX_ENABLED: true,
+          TRUEFOUNDRY_SANDBOX_PROVIDER: 'truefoundry',
+          TRUEFOUNDRY_SANDBOX_SERVER_URL: 'http://sandbox-server',
+          TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ nats_bridge_url: 'ws://nats-bridge' }),
+        }),
+      ),
+    ).toThrow(/TRUEFOUNDRY_SANDBOX_API_KEY/);
   });
 
   it('throws when settings JSON is invalid', () => {
@@ -129,6 +145,7 @@ describe('hasTrueFoundrySandboxProviderConfig', () => {
           TRUEFOUNDRY_SANDBOX_ENABLED: true,
           TRUEFOUNDRY_SANDBOX_PROVIDER: 'truefoundry',
           TRUEFOUNDRY_SANDBOX_SERVER_URL: 'http://sandbox-server',
+          TRUEFOUNDRY_SANDBOX_API_KEY: 'sandbox-token',
           TRUEFOUNDRY_SANDBOX_SETTINGS: JSON.stringify({ nats_bridge_url: 'ws://nats-bridge' }),
         }),
       ),

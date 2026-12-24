@@ -48,6 +48,7 @@ function synthesizeTrueFoundryRecord({
       type: 'truefoundry',
       server_url: providerConfig.serverUrl,
       nats_bridge_url: providerConfig.natsBridgeUrl,
+      api_key: providerConfig.apiKey,
       exec_timeout_ms: SANDBOX_DEFAULT_SETTINGS.timeoutMs,
     },
     created_at: now,

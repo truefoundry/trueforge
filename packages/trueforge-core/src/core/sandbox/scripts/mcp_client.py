@@ -25,12 +25,20 @@ _NATS_RETRY_BACKOFF_MS = 250
 
 _nats_url = os.environ.get("TFY_NATS_URL")
 _nats_subject_prefix = os.environ.get("TFY_NATS_SUBJECT_PREFIX")
+_nats_jwt = os.environ.get("TFY_NATS_JWT")
+_nats_inbox_prefix = os.environ.get("TFY_NATS_INBOX_PREFIX")
 _NATS_SUBJECT = f"{_nats_subject_prefix}.mcp" if _nats_url and _nats_subject_prefix else None
 if bool(_nats_url) != bool(_nats_subject_prefix):
     raise RuntimeError(
         "TFY_NATS_URL and TFY_NATS_SUBJECT_PREFIX must be set together; "
         f"got TFY_NATS_URL={'set' if _nats_url else 'unset'}, "
         f"TFY_NATS_SUBJECT_PREFIX={'set' if _nats_subject_prefix else 'unset'}"
+    ) from None
+if bool(_nats_jwt) != bool(_nats_inbox_prefix):
+    raise RuntimeError(
+        "TFY_NATS_JWT and TFY_NATS_INBOX_PREFIX must be set together; "
+        f"got TFY_NATS_JWT={'set' if _nats_jwt else 'unset'}, "
+        f"TFY_NATS_INBOX_PREFIX={'set' if _nats_inbox_prefix else 'unset'}"
     ) from None
 
 _nats_trace_headers: dict[str, str] = {}
@@ -80,6 +88,24 @@ def _require_nats_subject() -> str:
     return _NATS_SUBJECT
 
 
+def _nats_connect_options() -> dict[str, Any]:
+    """Bearer JWT + scoped inbox when the TFY sandbox server injected them.
+
+    Daytona sandboxes still run an unauthenticated broker, so both stay optional
+    together. The JWT is a bearer token: nats-py must send an empty signature.
+    Without inbox_prefix, nats-py subscribes to `_INBOX.<random>`, which the
+    sandbox JWT does not allow.
+    """
+    if not _nats_jwt or not _nats_inbox_prefix:
+        return {}
+    jwt = _nats_jwt
+    return {
+        "user_jwt_cb": lambda: jwt.encode(),
+        "signature_cb": lambda _nonce: b"",
+        "inbox_prefix": _nats_inbox_prefix,
+    }
+
+
 async def _nats_request(subject: str, payload: dict[str, Any]) -> Any:
     """Send one request over a short-lived bridge connection, unwrap { ok, result|error }.
 
@@ -102,7 +128,7 @@ async def _nats_request(subject: str, payload: dict[str, Any]) -> Any:
         if attempt > 1:
             await asyncio.sleep(_NATS_RETRY_BACKOFF_MS / 1000)
         try:
-            nc = await nats.connect(_nats_url)
+            nc = await nats.connect(_nats_url, **_nats_connect_options())
             break
         except Exception as e:
             last_connect_error = f"connect to NATS at {_nats_url} failed: {e}"

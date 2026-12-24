@@ -18,6 +18,7 @@ function makeProvider(): TFYSandboxProvider {
   return new TFYSandboxProvider({
     serverUrl: SERVER_URL,
     natsBridgeUrl: 'ws://nats.example',
+    apiKey: 'sandbox-token',
     tenantName: 'acme',
     fileMaxBytesForDownload: 1024,
     logger: makeSilentLogger(),
@@ -56,6 +57,20 @@ afterEach(() => {
 });
 
 describe('TFYSandboxProvider.exec timeouts', () => {
+  it('sends the sandbox API token on /exec', async () => {
+    const fetchMock = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(pwdResponse())
+      .mockResolvedValueOnce(jsonResponse({ success: true, response: { exitCode: 0, result: 'ok' } }));
+
+    await makeProvider().exec({ sandboxId: SANDBOX_ID, command: 'true' });
+
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer sandbox-token',
+    });
+  });
+
   it('records a sandbox exec timeout when the client abort timer fires', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(pwdResponse()).mockRejectedValueOnce(abortError());
 

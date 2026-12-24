@@ -16,13 +16,7 @@ import {
   validateSandboxOwnedByTenant,
 } from '../SandboxErrors';
 import { absolutizeRelativeExecEnv } from './execEnv';
-import {
-  shellEscape,
-  type ExecResult,
-  type SandboxExecParams,
-  type SandboxFileInfo,
-  type SandboxProvider,
-} from './Provider';
+import { type ExecResult, type SandboxExecParams, type SandboxProvider } from './Provider';
 
 // Must outlive a Code Mode approval window, so a script waiting on a person is still alive to
 // run the call once they answer.
@@ -30,8 +24,8 @@ const DEFAULT_TIMEOUT_SECONDS = 120;
 // Buffer for network latency + response processing on top of the server-side timeout.
 const CLIENT_TIMEOUT_BUFFER_SECONDS = 5;
 
-// TFY sandbox file upload timeout (same as Daytona SDK uploadFile default timeout).
-const FILE_UPLOAD_TIMEOUT_MS = 30 * 60 * 1000;
+// TFY sandbox file upload/download timeout (same as Daytona SDK uploadFile default timeout).
+const FILE_TRANSFER_TIMEOUT_MS = 30 * 60 * 1000;
 
 const TFY_MCP_CLIENT_BIN = 'mcp-client/bin';
 
@@ -69,15 +63,11 @@ function recordTimeoutIfLimitReached({
 export interface TFYSandboxProviderOptions {
   serverUrl: string;
   natsBridgeUrl: string;
+  apiKey: string;
   tenantName: string;
   fileMaxBytesForDownload: number;
   defaultExecTimeoutMs?: number | undefined;
   logger: Logger;
-}
-
-interface StatResult {
-  size: number;
-  type: string;
 }
 
 export class TFYSandboxProvider implements SandboxProvider {
@@ -85,6 +75,7 @@ export class TFYSandboxProvider implements SandboxProvider {
   readonly envSupported = false;
   private readonly serverUrl: string;
   private readonly natsBridgeUrl: string;
+  private readonly apiKey: string;
   private readonly tenantName: string;
   private readonly fileMaxBytesForDownload: number;
   readonly defaultExecTimeoutSeconds: number;
@@ -95,6 +86,7 @@ export class TFYSandboxProvider implements SandboxProvider {
   constructor(options: TFYSandboxProviderOptions) {
     this.serverUrl = options.serverUrl.replace(/\/+$/, '');
     this.natsBridgeUrl = options.natsBridgeUrl;
+    this.apiKey = options.apiKey;
     this.tenantName = options.tenantName;
     this.fileMaxBytesForDownload = options.fileMaxBytesForDownload;
     this.defaultExecTimeoutSeconds = Math.ceil((options.defaultExecTimeoutMs ?? DEFAULT_TIMEOUT_SECONDS * 1000) / 1000);
@@ -183,7 +175,7 @@ export class TFYSandboxProvider implements SandboxProvider {
       try {
         const response = await fetch(execUrl, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: this.authHeaders('application/json'),
           body: JSON.stringify(body),
           signal: controller.signal,
         });
@@ -243,45 +235,48 @@ export class TFYSandboxProvider implements SandboxProvider {
     });
   }
 
-  private async getFileInfo(params: { sandboxId: string; path: string }): Promise<SandboxFileInfo> {
-    const result = await this.exec({
-      sandboxId: params.sandboxId,
-      command: `stat -L --printf='{"size":%s,"type":"%F"}' ${shellEscape(params.path)}`,
-    });
-
-    if (!result.success) {
-      throw new Error(`Failed to stat file: ${result.error}`);
-    }
-    if (result.response.exitCode !== 0) {
-      throw new SandboxFileNotFoundError(params.path);
-    }
-
-    const parsed = JSON.parse(result.response.result) as StatResult;
-    return { size: parsed.size, isDir: parsed.type === 'directory' };
-  }
-
   async downloadFile(params: { sandboxId: string; path: string }): Promise<Buffer> {
-    const info = await this.getFileInfo(params);
-    if (info.isDir) {
-      throw new SandboxPathIsDirectoryError(params.path);
-    }
-    if (info.size > this.fileMaxBytesForDownload) {
-      throw new SandboxFileTooLargeError(params.path, info.size, this.fileMaxBytesForDownload);
-    }
+    validateSandboxOwnedByTenant({ sandboxId: params.sandboxId, tenantName: this.tenantName });
 
-    const result = await this.exec({
-      sandboxId: params.sandboxId,
-      command: `base64 -w0 ${shellEscape(params.path)}`,
+    return context.with(suppressTracing(context.active()), async () => {
+      const query = new URLSearchParams({ sandbox_id: params.sandboxId, path: params.path });
+      const downloadUrl = `${this.serverUrl}/files/download?${query.toString()}`;
+      let response: Response;
+      try {
+        response = await fetch(downloadUrl, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${this.apiKey}` },
+          signal: AbortSignal.timeout(FILE_TRANSFER_TIMEOUT_MS),
+        });
+      } catch (e: unknown) {
+        throw new Error(`File download from ${downloadUrl} failed: ${describeUnknownError(e)}`, { cause: e });
+      }
+
+      if (!response.ok) {
+        const error = await downloadErrorMessage(response);
+        if (response.status === 404) {
+          throw new SandboxFileNotFoundError(params.path);
+        }
+        if (response.status === 400 && error.includes('must be a file')) {
+          throw new SandboxPathIsDirectoryError(params.path);
+        }
+        throw new Error(
+          `File download from sandbox failed: Sandbox server returned ${String(response.status)} from ${downloadUrl}: ${error}`,
+        );
+      }
+
+      const declaredSize = contentLength(response);
+      if (declaredSize !== undefined && declaredSize > this.fileMaxBytesForDownload) {
+        await response.body?.cancel();
+        throw new SandboxFileTooLargeError(params.path, declaredSize, this.fileMaxBytesForDownload);
+      }
+
+      const content = Buffer.from(await response.arrayBuffer());
+      if (content.byteLength > this.fileMaxBytesForDownload) {
+        throw new SandboxFileTooLargeError(params.path, content.byteLength, this.fileMaxBytesForDownload);
+      }
+      return content;
     });
-
-    if (!result.success) {
-      throw new Error(`Failed to download file: ${result.error}`);
-    }
-    if (result.response.exitCode !== 0) {
-      throw new SandboxFileNotFoundError(params.path);
-    }
-
-    return Buffer.from(result.response.result.trim(), 'base64');
   }
 
   async uploadFile(params: { sandboxId: string; remotePath: string; content: Buffer }): Promise<void> {
@@ -300,9 +295,9 @@ export class TFYSandboxProvider implements SandboxProvider {
       try {
         response = await fetch(uploadUrl, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
+          headers: this.authHeaders('application/octet-stream'),
           body: params.content,
-          signal: AbortSignal.timeout(FILE_UPLOAD_TIMEOUT_MS),
+          signal: AbortSignal.timeout(FILE_TRANSFER_TIMEOUT_MS),
         });
       } catch (e: unknown) {
         throw new Error(`File upload to ${uploadUrl} failed: ${describeUnknownError(e)}`, { cause: e });
@@ -325,11 +320,19 @@ export class TFYSandboxProvider implements SandboxProvider {
     });
   }
 
+  private authHeaders(contentType: string): Record<string, string> {
+    return {
+      'Content-Type': contentType,
+      Authorization: `Bearer ${this.apiKey}`,
+    };
+  }
+
   // The TFY sandbox exposes a static, cluster-internal NATS WebSocket URL (no signed URLs).
   createCodeModeTransport(): CodeModeTransport {
     return new CodeModeNatsTransport({
       resolveHostUrl: () => Promise.resolve(this.natsBridgeUrl),
       sandboxClientNatsUrl: `ws://localhost:${String(DEFAULT_SANDBOX_NATS_WS_PORT)}`,
+      headers: { Authorization: `Bearer ${this.apiKey}` },
       logger: this.logger,
       mcpClientInstall: { remotePath: join('mcp-client', 'mcp_client.py') },
     });
@@ -376,4 +379,32 @@ export class TFYSandboxProvider implements SandboxProvider {
   getArtifactsDir(): string {
     return 'artifacts';
   }
+}
+
+function contentLength(response: Response): number | undefined {
+  const raw = response.headers.get('content-length');
+  if (raw === null || raw === '') {
+    return undefined;
+  }
+  const size = Number(raw);
+  return Number.isFinite(size) && size >= 0 ? size : undefined;
+}
+
+async function downloadErrorMessage(response: Response): Promise<string> {
+  const text = await response.text();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      'error' in parsed &&
+      typeof parsed.error === 'string' &&
+      parsed.error.length > 0
+    ) {
+      return parsed.error;
+    }
+  } catch {
+    // Non-JSON error bodies are returned as-is.
+  }
+  return text;
 }

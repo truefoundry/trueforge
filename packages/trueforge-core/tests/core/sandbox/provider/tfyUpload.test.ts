@@ -8,6 +8,7 @@ function makeProvider(): TFYSandboxProvider {
   return new TFYSandboxProvider({
     serverUrl: SERVER_URL,
     natsBridgeUrl: 'ws://nats.example',
+    apiKey: 'sandbox-token',
     tenantName: 'acme',
     fileMaxBytesForDownload: 1024,
     logger: makeSilentLogger(),
@@ -41,7 +42,10 @@ describe('TFYSandboxProvider.uploadFile', () => {
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(String(url)).toBe(`${SERVER_URL}/files/upload?sandbox_id=${SANDBOX_ID}&path=uploads%2Freport.docx`);
     expect(init?.method).toBe('POST');
-    expect(init?.headers).toEqual({ 'Content-Type': 'application/octet-stream' });
+    expect(init?.headers).toEqual({
+      'Content-Type': 'application/octet-stream',
+      Authorization: 'Bearer sandbox-token',
+    });
     expect(init?.body).toEqual(content);
     expect(init?.signal).toBe(timeout.mock.results[0]?.value);
   });

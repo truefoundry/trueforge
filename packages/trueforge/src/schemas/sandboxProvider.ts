@@ -59,6 +59,7 @@ export const TrueFoundrySandboxProviderSchema = z
     type: z.literal('truefoundry').describe('TrueFoundry sandbox provider.'),
     server_url: z.string().min(1).describe('TFY sandbox HTTP server URL.'),
     nats_bridge_url: z.string().min(1).describe('Cluster-internal NATS WebSocket bridge URL.'),
+    api_key: z.string().min(1).describe('Bearer token for the TFY sandbox HTTP API and /nats websocket.'),
     exec_timeout_ms: z.number().int().positive().describe('Default sandbox command exec timeout in milliseconds.'),
   })
   .strict();

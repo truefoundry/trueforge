@@ -18,9 +18,11 @@ const SERVER_INFO = {
 async function startFlakyNatsServer(rejectUpgrades: number): Promise<{
   url: string;
   upgradeAttempts: () => number;
+  lastAuthorization: () => string | undefined;
   close: () => Promise<void>;
 }> {
   let attempts = 0;
+  let lastAuthorization: string | undefined;
   const wss = new WebSocketServer({ noServer: true });
   wss.on('connection', socket => {
     socket.send(Buffer.from(`INFO ${JSON.stringify(SERVER_INFO)}\r\n`));
@@ -34,6 +36,7 @@ async function startFlakyNatsServer(rejectUpgrades: number): Promise<{
   const server: Server = createServer();
   server.on('upgrade', (request, socket, head) => {
     attempts += 1;
+    lastAuthorization = request.headers.authorization;
     if (attempts <= rejectUpgrades) {
       socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
       return;
@@ -53,6 +56,7 @@ async function startFlakyNatsServer(rejectUpgrades: number): Promise<{
   return {
     url: `ws://127.0.0.1:${String(address.port)}`,
     upgradeAttempts: () => attempts,
+    lastAuthorization: () => lastAuthorization,
     close: () =>
       new Promise<void>(done => {
         wss.close();
@@ -82,9 +86,33 @@ describe('CodeModeNatsTransport connect', () => {
 
       expect(env['TFY_NATS_SUBJECT_PREFIX']).toMatch(/^sandbox\.bridge\./);
       expect(natsServer.upgradeAttempts()).toBe(5);
+      expect(natsServer.lastAuthorization()).toBeUndefined();
     } finally {
       await transport.stop();
       await natsServer.close();
     }
   }, 20_000);
+
+  it('sends Authorization on the websocket upgrade when headers are set', async () => {
+    const logger = makeSilentLogger();
+    const natsServer = await startFlakyNatsServer(0);
+    const transport = new CodeModeNatsTransport({
+      resolveHostUrl: () => Promise.resolve(natsServer.url),
+      headers: { Authorization: 'Bearer sandbox-token' },
+      logger,
+      mcpClientInstall: { remotePath: '/opt/tf/mcp-client/mcp_client.py' },
+    });
+
+    try {
+      await transport.start({
+        codeModeDispatcher: new CodeModeDispatcher({ toolSets: [], logger }),
+        sandboxId: 'test-tenant.sandbox-1',
+        requestTimeoutSeconds: 120,
+      });
+      expect(natsServer.lastAuthorization()).toBe('Bearer sandbox-token');
+    } finally {
+      await transport.stop();
+      await natsServer.close();
+    }
+  });
 });

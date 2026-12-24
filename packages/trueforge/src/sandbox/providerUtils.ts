@@ -159,6 +159,7 @@ export function toSandboxProviderFromRecord({
       return new TFYSandboxProvider({
         serverUrl: record.manifest.server_url,
         natsBridgeUrl: record.manifest.nats_bridge_url,
+        apiKey: record.manifest.api_key,
         tenantName: tenant_id,
         fileMaxBytesForDownload: configuration.SANDBOX_FILE_MAX_BYTES_FOR_DOWNLOAD,
         defaultExecTimeoutMs: record.manifest.exec_timeout_ms,

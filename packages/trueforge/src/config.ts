@@ -1229,7 +1229,7 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
    */
   TRUEFOUNDRY_SANDBOX_PROVIDER: 'daytona' | 'truefoundry' | undefined;
   /**
-   * Shared API key (required for Daytona; optional for truefoundry).
+   * Shared API key (required for Daytona and truefoundry).
    * Env: `TRUEFOUNDRY_SANDBOX_API_KEY`.
    */
   TRUEFOUNDRY_SANDBOX_API_KEY: string | undefined;
@@ -1837,6 +1837,14 @@ if (isTrueFoundryModeEnabled(configuration)) {
     ) {
       throw new Error(
         'TRUEFOUNDRY_SANDBOX_PROVIDER=truefoundry requires TRUEFOUNDRY_SANDBOX_SERVER_URL, or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
+      );
+    }
+    if (
+      configuration.TRUEFOUNDRY_SANDBOX_PROVIDER === 'truefoundry' &&
+      configuration.TRUEFOUNDRY_SANDBOX_API_KEY === undefined
+    ) {
+      throw new Error(
+        'TRUEFOUNDRY_SANDBOX_PROVIDER=truefoundry requires TRUEFOUNDRY_SANDBOX_API_KEY, or set TRUEFOUNDRY_SANDBOX_ENABLED=false.',
       );
     }
   }
