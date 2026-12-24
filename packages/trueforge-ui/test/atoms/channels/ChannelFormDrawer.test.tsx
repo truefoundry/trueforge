@@ -155,6 +155,25 @@ describe('ChannelFormDrawer', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('display_information:')));
   });
 
+  it('says unmentioned replies are ignored when Keep replying in threads is off', () => {
+    renderDrawer({ mode: 'create' });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Can follow up on threads' }));
+    expect(
+      screen.getByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep replying in threads' }));
+    expect(
+      screen.queryByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('creates a channel from the form', async () => {
     const createChannel = vi.fn(async req => ({
       ...existing,
@@ -244,6 +263,21 @@ describe('ChannelFormDrawer', () => {
         }),
       );
     });
+  });
+
+  it('shows the mention-only note for a saved follow-up channel while Keep replying in threads is off', () => {
+    const subscribed: Channel = {
+      ...existing,
+      manifest: { ...existing.manifest, continuesConversation: false, selfSubscribe: true },
+    };
+    renderDrawer({ mode: 'edit', channel: subscribed });
+
+    expect(screen.getByRole('switch', { name: 'Can follow up on threads' })).toBeEnabled();
+    expect(
+      screen.getByText(
+        'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('rotates a secret when the edit field is filled', async () => {

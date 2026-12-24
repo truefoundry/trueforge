@@ -42,6 +42,10 @@ const KEEP_REPLYING_HINT = 'After the bot is mentioned in a thread, keep replyin
 const SELF_SUBSCRIBE_LABEL = 'Can follow up on threads';
 const SELF_SUBSCRIBE_HINT =
   'Example: from your session, you ask the agent to post the release notes in #releases. With this on, the agent follows that thread, so anyone can reply and the agent picks it up, with no @mention needed. It answers questions and corrections aimed at it. Requires "Keep replying in threads".';
+const SELF_SUBSCRIBE_REACH_NOTE = 'Anyone who can see the channel can reply and start a conversation with the agent.';
+// This happens when "Keep replying in threads" is off: replies without an @mention are ignored, so the note must not promise them.
+const SELF_SUBSCRIBE_MENTION_ONLY_NOTE =
+  'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.';
 
 function secretPlaceholder({ mode, createLabel }: { mode: 'create' | 'edit'; createLabel: string }): string {
   return mode === 'edit' ? KEEP_SECRET_PLACEHOLDER : createLabel;
@@ -299,7 +303,7 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentNam
         {values.selfSubscribe ? (
           <Alert>
             <ul className="list-disc space-y-0.5 pl-4">
-              <li>Anyone who can see the channel can reply and start a conversation with the agent.</li>
+              <li>{values.continuesConversation ? SELF_SUBSCRIBE_REACH_NOTE : SELF_SUBSCRIBE_MENTION_ONLY_NOTE}</li>
               <li>
                 The agent continues the session that posted, so its replies may include details from that session.
               </li>
