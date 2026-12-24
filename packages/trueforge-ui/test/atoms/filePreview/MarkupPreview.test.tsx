@@ -3,30 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { MarkupPreview } from '@/atoms/filePreview/MarkupPreview.js';
-import type { MonacoEditorCoreProps } from '@/atoms/MonacoEditorCore.js';
-import { SlotsProvider } from '@/theme/SlotsProvider.js';
-
-function FakeMonaco({ value, language, options, height }: MonacoEditorCoreProps) {
-  return (
-    <div
-      data-testid="monaco"
-      data-language={language}
-      data-height={height}
-      data-read-only={String(options?.readOnly)}
-      data-folding={String(options?.folding)}
-      data-line-numbers={String(options?.lineNumbers)}
-    >
-      {value}
-    </div>
-  );
-}
+import { WithFakeMonaco } from '../../utils/fakeMonaco.js';
 
 function renderMarkup(props: { kind: 'html' | 'svg' | 'markdown'; text: string }) {
-  return render(
-    <SlotsProvider overrides={{ MonacoEditorCore: FakeMonaco }}>
-      <MarkupPreview name={`sample.${props.kind}`} {...props} />
-    </SlotsProvider>,
-  );
+  return render(<MarkupPreview name={`sample.${props.kind}`} {...props} />, { wrapper: WithFakeMonaco });
 }
 
 describe('MarkupPreview', () => {

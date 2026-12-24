@@ -2,7 +2,6 @@
 
 import { Icon } from '../../icons/Icon.js';
 import { cn } from '../lib/cn.js';
-import { Button } from './Button.js';
 import { LightTooltip } from './Tooltip.js';
 
 export type SegmentedControlOption<T extends string> = {
@@ -17,12 +16,16 @@ export type SegmentedControlProps<T extends string> = {
   value: T;
   onChange: (value: T) => void;
   'aria-label': string;
-  /** Shows each option as an icon button with the label as its tooltip and accessible name. */
+  /** Shows each option as an icon with the label as its tooltip and accessible name. */
   iconOnly?: boolean;
   className?: string;
 };
 
-/** Small button group for switching between views of the same content. */
+const SEGMENT_CLASS =
+  'inline-flex cursor-pointer items-center justify-center rounded-sm text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring';
+const SELECTED_SEGMENT_CLASS = 'bg-dropdown-selected-item-bg text-dropdown-selected-item-text shadow-sm';
+
+/** Options joined in one bordered group for switching between views of the same content. */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -32,43 +35,38 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   return (
-    <div role="group" aria-label={ariaLabel} className={cn('flex items-center gap-1', className)}>
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className={cn('inline-flex h-7 items-center rounded-md border border-border bg-primary-bg p-0.5', className)}
+    >
       {options.map(option => {
         const selected = option.value === value;
-        // One component type for both states, so the clicked button keeps keyboard focus.
-        const button =
-          iconOnly && option.icon != null ? (
-            <Button
-              key={option.value}
-              type="button"
-              variant={selected ? 'secondary' : 'ghost'}
-              size="icon"
-              aria-pressed={selected}
-              aria-label={option.label}
-              className="h-7 w-7"
-              onClick={() => onChange(option.value)}
-            >
-              <Icon name={option.icon} size={14} />
-            </Button>
-          ) : (
-            <Button
-              key={option.value}
-              type="button"
-              variant={selected ? 'secondary' : 'ghost'}
-              size="small"
-              aria-pressed={selected}
-              className="shrink-0"
-              onClick={() => onChange(option.value)}
-            >
-              {option.label}
-            </Button>
-          );
-        return iconOnly && option.icon != null ? (
+        // One element type for both states, so the clicked button keeps keyboard focus.
+        const showIcon = iconOnly && option.icon != null;
+        const button = (
+          <button
+            type="button"
+            aria-pressed={selected}
+            aria-label={showIcon ? option.label : undefined}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              SEGMENT_CLASS,
+              showIcon ? 'size-6' : 'h-6 shrink-0 px-2 text-xs font-medium',
+              selected && SELECTED_SEGMENT_CLASS,
+            )}
+          >
+            {showIcon ? <Icon name={option.icon ?? ''} size={14} /> : option.label}
+          </button>
+        );
+        return showIcon ? (
           <LightTooltip key={option.value} title={option.label} side="bottom">
             {button}
           </LightTooltip>
         ) : (
-          button
+          <span key={option.value} className="inline-flex">
+            {button}
+          </span>
         );
       })}
     </div>

@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { NotebookPreview } from '@/atoms/filePreview/NotebookPreview.js';
 
+import { WithFakeMonaco } from '../../utils/fakeMonaco.js';
+
 function notebookText(cells: unknown[], metadata: unknown = { language_info: { name: 'python' } }) {
   return JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata, cells });
 }
@@ -120,15 +122,15 @@ describe('NotebookPreview', () => {
   });
 
   it('shows a notebook it cannot render as json text', () => {
-    render(<NotebookPreview text={'{"nbformat":3,"worksheets":[]}'} />);
+    render(<NotebookPreview text={'{"nbformat":3,"worksheets":[]}'} />, { wrapper: WithFakeMonaco });
 
-    expect(document.body.textContent).toContain('"worksheets"');
+    expect(screen.getByTestId('monaco').textContent).toContain('"worksheets"');
     expect(screen.queryByTitle('Notebook output')).not.toBeInTheDocument();
   });
 
   it('shows text that is not json as raw text', () => {
-    render(<NotebookPreview text="not a notebook" />);
+    render(<NotebookPreview text="not a notebook" />, { wrapper: WithFakeMonaco });
 
-    expect(screen.getByText('not a notebook')).toBeInTheDocument();
+    expect(screen.getByTestId('monaco')).toHaveTextContent('not a notebook');
   });
 });

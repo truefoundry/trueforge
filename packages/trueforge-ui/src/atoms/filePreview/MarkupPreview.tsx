@@ -25,21 +25,10 @@ const RAW_LANGUAGE: Record<MarkupPreviewProps['kind'], string> = {
   markdown: 'markdown',
 };
 
-// Read-only Monaco keeps VS Code's line numbers and fold arrows, which long markup needs.
-const RAW_EDITOR_OPTIONS = {
-  readOnly: true,
-  domReadOnly: true,
-  lineNumbers: 'on',
-  folding: true,
-  showFoldingControls: 'always',
-  renderLineHighlight: 'none',
-  contextmenu: false,
-};
-
 /** HTML, SVG and Markdown rendered as a page, with the source one toggle away. */
 export function MarkupPreview({ name, kind, text }: MarkupPreviewProps) {
   const Markdown = useSlot('Markdown');
-  const MonacoEditorCore = useSlot('MonacoEditorCore');
+  const SourceCodeView = useSlot('SourceCodeView');
   const [mode, setMode] = useState<ViewMode>('preview');
 
   return (
@@ -48,7 +37,7 @@ export function MarkupPreview({ name, kind, text }: MarkupPreviewProps) {
         <SegmentedControl options={MODES} value={mode} onChange={setMode} aria-label="Preview mode" iconOnly />
       </PreviewHeaderControls>
       {mode === 'raw' ? (
-        <MonacoEditorCore value={text} language={RAW_LANGUAGE[kind]} height="100%" options={RAW_EDITOR_OPTIONS} />
+        <SourceCodeView code={text} language={RAW_LANGUAGE[kind]} />
       ) : kind === 'markdown' ? (
         <div className="h-full overflow-auto px-4 py-3">
           <Markdown content={text} />

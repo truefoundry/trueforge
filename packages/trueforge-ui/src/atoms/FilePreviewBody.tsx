@@ -1,13 +1,12 @@
 'use client';
 
-import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import type { FilePreviewView } from './FilePreviewPanel.js';
 import { Spinner } from './primitives/Spinner.js';
 
 export function FilePreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
-  const SyntaxHighlighter = useSlot('SyntaxHighlighter');
+  const SourceCodeView = useSlot('SourceCodeView');
   const MarkupPreview = useSlot('MarkupPreview');
   const DelimitedTablePreview = useSlot('DelimitedTablePreview');
   const JsonPreview = useSlot('JsonPreview');
@@ -106,24 +105,7 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
     );
   }
 
-  if (view.language != null && view.text.length <= FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT) {
-    return (
-      <SyntaxHighlighter
-        code={view.text}
-        language={view.language}
-        showLineNumbers
-        darkTheme={darkTheme}
-        // Stretch the highlighted `pre` past the code so its theme background fills the panel.
-        className="my-0 flex h-full min-h-full flex-col rounded-none text-xs [&>pre]:flex-1"
-      />
-    );
-  }
-
-  return (
-    <pre className="m-0 min-h-full whitespace-pre-wrap break-words p-4 font-mono text-sm text-text-primary">
-      {view.text}
-    </pre>
-  );
+  return <SourceCodeView code={view.text} language={view.language} />;
 }
 
 declare module '../theme/SlotsProvider.js' {

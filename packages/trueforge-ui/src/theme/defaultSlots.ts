@@ -98,6 +98,7 @@ import { DocxPreview } from '../atoms/filePreview/DocxPreview.js';
 import { JsonPreview } from '../atoms/filePreview/JsonPreview.js';
 import { MarkupPreview } from '../atoms/filePreview/MarkupPreview.js';
 import { NotebookPreview } from '../atoms/filePreview/NotebookPreview.js';
+import { SourceCodeView } from '../atoms/filePreview/SourceCodeView.js';
 import { SpreadsheetPreview } from '../atoms/filePreview/SpreadsheetPreview.js';
 import { TablePreview } from '../atoms/filePreview/TablePreview.js';
 import { FilePreviewBody } from '../atoms/FilePreviewBody.js';
@@ -277,6 +278,7 @@ export const defaultSlots = {
   JsonPreview,
   MarkupPreview,
   NotebookPreview,
+  SourceCodeView,
   SpreadsheetPreview,
   DocxPreview,
   FilePreviewFolderBrowser,

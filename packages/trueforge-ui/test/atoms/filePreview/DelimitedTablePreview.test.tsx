@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { DelimitedTablePreview } from '@/atoms/filePreview/DelimitedTablePreview.js';
 import { PreviewHeaderControlsTarget } from '@/filePreview/PreviewHeaderControls.js';
 
+import { WithFakeMonaco } from '../../utils/fakeMonaco.js';
+
 describe('DelimitedTablePreview', () => {
   it('renders a table by default and switches to the raw text', async () => {
-    render(<DelimitedTablePreview text={'name,age\nAda,36\n'} delimiter="," />);
+    render(<DelimitedTablePreview text={'name,age\nAda,36\n'} delimiter="," />, { wrapper: WithFakeMonaco });
 
     expect(await screen.findByRole('columnheader', { name: 'name' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: 'Ada' })).toBeInTheDocument();
@@ -15,7 +17,8 @@ describe('DelimitedTablePreview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    expect(screen.getByText(/name,age/)).toBeInTheDocument();
+    expect(screen.getByTestId('monaco')).toHaveTextContent('name,age');
+    expect(screen.getByTestId('monaco')).toHaveAttribute('data-language', 'plaintext');
     expect(screen.getByRole('button', { name: 'Raw' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
@@ -23,9 +26,9 @@ describe('DelimitedTablePreview', () => {
   });
 
   it('shows raw text without a toggle when the file is not a valid table', async () => {
-    render(<DelimitedTablePreview text={'a,b\n"open,1\n'} delimiter="," />);
+    render(<DelimitedTablePreview text={'a,b\n"open,1\n'} delimiter="," />, { wrapper: WithFakeMonaco });
 
-    expect(await screen.findByText(/"open,1/)).toBeInTheDocument();
+    expect(await screen.findByTestId('monaco')).toHaveTextContent('"open,1');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Raw' })).not.toBeInTheDocument();
   });

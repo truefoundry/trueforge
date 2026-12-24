@@ -53,4 +53,13 @@ describe('SegmentedControl', () => {
     fireEvent.click(beta);
     expect(onChange).toHaveBeenCalledWith('b');
   });
+
+  it('joins the options in one bordered group', () => {
+    render(<SegmentedControl options={OPTIONS} value="a" onChange={vi.fn()} aria-label="Letters" />);
+
+    const group = screen.getByRole('group', { name: 'Letters' });
+    expect(group).toHaveClass('border');
+    expect(group.querySelectorAll('button')).toHaveLength(2);
+    for (const button of group.querySelectorAll('button')) expect(button).not.toHaveClass('border');
+  });
 });

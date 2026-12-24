@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
 
+import { WithFakeMonaco } from '../utils/fakeMonaco.js';
+
+// Views that show source mount a code editor; keep the real Monaco bundle out of jsdom.
+vi.mock('@/atoms/monacoPreload.js', () => ({ preloadMonaco: () => new Promise(() => undefined) }));
+
 describe('FilePreviewPanel', () => {
   it('renders html in a sandboxed frame and closes from the header', () => {
     const onClose = vi.fn();
@@ -171,17 +176,22 @@ describe('FilePreviewPanel', () => {
     expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
   });
 
-  it('shows highlighted source in a small font', () => {
-    const { container } = render(
+  it('shows source files in a read-only editor with folding', () => {
+    render(
       <FilePreviewPanel
         name="Dockerfile"
         placement="side"
         view={{ status: 'text', text: 'FROM node:22', language: 'docker' }}
         onClose={vi.fn()}
       />,
+      { wrapper: WithFakeMonaco },
     );
 
-    expect(container.querySelector('.aui-syntax-highlighter')).toHaveClass('text-xs');
+    const editor = screen.getByTestId('monaco');
+    expect(editor).toHaveTextContent('FROM node:22');
+    expect(editor).toHaveAttribute('data-language', 'dockerfile');
+    expect(editor).toHaveAttribute('data-read-only', 'true');
+    expect(editor).toHaveAttribute('data-folding', 'true');
   });
 
   it('renders svg in a script-free sandboxed frame without an object url', () => {

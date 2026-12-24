@@ -60,6 +60,7 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'svg':
     case 'table':
     case 'json':
+    case 'text':
     case 'markdown':
     case 'document':
       return true;
@@ -67,7 +68,6 @@ function ownsScroll(view: FilePreviewView): boolean {
       return view.media === 'pdf';
     case 'loading':
     case 'error':
-    case 'text':
     case 'notebook':
     case 'mermaid':
     case 'unavailable':
