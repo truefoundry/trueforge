@@ -97,6 +97,8 @@ export class ToolSet implements IToolSet {
       );
     }
 
+    this.assertApprovalNamesKnown(tools);
+
     return {
       result: { tools: this.toolSelectorPolicy.filterAndAnnotate(tools) },
       newConnectionInfo: this.withApprovalPolicies(response.newConnectionInfo),
@@ -111,6 +113,9 @@ export class ToolSet implements IToolSet {
     if (isAuthRequired(listResponse)) {
       return listResponse;
     }
+    // Deferred servers (preload: false) and Code Mode reach a tool without the listTools() above,
+    // so the approval names are checked here too: a misspelt name must fail closed, not run unapproved.
+    this.assertApprovalNamesKnown(listResponse.result.tools);
     const annotations = findAnnotations(listResponse.result.tools, params.name);
 
     await this.assertToolAllowed(params.name, annotations);
@@ -151,6 +156,19 @@ export class ToolSet implements IToolSet {
     return this.source.toolCallInfo(params);
   }
 
+  /** Throws if require_approval_for_tools names a tool the server does not have (tags such as @write are fine). */
+  private assertApprovalNamesKnown(tools: AgentToolSchema[]): void {
+    const unknownApprovalTools = this.toolSelectorPolicy.missingApprovalLiterals(tools);
+    if (unknownApprovalTools.length > 0) {
+      throw new McpConnectionError(
+        `Unknown tool(s) in require_approval_for_tools for MCP server ${this.name}: ${unknownApprovalTools.join(', ')}. ` +
+          // Only tools this agent may use are named: hidden ones (enable_tools/disable_tools) stay hidden.
+          `Available tools: ${this.toolSelectorPolicy.allowedToolNames(tools).join(', ')}`,
+        422,
+      );
+    }
+  }
+
   private async assertToolAllowed(toolName: string, annotations: ToolAnnotations | undefined): Promise<void> {
     const allowed = await this.toolSelectorPolicy.isAllowed(toolName, () => Promise.resolve(annotations));
     if (!allowed) {
@@ -187,6 +205,7 @@ export class ToolSet implements IToolSet {
     if (isAuthRequired(listResponse)) {
       return undefined;
     }
+    this.assertApprovalNamesKnown(listResponse.result.tools);
     return findAnnotations(listResponse.result.tools, toolName);
   }
 }

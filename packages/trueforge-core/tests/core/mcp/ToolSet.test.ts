@@ -141,3 +141,83 @@ describe('ToolSet init info approval policies', () => {
     expect(initInfoOf(called)).toBeUndefined();
   });
 });
+
+describe('ToolSet require_approval_for_tools validation', () => {
+  function makeToolSetWithApproval(requireApprovalForTools: string[]): ToolSet {
+    return new ToolSet({
+      source: makeSource({}),
+      selectors: { ...SELECTORS, requireApprovalForTools },
+      preload: false,
+      approvalPolicies: undefined,
+    });
+  }
+
+  it('rejects a misspelt tool name instead of silently leaving the real tool without approval', async () => {
+    const toolSet = makeToolSetWithApproval(['fast_tme']);
+    await expect(toolSet.listTools()).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringMatching(/fast_tme[\s\S]*Available tools: fast_time/),
+    });
+  });
+
+  it('rejects the misspelt name on a deferred call too, before the tool runs', async () => {
+    let ran = false;
+    const source: ToolSource = {
+      ...makeSource({}),
+      callTool: (): Promise<CallToolResponse> => {
+        ran = true;
+        return Promise.resolve(toolResultResponse({ text: 'ok' }));
+      },
+    };
+    const toolSet = new ToolSet({
+      source,
+      selectors: { ...SELECTORS, requireApprovalForTools: ['fast_tme'] },
+      preload: false,
+      approvalPolicies: undefined,
+    });
+    // No listTools() first: a deferred server or Code Mode goes straight to the call.
+    await expect(toolSet.callTool({ name: 'fast_time', arguments: {} })).rejects.toMatchObject({ statusCode: 422 });
+    await expect(toolSet.toolCallInfo({ name: 'fast_time', arguments: {} })).rejects.toMatchObject({ statusCode: 422 });
+    expect(ran).toBe(false);
+  });
+
+  it('names only the tools this agent may use, never ones hidden by enable_tools', async () => {
+    const base = makeSource({});
+    const source: ToolSource = {
+      ...base,
+      listTools: () =>
+        Promise.resolve({
+          result: {
+            tools: [
+              { name: 'fast_time', inputSchema: { type: 'object' as const }, preload: false },
+              { name: 'secret_admin', inputSchema: { type: 'object' as const }, preload: false },
+            ],
+          },
+          newConnectionInfo: undefined,
+        }),
+    };
+    const toolSet = new ToolSet({
+      source,
+      selectors: { ...SELECTORS, enableTools: ['fast_time'], requireApprovalForTools: ['fast_tme'] },
+      preload: false,
+      approvalPolicies: undefined,
+    });
+    const error: Error = await toolSet.listTools().then(
+      () => new Error('expected a rejection'),
+      (e: Error) => e,
+    );
+    expect(error.message).toMatch(/Available tools: fast_time$/);
+    expect(error.message).not.toMatch(/secret_admin/);
+  });
+
+  it('a correct name still gates the deferred call', async () => {
+    const response = await makeToolSetWithApproval(['fast_time']).callTool({ name: 'fast_time', arguments: {} });
+    expect(response).toHaveProperty('approvalRequired');
+  });
+
+  it('accepts a real tool name and the approval tags', async () => {
+    for (const selectors of [['fast_time'], ['@all'], ['@write', '@destructive'], []]) {
+      await expect(makeToolSetWithApproval(selectors).listTools()).resolves.toBeDefined();
+    }
+  });
+});
