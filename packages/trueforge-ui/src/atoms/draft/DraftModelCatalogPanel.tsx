@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { Icon } from '../../icons/Icon.js';
 import type { ModelSelection } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
@@ -178,10 +178,25 @@ export function DraftModelCatalogPanel({
   const autoActive = selectedName === AUTO_MODEL;
   const detailedGridClass = 'grid-cols-[minmax(0,1fr)_5rem_1rem]';
   const listActiveClass = 'bg-dropdown-selected-item-bg text-dropdown-selected-item-text';
-  const scrollSelectedIntoView = useCallback((node: HTMLButtonElement | null) => {
-    // When the picker opens, this row mounts and we scroll it into view so its effort can be changed.
-    node?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
+  const listboxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (loading) return;
+    // Scroll after paint: the popup height is ready then, and the mobile sheet has opened.
+    const frame = requestAnimationFrame(() => {
+      const selected = listboxRef.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+      if (!selected) return;
+      selected.scrollIntoView?.({ block: 'nearest' });
+      const scroller = listboxRef.current?.parentElement;
+      if (!scroller) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const selectedRect = selected.getBoundingClientRect();
+      if (selectedRect.top < scrollerRect.top) scroller.scrollTop -= scrollerRect.top - selectedRect.top;
+      else if (selectedRect.bottom > scrollerRect.bottom)
+        scroller.scrollTop += selectedRect.bottom - scrollerRect.bottom;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading, selectedName, models, showAuto]);
 
   return (
     <>
@@ -216,7 +231,7 @@ export function DraftModelCatalogPanel({
             <span aria-hidden />
           </div>
         ) : null}
-        <div id={listboxId} role="listbox" aria-label="Select model" className="flex flex-col p-1">
+        <div ref={listboxRef} id={listboxId} role="listbox" aria-label="Select model" className="flex flex-col p-1">
           {showAuto ? (
             <>
               <Tooltip
@@ -232,7 +247,6 @@ export function DraftModelCatalogPanel({
                 }
               >
                 <button
-                  ref={autoActive ? scrollSelectedIntoView : undefined}
                   type="button"
                   role="option"
                   aria-selected={autoActive}
@@ -290,7 +304,6 @@ export function DraftModelCatalogPanel({
                     return (
                       <button
                         key={model.id || model.name}
-                        ref={active ? scrollSelectedIntoView : undefined}
                         type="button"
                         role="option"
                         aria-selected={active}

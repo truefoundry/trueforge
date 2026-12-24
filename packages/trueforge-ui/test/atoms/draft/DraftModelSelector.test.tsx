@@ -237,7 +237,7 @@ describe('DraftModelSelector', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Select model' }));
 
       const selected = await screen.findByRole('option', { name: /gpt-4.1/i });
-      expect(scrollIntoView.mock.instances).toContain(selected);
+      await waitFor(() => expect(scrollIntoView.mock.instances).toContain(selected));
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
     }
