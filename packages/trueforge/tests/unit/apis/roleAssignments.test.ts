@@ -192,6 +192,21 @@ describe('role assignments API', () => {
     ]);
   });
 
+  it('grants, lists and revokes a role for an agent', async () => {
+    expect((await update('owner', { grant: [artifactGrant('agent-1', 'artifact-editor', 'agent')] })).status).toBe(200);
+
+    const body = ListRoleAssignmentsResponseSchema.parse(
+      await (await list('owner', `resource_type=artifact&resource_id=${ARTIFACT_ID}`)).json(),
+    );
+    expect(body.data.map(({ subject, role }) => [subject.subject_type, subject.subject_display_name, role])).toEqual([
+      ['agent', 'agent-1', 'artifact-editor'],
+    ]);
+
+    const revoke = [{ subject_id: 'agent-1', resource_id: ARTIFACT_ID }];
+    expect((await update('owner', { revoke })).status).toBe(200);
+    expect(await artifactRoles()).toEqual([]);
+  });
+
   it('lets a virtual account caller list and manage through its granted role', async () => {
     await update('owner', { grant: [artifactGrant('bot', 'artifact-manager', 'virtual_account')] });
 

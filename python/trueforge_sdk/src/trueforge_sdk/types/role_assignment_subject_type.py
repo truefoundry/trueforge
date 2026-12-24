@@ -15,6 +15,7 @@ class RoleAssignmentSubjectType(enum.StrEnum):
     USER = "user"
     TEAM = "team"
     VIRTUAL_ACCOUNT = "virtual_account"
+    AGENT = "agent"
     TENANT = "tenant"
     _UNKNOWN = "__ROLEASSIGNMENTSUBJECTTYPE_UNKNOWN__"
     """
@@ -32,6 +33,7 @@ class RoleAssignmentSubjectType(enum.StrEnum):
         user: typing.Callable[[], T_Result],
         team: typing.Callable[[], T_Result],
         virtual_account: typing.Callable[[], T_Result],
+        agent: typing.Callable[[], T_Result],
         tenant: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
@@ -41,6 +43,8 @@ class RoleAssignmentSubjectType(enum.StrEnum):
             return team()
         if self is RoleAssignmentSubjectType.VIRTUAL_ACCOUNT:
             return virtual_account()
+        if self is RoleAssignmentSubjectType.AGENT:
+            return agent()
         if self is RoleAssignmentSubjectType.TENANT:
             return tenant()
         return _unknown_member(self._value_)

@@ -1,6 +1,6 @@
 import type { GetOwnedIdsInput } from '@truefoundry/trueforge-core/agent-session';
 import { HTTPException } from 'hono/http-exception';
-import type { IAccessControlStore, ListSubjectRoleGrantsInput } from '../db/accessControlStore';
+import type { IAccessControlStore, ListSubjectRoleGrantsInput, RoleGrantSubject } from '../db/accessControlStore';
 import type { IResourceOwnershipStore } from '../db/resourceOwnershipStore';
 import type { ITeamStore } from '../db/teamStore';
 import type { WithTransaction } from '../db/transaction';
@@ -209,7 +209,7 @@ export async function updateRoleGrants<TTransaction>(input: {
     requireManage(check);
   }
 
-  // Granted users, teams, and virtual accounts must exist in the tenant.
+  // Granted subjects with a store must exist in the tenant.
   const idsOfType = (subject_type: RoleAssignmentSubject['subject_type']) => [
     ...new Set(grants.flatMap(({ subject }) => (subject.subject_type === subject_type ? [subject.subject_id] : []))),
   ];
@@ -347,7 +347,7 @@ export async function listRoleAssignments<TTransaction>(input: {
   // Blank names are dropped so the subject id is shown instead.
   const namesById = (entries: { id: string; display_name: string }[]) =>
     new Map(entries.filter(entry => entry.display_name.trim() !== '').map(entry => [entry.id, entry.display_name]));
-  const displayNames = {
+  const displayNames: Partial<Record<RoleGrantSubject['subject_type'], Map<string, string>>> = {
     user: namesById(users),
     team: namesById(teams),
     virtual_account: namesById(virtualAccounts),
@@ -356,8 +356,7 @@ export async function listRoleAssignments<TTransaction>(input: {
     subject: {
       subject_type,
       subject_id,
-      subject_display_name:
-        (subject_type === 'tenant' ? undefined : displayNames[subject_type].get(subject_id)) ?? subject_id,
+      subject_display_name: displayNames[subject_type]?.get(subject_id) ?? subject_id,
     },
     role,
     created_at,

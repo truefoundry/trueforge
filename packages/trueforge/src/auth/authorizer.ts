@@ -166,7 +166,7 @@ export async function resolveSessionPermissions(
   });
 }
 
-/** Artifact grant subjects matching the caller: the tenant, plus the user and their teams, or the virtual account. */
+/** Artifact grant subjects matching the caller: the tenant, plus the user and their teams, the virtual account, or the agent. */
 export async function callerArtifactRoleGrantSubjects(input: {
   requestContext: RequestContext;
   teamStore: Pick<ITeamStore, 'getCallerTeamIds'>;
@@ -180,10 +180,13 @@ export async function callerArtifactRoleGrantSubjects(input: {
   if (requestContext.subject.type === TRUEFOUNDRY_VIRTUAL_ACCOUNT_SUBJECT_TYPE) {
     subjects.push({ subject_type: 'virtual_account', subject_id: requestContext.subject.id });
   }
+  if (requestContext.subject.type === 'agent') {
+    subjects.push({ subject_type: 'agent', subject_id: requestContext.subject.id });
+  }
   return subjects;
 }
 
-/** Artifacts can also be shared with the caller's teams or virtual account. */
+/** Artifacts can also be shared with the caller's teams, virtual account or agent. */
 export async function resolveArtifactPermissions(
   input: Extract<GetPermissionsInput, { resourceType: 'artifact' }>,
 ): Promise<ResolvedPermissions> {
