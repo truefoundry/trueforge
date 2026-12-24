@@ -1,10 +1,10 @@
 import { VERCEL_AI_PROVIDER_NAMES } from '@truefoundry/trueforge-core/core';
-import { ModelProviderManifestSchema, modelProviderName } from '../../../src/schemas/modelProvider';
+import { ModelProviderManifestInputSchema, modelProviderName } from '../../../src/schemas/modelProvider';
 
 const models = [{ model_id: 'a-model', name: 'a-model', properties: {} }];
 
 function parse(body: Record<string, unknown>): { success: boolean; name?: string; base_url?: string } {
-  const result = ModelProviderManifestSchema.safeParse({ auth: { api_key: 'k' }, models, ...body });
+  const result = ModelProviderManifestInputSchema.safeParse({ auth: { api_key: 'k' }, models, ...body });
   if (!result.success) {
     return { success: false };
   }
@@ -25,7 +25,7 @@ function providerFor(type: string, body: Record<string, unknown> = {}): Record<s
   return { type, ...(NAMED_TYPES.includes(type) ? { name: 'internal' } : {}), ...body };
 }
 
-describe('ModelProviderManifestSchema', () => {
+describe('ModelProviderManifestInputSchema', () => {
   // A type with no schema of its own leaves its catalog entries unconfigurable.
   it('can configure every adapter the harness can build', () => {
     const rejected = VERCEL_AI_PROVIDER_NAMES.filter(

@@ -7,6 +7,6 @@ export interface CatalogModel {
     canonicalModel?: string;
     /** Upstream, provider-specific identifier sent to the provider API. */
     modelId: string;
-    name: TrueForge.ResourceName;
-    properties: TrueForge.ModelProperties;
+    name: TrueForge.TrueFoundryGatewayName;
+    properties: TrueForge.CatalogModelProperties;
 }

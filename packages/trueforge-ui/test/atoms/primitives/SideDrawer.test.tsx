@@ -107,6 +107,24 @@ describe('SideDrawer', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
+  it('centers a title-only header and top-aligns a described header', () => {
+    const { rerender } = render(
+      <SideDrawer open onOpenChange={() => undefined} title="Drawer">
+        <p>body</p>
+      </SideDrawer>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Drawer' }).closest('header')).toHaveClass('items-center');
+
+    rerender(
+      <SideDrawer open onOpenChange={() => undefined} title="Drawer" description="Subtitle">
+        <p>body</p>
+      </SideDrawer>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Drawer' }).closest('header')).toHaveClass('items-start');
+  });
+
   it('omits the header chrome when hideHeader is set', () => {
     render(
       <SideDrawer open onOpenChange={() => undefined} title="Drawer" hideHeader>

@@ -328,6 +328,12 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
       // Offload leaves the row paused. A lost owner must not write the other replica's row.
       if (ownershipLost === undefined && !isTurnOffloadReason(input.signal.reason)) {
         turnDone = await this.turnDoneForClose(input);
+        const { state } = turnDone;
+        // A turn frozen for the next one leaves the sandbox to that turn. Awaited before turn.done:
+        // the client may start the next turn as soon as it sees it, and shutdown must not cut the stop off.
+        if (!(state.status === 'cancelled' && state.reason === CancellationReason.CancelledForNextTurn)) {
+          await input.resolver.stopSandbox();
+        }
       }
     } catch (error) {
       // updateTurnTerminalState lost active_executor_id. Another replica claimed this
