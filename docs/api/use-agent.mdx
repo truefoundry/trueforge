@@ -1677,6 +1677,8 @@ Last event on every stream. `state.status` is one of:
 
 `metrics`, when present, aggregates the whole turn: `total_input_tokens`, `total_output_tokens`, `total_tokens`, `total_cache_read_tokens`, `total_cache_write_tokens`, `total_reasoning_tokens`, and `total_cost_in_usd`. A cancelled turn keeps the metrics for the work it did.
 
+`total_cost_in_usd` is the cost the model provider reported, never an estimate from token counts. The TrueFoundry AI Gateway reports it (`costInUSD`), as do OpenAI-compatible gateways that put `cost` on the usage object, such as OpenRouter. A direct provider key (OpenAI, Anthropic, Gemini) reports tokens but no cost, so for those turns `total_cost_in_usd` is absent.
+
 ```json turn.done wrap
 {
   "type": "turn.done",
