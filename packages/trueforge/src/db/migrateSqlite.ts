@@ -4,7 +4,10 @@ import path from 'node:path';
 import type { Kysely } from 'kysely';
 import { FileMigrationProvider, Migrator } from 'kysely/migration';
 
+import { sql } from 'kysely';
 import { importAbsoluteModule } from '../util/crossPlatform';
+import { assertDatabaseSchema } from './schemaReadiness';
+import { assertMigrationHistory } from './sqlite/migrationCompatibility';
 import type { Database } from './sqlite/types';
 
 /**
@@ -18,15 +21,21 @@ import type { Database } from './sqlite/types';
  * `PRAGMA foreign_keys` must stay outside that txn.
  */
 export async function migrateSqliteToLatest(db: Kysely<Database>): Promise<void> {
-  const migrator = new Migrator({
-    db,
-    provider: new FileMigrationProvider({
-      fs,
-      path,
-      import: importAbsoluteModule,
-      migrationFolder: path.join(import.meta.dirname, 'sqlite', 'migrations'),
-    }),
+  const provider = new FileMigrationProvider({
+    fs,
+    path,
+    import: importAbsoluteModule,
+    migrationFolder: path.join(import.meta.dirname, 'sqlite', 'migrations'),
   });
+  const tables = await db.introspection.getTables({ withInternalKyselyTables: true });
+  if (tables.some(table => table.name === 'kysely_migration')) {
+    const history = await sql<{ name: string }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db);
+    assertMigrationHistory({
+      applied: history.rows.map(row => row.name),
+      available: Object.keys(await provider.getMigrations()),
+    });
+  }
+  const migrator = new Migrator({ db, provider });
 
   const { error, results } = await migrator.migrateToLatest();
 
@@ -42,4 +51,5 @@ export async function migrateSqliteToLatest(db: Kysely<Database>): Promise<void>
     }
     throw new Error('failed to migrate', { cause: error });
   }
+  assertDatabaseSchema({ tables: await db.introspection.getTables(), backend: 'sqlite', schema: undefined });
 }

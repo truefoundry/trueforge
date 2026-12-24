@@ -1100,6 +1100,8 @@ export type StandaloneServerConfiguration = SharedServerConfiguration & {
    * Env: `SQLITE_PATH` (optional). Default: env-paths data dir + `db/db.sqlite`.
    */
   SQLITE_PATH: string;
+  SQLITE_EXPECTED_DATABASE_ID: string | undefined;
+  SQLITE_EXPECTED_RECOVERY_CHECKPOINT: string | undefined;
   /**
    * Parent directory for local sandbox roots (ULID children).
    * Derived: `{env-paths data}/sandboxes`.
@@ -1580,6 +1582,8 @@ const configuration: ServerConfiguration = standalone
       ...shared,
       STANDALONE: true,
       SQLITE_PATH: resolveSqlitePath(appDataDir),
+      SQLITE_EXPECTED_DATABASE_ID: getEnv('SQLITE_EXPECTED_DATABASE_ID'),
+      SQLITE_EXPECTED_RECOVERY_CHECKPOINT: getEnv('SQLITE_EXPECTED_RECOVERY_CHECKPOINT'),
       LOCAL_SANDBOX_ROOT_PARENT: resolveLocalSandboxRootParent(appDataDir),
       CODE_MODE_SOCKET_PARENT: resolveCodeModeSocketParent(),
     }
