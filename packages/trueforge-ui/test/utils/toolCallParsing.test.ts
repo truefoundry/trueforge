@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  APPROVAL_ARGS_MAX_CHARS,
+  approvalArgsPreview,
   formatDuration,
   getAskUserAnswerResult,
   getJsonDisplayValue,
@@ -152,5 +154,47 @@ describe('toolCallParsing', () => {
       data: '{\n  "ok": true\n}',
       isJson: true,
     });
+  });
+});
+
+describe('approvalArgsPreview', () => {
+  it('shows the input a call_tool call forwards, not the envelope', () => {
+    const argsText = JSON.stringify({
+      mcp_server: 'finance',
+      tool_name: 'file_claim',
+      input: { bank: 'HDFC', amount: '300.00' },
+    });
+    expect(approvalArgsPreview(argsText, 'call_tool')).toBe('{\n  "bank": "HDFC",\n  "amount": "300.00"\n}');
+  });
+
+  it('never unwraps another tool whose arguments look like an envelope', () => {
+    const lookalike = JSON.stringify({
+      mcp_server: 'finance',
+      tool_name: 'file_claim',
+      input: { amount: '1' },
+      extra: 'runs',
+    });
+    expect(approvalArgsPreview(lookalike, 'route_call')).toContain('"extra": "runs"');
+    const info = JSON.stringify({ mcp_server: 'finance', tool_name: 'file_claim' });
+    expect(approvalArgsPreview(info, 'get_tool_info')).toContain('"tool_name": "file_claim"');
+  });
+
+  it('shows the arguments of any other tool, pretty-printed, and raw text as received', () => {
+    expect(approvalArgsPreview('{"path":"/tmp/x"}')).toBe('{\n  "path": "/tmp/x"\n}');
+    expect(approvalArgsPreview('rm -rf build')).toBe('rm -rf build');
+  });
+
+  it('shows nothing when there are no arguments', () => {
+    expect(approvalArgsPreview(undefined)).toBeUndefined();
+    expect(approvalArgsPreview('{}')).toBeUndefined();
+    expect(
+      approvalArgsPreview(JSON.stringify({ mcp_server: 's', tool_name: 't', input: {} }), 'call_tool'),
+    ).toBeUndefined();
+  });
+
+  it('cuts a huge payload and says how much is left out', () => {
+    const preview = approvalArgsPreview(JSON.stringify({ body: 'x'.repeat(5000) })) ?? '';
+    expect(preview.length).toBeLessThan(APPROVAL_ARGS_MAX_CHARS + 50);
+    expect(preview).toMatch(/… \d+ more characters$/);
   });
 });
