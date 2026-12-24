@@ -25,7 +25,7 @@ import {
 } from '../db/configurationStore';
 import type { IMcpServerStore, IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IMemoryProviderStore } from '../db/memoryProviderStore';
-import type { IModelProviderStore } from '../db/modelProviderStore';
+import type { IModelProviderStore, ModelProviderRecord } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore, SandboxEnvironmentWithVersion } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore, SandboxProviderRecord } from '../db/sandboxProviderStore';
 import type { ISkillStore } from '../db/skillStore';
@@ -74,17 +74,23 @@ export async function getModelDetails({
       message: `Model name must be a fully qualified "provider/model": ${name}`,
     });
   }
-  const provider = await store.getProvider({
+  let provider = await store.getProvider({
     tenant_id,
     name: parsed.providerName,
     model_name: parsed.modelName,
   });
+  let model = provider?.manifest.models.find(entry => entry.name === parsed.modelName);
+  if (model === undefined) {
+    const gatewayModel = await findTrueFoundryGatewayModel({ tenant_id, modelId: name, store });
+    if (gatewayModel !== undefined) {
+      ({ provider, model } = gatewayModel);
+    }
+  }
   if (provider === undefined) {
     throw new HTTPException(422, {
       message: `Unknown model "${name}" — provider not configured`,
     });
   }
-  const model = provider.manifest.models.find(entry => entry.name === parsed.modelName);
   if (model === undefined) {
     throw new HTTPException(422, {
       message: `Unknown model "${name}" — not configured on provider`,
@@ -107,6 +113,40 @@ export async function getModelDetails({
     modelProperties: { contextLength: model.properties.context_length },
     reasoningEfforts: model.properties.reasoning_efforts,
   };
+}
+
+/**
+ * TrueFoundry mode names gateway models `account/model` (e.g. `tfy-managed/gpt-6.2-sol`), while a
+ * standalone `truefoundry` provider names them `truefoundry/<name>` with a hyphen-only name. So that
+ * an agent spec written against one deployment also runs on the other, a model ref that matches no
+ * `provider/name` also resolves to the `truefoundry` provider model whose `model_id` is that ref.
+ */
+async function findTrueFoundryGatewayModel({
+  tenant_id,
+  modelId,
+  store,
+}: {
+  tenant_id: string;
+  modelId: string;
+  store: IModelProviderStore;
+}): Promise<
+  | {
+      provider: ModelProviderRecord;
+      model: ModelProviderRecord['manifest']['models'][number];
+    }
+  | undefined
+> {
+  const providers = await store.listProviders({ tenant_id });
+  for (const provider of providers) {
+    if (provider.manifest.type !== 'truefoundry') {
+      continue;
+    }
+    const model = provider.manifest.models.find(entry => entry.model_id === modelId);
+    if (model !== undefined) {
+      return { provider, model };
+    }
+  }
+  return undefined;
 }
 
 /**

@@ -45,6 +45,10 @@ Use the `custom` provider type for vLLM, Ollama, a corporate gateway, or any oth
   <img src="/images/add-custom-model-provider.png" alt="The Add custom provider dialog filled for a Groq endpoint: name, base URL, an optional API key, a model with its ID and name, and Advanced context length and max output tokens" />
 </Frame>
 
+### Models from a TrueFoundry AI Gateway
+
+A `truefoundry` provider exposes models from a TrueFoundry AI Gateway. Each model has a hyphen-only `name` and the gateway's own id as `model_id`, for example `name: gpt-6-2-sol` with `model_id: tfy-managed/gpt-6.2-sol`. Agents can reference the model either as `truefoundry/gpt-6-2-sol` or by its gateway id `tfy-managed/gpt-6.2-sol`, which is how TrueFoundry deployments list it, so the same agent definition runs in both.
+
 ## Auto model routing
 
 **Auto** picks a model for each task instead of running everything on one fixed model. Simple questions go to a small, cheap model; investigations and hard problems go to a stronger one. Agents and [subagents](/key-features/subagents) can both use it.

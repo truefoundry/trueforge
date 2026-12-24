@@ -475,6 +475,92 @@ describe('validateAgentSpec', () => {
     } satisfies Partial<HTTPException>);
   });
 
+  describe('TrueFoundry gateway model ids', () => {
+    async function setupGateway() {
+      const stores = await setup();
+      await stores.modelProviderStore.upsertProvider({
+        tenant_id: 'default',
+        name: 'truefoundry',
+        manifest: {
+          type: 'truefoundry',
+          base_url: 'https://tenant.truefoundry.example.com/api/llm',
+          auth: { api_key: 'tfy-test' },
+          models: [
+            {
+              // Names are hyphen-only, so the gateway's dotted name is kept only in model_id.
+              model_id: 'tfy-managed/gpt-6.2-sol',
+              name: 'gpt-6-2-sol',
+              properties: { context_length: 200000, max_output_tokens: 32000 },
+            },
+          ],
+        },
+      });
+      return stores;
+    }
+
+    it('resolves the id TrueFoundry mode lists (account/model) to the standalone truefoundry provider', async () => {
+      const stores = await setupGateway();
+      await expect(
+        getModelDetails({ tenant_id: 'default', name: 'tfy-managed/gpt-6.2-sol', store: stores.modelProviderStore }),
+      ).resolves.toMatchObject({
+        providerConfig: {
+          provider: { type: 'truefoundry', name: 'truefoundry' },
+          model: { id: 'tfy-managed/gpt-6.2-sol', name: 'gpt-6-2-sol' },
+          name: 'tfy-managed/gpt-6.2-sol',
+        },
+        defaultModelParams: { max_tokens: 32000 },
+      });
+    });
+
+    it('accepts an agent spec that uses the gateway id', async () => {
+      const stores = await setupGateway();
+      await expect(
+        validateAgentSpec({
+          spec: AgentSpecSchema.parse({
+            model: { type: 'fixed', name: 'tfy-managed/gpt-6.2-sol' },
+            instructions: 'test',
+          }),
+          tenant_id: 'default',
+          created_by_subject_id: 'test-subject',
+          ...stores,
+        }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('still resolves the standalone name', async () => {
+      const stores = await setupGateway();
+      await expect(
+        getModelDetails({ tenant_id: 'default', name: 'truefoundry/gpt-6-2-sol', store: stores.modelProviderStore }),
+      ).resolves.toMatchObject({ providerConfig: { model: { id: 'tfy-managed/gpt-6.2-sol', name: 'gpt-6-2-sol' } } });
+    });
+
+    it('does not match model_id on other provider types', async () => {
+      const stores = await setup();
+      // test-provider (custom) has model_id "test-model"; a bare id is not a provider/model ref, and a
+      // custom provider's model_id is never used as an alias.
+      await stores.modelProviderStore.upsertProvider({
+        tenant_id: 'default',
+        name: 'other',
+        manifest: {
+          type: 'custom',
+          name: 'other',
+          base_url: 'https://llm.other.example.com/v1',
+          models: [{ model_id: 'acct/some.model', name: 'some-model', properties: {} }],
+        },
+      });
+      await expect(
+        getModelDetails({ tenant_id: 'default', name: 'acct/some.model', store: stores.modelProviderStore }),
+      ).rejects.toMatchObject({ status: 422, message: expect.stringContaining('provider not configured') });
+    });
+
+    it('keeps the not-configured error for an unknown gateway id', async () => {
+      const stores = await setupGateway();
+      await expect(
+        getModelDetails({ tenant_id: 'default', name: 'truefoundry/gpt-6.2-sol', store: stores.modelProviderStore }),
+      ).rejects.toMatchObject({ status: 422, message: expect.stringContaining('not configured on provider') });
+    });
+  });
+
   it('rejects unsupported reasoning effort with 422', async () => {
     const stores = await setup({ reasoningEfforts: ['low', 'high'] });
     await expect(
