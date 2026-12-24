@@ -9,10 +9,15 @@ import { useSessionShareSearch } from '../../hooks/useSessionShareSearch.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
-import { isMetricsChromeEnabled, isSchedulesChromeEnabled } from '../../server/serverChrome.js';
+import {
+  isChannelsChromeEnabled,
+  isMetricsChromeEnabled,
+  isSchedulesChromeEnabled,
+} from '../../server/serverChrome.js';
 import {
   useOptionalAgentMetricsServer,
   useOptionalAgentSessionsServer,
+  useOptionalChannelServer,
   useOptionalScheduleServer,
 } from '../../server/ServerContext.js';
 import { useShellMode } from '../../server/ShellModeContext.js';
@@ -37,6 +42,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   const queryClient = useServerQueryClient();
   const metricsServer = useOptionalAgentMetricsServer();
   const scheduleServer = useOptionalScheduleServer();
+  const channelServer = useOptionalChannelServer();
   const shell = useShellMode();
   const isMobile = useIsMobile();
   const share = useSessionShareSearch();
@@ -45,8 +51,11 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   const requestedTab = libraryAgentTabFromSearch(share, agentId);
   const showMetrics = isMetricsChromeEnabled({ metrics: metricsServer });
   const showSchedules = isSchedulesChromeEnabled({ schedules: scheduleServer });
+  const showChannels = isChannelsChromeEnabled({ channels: channelServer });
   const activeTab =
-    (requestedTab === 'metrics' && !showMetrics) || (requestedTab === 'schedules' && !showSchedules)
+    (requestedTab === 'metrics' && !showMetrics) ||
+    (requestedTab === 'schedules' && !showSchedules) ||
+    (requestedTab === 'channels' && !showChannels)
       ? 'overview'
       : requestedTab;
   const AgentDetailsHeader = useSlot('AgentDetailsHeader');
@@ -55,6 +64,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   const AgentOverview = useSlot('AgentOverview');
   const AgentSessions = useSlot('AgentSessions');
   const SchedulesPage = useSlot('SchedulesPage');
+  const ChannelsPage = useSlot('ChannelsPage');
   const AgentMetrics = useSlot('AgentMetrics');
   const AgentMetricsTimeRangeFilter = useSlot('AgentMetricsTimeRangeFilter');
   const AgentCodeSnippets = useSlot('AgentCodeSnippets');
@@ -161,6 +171,8 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
     );
   } else if (activeTab === 'schedules') {
     content = isMobile ? <DesktopOnlyNotice /> : <SchedulesPage agentId={agentId} />;
+  } else if (activeTab === 'channels') {
+    content = isMobile ? <DesktopOnlyNotice /> : <ChannelsPage agentId={agentId} />;
   } else if (activeTab === 'metrics') {
     content = (
       <AgentMetrics
@@ -209,6 +221,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
           activeTab={activeTab}
           showMetrics={showMetrics}
           showSchedules={showSchedules}
+          showChannels={showChannels}
           end={tabsEnd}
           onTabChange={tab => {
             track(AnalyticsEvents.AgentDetails.TAB_CHANGED, { agent_id: agentId, tab });

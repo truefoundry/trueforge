@@ -12,13 +12,19 @@ import { useSessionShareSearch } from '../hooks/useSessionShareSearch.js';
 import { Icon } from '../icons/Icon.js';
 import { useServerQueryClient } from '../server/queryClient.js';
 import { queryKeys } from '../server/queryKeys.js';
-import { isSchedulesChromeEnabled, isSessionsChromeEnabled } from '../server/serverChrome.js';
-import { useOptionalAgentSessionsServer, useOptionalScheduleServer } from '../server/ServerContext.js';
+import { isChannelsChromeEnabled, isSchedulesChromeEnabled, isSessionsChromeEnabled } from '../server/serverChrome.js';
+import {
+  useOptionalAgentSessionsServer,
+  useOptionalChannelServer,
+  useOptionalScheduleServer,
+} from '../server/ServerContext.js';
 import { libraryAgentId, useShellMode } from '../server/ShellModeContext.js';
-import type { AgentLibraryEntry, AgentSpec, Schedule, Subject } from '../server/types.js';
+import type { AgentLibraryEntry, AgentSpec, Channel, Schedule, Subject } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
+import { replaceChannelShareSearch } from '../utils/channelShareUrl.js';
 import { readLibraryShareSearch, replaceLibraryShareSearch } from '../utils/libraryShareUrl.js';
 import { replaceScheduleShareSearch } from '../utils/scheduleShareUrl.js';
+import type { AgentChannelSummary } from './AgentLibraryChannelCell.js';
 import { AgentLibrarySparklineCell, AgentSpendCell, agentLibraryUsageLabels } from './AgentLibraryUsage.js';
 import { AgentOverflowMenu } from './AgentOverflowMenu.js';
 import { CreatedByCell } from './CreatedByCell.js';
@@ -64,10 +70,13 @@ export type AgentLibraryRowProps = {
   canDeleteAgent?: boolean;
   canManageSchedules: boolean;
   scheduleSummary?: AgentScheduleSummary | null;
+  channelSummary?: AgentChannelSummary | null;
   usage?: AgentLibraryUsageStats;
   showMetricsColumns?: boolean;
   onOpenSchedules?: () => void;
   onCreateSchedule?: () => void;
+  onOpenChannels?: () => void;
+  onCreateChannel?: () => void;
   onOpen?: () => void;
   /** Agent id for the library detail deep link when `onOpen` is set. */
   openAgentId?: string;
@@ -469,10 +478,13 @@ export function AgentLibraryRow({
   canDeleteAgent = true,
   canManageSchedules,
   scheduleSummary,
+  channelSummary,
   usage,
   showMetricsColumns = false,
   onOpenSchedules,
   onCreateSchedule,
+  onOpenChannels,
+  onCreateChannel,
   onOpen,
   openAgentId,
   onTry,
@@ -481,9 +493,11 @@ export function AgentLibraryRow({
   variant = 'row',
 }: AgentLibraryRowProps) {
   const SlottedUsageCells = useSlot('AgentLibraryUsageCells');
+  const SlottedChannelCell = useSlot('AgentLibraryChannelCell');
   const description = agentDisplayDescription(agent);
   const usageLoading = showMetricsColumns && usage == null;
   const hasNoSchedules = scheduleSummary != null && scheduleSummary.count === 0;
+  const hasNoChannel = channelSummary != null && channelSummary.channels.length === 0;
   const usageCells = (
     <SlottedUsageCells
       loading={usageLoading}
@@ -529,6 +543,18 @@ export function AgentLibraryRow({
         </div>
         {configurationSummary}
         {usageCells}
+        {channelSummary !== undefined ? (
+          <div className="min-w-0">
+            <SlottedChannelCell
+              summary={channelSummary}
+              agentName={agent.name}
+              canManageAgent={canManageAgent}
+              alwaysShowAdd
+              {...(onOpenChannels != null ? { onOpen: onOpenChannels } : {})}
+              {...(onCreateChannel != null ? { onCreate: onCreateChannel } : {})}
+            />
+          </div>
+        ) : null}
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <AgentSchedulesContent
@@ -547,7 +573,7 @@ export function AgentLibraryRow({
   }
 
   return (
-    <TableRow className={hasNoSchedules ? 'group' : undefined}>
+    <TableRow className={hasNoSchedules || hasNoChannel ? 'group' : undefined}>
       {/* Widths come from DataTable `<colgroup>`; min-w-0 keeps truncate working while resizing. */}
       <TableCell className="min-w-0 overflow-hidden">{nameContent}</TableCell>
       <TableCell className="min-w-0 overflow-hidden">{configurationSummary}</TableCell>
@@ -559,6 +585,17 @@ export function AgentLibraryRow({
             {...(onOpenSchedules != null ? { onOpenSchedules } : {})}
             {...(onCreateSchedule != null ? { onCreateSchedule } : {})}
             canUseAgent={canUseAgent}
+          />
+        </TableCell>
+      ) : null}
+      {channelSummary !== undefined ? (
+        <TableCell className="min-w-0 overflow-hidden">
+          <SlottedChannelCell
+            summary={channelSummary}
+            agentName={agent.name}
+            canManageAgent={canManageAgent}
+            {...(onOpenChannels != null ? { onOpen: onOpenChannels } : {})}
+            {...(onCreateChannel != null ? { onCreate: onCreateChannel } : {})}
           />
         </TableCell>
       ) : null}
@@ -585,6 +622,21 @@ export function AgentLibraryRow({
       </TableCell>
     </TableRow>
   );
+}
+
+function summarizeChannelsByAgent(channels: readonly Channel[]): Map<string, AgentChannelSummary> {
+  const map = new Map<string, AgentChannelSummary>();
+  for (const channel of channels) {
+    const summary = map.get(channel.agentId) ?? { channels: [] };
+    if (!summary.channels.some(existing => existing.id === channel.id)) {
+      summary.channels.push(channel);
+    }
+    map.set(channel.agentId, summary);
+    if (channel.agentName != null && channel.agentName !== '' && channel.agentName !== channel.agentId) {
+      map.set(channel.agentName, summary);
+    }
+  }
+  return map;
 }
 
 function summarizeSchedulesByAgent(schedules: readonly Schedule[]): Map<string, AgentScheduleSummary> {
@@ -635,6 +687,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   const { updateShareSearch } = useSessionShareSearch();
   const sessionsServer = useOptionalAgentSessionsServer();
   const scheduleServer = useOptionalScheduleServer();
+  const channelServer = useOptionalChannelServer();
   const SlottedAgentLibraryRow = useSlot('AgentLibraryRow');
   const track = useTrackAnalytics();
   const [query, setQuery] = useState(() => readLibraryShareSearch(window.location.search).agentName ?? '');
@@ -645,8 +698,10 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   const canMutate = shell.isComposerEnabled === true;
   const agentsListEpoch = shell.agentsListEpoch;
   const showSchedulesColumn = isSchedulesChromeEnabled({ schedules: scheduleServer });
+  const showChannelsColumn = isChannelsChromeEnabled({ channels: channelServer });
   const canOpenAgentDetails = isSessionsChromeEnabled({ sessions: sessionsServer });
   const canOpenAgentSchedules = showSchedulesColumn && canOpenAgentDetails;
+  const canOpenAgentChannels = showChannelsColumn && canOpenAgentDetails;
   // Empty registry CTA — only when not filtering and composer can open New Agent.
   const buildNowAction =
     canMutate && query.trim() === '' ? (
@@ -729,13 +784,43 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   );
   const scheduleByAgent = open && scheduleAgentIds.length > 0 ? (scheduleSummaryQuery.data ?? null) : null;
 
+  const channelAgentIds = agents.map(libraryAgentId);
+  const channelSummaryQuery = useQuery(
+    {
+      queryKey: queryKeys.channels.getAgentChannels(channelAgentIds),
+      queryFn: () =>
+        channelServer == null
+          ? Promise.reject(new Error('Channels server is not configured.'))
+          : channelServer.listChannels({ agentIds: channelAgentIds, limit: 25 }),
+      enabled: open && channelServer != null && channelAgentIds.length > 0,
+      select: page => summarizeChannelsByAgent(page.data),
+    },
+    queryClient,
+  );
+  const channelByAgent = open && channelAgentIds.length > 0 ? (channelSummaryQuery.data ?? null) : null;
+
   // Agent saves/deletes can add or drop schedules, so refresh the summary with the agents list.
   const seenAgentsListEpochRef = useRef(agentsListEpoch);
   useEffect(() => {
     if (seenAgentsListEpochRef.current === agentsListEpoch) return;
     seenAgentsListEpochRef.current = agentsListEpoch;
     void queryClient.invalidateQueries({ queryKey: queryKeys.schedules.all() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.channels.all() });
   }, [agentsListEpoch, queryClient]);
+
+  const openChannelsForAgent = ({ agentId, isNew }: { agentId: string; isNew?: boolean }) => {
+    track(AnalyticsEvents.Library.AGENT_CHANNEL_OPENED, { agent_id: agentId });
+    updateShareSearch({
+      agentId,
+      tab: 'channels',
+      sessionId: null,
+      view: null,
+      timeRange: null,
+      createdByMe: null,
+    });
+    replaceChannelShareSearch({ isNew: isNew === true ? true : null });
+    shell.openLibraryAgent(agentId);
+  };
 
   const openSchedulesForAgent = ({ agentId, isNew }: { agentId: string; isNew?: boolean }) => {
     track(AnalyticsEvents.Library.AGENT_SCHEDULES_OPENED, { agent_id: agentId });
@@ -778,6 +863,15 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
       ...(agent.description === undefined ? {} : { description: agent.description }),
       agentSpec,
     });
+  };
+
+  const channelSummaryFor = (agent: AgentLibraryEntry): AgentChannelSummary | null | undefined => {
+    const id = libraryAgentId(agent);
+    return showChannelsColumn
+      ? (channelByAgent?.get(id) ??
+          channelByAgent?.get(agent.name) ??
+          (channelByAgent == null ? null : { channels: [] }))
+      : undefined;
   };
 
   const scheduleSummaryFor = (agent: AgentLibraryEntry): AgentScheduleSummary | null | undefined => {
@@ -834,6 +928,15 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
           } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
+    ...(showChannelsColumn
+      ? [
+          {
+            id: 'channels',
+            header: 'Chat Channels',
+            enableSorting: false,
+          } satisfies ColumnDef<AgentLibraryEntry>,
+        ]
+      : []),
     ...(showMetricsColumns
       ? [
           {
@@ -865,6 +968,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
     const agentId = agent.agentId;
     const id = libraryAgentId(agent);
     const summary = scheduleSummaryFor(agent);
+    const channelSummary = channelSummaryFor(agent);
     const usage = usageByAgentId.get(id);
     return (
       <SlottedAgentLibraryRow
@@ -879,11 +983,18 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
         variant={variant}
         {...(usage !== undefined ? { usage } : {})}
         {...(summary !== undefined ? { scheduleSummary: summary } : {})}
+        {...(channelSummary !== undefined ? { channelSummary } : {})}
         {...(canOpenAgentSchedules && agentId != null
           ? {
               onOpenSchedules: () => openSchedulesForAgent({ agentId }),
               onCreateSchedule: () => openSchedulesForAgent({ agentId, isNew: true }),
               onManageSchedules: () => openSchedulesForAgent({ agentId }),
+            }
+          : {})}
+        {...(canOpenAgentChannels && agentId != null
+          ? {
+              onOpenChannels: () => openChannelsForAgent({ agentId }),
+              onCreateChannel: () => openChannelsForAgent({ agentId, isNew: true }),
             }
           : {})}
         {...(canOpenAgentDetails && agentId != null
