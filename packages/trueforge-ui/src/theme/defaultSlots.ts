@@ -94,6 +94,10 @@ import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownE
 import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPage.js';
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
 import { DelimitedTablePreview } from '../atoms/filePreview/DelimitedTablePreview.js';
+import { DocxPreview } from '../atoms/filePreview/DocxPreview.js';
+import { JsonPreview } from '../atoms/filePreview/JsonPreview.js';
+import { NotebookPreview } from '../atoms/filePreview/NotebookPreview.js';
+import { SpreadsheetPreview } from '../atoms/filePreview/SpreadsheetPreview.js';
 import { TablePreview } from '../atoms/filePreview/TablePreview.js';
 import { FilePreviewBody } from '../atoms/FilePreviewBody.js';
 import { FilePreviewFolderBrowser } from '../atoms/FilePreviewFolderBrowser.js';
@@ -269,6 +273,10 @@ export const defaultSlots = {
   FilePreviewBody,
   DelimitedTablePreview,
   TablePreview,
+  JsonPreview,
+  NotebookPreview,
+  SpreadsheetPreview,
+  DocxPreview,
   FilePreviewFolderBrowser,
   MonacoEditorCore,
   CodeEditor,

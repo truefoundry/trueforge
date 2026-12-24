@@ -26,7 +26,7 @@ export type FilePreviewView =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | Exclude<ReadFilePreviewResult, { status: 'media' }>
-  | { status: 'media'; media: 'image' | 'pdf'; objectUrl: string };
+  | { status: 'media'; media: Extract<ReadFilePreviewResult, { status: 'media' }>['media']; objectUrl: string };
 
 export type FilePreviewPanelProps = {
   name: string;
@@ -51,6 +51,32 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+/** Views that fill the pane and scroll inside it, so the pane itself must not scroll. */
+function ownsScroll(view: FilePreviewView): boolean {
+  switch (view.status) {
+    case 'html':
+    case 'svg':
+    case 'table':
+    case 'json':
+    case 'document':
+      return true;
+    case 'media':
+      return view.media === 'pdf';
+    case 'loading':
+    case 'error':
+    case 'text':
+    case 'markdown':
+    case 'notebook':
+    case 'mermaid':
+    case 'unavailable':
+      return false;
+    default: {
+      const unhandled: never = view;
+      return unhandled;
+    }
+  }
+}
 
 function FullPagePreviewDialog({
   boundsTarget,
@@ -342,13 +368,7 @@ export function FilePreviewPanel({
         <div
           className={cn(
             'relative h-full min-h-0 min-w-0 flex-1',
-            previewing &&
-              (view.status === 'html' ||
-                view.status === 'svg' ||
-                view.status === 'table' ||
-                (view.status === 'media' && view.media === 'pdf'))
-              ? 'overflow-hidden'
-              : 'overflow-auto',
+            previewing && ownsScroll(view) ? 'overflow-hidden' : 'overflow-auto',
           )}
         >
           {previewing ? (

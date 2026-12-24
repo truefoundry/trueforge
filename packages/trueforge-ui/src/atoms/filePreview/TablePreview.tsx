@@ -3,7 +3,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMemo } from 'react';
 
-import { TABLE_PREVIEW_COLUMN_LIMIT, TABLE_PREVIEW_ROW_LIMIT } from '../../filePreview/parseDelimitedText.js';
+import { TABLE_PREVIEW_COLUMN_LIMIT, TABLE_PREVIEW_ROW_LIMIT } from '../../filePreview/parsedTable.js';
 import { DataTable } from '../primitives/DataTable.js';
 
 export type TablePreviewProps = {

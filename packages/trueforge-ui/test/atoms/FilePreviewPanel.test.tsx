@@ -43,6 +43,71 @@ describe('FilePreviewPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
   });
 
+  it('plays audio and video with native controls from the object url', () => {
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="clip.mp3"
+        placement="side"
+        view={{ status: 'media', media: 'audio', objectUrl: 'blob:clip' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const audio = screen.getByLabelText('clip.mp3');
+    expect(audio.tagName).toBe('AUDIO');
+    expect(audio).toHaveAttribute('src', 'blob:clip');
+    expect(audio).toHaveAttribute('controls');
+
+    rerender(
+      <FilePreviewPanel
+        name="demo.mp4"
+        placement="side"
+        view={{ status: 'media', media: 'video', objectUrl: 'blob:demo' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const video = screen.getByLabelText('demo.mp4');
+    expect(video.tagName).toBe('VIDEO');
+    expect(video).toHaveAttribute('src', 'blob:demo');
+  });
+
+  it('renders mermaid files through the diagram slot', async () => {
+    render(
+      <FilePreviewPanel
+        name="flow.mmd"
+        placement="side"
+        view={{ status: 'mermaid', text: 'graph TD\n  A-->B' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('aui-mermaid-preview')).toBeInTheDocument();
+  });
+
+  it('renders json, notebooks and documents through their own views', async () => {
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="data.json"
+        placement="side"
+        view={{ status: 'json', text: '{"a":1}', lines: false }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Formatted' })).toBeInTheDocument();
+
+    rerender(
+      <FilePreviewPanel
+        name="a.ipynb"
+        placement="side"
+        view={{
+          status: 'notebook',
+          text: JSON.stringify({ nbformat: 4, cells: [{ cell_type: 'raw', source: 'hello' }] }),
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('hello')).toBeInTheDocument();
+  });
+
   it('renders svg in a script-free sandboxed frame without an object url', () => {
     render(
       <FilePreviewPanel

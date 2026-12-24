@@ -29,6 +29,10 @@ function isLoadedPreviewView(view: FilePreviewView): boolean {
     view.status === 'text' ||
     view.status === 'markdown' ||
     view.status === 'table' ||
+    view.status === 'json' ||
+    view.status === 'notebook' ||
+    view.status === 'mermaid' ||
+    view.status === 'document' ||
     view.status === 'media'
   );
 }

@@ -10,6 +10,11 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const Markdown = useSlot('Markdown');
   const DelimitedTablePreview = useSlot('DelimitedTablePreview');
+  const JsonPreview = useSlot('JsonPreview');
+  const NotebookPreview = useSlot('NotebookPreview');
+  const SpreadsheetPreview = useSlot('SpreadsheetPreview');
+  const DocxPreview = useSlot('DocxPreview');
+  const MermaidDiagram = useSlot('MermaidDiagram');
   const darkTheme = useThemeMode() === 'dark';
 
   if (view.status === 'loading') {
@@ -43,6 +48,20 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
       return (
         <div className="flex h-full items-center justify-center p-4">
           <img src={view.objectUrl} alt={name} className="max-h-full max-w-full object-contain" />
+        </div>
+      );
+    }
+    if (view.media === 'audio') {
+      return (
+        <div className="flex h-full items-center justify-center p-6">
+          <audio controls src={view.objectUrl} aria-label={name} className="w-full max-w-xl" />
+        </div>
+      );
+    }
+    if (view.media === 'video') {
+      return (
+        <div className="flex h-full items-center justify-center p-4">
+          <video controls src={view.objectUrl} aria-label={name} className="max-h-full max-w-full" />
         </div>
       );
     }
@@ -83,6 +102,30 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
 
   if (view.status === 'table') {
     return <DelimitedTablePreview text={view.text} delimiter={view.delimiter} />;
+  }
+
+  if (view.status === 'json') {
+    return <JsonPreview text={view.text} lines={view.lines} />;
+  }
+
+  if (view.status === 'notebook') {
+    return <NotebookPreview text={view.text} />;
+  }
+
+  if (view.status === 'mermaid') {
+    return (
+      <div className="p-4">
+        <MermaidDiagram code={view.text} darkTheme={darkTheme} />
+      </div>
+    );
+  }
+
+  if (view.status === 'document') {
+    return view.format === 'xlsx' ? (
+      <SpreadsheetPreview blob={view.blob} />
+    ) : (
+      <DocxPreview name={name} blob={view.blob} />
+    );
   }
 
   if (view.status === 'markdown') {

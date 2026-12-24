@@ -90,6 +90,13 @@ export function artifactType({ name, isDir }: { name: string; isDir: boolean }):
   if (kind === 'html') return { label: 'Html', icon: 'file-code' };
   if (kind === 'pdf') return { label: 'Pdf', icon: 'file-text' };
   if (kind === 'table') return { label: 'Table', icon: 'file-spreadsheet' };
+  if (kind === 'spreadsheet') return { label: 'Spreadsheet', icon: 'file-spreadsheet' };
+  if (kind === 'document') return { label: 'Document', icon: 'file-text' };
+  if (kind === 'json') return { label: 'Json', icon: 'file-code' };
+  if (kind === 'notebook') return { label: 'Notebook', icon: 'file-code' };
+  if (kind === 'mermaid') return { label: 'Diagram', icon: 'file-code' };
+  if (kind === 'audio') return { label: 'Audio', icon: 'file-audio' };
+  if (kind === 'video') return { label: 'Video', icon: 'file-video' };
   return FILE_TYPE;
 }
 

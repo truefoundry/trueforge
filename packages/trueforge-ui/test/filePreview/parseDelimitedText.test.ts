@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  parseDelimitedText,
-  TABLE_PREVIEW_COLUMN_LIMIT,
-  TABLE_PREVIEW_ROW_LIMIT,
-} from '@/filePreview/parseDelimitedText.js';
+import { parseDelimitedText } from '@/filePreview/parseDelimitedText.js';
+import { TABLE_PREVIEW_COLUMN_LIMIT, TABLE_PREVIEW_ROW_LIMIT } from '@/filePreview/parsedTable.js';
 
 describe('parseDelimitedText', () => {
   it('keeps quoted commas, quotes and newlines inside one cell', async () => {

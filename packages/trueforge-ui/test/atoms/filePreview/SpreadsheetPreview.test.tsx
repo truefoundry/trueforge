@@ -1,0 +1,41 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SpreadsheetPreview } from '@/atoms/filePreview/SpreadsheetPreview.js';
+import { parseSpreadsheet } from '@/filePreview/parseSpreadsheet.js';
+
+vi.mock('@/filePreview/parseSpreadsheet.js', () => ({ parseSpreadsheet: vi.fn() }));
+
+const TABLE = { rowsTruncated: false, columnsTruncated: false };
+
+beforeEach(() => {
+  vi.mocked(parseSpreadsheet).mockReset();
+});
+
+describe('SpreadsheetPreview', () => {
+  it('shows the first sheet and switches tabs', async () => {
+    vi.mocked(parseSpreadsheet).mockResolvedValue([
+      { name: 'People', table: { headers: ['name'], rows: [['Ada']], ...TABLE } },
+      { name: 'Totals', table: { headers: ['sum'], rows: [['9']], ...TABLE } },
+      { name: 'Blank', table: null },
+    ]);
+    render(<SpreadsheetPreview blob={new Blob(['x'])} />);
+
+    expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Totals' }));
+    expect(screen.getByRole('cell', { name: '9' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'Ada' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Blank' }));
+    expect(screen.getByText('This sheet is empty.')).toBeInTheDocument();
+  });
+
+  it('shows no preview for a corrupt workbook', async () => {
+    vi.mocked(parseSpreadsheet).mockRejectedValue(new Error('Not an xlsx file'));
+    render(<SpreadsheetPreview blob={new Blob(['x'])} />);
+
+    expect(await screen.findByText('No preview available')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});

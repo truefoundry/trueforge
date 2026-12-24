@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Render `.csv` and `.tsv` files as sortable tables in the file preview, with a Raw toggle.
+Preview CSV, TSV, XLSX, JSON, JSONL, notebook, Word, Mermaid, audio and video files in the file preview, and highlight more code languages.
