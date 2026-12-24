@@ -660,6 +660,29 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     ).rejects.toThrow(/unknown server_name/);
     expect(toolSet.getApprovalPolicies()).toEqual({});
   });
+
+  it('send() checks the tool name only once the server tool list is known', async () => {
+    const { orchestrator, toolSet } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
+    const sendPolicy = async (name: string): Promise<void> => {
+      for await (const _batch of orchestrator.send([
+        {
+          type: EventType.USER_TOOL_APPROVAL_POLICY,
+          id: newEventId(),
+          created_at: new Date().toISOString(),
+          policies: [{ server_name: toolSet.name, name, policy: { type: 'allow_session' } }],
+        },
+      ])) {
+        void _batch;
+      }
+    };
+
+    await expect(sendPolicy('ghost_tool')).resolves.toBeUndefined();
+
+    await toolSet.listTools();
+    await expect(sendPolicy('ghost_tool')).rejects.toThrow(/unknown tool 'ghost_tool' on server 'notes'/);
+    // No call is waiting on approval here: a real tool can still be allowed in advance.
+    await expect(sendPolicy(WRITE_NOTE_TOOL_NAME)).resolves.toBeUndefined();
+  });
 });
 
 describe('orchestration: a policy that lands while the root is finishing', () => {

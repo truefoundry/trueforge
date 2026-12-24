@@ -289,20 +289,21 @@ export class AgentThreadOrchestrator {
     yield* thread.send(messages);
   }
 
-  // Pure: every `server_name` must match an approval tool set on some thread. Returns one
-  // error string per unknown name (empty when all valid). Applies nothing.
+  // Pure: every `server_name` must match an approval tool set on some thread, and `name` must be one
+  // of its tools. A server not listed yet accepts any name, so policies can be sent in advance.
+  // Returns one error string per invalid entry (empty when all valid). Applies nothing.
   private validateApprovalPolicies(policies: ToolApprovalPolicyItem[]): string[] {
-    const knownServerNames = new Set<string>();
-    for (const thread of this.agentThreads.values()) {
-      for (const toolSet of thread.getToolSets().filter(t => t.supportsApprovals)) {
-        knownServerNames.add(toolSet.name);
-      }
-    }
+    const approvalToolSets = [...this.agentThreads.values()].flatMap(thread =>
+      thread.getToolSets().filter(toolSet => toolSet.supportsApprovals),
+    );
 
     const errors: string[] = [];
     policies.forEach((policy, index) => {
-      if (!knownServerNames.has(policy.server_name)) {
+      const toolSets = approvalToolSets.filter(toolSet => toolSet.name === policy.server_name);
+      if (toolSets.length === 0) {
         errors.push(`policies[${String(index)}]: unknown server_name '${policy.server_name}'`);
+      } else if (!toolSets.some(toolSet => toolSet.mayHaveTool?.(policy.name) ?? true)) {
+        errors.push(`policies[${String(index)}]: unknown tool '${policy.name}' on server '${policy.server_name}'`);
       }
     });
     return errors;
