@@ -19,5 +19,5 @@ import type * as TrueForge from "../../../../../../index.js";
  *     }
  */
 export interface CreateModelProviderRequest {
-    manifest: TrueForge.ModelProviderManifest;
+    manifest: TrueForge.ModelProviderManifestInput;
 }

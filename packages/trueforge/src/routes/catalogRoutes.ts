@@ -19,7 +19,7 @@ export const listModelProviderCatalogRoute = createRoute({
   tags: [OpenApiTag.MODELS],
   summary: 'Get the model catalog',
   description:
-    'Shipped model-provider presets (discovery-only). Copy into PUT /settings/model-providers to configure. ' +
+    'Shipped model-provider presets (discovery-only). Copy into POST /settings/model-providers to configure. ' +
     'Includes a `custom` sentinel with `supported_reasoning_efforts`.',
   'x-fern-sdk-group-name': ['catalogs', 'modelProviders'],
   'x-fern-sdk-method-name': 'list',

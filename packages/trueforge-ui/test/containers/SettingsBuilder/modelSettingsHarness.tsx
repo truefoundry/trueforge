@@ -8,6 +8,7 @@ import type {
   AutoRoutingCategory,
   ConfigurationServer,
   DecisionModelCatalogServer,
+  ModelCatalogServer,
   ModelEntry,
   ModelProviderBase,
   ModelProviderCatalogEntry,
@@ -121,9 +122,9 @@ export function renderAutoSettings({
   providers = [builtInProvider],
   catalog,
   decisionModelCatalog,
-  createModelProvider,
-  updateModelProvider,
   deleteModelProvider,
+  replaceModelProviders,
+  deleteModel,
   listModelProviders: listModelProvidersOverride,
 }: {
   autoModelRouting: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
@@ -138,20 +139,9 @@ export function renderAutoSettings({
   catalog?: ModelProviderCatalogEntry[];
   /** When set, the host exposes a decision-model port so its controls render. */
   decisionModelCatalog?: DecisionModelCatalogServer;
-  createModelProvider?: (request: {
-    type: string;
-    name: string;
-    apiKey: string;
-    models: ModelEntry[];
-  }) => Promise<ModelProviderBase>;
-  updateModelProvider?: (request: {
-    id: string;
-    type: string;
-    name: string;
-    apiKey: string;
-    models: ModelEntry[];
-  }) => Promise<ModelProviderBase>;
-  deleteModelProvider?: (req: { id: string }) => Promise<void>;
+  deleteModelProvider?: ModelCatalogServer['deleteModelProvider'];
+  replaceModelProviders?: ModelCatalogServer['replaceModelProviders'];
+  deleteModel?: ModelCatalogServer['deleteModel'];
   listModelProviders?: () => Promise<ModelProviderBase[]>;
 }) {
   const listModelProviders = vi.fn(listModelProvidersOverride ?? (async () => providers));
@@ -174,9 +164,11 @@ export function renderAutoSettings({
       modelCatalog: {
         getModelProviderCatalog: async () => catalog ?? [],
         listModelProviders,
-        createModelProvider: createModelProvider ?? vi.fn(),
-        updateModelProvider: updateModelProvider ?? vi.fn(),
+        createModelProvider: vi.fn(),
+        updateModelProvider: vi.fn(),
         ...(deleteModelProvider === undefined ? {} : { deleteModelProvider }),
+        ...(replaceModelProviders === undefined ? {} : { replaceModelProviders }),
+        ...(deleteModel === undefined ? {} : { deleteModel }),
       },
       ...(decisionModelCatalog === undefined ? {} : { decisionModelCatalog }),
     }),
