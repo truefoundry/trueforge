@@ -75,6 +75,31 @@ describe('buildExecDecisionInput', () => {
     expect(itemText(input.pinned)).toContain('bash task.sh');
   });
 
+  it('keeps both ends of a long earlier command output', () => {
+    const download = execCall({
+      id: 'call-search',
+      command: 'mcp-client call-tool linear SearchEntities \'{"queries":["AGE-2987"]}\'',
+      cwd: undefined,
+    });
+    const pending = execCall({ id: 'call-run', command: 'python3 /tmp/add_comment.py', cwd: undefined });
+    const output = `START-${'x'.repeat(300)}-END`;
+
+    const input = buildExecDecisionInput({
+      context: [
+        { role: 'user', content: 'Add the comment' },
+        { role: 'assistant', content: null, tool_calls: [download] },
+        { role: 'tool', tool_call_id: download.id, content: output },
+      ],
+      pendingCall: pending,
+    });
+
+    const history = itemText(input.history);
+    expect(history).toContain('START-');
+    expect(history).toContain('-END');
+    expect(history).toContain('[… truncated …]');
+    expect(history).not.toContain('x'.repeat(300));
+  });
+
   it('keeps the pending cwd on the command itself', () => {
     const pending = execCall({ id: 'call-run', command: 'bash task.sh', cwd: 'project' });
 

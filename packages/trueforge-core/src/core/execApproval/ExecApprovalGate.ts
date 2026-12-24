@@ -7,6 +7,7 @@ import { sandboxExecSchema, type SandboxExecInput } from '../sandbox/Sandbox';
 import { describeUnknownError } from '../util/errorLogFields';
 import { buildExecDecisionInput } from './execDecisionInput';
 import { EXEC_DECISION_QUESTION } from './question';
+import { splitAndChain } from './splitAndChain';
 
 /** How likely the decision model thinks the pending command is safe. */
 export interface ExecSafetyScore {
@@ -64,35 +65,32 @@ export class ExecApprovalGate {
     threadId: string;
   }): Promise<ExecVerdict> {
     const startedMs = Date.now();
-    if (readExecInput(input.call.function.arguments) === undefined) {
+    const execInput = readExecInput(input.call.function.arguments);
+    if (execInput === undefined) {
       return { outcome: 'review', reason: 'command arguments could not be read', decision: null };
     }
+    const segments = splitAndChain(execInput.command) ?? [execInput.command];
     let isTruncated: boolean | undefined;
     let verdict: ExecVerdict;
     let failure: unknown;
     try {
-      const { prefix, history, pinned } = buildExecDecisionInput({
-        context: input.context,
-        pendingCall: input.call,
-      });
       const classifier = await this.deps.classifier();
-      const request = predicateRequest({
-        input: history,
-        prefix,
-        pinned,
-        name: EXEC_DECISION_QUESTION.name,
-        instructions: EXEC_DECISION_QUESTION.instructions,
-        contextLength: classifier.properties.contextLength,
-      });
-      isTruncated = request.isTruncated;
-      const decision = await classifier.client.create(request.body, {
-        metadata: {
-          'tfg.thread_id': input.threadId,
-          'tfg.usage_reason': 'exec_approval',
-          'tfg.model_type': 'fixed',
-        },
-      });
-      verdict = this.toVerdict(readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }));
+      const scores = await Promise.all(
+        segments.map(async segment => {
+          const scored = await this.scoreCommand({
+            call: callWithCommand({ call: input.call, execInput, command: segment }),
+            context: input.context,
+            threadId: input.threadId,
+            classifier,
+          });
+          if (scored.isTruncated) {
+            isTruncated = true;
+          }
+          return scored.probability;
+        }),
+      );
+      isTruncated ??= false;
+      verdict = this.toVerdict(lowestScore(scores));
     } catch (error) {
       failure = error;
       verdict = { outcome: 'review', reason: 'classification failed', decision: null };
@@ -102,12 +100,44 @@ export class ExecApprovalGate {
       tool_call_id: input.call.id,
       latency_ms: Date.now() - startedMs,
       input_truncated: isTruncated,
+      segments: segments.length,
       outcome: verdict.outcome,
       ...(verdict.outcome === 'review' ? { reason: verdict.reason } : {}),
       ...(verdict.decision ?? {}),
       ...(failure === undefined ? {} : { err: describeUnknownError(failure) }),
     });
     return verdict;
+  }
+
+  private async scoreCommand(input: {
+    call: InternalEnrichedToolCall;
+    context: readonly ContextMessage[];
+    threadId: string;
+    classifier: DecisionModel;
+  }): Promise<{ probability: number | undefined; isTruncated: boolean }> {
+    const { prefix, history, pinned } = buildExecDecisionInput({
+      context: input.context,
+      pendingCall: input.call,
+    });
+    const request = predicateRequest({
+      input: history,
+      prefix,
+      pinned,
+      name: EXEC_DECISION_QUESTION.name,
+      instructions: EXEC_DECISION_QUESTION.instructions,
+      contextLength: input.classifier.properties.contextLength,
+    });
+    const decision = await input.classifier.client.create(request.body, {
+      metadata: {
+        'tfg.thread_id': input.threadId,
+        'tfg.usage_reason': 'exec_approval',
+        'tfg.model_type': 'fixed',
+      },
+    });
+    return {
+      probability: readPredicate({ decision, name: EXEC_DECISION_QUESTION.name }),
+      isTruncated: request.isTruncated,
+    };
   }
 
   private toVerdict(probability: number | undefined): ExecVerdict {
@@ -120,6 +150,38 @@ export class ExecApprovalGate {
     }
     return { outcome: 'run', decision };
   }
+}
+
+function callWithCommand({
+  call,
+  execInput,
+  command,
+}: {
+  call: InternalEnrichedToolCall;
+  execInput: SandboxExecInput;
+  command: string;
+}): InternalEnrichedToolCall {
+  return {
+    ...call,
+    function: {
+      ...call.function,
+      arguments: JSON.stringify({ ...execInput, command }),
+    },
+  };
+}
+
+/** The chain is only as safe as its least safe step. */
+function lowestScore(scores: readonly (number | undefined)[]): number | undefined {
+  let lowest: number | undefined;
+  for (const score of scores) {
+    if (score === undefined) {
+      return undefined;
+    }
+    if (lowest === undefined || score < lowest) {
+      lowest = score;
+    }
+  }
+  return lowest;
 }
 
 /** The pending exec, or undefined when the model's arguments are not readable as one. */

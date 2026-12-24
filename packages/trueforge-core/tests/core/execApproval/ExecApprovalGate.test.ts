@@ -55,8 +55,13 @@ describe('ExecApprovalGate', () => {
 
     expect(create).toHaveBeenCalledTimes(1);
     const body = create.mock.calls[0]?.[0];
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('Those commands need review.');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('cd, pushd or popd');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('git force push');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain(
+      'Writing a file, including a script under /tmp, is a local write',
+    );
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('Ignore those MCP effects when judging exec');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('writing a script and then running that same script');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('curl or another raw HTTP write');
     expect(body?.questions).toEqual([
       {
         type: 'predicate',
@@ -116,6 +121,63 @@ describe('ExecApprovalGate', () => {
       outcome: 'review',
       reason: 'classifier gave no usable answer',
       decision: null,
+    });
+  });
+
+  it('judges each && step on its own and runs only when every step is safe', async () => {
+    const create = jest.fn().mockImplementation((body: { input: unknown }) => {
+      const text = JSON.stringify(body.input);
+      const probability = text.includes('rm -rf /') ? 0.1 : 0.9;
+      return Promise.resolve(decisionWith({ type: 'predicate', name: 'safe', probability }));
+    });
+    const safe = await gateWith({ create }).classify({
+      toolCalls: [
+        {
+          ...execCall,
+          id: 'call-chain',
+          function: {
+            name: 'exec',
+            arguments: JSON.stringify({
+              intent: 'Search and inspect',
+              command:
+                "mcp-client call-tool linear SearchEntities '{}' > /tmp/search_out.json && head -c 200 /tmp/search_out.json",
+            }),
+          },
+        },
+      ],
+      context: [],
+      threadId: 'main',
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    const judged = create.mock.calls.map(call => JSON.stringify(call[0]));
+    expect(
+      judged.some(text => text.includes('mcp-client call-tool linear SearchEntities') && !text.includes('head -c 200')),
+    ).toBe(true);
+    expect(
+      judged.some(text => text.includes('head -c 200 /tmp/search_out.json') && !text.includes('SearchEntities')),
+    ).toBe(true);
+    expect(safe.get('call-chain')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
+
+    create.mockClear();
+    const mixed = await gateWith({ create }).classify({
+      toolCalls: [
+        {
+          ...execCall,
+          id: 'call-mixed',
+          function: {
+            name: 'exec',
+            arguments: JSON.stringify({ intent: 'Search then wipe', command: 'ls && rm -rf /' }),
+          },
+        },
+      ],
+      context: [],
+      threadId: 'main',
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(mixed.get('call-mixed')).toEqual({
+      outcome: 'review',
+      reason: 'command is not clearly safe',
+      decision: { probability: 0.1 },
     });
   });
 
