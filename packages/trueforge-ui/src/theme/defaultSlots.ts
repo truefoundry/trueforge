@@ -93,6 +93,14 @@ import { InstructionsFullScreenEditor } from '../atoms/draft/InstructionsFullScr
 import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownEditor.js';
 import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPage.js';
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
+import { DelimitedTablePreview } from '../atoms/filePreview/DelimitedTablePreview.js';
+import { DocxPreview } from '../atoms/filePreview/DocxPreview.js';
+import { JsonPreview } from '../atoms/filePreview/JsonPreview.js';
+import { MarkupPreview } from '../atoms/filePreview/MarkupPreview.js';
+import { NotebookPreview } from '../atoms/filePreview/NotebookPreview.js';
+import { SourceCodeView } from '../atoms/filePreview/SourceCodeView.js';
+import { SpreadsheetPreview } from '../atoms/filePreview/SpreadsheetPreview.js';
+import { TablePreview } from '../atoms/filePreview/TablePreview.js';
 import { FilePreviewBody } from '../atoms/FilePreviewBody.js';
 import { FilePreviewFolderBrowser } from '../atoms/FilePreviewFolderBrowser.js';
 import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
@@ -265,6 +273,14 @@ export const defaultSlots = {
   CodeModeCallsCard,
   FilePreviewPanel,
   FilePreviewBody,
+  DelimitedTablePreview,
+  TablePreview,
+  JsonPreview,
+  MarkupPreview,
+  NotebookPreview,
+  SourceCodeView,
+  SpreadsheetPreview,
+  DocxPreview,
   FilePreviewFolderBrowser,
   MonacoEditorCore,
   CodeEditor,

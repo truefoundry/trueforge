@@ -43,6 +43,16 @@ export type InlineFilePreviewCardProps = {
   typeLabel?: string;
 };
 
+/** Files with nothing readable to excerpt show their type instead of a text snapshot. */
+function typeThumbnail(view: FilePreviewView): { icon: string; label: string } | null {
+  if (view.status === 'document') {
+    return view.format === 'xlsx' ? { icon: 'file-spreadsheet', label: 'XLSX' } : { icon: 'file-text', label: 'DOCX' };
+  }
+  if (view.status === 'media' && view.media === 'audio') return { icon: 'file-audio', label: 'Audio' };
+  if (view.status === 'media' && view.media === 'video') return { icon: 'file-video', label: 'Video' };
+  return null;
+}
+
 function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
   if (view.status === 'loading') {
     return (
@@ -104,8 +114,25 @@ function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
     );
   }
 
-  if (view.status === 'text' || view.status === 'markdown') {
+  if (
+    view.status === 'text' ||
+    view.status === 'markdown' ||
+    view.status === 'table' ||
+    view.status === 'json' ||
+    view.status === 'notebook' ||
+    view.status === 'mermaid'
+  ) {
     return <SourceThumbnail name={name} view={view} />;
+  }
+
+  const typeBadge = typeThumbnail(view);
+  if (typeBadge != null) {
+    return (
+      <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-primary-bg text-text-secondary">
+        <Icon name={typeBadge.icon} size={28} />
+        <span className="text-xs font-medium">{typeBadge.label}</span>
+      </div>
+    );
   }
 
   return (
@@ -115,12 +142,20 @@ function Thumbnail({ name, view }: { name: string; view: FilePreviewView }) {
   );
 }
 
+function thumbnailLanguage(
+  view: Extract<FilePreviewView, { status: 'text' | 'json' | 'notebook' | 'markdown' | 'table' | 'mermaid' }>,
+) {
+  if (view.status === 'text') return view.language === undefined ? {} : { language: view.language };
+  if (view.status === 'json' || view.status === 'notebook') return { language: 'json' };
+  return {};
+}
+
 function SourceThumbnail({
   name,
   view,
 }: {
   name: string;
-  view: Extract<FilePreviewView, { status: 'text' | 'markdown' }>;
+  view: Extract<FilePreviewView, { status: 'text' | 'markdown' | 'table' | 'json' | 'notebook' | 'mermaid' }>;
 }) {
   const Markdown = useSlot('Markdown');
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
@@ -142,7 +177,7 @@ function SourceThumbnail({
             code={snippet}
             darkTheme={darkTheme}
             className="m-0 h-full w-full !overflow-hidden rounded-none text-[0.625rem] leading-relaxed"
-            {...(view.language === undefined ? {} : { language: view.language })}
+            {...thumbnailLanguage(view)}
           />
         )}
       </div>

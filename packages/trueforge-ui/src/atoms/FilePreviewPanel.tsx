@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { PreviewHeaderControlsTarget } from '../filePreview/PreviewHeaderControls.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import type { ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
@@ -26,7 +27,7 @@ export type FilePreviewView =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | Exclude<ReadFilePreviewResult, { status: 'media' }>
-  | { status: 'media'; media: 'image' | 'pdf'; objectUrl: string };
+  | { status: 'media'; media: Extract<ReadFilePreviewResult, { status: 'media' }>['media']; objectUrl: string };
 
 export type FilePreviewPanelProps = {
   name: string;
@@ -51,6 +52,32 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+/** Views that fill the pane and scroll inside it, so the pane itself must not scroll. */
+function ownsScroll(view: FilePreviewView): boolean {
+  switch (view.status) {
+    case 'html':
+    case 'svg':
+    case 'table':
+    case 'json':
+    case 'text':
+    case 'markdown':
+    case 'document':
+      return true;
+    case 'media':
+      return view.media === 'pdf';
+    case 'loading':
+    case 'error':
+    case 'notebook':
+    case 'mermaid':
+    case 'unavailable':
+      return false;
+    default: {
+      const unhandled: never = view;
+      return unhandled;
+    }
+  }
+}
 
 function FullPagePreviewDialog({
   boundsTarget,
@@ -146,6 +173,7 @@ export function FilePreviewPanel({
 }: FilePreviewPanelProps) {
   const FilePreviewBody = useSlot('FilePreviewBody');
   const panelRef = useRef<HTMLElement>(null);
+  const [headerControls, setHeaderControls] = useState<HTMLElement | null>(null);
   // A folder has nothing to reload or download until one of its files is open.
   const previewing = folder == null || folder.fileOpen;
   // Maximized, the preview gets the whole width; the list returns when the pane is restored.
@@ -193,6 +221,9 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
+    // An open menu (the sheet picker) closes itself on Escape, wherever focus is by then (Tab does not trap it).
+    // Handling the key here too would close the preview and stop the menu from seeing it.
+    if (panelRef.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]') != null) return;
     // preventDefault so a parent modal <dialog> does not also cancel (drawer close) on the same Escape.
     event.preventDefault();
     event.stopPropagation();
@@ -268,6 +299,12 @@ export function FilePreviewPanel({
           className="shrink-0 text-text-secondary"
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
+        {/* Renderers portal their view switches here, so the header owns every control. */}
+        <div
+          ref={setHeaderControls}
+          data-slot="aui_file-preview-controls"
+          className="flex shrink-0 items-center gap-1"
+        />
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">
             <Button.Ghost
@@ -342,14 +379,13 @@ export function FilePreviewPanel({
         <div
           className={cn(
             'relative h-full min-h-0 min-w-0 flex-1',
-            previewing &&
-              (view.status === 'html' || view.status === 'svg' || (view.status === 'media' && view.media === 'pdf'))
-              ? 'overflow-hidden'
-              : 'overflow-auto',
+            previewing && ownsScroll(view) ? 'overflow-hidden' : 'overflow-auto',
           )}
         >
           {previewing ? (
-            <FilePreviewBody name={name} view={view} />
+            <PreviewHeaderControlsTarget.Provider value={headerControls}>
+              <FilePreviewBody name={name} view={view} />
+            </PreviewHeaderControlsTarget.Provider>
           ) : (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">
               Select a file to preview

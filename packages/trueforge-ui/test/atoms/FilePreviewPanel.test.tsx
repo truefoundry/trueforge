@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
+
+import { WithFakeMonaco } from '../utils/fakeMonaco.js';
+
+// Views that show source mount a code editor; keep the real Monaco bundle out of jsdom.
+vi.mock('@/atoms/monacoPreload.js', () => ({ preloadMonaco: () => new Promise(() => undefined) }));
 
 describe('FilePreviewPanel', () => {
   it('renders html in a sandboxed frame and closes from the header', () => {
@@ -26,6 +31,167 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('renders a csv view as a table and keeps scrolling inside the table pane', async () => {
+    render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'name,age\nAda,36\n', delimiter: ',' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
+  });
+
+  it('plays audio and video with native controls from the object url', () => {
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="clip.mp3"
+        placement="side"
+        view={{ status: 'media', media: 'audio', objectUrl: 'blob:clip' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const audio = screen.getByLabelText('clip.mp3');
+    expect(audio.tagName).toBe('AUDIO');
+    expect(audio).toHaveAttribute('src', 'blob:clip');
+    expect(audio).toHaveAttribute('controls');
+
+    rerender(
+      <FilePreviewPanel
+        name="demo.mp4"
+        placement="side"
+        view={{ status: 'media', media: 'video', objectUrl: 'blob:demo' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const video = screen.getByLabelText('demo.mp4');
+    expect(video.tagName).toBe('VIDEO');
+    expect(video).toHaveAttribute('src', 'blob:demo');
+  });
+
+  it('renders mermaid files through the diagram slot', async () => {
+    render(
+      <FilePreviewPanel
+        name="flow.mmd"
+        placement="side"
+        view={{ status: 'mermaid', text: 'graph TD\n  A-->B' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('aui-mermaid-preview')).toBeInTheDocument();
+  });
+
+  it('renders json, notebooks and documents through their own views', async () => {
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="data.json"
+        placement="side"
+        view={{ status: 'json', text: '{"a":1}', lines: false }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Formatted' })).toBeInTheDocument();
+
+    rerender(
+      <FilePreviewPanel
+        name="a.ipynb"
+        placement="side"
+        view={{
+          status: 'notebook',
+          text: JSON.stringify({ nbformat: 4, cells: [{ cell_type: 'raw', source: 'hello' }] }),
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('hello')).toBeInTheDocument();
+  });
+
+  it('puts the view switch in the header, not in the content', async () => {
+    render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'a,b\n1,2\n', delimiter: ',' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('cell', { name: '1' });
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
+  });
+
+  it('never paints the view switch inside the content', async () => {
+    const { container } = render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'a,b\n1,2\n', delimiter: ',' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('cell', { name: '1' });
+    const controls = container.querySelector('[data-slot="aui_file-preview-controls"]');
+    const switchGroup = screen.getByRole('group', { name: 'Table view' });
+    expect(controls).toContainElement(switchGroup);
+    expect(container.querySelectorAll('[role="group"]')).toHaveLength(1);
+  });
+
+  it('closes on Escape from inside the panel', () => {
+    const onClose = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="page.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Hi</h1>' }}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Raw' }), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('offers Preview and Raw for html in the header', () => {
+    render(
+      <FilePreviewPanel
+        name="page.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Hi</h1>' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Preview' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
+  });
+
+  it('shows source files in a read-only editor with folding', () => {
+    render(
+      <FilePreviewPanel
+        name="Dockerfile"
+        placement="side"
+        view={{ status: 'text', text: 'FROM node:22', language: 'docker' }}
+        onClose={vi.fn()}
+      />,
+      { wrapper: WithFakeMonaco },
+    );
+
+    const editor = screen.getByTestId('monaco');
+    expect(editor).toHaveTextContent('FROM node:22');
+    expect(editor).toHaveAttribute('data-language', 'dockerfile');
+    expect(editor).toHaveAttribute('data-read-only', 'true');
+    expect(editor).toHaveAttribute('data-folding', 'true');
   });
 
   it('renders svg in a script-free sandboxed frame without an object url', () => {

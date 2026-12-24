@@ -33,13 +33,16 @@ describe('artifactType', () => {
 
   it('keeps deriving file types from the extension', () => {
     expect(artifactType({ name: 'chart.png', isDir: false })).toEqual({ label: 'Image', icon: 'image' });
+    expect(artifactType({ name: 'rows.csv', isDir: false })).toEqual({ label: 'Table', icon: 'file-spreadsheet' });
+    expect(artifactType({ name: 'q3.xlsx', isDir: false })).toEqual({ label: 'Spreadsheet', icon: 'file-spreadsheet' });
+    expect(artifactType({ name: 'brief.docx', isDir: false })).toEqual({ label: 'Document', icon: 'file-text' });
+    expect(artifactType({ name: 'data.json', isDir: false })).toEqual({ label: 'Json', icon: 'file-code' });
+    expect(artifactType({ name: 'run.ipynb', isDir: false })).toEqual({ label: 'Notebook', icon: 'file-code' });
+    expect(artifactType({ name: 'flow.mmd', isDir: false })).toEqual({ label: 'Diagram', icon: 'file-code' });
+    expect(artifactType({ name: 'clip.mp3', isDir: false })).toEqual({ label: 'Audio', icon: 'file-audio' });
+    expect(artifactType({ name: 'demo.mp4', isDir: false })).toEqual({ label: 'Video', icon: 'file-video' });
     expect(artifactType({ name: 'diagram.svg', isDir: false })).toEqual({ label: 'Svg', icon: 'image' });
     expect(artifactType({ name: 'notes', isDir: false })).toEqual({ label: 'File', icon: 'file' });
-  });
-
-  it('labels media files as plain files, since they cannot be previewed', () => {
-    expect(artifactType({ name: 'clip.mp4', isDir: false })).toEqual({ label: 'File', icon: 'file' });
-    expect(artifactType({ name: 'voice.mp3', isDir: false })).toEqual({ label: 'File', icon: 'file' });
   });
 });
 
