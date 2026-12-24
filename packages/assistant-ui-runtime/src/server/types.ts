@@ -1421,6 +1421,85 @@ export interface ScheduleServer<
 }
 
 // ---------------------------------------------------------------------------
+// Channels — optional Slack (and later) channel CRUD for connecting apps to agents
+// ---------------------------------------------------------------------------
+
+export type ChannelType = 'slack';
+
+/** Discriminator for the Slack channel manifest. */
+export const SLACK_CHANNEL_TYPE = 'slack' satisfies ChannelType;
+
+export type ChannelStatus = 'active' | 'paused';
+
+/**
+ * Slack channel credentials.
+ * Reads redact `signingSecret` / `botToken`; PUT with a redacted value keeps the stored secret.
+ */
+export interface SlackChannelManifest {
+  type: 'slack';
+  appId: string;
+  teamId: string;
+  signingSecret: string;
+  botToken: string;
+  /** After a mention, keep answering that thread without another mention. Defaults to true. */
+  continuesConversation?: boolean;
+  /** Subscribe to responses on threads the agent started. Defaults to false. */
+  selfSubscribe?: boolean;
+}
+
+/** Wire manifest for `/api/v1/channels`; only Slack today. */
+export type ChannelManifest = SlackChannelManifest;
+
+export interface Channel {
+  id: string;
+  /** Stable agent id (`AgentSelectorEntry.agentId`). */
+  agentId: string;
+  /** Display name; omit when the host only has `agentId`. */
+  agentName?: string;
+  status: ChannelStatus;
+  manifest: ChannelManifest;
+  /** Creator when the host persists one; omit to hide Created-by UI. */
+  createdBySubject?: Subject;
+  /** ISO-8601 create time. */
+  createdAt: string;
+  /** ISO-8601 last update time. */
+  updatedAt: string;
+}
+
+export interface ListChannelsParams extends Pick<PageParams, 'limit' | 'pageToken'> {
+  /** Agents whose channels to list (`AgentSelectorEntry.agentId`). Required; there is no unscoped list. */
+  agentIds: string[];
+}
+
+export interface CreateChannelRequest {
+  agentId: string;
+  manifest: ChannelManifest;
+  /** Defaults to `active` on create when the host omits it. */
+  status?: ChannelStatus;
+}
+
+/** The agent is fixed at create; status and the manifest are replaced. */
+export interface UpdateChannelRequest {
+  id: string;
+  manifest: ChannelManifest;
+  status: ChannelStatus;
+}
+
+export interface ChannelServer<
+  TChannel extends Channel = Channel,
+  TCreate extends CreateChannelRequest = CreateChannelRequest,
+  TUpdate extends UpdateChannelRequest = UpdateChannelRequest,
+> {
+  listChannels(req: ListChannelsParams): Promise<ListResult<TChannel>>;
+  getChannel(req: { id: string }): Promise<TChannel>;
+  createChannel(req: TCreate): Promise<TChannel>;
+  updateChannel(req: TUpdate): Promise<TChannel>;
+  deleteChannel(req: { id: string }): Promise<void>;
+  /** Slack Events Request URL. Omit to hide the copy row in the channel form. */
+  slackWebhookUrl?: string;
+}
+
+// ---------------------------------------------------------------------------
 // Sandbox environments — optional Environments page CRUD
 // ---------------------------------------------------------------------------
 
@@ -1722,6 +1801,10 @@ export interface AgentMetricsServer<
  * `useScheduleServer()` / list and manage schedules; if omitted, that surface
  * stays hidden.
  *
+ * `channels` is optional — if the host passes it, channels UI can call
+ * `useChannelServer()` / connect Slack (and later) apps to agents; if omitted,
+ * that surface stays hidden.
+ *
  * `sandboxEnvironments` is optional — if the host passes it, Environments UI
  * can call `useSandboxEnvironmentServer()`; if omitted, that surface stays hidden.
  *
@@ -1739,6 +1822,7 @@ export type AgentUIServerPort<
   TCatalog extends CatalogServer = CatalogServer,
   TSessions extends AgentSessionsServer = AgentSessionsServer,
   TSchedules extends ScheduleServer = ScheduleServer,
+  TChannels extends ChannelServer = ChannelServer,
   TSandboxEnvironments extends SandboxEnvironmentServer = SandboxEnvironmentServer,
   TMetrics extends AgentMetricsServer = AgentMetricsServer,
   TPermissions extends PermissionsServer = PermissionsServer,
@@ -1753,6 +1837,7 @@ export type AgentUIServerPort<
     configuration?: TConfiguration;
     sessions?: TSessions;
     schedules?: TSchedules;
+    channels?: TChannels;
     sandboxEnvironments?: TSandboxEnvironments;
     artifacts?: TArtifacts;
     metrics?: TMetrics;

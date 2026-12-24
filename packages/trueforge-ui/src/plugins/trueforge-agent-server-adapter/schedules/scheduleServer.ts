@@ -13,34 +13,11 @@ import type {
   ScheduleStatus,
   UpdateScheduleRequest,
 } from '../../../server/types.js';
-import { drainAgentsList } from '../agentsList.js';
+import { loadAgentIndex, resolveAgentName, type AgentIndex } from '../agentsList.js';
 import { toListResult } from '../chatServer.js';
 
 /** Matches API PAGE_LIMIT for schedules list. */
 const SCHEDULES_PAGE_LIMIT = 25;
-
-type AgentIndex = {
-  idToName: ReadonlyMap<string, string>;
-  nameToId: ReadonlyMap<string, string>;
-};
-
-async function loadAgentIndex(client: TrueForge): Promise<AgentIndex> {
-  const agents = await drainAgentsList(client);
-  const idToName = new Map<string, string>();
-  const nameToId = new Map<string, string>();
-  for (const agent of agents) {
-    idToName.set(agent.id, agent.name);
-    nameToId.set(agent.name, agent.id);
-  }
-  return { idToName, nameToId };
-}
-
-function resolveAgentName(agentId: string, index: AgentIndex): string {
-  const byId = index.idToName.get(agentId);
-  if (byId != null) return byId;
-  if (index.nameToId.has(agentId)) return agentId;
-  throw new Error(`Unknown agent: ${agentId}`);
-}
 
 function collectAgentIds(req?: ListSchedulesParams): string[] {
   const ids: string[] = [];
@@ -113,7 +90,8 @@ export function createScheduleServer(options: { client: TrueForge }): ScheduleSe
     async listSchedules(req?: ListSchedulesParams): Promise<ListResult<Schedule>> {
       const index = await loadAgentIndex(client);
       const agentIds = collectAgentIds(req);
-      const agentNames = agentIds.length === 0 ? undefined : agentIds.map(id => resolveAgentName(id, index)).join(',');
+      const agentNames =
+        agentIds.length === 0 ? undefined : agentIds.map(id => resolveAgentName({ agentId: id, index })).join(',');
       const limit = Math.min(Math.max(req?.limit ?? SCHEDULES_PAGE_LIMIT, 1), SCHEDULES_PAGE_LIMIT);
       const page = await client.schedules.list({
         limit,
@@ -131,7 +109,7 @@ export function createScheduleServer(options: { client: TrueForge }): ScheduleSe
 
     async createSchedule(req: CreateScheduleRequest): Promise<Schedule> {
       const index = await loadAgentIndex(client);
-      const agentName = resolveAgentName(req.agentId, index);
+      const agentName = resolveAgentName({ agentId: req.agentId, index });
       const { data } = await client.schedules.create({
         agentName,
         name: req.name,

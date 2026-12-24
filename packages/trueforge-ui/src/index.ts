@@ -30,12 +30,23 @@ export type {
   ThemePreset,
 } from './theme/types.js';
 
+export { AgentOverviewChannelCard } from './atoms/agent-details/AgentOverviewChannelCard.js';
+export type { AgentOverviewChannelCardProps } from './atoms/agent-details/AgentOverviewChannelCard.js';
+export { AgentLibraryChannelCell } from './atoms/AgentLibraryChannelCell.js';
+export type { AgentChannelSummary, AgentLibraryChannelCellProps } from './atoms/AgentLibraryChannelCell.js';
 export { ArtifactsPage } from './atoms/artifacts/ArtifactsPage.js';
 export type { ArtifactsPageProps } from './atoms/artifacts/ArtifactsPage.js';
 export { PushArtifactResult, PushArtifactStatus } from './atoms/artifacts/PushArtifactResult.js';
 export type { PushArtifactResultProps } from './atoms/artifacts/PushArtifactResult.js';
 export { ArtifactsButton } from './atoms/ArtifactsButton.js';
 export type { ArtifactsButtonProps } from './atoms/ArtifactsButton.js';
+export { ChannelFormDrawer } from './atoms/channels/ChannelFormDrawer.js';
+export type { ChannelFormDrawerProps } from './atoms/channels/ChannelFormDrawer.js';
+export { ChannelFormFields } from './atoms/channels/ChannelFormFields.js';
+export type { ChannelFormFieldsProps, ChannelFormValues } from './atoms/channels/ChannelFormFields.js';
+export { ChannelsPage } from './atoms/channels/ChannelsPage.js';
+export type { ChannelsPageProps } from './atoms/channels/ChannelsPage.js';
+export { ChannelStatusBadge } from './atoms/channels/ChannelStatusBadge.js';
 export { EnvironmentsPage } from './atoms/environments/EnvironmentsPage.js';
 export type { EnvironmentsPageProps } from './atoms/environments/EnvironmentsPage.js';
 export { EnvironmentsButton } from './atoms/EnvironmentsButton.js';
@@ -368,9 +379,11 @@ export {
   useAgentMetricsServer,
   useAgentSessionsServer,
   useCatalogServer,
+  useChannelServer,
   useOptionalAgentMetricsServer,
   useOptionalAgentSessionsServer,
   useOptionalCatalogServer,
+  useOptionalChannelServer,
   useOptionalPermissionsServer,
   useOptionalScheduleServer,
   useOptionalServer,

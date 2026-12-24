@@ -35,6 +35,7 @@ function readRecordValue(record: Record<string, unknown> | null, ...keys: string
 export default function AgentOverview({ detail }: AgentOverviewProps) {
   const Markdown = useSlot('Markdown');
   const AgentOverviewCard = useSlot('AgentOverviewCard');
+  const AgentOverviewChannelCard = useSlot('AgentOverviewChannelCard');
   const capabilitiesAvailable = useServerCapabilities();
   const [instructionsView, setInstructionsView] = useState<InstructionsView>('markdown');
   const [copied, setCopied] = useState(false);
@@ -176,6 +177,8 @@ export default function AgentOverview({ detail }: AgentOverviewProps) {
               </ul>
             )}
           </AgentOverviewCard>
+
+          <AgentOverviewChannelCard agentId={detail.agentId} />
 
           {execution.length > 0 ? (
             <AgentOverviewCard title="Execution" icon="terminal">
