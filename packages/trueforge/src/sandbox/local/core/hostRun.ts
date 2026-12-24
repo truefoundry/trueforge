@@ -12,7 +12,9 @@ import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { constants as osConstants } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -575,23 +577,10 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
   if (child.pid !== undefined) {
     onChildSpawn?.(child.pid);
   }
-  if (stdin !== undefined) {
-    const stdinStream = child.stdin;
-    if (stdinStream === null) {
-      killExecTree(child);
-      SandboxManager.cleanupAfterCommand();
-      throw new Error('stdin unavailable for sandboxed command');
-    }
-    stdinStream.on('error', () => undefined);
-    await new Promise<void>((resolve, reject) => {
-      stdinStream.end(stdin, (error?: Error | null) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      });
-    });
+  if (stdin !== undefined && child.stdin === null) {
+    killExecTree(child);
+    SandboxManager.cleanupAfterCommand();
+    throw new Error('stdin unavailable for sandboxed command');
   }
 
   let stdoutText = '';
@@ -600,6 +589,9 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
   let protocolError: string | undefined;
   let timedOut = false;
   let closed = false;
+
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
 
   const ignoreStreamError = (
     stream:
@@ -619,11 +611,10 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
       killExecTree(child);
       return;
     }
-    const text = chunk.toString('utf8');
     if (stream === 'stdout') {
-      stdoutText += text;
+      stdoutText += stdoutDecoder.write(chunk);
     } else {
-      stderrText += text;
+      stderrText += stderrDecoder.write(chunk);
     }
   };
 
@@ -652,21 +643,39 @@ export async function runSupervisorSession(params: SupervisorSessionParams): Pro
       reject(error);
     });
 
-    child.on('close', code => {
+    child.on('close', (code, signal) => {
       if (closed) {
         return;
       }
       closed = true;
       clearTimeout(timer);
+      stdoutText += stdoutDecoder.end();
+      stderrText += stderrDecoder.end();
       SandboxManager.cleanupAfterCommand();
+      let exitCode: number;
+      if (typeof code === 'number') {
+        exitCode = code;
+      } else if (timedOut) {
+        exitCode = 1;
+      } else if (signal !== null) {
+        const signalNumber = osConstants.signals[signal];
+        exitCode = typeof signalNumber === 'number' ? 128 + signalNumber : 1;
+      } else {
+        exitCode = 1;
+      }
       resolve({
         stdoutText,
         stderrText,
-        exitCode: typeof code === 'number' ? code : timedOut ? 1 : 0,
+        exitCode,
         protocolError,
         timedOut,
         childPid: child.pid,
       });
     });
+
+    if (stdin !== undefined && child.stdin !== null) {
+      ignoreStreamError(child.stdin);
+      child.stdin.end(stdin);
+    }
   });
 }
