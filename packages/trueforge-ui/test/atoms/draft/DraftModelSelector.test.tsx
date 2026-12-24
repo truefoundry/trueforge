@@ -229,36 +229,17 @@ describe('DraftModelSelector', () => {
   });
 
   it('scrolls the selected model into view when the picker opens', async () => {
-    const rect = ({ top, height }: { top: number; height: number }): DOMRect => ({
-      top,
-      height,
-      bottom: top + height,
-      left: 0,
-      right: 100,
-      width: 100,
-      x: 0,
-      y: top,
-      toJSON() {
-        return {};
-      },
-    });
-    const getBoundingClientRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      if (this.className.includes('overflow-y-auto')) return rect({ top: 0, height: 200 });
-      if (this.getAttribute('aria-selected') === 'true') return rect({ top: 400, height: 40 });
-      return rect({ top: 0, height: 0 });
-    });
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
 
     try {
       renderSelector();
       fireEvent.click(await screen.findByRole('button', { name: 'Select model' }));
 
       const selected = await screen.findByRole('option', { name: /gpt-4.1/i });
-      const scroller = selected.closest('[role="listbox"]')?.parentElement;
-      await waitFor(() => expect(scroller?.scrollTop).toBe(240));
+      await waitFor(() => expect(scrollIntoView.mock.instances).toContain(selected));
     } finally {
-      getBoundingClientRect.mockRestore();
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
     }
   });
 

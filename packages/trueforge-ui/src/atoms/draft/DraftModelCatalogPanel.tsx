@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { Icon } from '../../icons/Icon.js';
 import type { ModelSelection } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
@@ -10,23 +10,6 @@ import { Tooltip, type TooltipSide } from '../primitives/Tooltip.js';
 import { AUTO_MODEL, AUTO_MODEL_LABEL, AUTO_MODEL_TOOLTIP_BODY, AUTO_MODEL_TOOLTIP_TITLE } from './autoModel.js';
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { modelMatchesQuery, normalizeModelSearchText } from './modelSearch.js';
-
-/** Moves only the catalog list so the selected row is visible. False while the row or sheet layout is not ready. */
-function scrollSelectedCatalogOption(listbox: HTMLElement): boolean {
-  const selected = listbox.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
-  const scroller = listbox.parentElement;
-  if (!selected || !scroller) return false;
-  const dialog = scroller.closest('dialog');
-  if (dialog instanceof HTMLDialogElement && !dialog.open) return false;
-  const scrollerRect = scroller.getBoundingClientRect();
-  if (scrollerRect.height === 0) return false;
-  // Wait out the popup scale animation so viewport distances match scrollTop.
-  if (scroller.offsetHeight > 0 && Math.abs(scrollerRect.height / scroller.offsetHeight - 1) > 0.01) return false;
-  const selectedRect = selected.getBoundingClientRect();
-  if (selectedRect.top < scrollerRect.top) scroller.scrollTop -= scrollerRect.top - selectedRect.top;
-  else if (selectedRect.bottom > scrollerRect.bottom) scroller.scrollTop += selectedRect.bottom - scrollerRect.bottom;
-  return true;
-}
 
 function monogram(value: string): string {
   const trimmed = value.trim();
@@ -196,33 +179,13 @@ export function DraftModelCatalogPanel({
   const detailedGridClass = 'grid-cols-[minmax(0,1fr)_5rem_1rem]';
   const listActiveClass = 'bg-dropdown-selected-item-bg text-dropdown-selected-item-text';
   const listboxRef = useRef<HTMLDivElement>(null);
-  const modelsRef = useRef(models);
-  modelsRef.current = models;
 
-  useEffect(() => {
-    let cancelled = false;
-    let frame = 0;
-    const tryScroll = () => {
-      if (cancelled) return;
-      const listbox = listboxRef.current;
-      if (!listbox) {
-        frame = requestAnimationFrame(tryScroll);
-        return;
-      }
-      const selected = listbox.querySelector('[role="option"][aria-selected="true"]');
-      // Keep waiting while the first model fetch is still filling the list; ignore later catalog refreshes.
-      if (!selected) {
-        if (modelsRef.current.length === 0) frame = requestAnimationFrame(tryScroll);
-        return;
-      }
-      if (!scrollSelectedCatalogOption(listbox)) frame = requestAnimationFrame(tryScroll);
-    };
-    frame = requestAnimationFrame(tryScroll);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-    };
-  }, [selectedName, showAuto]);
+  useLayoutEffect(() => {
+    // When the picker opens, bring the current model into view so its effort can be changed.
+    listboxRef.current
+      ?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedName, showAuto, models.length]);
 
   return (
     <>
