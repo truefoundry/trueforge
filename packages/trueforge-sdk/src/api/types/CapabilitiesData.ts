@@ -5,6 +5,7 @@ import type * as TrueForge from "../index.js";
 export interface CapabilitiesData {
     artifacts: TrueForge.ArtifactsCapability;
     autoModelRouting: TrueForge.AutoCapability;
+    channels: TrueForge.ChannelsCapability;
     memory?: TrueForge.MemoryCapability;
     sandbox: TrueForge.SandboxCapability;
     sessionSharing: TrueForge.SessionSharingCapability;

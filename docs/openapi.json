@@ -846,6 +846,9 @@
           "auto_model_routing": {
             "$ref": "#/components/schemas/AutoCapability"
           },
+          "channels": {
+            "$ref": "#/components/schemas/ChannelsCapability"
+          },
           "memory": {
             "$ref": "#/components/schemas/MemoryCapability"
           },
@@ -872,7 +875,8 @@
           "web_search",
           "auto_model_routing",
           "artifacts",
-          "session_sharing"
+          "session_sharing",
+          "channels"
         ],
         "type": "object"
       },
@@ -1337,6 +1341,18 @@
           "paused"
         ],
         "type": "string"
+      },
+      "ChannelsCapability": {
+        "properties": {
+          "enabled": {
+            "description": "Whether agent channels are enabled.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
       },
       "ChatCompletionChunkDeltaToolCall": {
         "properties": {
