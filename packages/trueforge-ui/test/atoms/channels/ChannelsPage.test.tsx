@@ -89,7 +89,7 @@ function renderPage({
   });
   render(
     <ServerProvider server={server}>
-      <ChannelsPage agentId={agentId} />
+      <ChannelsPage agentId={agentId} agentName="alpha" />
     </ServerProvider>,
   );
   return { channelServer };

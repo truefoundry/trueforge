@@ -38,6 +38,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'AgentsLibrary',
   'AgentsLibraryButton',
   'AgentSearchListPanel',
+  'Alert',
   'AnalyticsEvents',
   'AnalyticsProvider',
   'ApprovalNavBanner',

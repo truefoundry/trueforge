@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ChannelFormDrawer } from '@/atoms/channels/ChannelFormDrawer.js';
+import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Channel, ChannelServer } from '@/server/types.js';
 import { createMockAgentUIServer, createMockChannelServer } from '../../server/mockServer.js';
@@ -76,13 +77,16 @@ function renderDrawer({
   });
   render(
     <ServerProvider server={server}>
-      <ChannelFormDrawer
-        open
-        mode={mode}
-        agentId="agent-1"
-        onOpenChange={() => undefined}
-        {...(channel == null ? {} : { channel })}
-      />
+      <ToasterProvider>
+        <ChannelFormDrawer
+          open
+          mode={mode}
+          agentId="agent-1"
+          agentName="alpha"
+          onOpenChange={() => undefined}
+          {...(channel == null ? {} : { channel })}
+        />
+      </ToasterProvider>
     </ServerProvider>,
   );
 }
@@ -98,6 +102,41 @@ describe('ChannelFormDrawer', () => {
 
     fireEvent.click(keepReplying);
     expect(screen.getByLabelText('Slack Request URL')).toBeInTheDocument();
+  });
+
+  it('places Workspace ID after Bot token and shows field help on the info icons', () => {
+    renderDrawer({ mode: 'create' });
+
+    const botToken = screen.getByLabelText('Bot token');
+    const workspaceId = screen.getByLabelText('Workspace ID');
+    expect(botToken.compareDocumentPosition(workspaceId) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(
+      screen.queryByText('After the bot is mentioned in a thread, keep replying there without another mention.'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Signing secret' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Find this in the Slack app under Basic Information → App Credentials → Signing Secret.',
+    );
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Signing secret' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Bot token' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Find this in the Slack app under OAuth & Permissions. The Bot User OAuth Token starts with xoxb-.',
+    );
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Bot token' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Keep replying in threads' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'After the bot is mentioned in a thread, keep replying there without another mention.',
+    );
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Keep replying in threads' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Can follow up on threads' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Example: from your session, you ask the agent to post the release notes in #releases. With this on, the agent follows that thread, so anyone can reply and the agent picks it up, with no @mention needed. It answers questions and corrections aimed at it. Requires "Keep replying in threads".',
+    );
   });
 
   it('offers Slack, Teams and Other and copies the manifest on create', async () => {
@@ -116,6 +155,25 @@ describe('ChannelFormDrawer', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('display_information:')));
   });
 
+  it('says unmentioned replies are ignored when Keep replying in threads is off', () => {
+    renderDrawer({ mode: 'create' });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Can follow up on threads' }));
+    expect(
+      screen.getByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep replying in threads' }));
+    expect(
+      screen.queryByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('creates a channel from the form', async () => {
     const createChannel = vi.fn(async req => ({
       ...existing,
@@ -128,6 +186,21 @@ describe('ChannelFormDrawer', () => {
     fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
     fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
     fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
+    expect(
+      screen.queryByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Can follow up on threads' }));
+    expect(
+      screen.getByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The agent continues the session that posted, so its replies may include details from that session.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Turning this off later doesn’t affect threads that were already started.'),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
@@ -141,7 +214,7 @@ describe('ChannelFormDrawer', () => {
           signingSecret: 'signing',
           botToken: 'xoxb-token',
           continuesConversation: true,
-          selfSubscribe: false,
+          selfSubscribe: true,
         },
       });
     });
@@ -192,6 +265,21 @@ describe('ChannelFormDrawer', () => {
     });
   });
 
+  it('shows the mention-only note for a saved follow-up channel while Keep replying in threads is off', () => {
+    const subscribed: Channel = {
+      ...existing,
+      manifest: { ...existing.manifest, continuesConversation: false, selfSubscribe: true },
+    };
+    renderDrawer({ mode: 'edit', channel: subscribed });
+
+    expect(screen.getByRole('switch', { name: 'Can follow up on threads' })).toBeEnabled();
+    expect(
+      screen.getByText(
+        'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('rotates a secret when the edit field is filled', async () => {
     const updateChannel = vi.fn(async req => ({ ...existing, ...req }));
     renderDrawer({ mode: 'edit', channel: existing, updateChannel });
@@ -215,7 +303,7 @@ describe('ChannelFormDrawer', () => {
     ['Slack rejected the credentials', '400'],
     ['This agent already has a Slack channel', '409'],
     ['Slack is unavailable', '502'],
-  ])('keeps the form and shows a %s error', async message => {
+  ])('keeps the form and toasts a %s error', async message => {
     const createChannel = vi.fn(async () => {
       throw httpError(message);
     });

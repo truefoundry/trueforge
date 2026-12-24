@@ -172,7 +172,7 @@ export function AgentDetailsPage({ agentId }: AgentDetailsPageProps) {
   } else if (activeTab === 'schedules') {
     content = isMobile ? <DesktopOnlyNotice /> : <SchedulesPage agentId={agentId} />;
   } else if (activeTab === 'channels') {
-    content = isMobile ? <DesktopOnlyNotice /> : <ChannelsPage agentId={agentId} />;
+    content = isMobile ? <DesktopOnlyNotice /> : <ChannelsPage agentId={agentId} agentName={detail.name} />;
   } else if (activeTab === 'metrics') {
     content = (
       <AgentMetrics
