@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type SyntheticEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { Icon } from '../../icons/Icon.js';
 import type { ModelSelection } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
@@ -178,6 +178,14 @@ export function DraftModelCatalogPanel({
   const autoActive = selectedName === AUTO_MODEL;
   const detailedGridClass = 'grid-cols-[minmax(0,1fr)_5rem_1rem]';
   const listActiveClass = 'bg-dropdown-selected-item-bg text-dropdown-selected-item-text';
+  const listboxRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    // When the picker opens, bring the current model into view so its effort can be changed.
+    listboxRef.current
+      ?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedName, showAuto, models.length]);
 
   return (
     <>
@@ -212,7 +220,7 @@ export function DraftModelCatalogPanel({
             <span aria-hidden />
           </div>
         ) : null}
-        <div id={listboxId} role="listbox" aria-label="Select model" className="flex flex-col p-1">
+        <div ref={listboxRef} id={listboxId} role="listbox" aria-label="Select model" className="flex flex-col p-1">
           {showAuto ? (
             <>
               <Tooltip
