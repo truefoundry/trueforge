@@ -21,6 +21,7 @@ export type AgentStepRowProps = {
   onToggle?: () => void;
   status?: AgentStepStatus;
   statusText?: string;
+  statusTextClassName?: string;
   showSpinner?: boolean;
   showConnector?: boolean;
   showContentConnector?: boolean;
@@ -47,6 +48,7 @@ export function AgentStepRow({
   onToggle,
   status = 'idle',
   statusText,
+  statusTextClassName,
   showSpinner = false,
   showConnector = false,
   showContentConnector = true,
@@ -145,7 +147,9 @@ export function AgentStepRow({
           {statusText && (
             <span className="flex items-center gap-1">
               {isRunning && <StatusDot />}
-              <span className="font-sans text-xs font-medium leading-4 text-text-secondary">{statusText}</span>
+              <span className={cn('font-sans text-xs font-medium leading-4 text-text-secondary', statusTextClassName)}>
+                {statusText}
+              </span>
             </span>
           )}
           {!statusText && isRunning && (
