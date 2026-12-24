@@ -118,6 +118,20 @@ export function createMockAgentMetricsServer(overrides: Partial<AgentMetricsServ
   };
 }
 
+export function createMockCapabilities(
+  overrides: Partial<AgentBuilderCapabilitiesResponse['data']> = {},
+): AgentBuilderCapabilitiesResponse['data'] {
+  return {
+    sandbox: { enabled: true, environments: { enabled: true } },
+    skill: { enabled: true },
+    settings: allSettingsSections(true),
+    autoModelRouting: { status: 'disabled' },
+    channels: { enabled: true },
+    sessionSharing: tenantSessionSharing,
+    ...overrides,
+  };
+}
+
 export function createMockAgentUIServer(overrides: Partial<AgentUIServer> = {}): AgentUIServer {
   return {
     createSession: unavailable,
@@ -131,15 +145,7 @@ export function createMockAgentUIServer(overrides: Partial<AgentUIServer> = {}):
     listTurns: unavailable,
     getTurn: unavailable,
     listEvents: unavailable,
-    getCapabilities: async () => ({
-      data: {
-        sandbox: { enabled: true, environments: { enabled: true } },
-        skill: { enabled: true },
-        settings: allSettingsSections(true),
-        autoModelRouting: { status: 'disabled' },
-        sessionSharing: tenantSessionSharing,
-      },
-    }),
+    getCapabilities: async () => ({ data: createMockCapabilities() }),
     getModels: async () => [],
     getSkills: async () => [],
     getMcp: async () => [],

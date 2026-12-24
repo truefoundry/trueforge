@@ -101,8 +101,12 @@ describe('serverChrome', () => {
     expect(isSessionsChromeEnabled({ sessions })).toBe(true);
     expect(isSchedulesChromeEnabled({ schedules: null })).toBe(false);
     expect(isSchedulesChromeEnabled({ schedules })).toBe(true);
-    expect(isChannelsChromeEnabled({ channels: null })).toBe(false);
-    expect(isChannelsChromeEnabled({ channels: createMockChannelServer() })).toBe(true);
+    const channels = createMockChannelServer();
+    expect(isChannelsChromeEnabled({ channels: null, capabilities: { channels: { enabled: true } } })).toBe(false);
+    expect(isChannelsChromeEnabled({ channels, capabilities: { channels: { enabled: true } } })).toBe(true);
+    expect(isChannelsChromeEnabled({ channels, capabilities: { channels: { enabled: false } } })).toBe(false);
+    expect(isChannelsChromeEnabled({ channels, capabilities: {} })).toBe(false);
+    expect(isChannelsChromeEnabled({ channels, capabilities: null })).toBe(false);
     expect(isEnvironmentsChromeEnabled({ sandboxEnvironments: null, capabilities: null })).toBe(false);
     expect(
       isEnvironmentsChromeEnabled({

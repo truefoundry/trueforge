@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import AgentOverview from '@/atoms/agent-details/AgentOverview.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { AgentDetail, Channel } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
-import { createMockAgentUIServer, createMockChannelServer } from '../../server/mockServer.js';
+import { createMockAgentUIServer, createMockCapabilities, createMockChannelServer } from '../../server/mockServer.js';
 
 const detail: AgentDetail = {
   agentId: 'agent-1',
@@ -82,5 +82,21 @@ describe('AgentOverview chat channel card', () => {
 
     expect(await screen.findByText('Attached Skills')).toBeInTheDocument();
     expect(screen.queryByText('Chat Channel')).not.toBeInTheDocument();
+  });
+
+  it('hides the card and skips the channel request when the channels flag is off', async () => {
+    const listChannels = vi.fn(async () => ({ data: [live] }));
+    const server = createMockAgentUIServer({ channels: createMockChannelServer({ listChannels }) });
+    render(
+      <SlotsProvider>
+        <ServerProvider server={server} capabilities={createMockCapabilities({ channels: { enabled: false } })}>
+          <AgentOverview detail={detail} />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByText('Attached Skills')).toBeInTheDocument();
+    expect(screen.queryByText('Chat Channel')).not.toBeInTheDocument();
+    expect(listChannels).not.toHaveBeenCalled();
   });
 });

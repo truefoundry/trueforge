@@ -641,6 +641,8 @@ export interface AgentBuilderCapabilitiesResponse {
      * `enabled` when the feature flag is on and a sandbox is available.
      */
     artifacts?: { status: 'not_supported' | 'disabled' | 'enabled'; reason?: string };
+    /** Gates agent channel chrome. Absent → treat as disabled. */
+    channels?: { enabled: boolean };
     /** Finest supported sharing scope; `subject` allows invite-by-user as well as tenant-wide sharing. */
     sessionSharing: { granularity: 'tenant' | 'subject' };
   };

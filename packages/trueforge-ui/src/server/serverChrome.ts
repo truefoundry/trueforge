@@ -77,9 +77,16 @@ export function isSchedulesChromeEnabled({ schedules }: { schedules: ScheduleSer
   return schedules != null;
 }
 
-/** Agent-details Channels tab. */
-export function isChannelsChromeEnabled({ channels }: { channels: ChannelServer | null | undefined }): boolean {
-  return channels != null;
+/** Agent-details Channels tab, overview card, and library channels column. */
+export function isChannelsChromeEnabled({
+  channels,
+  capabilities,
+}: {
+  channels: ChannelServer | null | undefined;
+  capabilities: { channels?: { enabled?: boolean } } | null | undefined;
+}): boolean {
+  // Require an explicit capabilities.channels.enabled=true (same pattern as environments).
+  return channels != null && capabilities?.channels?.enabled === true;
 }
 
 /** Environments page (sandbox environments CRUD). */
