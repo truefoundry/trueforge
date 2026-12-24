@@ -139,9 +139,9 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentNam
       </section>
 
       {mode === 'create' ? (
-        <div className="flex items-start gap-2.5 rounded-[0.625rem] border border-primary-button-bg/30 bg-primary-button-bg/10 p-3">
+        <div className="flex items-start gap-2.5 rounded-[0.625rem] border border-primary-button-bg bg-primary-button-bg/5 p-3">
           <Icon name="info" className="text-primary-button-bg mt-0.5 size-4 shrink-0" />
-          <div className="text-primary-button-bg flex min-w-0 flex-1 flex-col text-xs">
+          <div className="text-text-primary flex min-w-0 flex-1 flex-col text-xs">
             <p>
               <span className="font-semibold">Create the Slack app from our manifest.</span> It sets every permission
               and event the agent needs, so you don’t have to pick scopes by hand.
