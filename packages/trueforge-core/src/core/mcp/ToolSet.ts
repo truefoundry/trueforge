@@ -33,8 +33,6 @@ export class ToolSet implements IToolSet {
   private readonly toolSelectorPolicy: ToolSelectorPolicy;
   readonly supportsApprovals = true;
   private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
-  // Names from the latest server tool list; undefined until this tool set first sees one.
-  private knownToolNames: ReadonlySet<string> | undefined;
 
   static isPolicyApplicable(policy: ToolApprovalPolicy, asOf: Date): boolean {
     return policy.expire_at === undefined || new Date(policy.expire_at).getTime() > asOf.getTime();
@@ -75,13 +73,8 @@ export class ToolSet implements IToolSet {
     this.approvalPolicies.set(toolName, policy);
   }
 
-  // Policies may be set before the server is listed, so names it turns out not to have are left out here.
   getApprovalPolicies(): Record<string, ToolApprovalPolicy> {
-    return Object.fromEntries([...this.approvalPolicies].filter(([toolName]) => this.mayHaveTool(toolName)));
-  }
-
-  mayHaveTool(toolName: string): boolean {
-    return this.knownToolNames?.has(toolName) ?? true;
+    return Object.fromEntries(this.approvalPolicies);
   }
 
   hasApplicableApprovalPolicy(toolName: string): boolean {
@@ -90,7 +83,7 @@ export class ToolSet implements IToolSet {
   }
 
   async listTools(): Promise<ListToolsResponse> {
-    const response = await this.listSourceTools();
+    const response = await this.source.listTools();
     if (isAuthRequired(response)) {
       return response;
     }
@@ -114,7 +107,7 @@ export class ToolSet implements IToolSet {
     const decision = context?.approvalDecision;
     // Prime the source and surface auth-required before the annotation-based allow/approval checks
     // (which would otherwise see missing annotations and wrongly 403).
-    const listResponse = await this.listSourceTools();
+    const listResponse = await this.source.listTools();
     if (isAuthRequired(listResponse)) {
       return listResponse;
     }
@@ -189,16 +182,8 @@ export class ToolSet implements IToolSet {
     return Object.keys(approvalPolicies).length > 0 ? { ...init, approval_policies: approvalPolicies } : init;
   }
 
-  private async listSourceTools(): ReturnType<ToolSource['listTools']> {
-    const response = await this.source.listTools();
-    if (!isAuthRequired(response)) {
-      this.knownToolNames = new Set(response.result.tools.map(tool => tool.name));
-    }
-    return response;
-  }
-
   private async resolveAnnotations(toolName: string): Promise<ToolAnnotations | undefined> {
-    const listResponse = await this.listSourceTools();
+    const listResponse = await this.source.listTools();
     if (isAuthRequired(listResponse)) {
       return undefined;
     }

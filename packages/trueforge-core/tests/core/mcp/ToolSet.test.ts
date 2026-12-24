@@ -131,26 +131,6 @@ describe('ToolSet init info approval policies', () => {
     expect(initInfoOfList(response)).toEqual(INIT_INFO);
   });
 
-  it.each(['listTools', 'callTool'] as const)(
-    'drops policies for tools the server does not have once %s sees the list',
-    async method => {
-      const toolSet = makeToolSet({
-        source: makeSource({ listInit: INIT_INFO }),
-        approvalPolicies: { fast_time: SESSION_POLICY, ghost_tool: SESSION_POLICY },
-      });
-      expect(toolSet.mayHaveTool('ghost_tool')).toBe(true);
-
-      const initInfo =
-        method === 'listTools'
-          ? initInfoOfList(await toolSet.listTools())
-          : initInfoOf(await toolSet.callTool({ name: 'fast_time', arguments: {} }));
-
-      expect(initInfo).toEqual({ ...INIT_INFO, approval_policies: { fast_time: SESSION_POLICY } });
-      expect(toolSet.mayHaveTool('ghost_tool')).toBe(false);
-      expect(toolSet.mayHaveTool('fast_time')).toBe(true);
-    },
-  );
-
   it('reports no init info when the source did not connect', async () => {
     const toolSet = makeToolSet({ source: makeSource({}), approvalPolicies: { fast_time: SESSION_POLICY } });
 

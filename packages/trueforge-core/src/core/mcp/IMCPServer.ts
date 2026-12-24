@@ -141,8 +141,6 @@ export interface IToolSet {
   setApprovalPolicy(toolName: string, policy: ToolApprovalPolicy): void;
   getApprovalPolicies(): Record<string, ToolApprovalPolicy>;
   hasApplicableApprovalPolicy(toolName: string): boolean;
-  /** False only when the tool list is already known and lacks this name. Never does I/O. */
-  mayHaveTool?(toolName: string): boolean;
 }
 
 /** Policy-free tool provider; a {@link ToolSet} wraps it to layer per-agent selector policy on top. */

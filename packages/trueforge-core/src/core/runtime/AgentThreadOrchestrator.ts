@@ -289,21 +289,41 @@ export class AgentThreadOrchestrator {
     yield* thread.send(messages);
   }
 
-  // Pure: every `server_name` must match an approval tool set on some thread, and `name` must be one
-  // of its tools. A server not listed yet accepts any name, so policies can be sent in advance.
-  // Returns one error string per invalid entry (empty when all valid). Applies nothing.
+  // Pure: every `server_name` must match an approval tool set on some thread, and every
+  // `(server_name, name)` must match an open pending approval: a parked call in a thread's
+  // context or a Code Mode call parked in the broker. Returns one error string per invalid
+  // entry (empty when all valid). Applies nothing.
   private validateApprovalPolicies(policies: ToolApprovalPolicyItem[]): string[] {
-    const approvalToolSets = [...this.agentThreads.values()].flatMap(thread =>
-      thread.getToolSets().filter(toolSet => toolSet.supportsApprovals),
-    );
+    const knownServerNames = new Set<string>();
+    const pendingToolsByServer = new Map<string, Set<string>>();
+    for (const thread of this.agentThreads.values()) {
+      for (const toolSet of thread.getToolSets().filter(t => t.supportsApprovals)) {
+        knownServerNames.add(toolSet.name);
+      }
+      for (const pending of thread.getPendingApprovalTools()) {
+        let tools = pendingToolsByServer.get(pending.server_name);
+        if (tools === undefined) {
+          tools = new Set<string>();
+          pendingToolsByServer.set(pending.server_name, tools);
+        }
+        tools.add(pending.name);
+      }
+    }
 
     const errors: string[] = [];
     policies.forEach((policy, index) => {
-      const toolSets = approvalToolSets.filter(toolSet => toolSet.name === policy.server_name);
-      if (toolSets.length === 0) {
+      if (!knownServerNames.has(policy.server_name)) {
         errors.push(`policies[${String(index)}]: unknown server_name '${policy.server_name}'`);
-      } else if (!toolSets.some(toolSet => toolSet.mayHaveTool?.(policy.name) ?? true)) {
-        errors.push(`policies[${String(index)}]: unknown tool '${policy.name}' on server '${policy.server_name}'`);
+        return;
+      }
+      const pendingInContext = pendingToolsByServer.get(policy.server_name)?.has(policy.name) === true;
+      const pendingInCodeMode =
+        (this.codeModeApprovalBroker?.pendingIdsForTool({ serverName: policy.server_name, toolName: policy.name })
+          .length ?? 0) > 0;
+      if (!pendingInContext && !pendingInCodeMode) {
+        errors.push(
+          `policies[${String(index)}]: tool '${policy.name}' on server '${policy.server_name}' has no open pending approval`,
+        );
       }
     });
     return errors;

@@ -661,27 +661,24 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
     expect(toolSet.getApprovalPolicies()).toEqual({});
   });
 
-  it('send() checks the tool name only once the server tool list is known', async () => {
+  it('send() rejects a policy for a tool with no open pending approval and applies nothing (fail-closed)', async () => {
     const { orchestrator, toolSet } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL);
-    const sendPolicy = async (name: string): Promise<void> => {
-      for await (const _batch of orchestrator.send([
-        {
-          type: EventType.USER_TOOL_APPROVAL_POLICY,
-          id: newEventId(),
-          created_at: new Date().toISOString(),
-          policies: [{ server_name: toolSet.name, name, policy: { type: 'allow_session' } }],
-        },
-      ])) {
-        void _batch;
-      }
-    };
 
-    await expect(sendPolicy('ghost_tool')).resolves.toBeUndefined();
-
-    await toolSet.listTools();
-    await expect(sendPolicy('ghost_tool')).rejects.toThrow(/unknown tool 'ghost_tool' on server 'notes'/);
-    // No call is waiting on approval here: a real tool can still be allowed in advance.
-    await expect(sendPolicy(WRITE_NOTE_TOOL_NAME)).resolves.toBeUndefined();
+    await expect(
+      (async () => {
+        for await (const _batch of orchestrator.send([
+          {
+            type: EventType.USER_TOOL_APPROVAL_POLICY,
+            id: newEventId(),
+            created_at: new Date().toISOString(),
+            policies: [{ server_name: toolSet.name, name: 'non_existent_tool', policy: { type: 'allow_session' } }],
+          },
+        ])) {
+          void _batch;
+        }
+      })(),
+    ).rejects.toThrow(/has no open pending approval/);
+    expect(toolSet.getApprovalPolicies()).toEqual({});
   });
 });
 
@@ -751,6 +748,7 @@ describe('orchestration: a policy that lands while the root is finishing', () =>
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     });
+    const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads: new Map([[thread.threadId, thread]]),
       createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent in policy test')),
@@ -758,9 +756,21 @@ describe('orchestration: a policy that lands while the root is finishing', () =>
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [mcpServer],
+      codeModeApprovalBroker: approvals,
     });
-    // The user answers while the call is in flight, which is the only moment Code Mode offers.
+    // The user answers while the script's gated call is parked, which is the only moment Code Mode offers.
     callTool.mockImplementation(async () => {
+      const parked = approvals.open({
+        threadId: ROOT_ID,
+        toolCallId: 'call_cm_late',
+        sandboxSourceToolCallId: 'call-write',
+        toolCall: {
+          id: 'call_cm_late',
+          type: 'function',
+          function: { name: WRITE_NOTE_TOOL_NAME, arguments: JSON.stringify(WRITE_NOTE_ARGUMENTS) },
+          tool_info: { type: 'mcp', server_id: 'notes', server_name: POLICY_SERVER_NAME, name: WRITE_NOTE_TOOL_NAME },
+        },
+      });
       await drain(
         orchestrator.send([
           {
@@ -773,6 +783,7 @@ describe('orchestration: a policy that lands while the root is finishing', () =>
           },
         ]),
       );
+      await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
       return toolResultResponse({ text: WRITE_NOTE_RESULT });
     });
 
@@ -856,25 +867,6 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   beforeEach(() => {
     toolSet = makeApprovalGatedWriteNoteToolSet().toolSet;
     orchestrator = makeOrchestrator(toolSet);
-  });
-
-  it('accepts a policy for a known server (does not throw; nothing applied until execute)', async () => {
-    await expect(
-      drain(
-        orchestrator.send([
-          {
-            type: EventType.USER_TOOL_APPROVAL_POLICY,
-            id: newEventId(),
-            created_at: new Date().toISOString(),
-            policies: [
-              { server_name: POLICY_SERVER_NAME, name: WRITE_NOTE_TOOL_NAME, policy: { type: 'allow_session' } },
-            ],
-          },
-        ]),
-      ),
-    ).resolves.toBeUndefined();
-    // send() only enqueues; the ToolSet mutation happens in execute()'s drain.
-    expect(toolSet.getApprovalPolicies()).toEqual({});
   });
 
   it('a remembered allow settles a parked Code Mode call without waiting for the drain', async () => {
