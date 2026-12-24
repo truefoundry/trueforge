@@ -51,6 +51,15 @@ describe('parseDelimitedText', () => {
     expect(over?.rowsTruncated).toBe(true);
   });
 
+  it('does not let blank lines use up the row budget', async () => {
+    const rows = Array.from({ length: TABLE_PREVIEW_ROW_LIMIT + 5 }, (_, index) => String(index)).join('\n');
+    const text = `n\n${'\n'.repeat(TABLE_PREVIEW_ROW_LIMIT + 100)}${rows}`;
+    const parsed = await parseDelimitedText({ text, delimiter: ',' });
+    expect(parsed?.rows).toHaveLength(TABLE_PREVIEW_ROW_LIMIT);
+    expect(parsed?.rows[0]).toEqual(['0']);
+    expect(parsed?.rowsTruncated).toBe(true);
+  });
+
   it('caps columns', async () => {
     const wide = Array.from({ length: TABLE_PREVIEW_COLUMN_LIMIT + 3 }, (_, index) => `c${index}`).join(',');
     const parsed = await parseDelimitedText({ text: `${wide}\n${wide}\n`, delimiter: ',' });

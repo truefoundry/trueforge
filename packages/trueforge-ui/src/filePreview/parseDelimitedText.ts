@@ -14,13 +14,22 @@ export async function parseDelimitedText({
   delimiter: TableDelimiter;
 }): Promise<ParsedTable | null> {
   const { default: Papa } = await import('papaparse');
+  // PapaParse's `preview` counts blank lines against its budget even when they are skipped, so a file
+  // with blank lines would lose rows without a truncation notice. Stop after the rows we need instead.
   // One row past the header and the cap tells us whether the file continues.
-  const result = Papa.parse<string[]>(text, {
+  const wanted = TABLE_PREVIEW_ROW_LIMIT + 2;
+  const rows: string[][] = [];
+  let unterminatedQuote = false;
+  Papa.parse<string[]>(text, {
     delimiter,
-    preview: TABLE_PREVIEW_ROW_LIMIT + 2,
     skipEmptyLines: 'greedy',
+    step: (result, parser) => {
+      // An unterminated quote swallows the rest of the file into one cell.
+      if (result.errors.some(error => error.code === 'MissingQuotes')) unterminatedQuote = true;
+      rows.push(result.data);
+      if (rows.length >= wanted) parser.abort();
+    },
   });
-  // An unterminated quote swallows the rest of the file into one cell.
-  if (result.errors.some(error => error.code === 'MissingQuotes')) return null;
-  return buildParsedTable(result.data);
+  if (unterminatedQuote) return null;
+  return buildParsedTable(rows);
 }

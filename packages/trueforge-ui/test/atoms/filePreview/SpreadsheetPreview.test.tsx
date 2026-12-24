@@ -31,6 +31,26 @@ describe('SpreadsheetPreview', () => {
     expect(screen.getByText('This sheet is empty.')).toBeInTheDocument();
   });
 
+  it('starts each sheet unsorted instead of carrying over the last sheet sort', async () => {
+    vi.mocked(parseSpreadsheet).mockResolvedValue([
+      { name: 'First', table: { headers: ['name'], rows: [['b'], ['a']], ...TABLE } },
+      { name: 'Second', table: { headers: ['city'], rows: [['y'], ['x']], ...TABLE } },
+    ]);
+    render(<SpreadsheetPreview blob={new Blob(['x'])} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /name/ }));
+    expect(screen.getByRole('columnheader', { name: 'name' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Second' }));
+    expect(screen.getByRole('columnheader', { name: 'city' })).toHaveAttribute('aria-sort', 'none');
+    expect(
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.textContent),
+    ).toEqual(['y', 'x']);
+  });
+
   it('shows no preview for a corrupt workbook', async () => {
     vi.mocked(parseSpreadsheet).mockRejectedValue(new Error('Not an xlsx file'));
     render(<SpreadsheetPreview blob={new Blob(['x'])} />);

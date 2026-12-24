@@ -46,6 +46,8 @@ export function SpreadsheetPreview({ blob }: SpreadsheetPreviewProps) {
           <div className={MESSAGE_CLASS}>This sheet is empty.</div>
         ) : (
           <TablePreview
+            // Each sheet starts unsorted at default column widths.
+            key={sheet.name}
             headers={sheet.table.headers}
             rows={sheet.table.rows}
             rowsTruncated={sheet.table.rowsTruncated}
