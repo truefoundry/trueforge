@@ -67,7 +67,12 @@ function ToolApprovalBarProbe({
 
 function renderSubject(
   onRespond: (response: RespondToToolApprovalOptions) => Promise<void>,
-  props: { toolName?: string; argsText?: string; supportsSessionPolicy?: boolean } = { toolName: 'shell' },
+  props: {
+    toolName?: string;
+    argsText?: string;
+    supportsSessionPolicy?: boolean;
+    isExecApproval?: boolean;
+  } = { toolName: 'shell' },
 ) {
   return render(
     <SlotsProvider overrides={{ ToolApprovalBar: ToolApprovalBarProbe }}>
@@ -76,6 +81,7 @@ function renderSubject(
         toolName={props.toolName}
         argsText={props.argsText}
         supportsSessionPolicy={props.supportsSessionPolicy}
+        isExecApproval={props.isExecApproval}
         onRespond={onRespond}
       />
     </SlotsProvider>,
@@ -105,6 +111,15 @@ describe('ToolApprovalContainer', () => {
       'primary|secondary|secondary',
     );
     expect(screen.getByRole('button', { name: 'Approve this tool in this session' })).toBeTruthy();
+  });
+
+  it('warns that a session allow on exec covers every later shell command', () => {
+    const onRespond = vi.fn().mockResolvedValue(undefined);
+    renderSubject(onRespond, { toolName: 'exec', supportsSessionPolicy: true, isExecApproval: true });
+
+    expect(screen.getByRole('button', { name: 'Approve any exec for next 10 minutes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve any exec in this session' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve this tool in this session' })).toBeNull();
   });
 
   it('shows MCP inner tool name with server when args include both fields', () => {
