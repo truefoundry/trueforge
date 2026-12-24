@@ -122,6 +122,23 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     scheduleFlush();
   };
 
+  const setConnectorsSelected = ({ connectors, selected }: { connectors: ConnectorState[]; selected: boolean }) => {
+    const ids = new Set(connectors.map(connector => connector.id));
+    setLocalMcp(previous =>
+      selected
+        ? [
+            ...previous,
+            ...connectors
+              .filter(connector => !previous.some(mount => mount.id === connector.id))
+              .map(connector => ({ id: connector.id, name: connector.name })),
+          ]
+        : previous.filter(mount => !ids.has(mount.id)),
+    );
+    track(AnalyticsEvents.Composer.CONNECTORS_SELECT_ALL, { selected, count: connectors.length });
+    dirtyRef.current = true;
+    scheduleFlush();
+  };
+
   const toggleSkill = (skill: AgentSkill) => {
     const family = skillFamilyId(skill.id);
     const adding = !localSkillsRef.current.some(item => skillFamilyId(item.id) === family);
@@ -138,6 +155,31 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
         },
       });
     }
+    dirtyRef.current = true;
+    scheduleFlush();
+  };
+
+  const setSkillsSelected = ({ skills, selected }: { skills: AgentSkill[]; selected: boolean }) => {
+    const families = new Set(skills.map(skill => skillFamilyId(skill.id)));
+    setLocalSkills(previous =>
+      selected
+        ? [
+            ...previous,
+            ...skills
+              .filter(skill => !previous.some(item => skillFamilyId(item.id) === skillFamilyId(skill.id)))
+              .map(skill => ({ id: skill.id, name: skill.name })),
+          ]
+        : previous.filter(item => !families.has(skillFamilyId(item.id))),
+    );
+    if (selected && skills.length > 0 && capabilities?.sandbox.enabled === true) {
+      updateAgentSpec?.({
+        config: {
+          ...agentSpec?.config,
+          sandbox: { ...agentSpec?.config?.sandbox, enabled: true },
+        },
+      });
+    }
+    track(AnalyticsEvents.Composer.SKILLS_SELECT_ALL, { selected, count: skills.length });
     dirtyRef.current = true;
     scheduleFlush();
   };
@@ -169,7 +211,12 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             icon: 'plug',
             onSelect: () => trackMenuItem('connectors'),
             submenu: (
-              <DraftConnectorsPanel selected={selectedMcp} onToggleConnector={toggleConnector} onClose={closeMenu} />
+              <DraftConnectorsPanel
+                selected={selectedMcp}
+                onToggleConnector={toggleConnector}
+                onSetConnectorsSelected={setConnectorsSelected}
+                onClose={closeMenu}
+              />
             ),
           },
           {
@@ -177,7 +224,14 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
             label: 'Skills',
             icon: 'scroll-text',
             onSelect: () => trackMenuItem('skills'),
-            submenu: <DraftSkillsPanel selected={selectedSkills} onToggleSkill={toggleSkill} onClose={closeMenu} />,
+            submenu: (
+              <DraftSkillsPanel
+                selected={selectedSkills}
+                onToggleSkill={toggleSkill}
+                onSetSkillsSelected={setSkillsSelected}
+                onClose={closeMenu}
+              />
+            ),
           },
           ...(environmentsCapabilityEnabled
             ? [

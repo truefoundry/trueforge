@@ -8,18 +8,20 @@ import { useOptionalShellMode, type SettingsSection } from '../../server/ShellMo
 import type { AgentSkill } from '../../server/types.js';
 import { DraftCatalogEmptyState } from './DraftCatalogEmptyState.js';
 import { useDraftCatalog } from './DraftCatalogProvider.js';
-import { CatalogRow, CatalogSearchField, RowNote, SectionHeading } from './DraftCatalogRow.js';
+import { CatalogRow, CatalogSearchField, RowNote, SectionHeading, type CatalogBulkToggle } from './DraftCatalogRow.js';
 import type { DraftMount } from './draftMounts.js';
 import { skillFamilyId, skillRepoName } from './SkillVersionSelector.js';
 
 export type DraftSkillsPanelProps = {
   selected: DraftMount[];
   onToggleSkill: (skill: AgentSkill) => void;
+  /** Adds or removes every skill in `skills` in one update. */
+  onSetSkillsSelected: (change: { skills: AgentSkill[]; selected: boolean }) => void;
   /** Closes the enclosing menu before navigating to settings. */
   onClose: () => void;
 };
 
-export function DraftSkillsPanel({ selected, onToggleSkill, onClose }: DraftSkillsPanelProps) {
+export function DraftSkillsPanel({ selected, onToggleSkill, onSetSkillsSelected, onClose }: DraftSkillsPanelProps) {
   const { skills, loading, ensureLoaded } = useDraftCatalog();
   const capabilities = useServerCapabilities();
   const settingsCatalog = useOptionalCatalogServer();
@@ -53,6 +55,35 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onClose }: DraftSkil
   }, [skills, needle]);
   const pinnedSelectedSkills = filteredSkills.filter(s => pinnedSkillIds.has(skillFamilyId(s.id)));
   const pinnedAvailableSkills = filteredSkills.filter(s => !pinnedSkillIds.has(skillFamilyId(s.id)));
+
+  const selectedFamilyIds = new Set(selected.map(m => skillFamilyId(m.id)));
+  const selectedFilteredSkills = filteredSkills.filter(s => selectedFamilyIds.has(skillFamilyId(s.id)));
+  // A disabled catalog cannot add skills, but already-mounted ones can still be cleared.
+  const bulkSelectableSkills = skillsDisabled ? [] : filteredSkills;
+  // Until capabilities load, `skillsDisabled` only means "unknown", so Select all stays hidden rather than clearing mounts.
+  const showBulkAction = capabilities != null && (bulkSelectableSkills.length > 0 || selectedFilteredSkills.length > 0);
+  const allSelected = filteredSkills.length > 0 && selectedFilteredSkills.length === filteredSkills.length;
+  const someSelected = selectedFilteredSkills.length > 0;
+
+  // With nothing addable (skills disabled), every addable skill is vacuously selected, so the click clears mounted ones.
+  const deselecting = someSelected && bulkSelectableSkills.every(s => selectedFamilyIds.has(skillFamilyId(s.id)));
+
+  const handleSelectAll = () => {
+    onSetSkillsSelected(
+      deselecting
+        ? { skills: selectedFilteredSkills, selected: false }
+        : { skills: bulkSelectableSkills, selected: true },
+    );
+  };
+
+  const bulkToggle: CatalogBulkToggle | undefined = showBulkAction
+    ? {
+        label: 'Select all skills',
+        checked: allSelected,
+        indeterminate: someSelected && !allSelected,
+        onToggle: handleSelectAll,
+      }
+    : undefined;
 
   const openSettings = (section: SettingsSection) => {
     onClose();
@@ -88,13 +119,17 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onClose }: DraftSkil
       <div className="min-h-0 flex-1 overflow-y-auto">
         {pinnedSelectedSkills.length > 0 ? (
           <>
-            <SectionHeading label="Selected" count={pinnedSelectedSkills.length} />
+            <SectionHeading
+              label="Selected"
+              count={pinnedSelectedSkills.length}
+              bulkToggle={pinnedAvailableSkills.length === 0 ? bulkToggle : undefined}
+            />
             {pinnedSelectedSkills.map(renderSkill)}
           </>
         ) : null}
         {pinnedAvailableSkills.length > 0 ? (
           <>
-            <SectionHeading label="Available" count={pinnedAvailableSkills.length} />
+            <SectionHeading label="Available" count={pinnedAvailableSkills.length} bulkToggle={bulkToggle} />
             {pinnedAvailableSkills.map(renderSkill)}
           </>
         ) : null}

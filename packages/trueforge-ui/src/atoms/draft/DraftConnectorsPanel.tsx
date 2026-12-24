@@ -27,6 +27,7 @@ import {
   isUnauthenticatedDcrConnector,
   RowNote,
   SectionHeading,
+  type CatalogBulkToggle,
 } from './DraftCatalogRow.js';
 import type { DraftMount } from './draftMounts.js';
 import { connectorsWithSelectedStubs } from './mcpConnectorStubs.js';
@@ -34,11 +35,18 @@ import { connectorsWithSelectedStubs } from './mcpConnectorStubs.js';
 export type DraftConnectorsPanelProps = {
   selected: DraftMount[];
   onToggleConnector: (connector: ConnectorState) => void;
+  /** Adds or removes every connector in `connectors` in one update. */
+  onSetConnectorsSelected: (change: { connectors: ConnectorState[]; selected: boolean }) => void;
   /** Closes the enclosing menu before navigating to settings. */
   onClose: () => void;
 };
 
-export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: DraftConnectorsPanelProps) {
+export function DraftConnectorsPanel({
+  selected,
+  onToggleConnector,
+  onSetConnectorsSelected,
+  onClose,
+}: DraftConnectorsPanelProps) {
   const { connectors, connectorLogos, loading, ensureLoaded, refreshConnectors } = useDraftCatalog();
   const capabilities = useServerCapabilities();
   const settingsCatalog = useOptionalCatalogServer();
@@ -130,7 +138,28 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
   }, [catalogConnectors, needle]);
   const pinnedSelectedConnectors = filteredConnectors.filter(c => pinnedMcpIds.has(c.id));
   const pinnedAvailableConnectors = filteredConnectors.filter(c => !pinnedMcpIds.has(c.id));
+  const selectedFilteredConnectors = filteredConnectors.filter(c => selectedMcpIds.has(c.id));
+  const showBulkAction = filteredConnectors.length > 0;
+  const someSelected = selectedFilteredConnectors.length > 0;
+  const allVisibleSelected =
+    filteredConnectors.length > 0 && selectedFilteredConnectors.length === filteredConnectors.length;
 
+  const handleSelectAll = () => {
+    onSetConnectorsSelected(
+      allVisibleSelected
+        ? { connectors: selectedFilteredConnectors, selected: false }
+        : { connectors: filteredConnectors, selected: true },
+    );
+  };
+
+  const bulkToggle: CatalogBulkToggle | undefined = showBulkAction
+    ? {
+        label: 'Select all connectors',
+        checked: allVisibleSelected,
+        indeterminate: someSelected && !allVisibleSelected,
+        onToggle: handleSelectAll,
+      }
+    : undefined;
   const openSettings = () => {
     onClose();
     shell?.setSettingsOpen(true, 'connectors');
@@ -196,13 +225,17 @@ export function DraftConnectorsPanel({ selected, onToggleConnector, onClose }: D
         ) : null}
         {pinnedSelectedConnectors.length > 0 ? (
           <>
-            <SectionHeading label="Selected" count={pinnedSelectedConnectors.length} />
+            <SectionHeading
+              label="Selected"
+              count={pinnedSelectedConnectors.length}
+              bulkToggle={pinnedAvailableConnectors.length === 0 ? bulkToggle : undefined}
+            />
             {pinnedSelectedConnectors.map(renderConnector)}
           </>
         ) : null}
         {pinnedAvailableConnectors.length > 0 ? (
           <>
-            <SectionHeading label="Available" count={pinnedAvailableConnectors.length} />
+            <SectionHeading label="Available" count={pinnedAvailableConnectors.length} bulkToggle={bulkToggle} />
             {pinnedAvailableConnectors.map(renderConnector)}
           </>
         ) : null}
