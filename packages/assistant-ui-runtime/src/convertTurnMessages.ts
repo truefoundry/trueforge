@@ -44,7 +44,7 @@ import {
   ingestStreamEvent,
   ingestTurnEvent,
   PeerThreadFoldState,
-  retireHarnessApprovals,
+  retirePendingPrompts,
   type ThreadBucket,
 } from './foldPeerThreads.js';
 import { drainListPages } from './listPages.js';
@@ -455,7 +455,7 @@ function ingestSessionEventsIntoSnapshot(
       currentContentEvents = [];
       beforeCount = snapshot.fold.threads.get(ROOT_THREAD_ID)?.modelMessageIds.length ?? 0;
     } else if (event.type === EVENT_TYPE.TURN_DONE) {
-      retireHarnessApprovals(snapshot.fold);
+      retirePendingPrompts(snapshot.fold, event.state);
       if (currentTurnId == null || currentCreatedEvent == null) {
         continue;
       }
@@ -2274,13 +2274,26 @@ export async function* streamTurnEvents(
   const withSequence = (update: TurnStreamUpdate, sequenceNumber: number | undefined): TurnStreamUpdate =>
     sequenceNumber === undefined ? update : { ...update, sequenceNumber };
 
+  // When a host-settled prompt (e.g. a Code Mode approval) is pending before any turn.update,
+  // we report paused; its tool.response then clears it with no turn.update running, so we
+  // report running ourselves or the thread stays idle while the stream keeps going.
+  let inferredPause = false;
+
   const yieldContentOrRequiredAction = (sequenceNumber: number | undefined): TurnStreamUpdate => {
     if (foldStillNeedsUserInput()) {
+      inferredPause = lastTurnLifecycleStatus === undefined;
       return withSequence(
         {
           ...buildRequiredActionUpdate(),
           turnState: requiredActionTurnState(),
         },
+        sequenceNumber,
+      );
+    }
+    if (inferredPause) {
+      inferredPause = false;
+      return withSequence(
+        buildRootContentUpdate(foldState, groupRootBaseline, { turnState: { status: TURN_STATUS.RUNNING } }),
         sequenceNumber,
       );
     }
@@ -2311,6 +2324,12 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_CREATED) {
+      // When the user sends while the previous turn waits on a prompt, the client aborts that
+      // stream before its turn.done arrives. We retire its prompts here so they do not report the
+      // new turn as paused. Resume streams skip this: they replay events the fold already holds.
+      if (turnId === undefined) {
+        retirePendingPrompts(foldState);
+      }
       onTurnIdAvailable?.(event.turnId, event.previousTurnId);
       continue;
     }
@@ -2332,6 +2351,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_UPDATE) {
+      inferredPause = false;
       if (event.state.status === TURN_STATUS.RUNNING) {
         lastTurnLifecycleStatus = TURN_STATUS.RUNNING;
         // Approving one sub-agent resumes the turn while a sibling may still need
@@ -2377,7 +2397,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_DONE) {
-      retireHarnessApprovals(foldState);
+      retirePendingPrompts(foldState, event.state);
       // Live cancel: stash wire reason for UI banner and mark open sub-agents cancelled.
       if (event.state.status === TURN_STATUS.CANCELLED) {
         const previousParentTerminal = foldState.parentTerminalStatus;

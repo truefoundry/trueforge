@@ -17,7 +17,7 @@ import {
   recordToolApprovalInFold,
   recordToolResponseInFold,
   resolveToolApprovalPolicyTarget,
-  retireHarnessApprovals,
+  retirePendingPrompts,
 } from '../src/foldPeerThreads.js';
 
 const createdAt = new Date().toISOString();
@@ -721,11 +721,66 @@ describe('foldPeerThreads', () => {
     const bucket = state.threads.get(ROOT_THREAD_ID)!;
     expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
 
-    retireHarnessApprovals(state);
+    retirePendingPrompts(state);
 
     // Nobody can answer it once the turn is over, and a leftover entry would mark every later
     // turn as needing input.
     expect(bucket.pendingApprovals.has('call_cm_1')).toBe(false);
+  });
+
+  it('a finished turn retires unanswered questions and direct approvals, not the ones it still awaits', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(state, {
+      type: 'model.message',
+      id: 'm1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      content: '',
+      toolCalls: [
+        { id: 'ask-1', type: 'function', function: { name: 'ask_user_question', arguments: '{}' } },
+        { id: 'bash-1', type: 'function', function: { name: 'bash', arguments: '{}' } },
+        { id: 'bash-2', type: 'function', function: { name: 'bash', arguments: '{}' } },
+      ],
+    });
+    ingestTurnEvent(state, {
+      type: 'tool.response_required',
+      id: 'rr-1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [{ id: 'ask-1', sourceEventId: 'm1' }],
+    });
+    ingestTurnEvent(state, {
+      type: 'tool.approval_required',
+      id: 'ar-1',
+      createdAt,
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [
+        { id: 'bash-1', sourceEventId: 'm1' },
+        { id: 'bash-2', sourceEventId: 'm1' },
+      ],
+    });
+    const bucket = state.threads.get(ROOT_THREAD_ID)!;
+
+    retirePendingPrompts(state, {
+      status: 'done',
+      completedAt: createdAt,
+      requiredActions: [
+        {
+          type: 'tool.approval_required',
+          id: 'ar-1',
+          createdAt,
+          threadId: ROOT_THREAD_ID,
+          toolCalls: [{ id: 'bash-2', sourceEventId: 'm1' }],
+        },
+      ],
+    });
+
+    expect([...bucket.pendingApprovals.keys()]).toEqual(['bash-2']);
+    expect(bucket.pendingResponses.size).toBe(0);
+
+    retirePendingPrompts(state, { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt });
+
+    expect(bucket.pendingApprovals.size).toBe(0);
   });
 
   it('a Code Mode call resolves into a completed tool call once its outcome arrives', () => {

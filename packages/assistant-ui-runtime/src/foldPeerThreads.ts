@@ -11,7 +11,9 @@ import {
   isEventDelta,
   isPendingApprovalToolCallRef,
   TOOL_INFO_TYPE,
+  TURN_STATUS,
   type ModelMessageEvent,
+  type TerminalTurnState,
   type ThreadContextCompactionFinishedEvent,
   type ThreadContextCompactionStartedEvent,
   type ThreadCreatedEvent,
@@ -1254,18 +1256,29 @@ export function buildRootAssistantFoldForIds(
 }
 
 /**
- * Drops approvals a finished turn can no longer answer.
+ * Drops every approval and question a finished (or superseded) turn can no longer answer.
  *
- * Code Mode cards are minted by the harness rather than named by a model message, so they never
- * appear in a turn's required actions and only their own outcome retires them. One left behind by
- * a lost outcome marks every later turn as needing input, since a pending approval is not scoped
- * to a turn.
+ * Pending prompts live in the session-wide fold, not per turn. A turn cancelled while it waits on
+ * an ask-user question, a tool approval or a Code Mode card never receives its outcome, and a
+ * leftover entry would mark every later turn as needing input and report it as paused.
+ * A `done` turn that ends awaiting input names those calls in `requiredActions`, so they stay.
  */
-export function retireHarnessApprovals(state: PeerThreadFoldState): void {
+export function retirePendingPrompts(state: PeerThreadFoldState, turnState?: TerminalTurnState): void {
+  const stillAwaited = new Set<string>();
+  const requiredActions = turnState?.status === TURN_STATUS.DONE ? (turnState.requiredActions ?? []) : [];
+  for (const action of requiredActions) {
+    if (action.type === EVENT_TYPE.TOOL_APPROVAL_REQUIRED || action.type === EVENT_TYPE.TOOL_RESPONSE_REQUIRED) {
+      for (const toolCall of action.toolCalls) {
+        stillAwaited.add(toolCall.id);
+      }
+    }
+  }
   for (const bucket of state.threads.values()) {
-    for (const toolCalls of bucket.harnessToolCalls.values()) {
-      for (const toolCall of toolCalls) {
-        bucket.pendingApprovals.delete(toolCall.id);
+    for (const prompts of [bucket.pendingApprovals, bucket.pendingResponses]) {
+      for (const toolCallId of prompts.keys()) {
+        if (!stillAwaited.has(toolCallId)) {
+          prompts.delete(toolCallId);
+        }
       }
     }
   }

@@ -1333,6 +1333,144 @@ describe('useTrueForgeAgentMessages', () => {
     });
   });
 
+  it('restores isRunning after a Code Mode approval resolves with no turn.update', async () => {
+    const actualStreamTurn = await vi.importActual<typeof import('../src/streamTurn.js')>('../src/streamTurn.js');
+    vi.mocked(streamTurnContent).mockImplementation(actualStreamTurn.streamTurnContent);
+    let settleApproval: (() => void) | undefined;
+    let finishTurn: (() => void) | undefined;
+    const at = new Date().toISOString();
+    // Code Mode: the gated call is approved inside `exec`, so the turn never emits turn.update.
+    const server: AgentChatServer = {
+      ...mockServer,
+      createTurn: async function* () {
+        yield { event: { type: 'turn.created', id: 'created-1', turnId: 'turn-1', createdAt: at } };
+        yield {
+          event: {
+            type: 'model.message',
+            id: 'm1',
+            threadId: ROOT_THREAD_ID,
+            createdAt: at,
+            content: 'Running a script',
+            toolCalls: [{ id: 'exec-1', type: 'function', function: { name: 'exec', arguments: '{}' } }],
+          },
+        };
+        yield {
+          event: {
+            type: 'tool.approval_required',
+            id: 'approval-event-1',
+            threadId: ROOT_THREAD_ID,
+            createdAt: at,
+            toolCalls: [{ id: 'call_cm_1', type: 'function', function: { name: 'search', arguments: '{}' } }],
+          },
+        };
+        await new Promise<void>(resolve => {
+          settleApproval = resolve;
+        });
+        yield {
+          event: {
+            type: 'tool.response',
+            id: 'response-1',
+            threadId: ROOT_THREAD_ID,
+            toolCallId: 'call_cm_1',
+            content: 'ok',
+            createdAt: at,
+          },
+        };
+        yield { event: { type: 'model.message', id: 'm2', threadId: ROOT_THREAD_ID, createdAt: at, content: 'Next' } };
+        await new Promise<void>(resolve => {
+          finishTurn = resolve;
+        });
+        yield {
+          event: { type: 'turn.done', id: 'done-1', createdAt: at, state: { status: 'done', completedAt: at } },
+        };
+      },
+    };
+
+    const { result } = renderHook(() => useTrueForgeAgentMessages({ server, sessionId: 'session-1' }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const send = result.current.sendTurn({ userMessage: 'Run the script' });
+    await waitFor(() => expect(settleApproval).toBeDefined());
+    await waitFor(() => expect(result.current.isRunning).toBe(false));
+
+    await act(async () => {
+      settleApproval?.();
+    });
+    await waitFor(() => expect(finishTurn).toBeDefined());
+    await waitFor(() => expect(result.current.isRunning).toBe(true));
+
+    await act(async () => {
+      finishTurn?.();
+      await send;
+    });
+    expect(result.current.isRunning).toBe(false);
+  });
+
+  it('keeps isRunning for a new turn after a cancelled turn left a question unanswered', async () => {
+    const actualStreamTurn = await vi.importActual<typeof import('../src/streamTurn.js')>('../src/streamTurn.js');
+    vi.mocked(streamTurnContent).mockImplementation(actualStreamTurn.streamTurnContent);
+    const at = new Date().toISOString();
+    // The earlier turn was cancelled by this send, so its ask-user question never got an answer.
+    const staleSnapshot = createEmptySessionSnapshot();
+    ingestTurnEvent(
+      staleSnapshot.fold,
+      {
+        type: 'model.message',
+        id: 'm-ask',
+        threadId: ROOT_THREAD_ID,
+        createdAt: at,
+        content: '',
+        toolCalls: [
+          { id: 'ask-1', type: 'function', function: { name: 'ask_user_question', arguments: '{"question":"q?"}' } },
+        ],
+      },
+      'turn-old',
+    );
+    ingestTurnEvent(
+      staleSnapshot.fold,
+      {
+        type: 'tool.response_required',
+        id: 'response-required-1',
+        threadId: ROOT_THREAD_ID,
+        createdAt: at,
+        toolCalls: [{ id: 'ask-1', sourceEventId: 'm-ask' }],
+      },
+      'turn-old',
+    );
+    vi.mocked(loadSessionSnapshot).mockResolvedValue(staleSnapshot);
+
+    let finishTurn: (() => void) | undefined;
+    const server: AgentChatServer = {
+      ...mockServer,
+      createTurn: async function* () {
+        yield { event: { type: 'turn.created', id: 'created-1', turnId: 'turn-new', createdAt: at } };
+        yield {
+          event: { type: 'model.message', id: 'm-new', threadId: ROOT_THREAD_ID, createdAt: at, content: 'On it' },
+        };
+        await new Promise<void>(resolve => {
+          finishTurn = resolve;
+        });
+        yield {
+          event: { type: 'turn.done', id: 'done-1', createdAt: at, state: { status: 'done', completedAt: at } },
+        };
+      },
+    };
+
+    const { result } = renderHook(() => useTrueForgeAgentMessages({ server, sessionId: 'session-1' }));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const send = result.current.sendTurn({ userMessage: 'Never mind, do this instead' });
+    await waitFor(() => expect(finishTurn).toBeDefined());
+    await waitFor(() => expect(result.current.messages.some(message => message.role === 'assistant')).toBe(true));
+    expect(result.current.isRunning).toBe(true);
+
+    await act(async () => {
+      finishTurn?.();
+      await send;
+    });
+    expect(result.current.isRunning).toBe(false);
+  });
+
   it('aborts the prior client stream on a new user send without cancelSession', async () => {
     let firstSignal: AbortSignal | undefined;
     let releaseFirstStream: (() => void) | undefined;
