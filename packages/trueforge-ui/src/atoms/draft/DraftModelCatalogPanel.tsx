@@ -20,6 +20,8 @@ function scrollSelectedCatalogOption(listbox: HTMLElement): boolean {
   if (dialog instanceof HTMLDialogElement && !dialog.open) return false;
   const scrollerRect = scroller.getBoundingClientRect();
   if (scrollerRect.height === 0) return false;
+  // Wait out the popup scale animation so viewport distances match scrollTop.
+  if (scroller.offsetHeight > 0 && Math.abs(scrollerRect.height / scroller.offsetHeight - 1) > 0.01) return false;
   const selectedRect = selected.getBoundingClientRect();
   if (selectedRect.top < scrollerRect.top) scroller.scrollTop -= scrollerRect.top - selectedRect.top;
   else if (selectedRect.bottom > scrollerRect.bottom) scroller.scrollTop += selectedRect.bottom - scrollerRect.bottom;
@@ -220,7 +222,7 @@ export function DraftModelCatalogPanel({
       cancelled = true;
       cancelAnimationFrame(frame);
     };
-  }, [selectedName]);
+  }, [selectedName, showAuto]);
 
   return (
     <>
