@@ -1,8 +1,11 @@
 'use client';
 
 import { useAuiState } from '@assistant-ui/react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState } from 'react';
 
+import { useServerQueryClient } from '../server/queryClient.js';
+import { queryKeys } from '../server/queryKeys.js';
 import { useOptionalServer } from '../server/ServerContext.js';
 import type { AgentUIServer, SessionAttachment } from '../server/types.js';
 
@@ -30,7 +33,7 @@ function useFileObjectUrl(file: File | undefined): string | undefined {
 let openBatch:
   { server: AgentUIServer; sessionId: string; ids: Set<string>; attachments: Promise<SessionAttachment[]> } | undefined;
 
-/** When several images mount together, their effects all run before the microtask, so they share one request. */
+/** When several images mount together, their queries all start before the microtask, so they share one request. */
 async function loadAttachmentUrl({
   server,
   sessionId,
@@ -39,7 +42,7 @@ async function loadAttachmentUrl({
   server: AgentUIServer;
   sessionId: string;
   attachmentId: string;
-}): Promise<string | undefined> {
+}): Promise<string | null> {
   if (openBatch?.server !== server || openBatch.sessionId !== sessionId) {
     const ids = new Set<string>();
     const attachments = Promise.resolve().then(() => {
@@ -49,7 +52,7 @@ async function loadAttachmentUrl({
     openBatch = { server, sessionId, ids, attachments };
   }
   openBatch.ids.add(attachmentId);
-  return (await openBatch.attachments).find(attachment => attachment.id === attachmentId)?.s3Url;
+  return (await openBatch.attachments).find(attachment => attachment.id === attachmentId)?.s3Url ?? null;
 }
 
 function useStoredAttachmentUrl({
@@ -62,31 +65,38 @@ function useStoredAttachmentUrl({
   sessionId: string | undefined;
 }): string | undefined {
   const server = useOptionalServer();
-  const [src, setSrc] = useState<string | undefined>(undefined);
+  const queryClient = useServerQueryClient();
+  const [loaded, setLoaded] = useState<{ attachmentId: string; url: string } | undefined>(undefined);
+
+  const { data: url } = useQuery(
+    {
+      queryKey: queryKeys.attachments.url({ sessionId: sessionId ?? '', attachmentId: attachmentId ?? '' }),
+      queryFn:
+        !enabled || attachmentId === undefined || sessionId === undefined || server == null
+          ? skipToken
+          : () => loadAttachmentUrl({ server, sessionId, attachmentId }),
+    },
+    queryClient,
+  );
 
   useEffect(() => {
-    setSrc(undefined);
-    if (!enabled || attachmentId === undefined || sessionId === undefined || server == null) return;
+    if (attachmentId === undefined || url == null) return;
 
     let active = true;
-    void loadAttachmentUrl({ server, sessionId, attachmentId })
-      .then(url => {
-        if (!active || url === undefined) return;
-        // When the object is missing or the URL has expired, the load fails and the file chip stays.
-        const image = new Image();
-        image.onload = () => {
-          if (active) setSrc(url);
-        };
-        image.src = url;
-      })
-      .catch(() => undefined);
+    // When the object is missing or the URL has expired, the load fails and the file chip stays.
+    const image = new Image();
+    image.onload = () => {
+      if (active) setLoaded({ attachmentId, url });
+    };
+    image.src = url;
 
     return () => {
       active = false;
     };
-  }, [attachmentId, enabled, sessionId, server]);
+  }, [attachmentId, url]);
 
-  return src;
+  // When a stale URL is refetched, the loaded image stays until the new URL loads, so it does not flicker.
+  return url != null && loaded?.attachmentId === attachmentId ? loaded?.url : undefined;
 }
 
 /** Preview URL for staged composer files (object URL) or sent message attachments (data URI or download URL). */
