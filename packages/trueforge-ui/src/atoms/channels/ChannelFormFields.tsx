@@ -39,10 +39,9 @@ const SIGNING_SECRET_HINT = 'Find this in the Slack app under Basic Information 
 const BOT_TOKEN_HINT =
   'Find this in the Slack app under OAuth & Permissions. The Bot User OAuth Token starts with xoxb-.';
 const KEEP_REPLYING_HINT = 'After the bot is mentioned in a thread, keep replying there without another mention.';
+const SELF_SUBSCRIBE_LABEL = 'Can follow up on threads';
 const SELF_SUBSCRIBE_HINT =
-  'After the agent posts in Slack, users can reply in the thread, and the agent can read the thread and keep answering with context.';
-const SELF_SUBSCRIBE_WARNING =
-  'Replies in those threads can reach the agent without an @mention, including replies from anyone who can see the Slack channel. Each reply continues the session that started the thread, so that session’s history is available to the agent and all users in the channel. Turning this off later does not detach threads that were already started.';
+  'Example: from your session, you ask the agent to post the release notes in #releases. With this on, the agent follows that thread, so anyone can reply and the agent picks it up, with no @mention needed. It answers questions and corrections aimed at it. Requires "Keep replying in threads".';
 
 function secretPlaceholder({ mode, createLabel }: { mode: 'create' | 'edit'; createLabel: string }): string {
   return mode === 'edit' ? KEEP_SECRET_PLACEHOLDER : createLabel;
@@ -286,18 +285,28 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentNam
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-1.5">
             <label className="text-sm font-medium text-text-primary" htmlFor={selfSubscribeField}>
-              Listen to threads the agent starts
+              {SELF_SUBSCRIBE_LABEL}
             </label>
-            <FieldInfoHint label="Listen to threads the agent starts" description={SELF_SUBSCRIBE_HINT} />
+            <FieldInfoHint label={SELF_SUBSCRIBE_LABEL} description={SELF_SUBSCRIBE_HINT} />
           </div>
           <Switch
             id={selfSubscribeField}
             checked={values.selfSubscribe}
             onCheckedChange={checked => set('selfSubscribe', checked)}
-            aria-label="Listen to threads the agent starts"
+            aria-label={SELF_SUBSCRIBE_LABEL}
           />
         </div>
-        {values.selfSubscribe ? <Alert>{SELF_SUBSCRIBE_WARNING}</Alert> : null}
+        {values.selfSubscribe ? (
+          <Alert>
+            <ul className="list-disc space-y-0.5 pl-4">
+              <li>Anyone who can see the channel can reply and start a conversation with the agent.</li>
+              <li>
+                The agent continues the session that posted, so its replies may include details from that session.
+              </li>
+              <li>Turning this off later doesn’t affect threads that were already started.</li>
+            </ul>
+          </Alert>
+        ) : null}
       </div>
     </div>
   );
