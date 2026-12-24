@@ -37,7 +37,6 @@ export {
 export { createArtifactServer } from './artifactServer.js';
 export {
   createHarnessBuilderServer,
-  modelProviderLogosByName,
   toModelSelection,
   type CreateHarnessBuilderServerOptions,
 } from './builderServer.js';

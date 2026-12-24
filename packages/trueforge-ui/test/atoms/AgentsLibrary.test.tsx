@@ -21,6 +21,28 @@ import {
   createMockScheduleServer,
 } from '../server/mockServer.js';
 
+vi.mock('react-chartjs-2', () => {
+  function SparklineLine({
+    options,
+    role,
+    'aria-label': ariaLabel,
+  }: {
+    options?: {
+      onHover?: (event: { native: Event | null }, elements: Array<{ index: number }>) => void;
+    };
+    role?: string;
+    'aria-label'?: string;
+  }) {
+    const handlePointerMove = (event: { nativeEvent: Event }) => {
+      options?.onHover?.({ native: event.nativeEvent }, [{ index: 0 }]);
+    };
+    return (
+      <canvas role={role} aria-label={ariaLabel} onMouseMove={handlePointerMove} onTouchMove={handlePointerMove} />
+    );
+  }
+  return { Line: SparklineLine };
+});
+
 beforeAll(() => {
   // jsdom does not implement HTMLDialogElement showModal/close.
   HTMLDialogElement.prototype.showModal = function showModal() {
@@ -1109,8 +1131,7 @@ describe('AgentsLibraryButton', () => {
 
     expect(await screen.findByLabelText('7 sessions')).toHaveTextContent('7');
     const sparkline = screen.getByRole('img', { name: 'Daily sessions over 30 days for metrics-agent' });
-    expect(sparkline).toHaveClass('text-indigo-500');
-    expect(sparkline.querySelector('linearGradient')).not.toBeNull();
+    expect(sparkline.tagName).toBe('CANVAS');
     fireEvent.mouseMove(sparkline, { clientX: 0, clientY: 8 });
     const utcDay = new Intl.DateTimeFormat(undefined, {
       month: 'short',
@@ -1119,6 +1140,9 @@ describe('AgentsLibraryButton', () => {
     }).format(new Date('2026-10-01T00:00:00.000Z'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(utcDay);
     expect(screen.getByRole('tooltip')).toHaveTextContent('1 session');
+    fireEvent.mouseLeave(sparkline);
+    fireEvent.touchMove(sparkline, { touches: [{ clientX: 4, clientY: 8 }] });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('1 session');
     expect(listSessions).not.toHaveBeenCalledWith(expect.objectContaining({ agentId: 'metrics-agent', limit: 1 }));
   });
 

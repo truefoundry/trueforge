@@ -3,12 +3,12 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { SupportedAutoRouting } from "./SupportedAutoRouting.js";
-import { UnsupportedAutoRouting } from "./UnsupportedAutoRouting.js";
+import { AutoRoutingCategories } from "./AutoRoutingCategories.js";
+import { AutoRoutingUnsupportedReason } from "./AutoRoutingUnsupportedReason.js";
 
 export const AutoRouting: core.serialization.Schema<serializers.AutoRouting.Raw, TrueForge.AutoRouting> =
-    core.serialization.undiscriminatedUnion([SupportedAutoRouting, UnsupportedAutoRouting]);
+    core.serialization.undiscriminatedUnion([AutoRoutingCategories, AutoRoutingUnsupportedReason]);
 
 export declare namespace AutoRouting {
-    export type Raw = SupportedAutoRouting.Raw | UnsupportedAutoRouting.Raw;
+    export type Raw = AutoRoutingCategories.Raw | AutoRoutingUnsupportedReason.Raw;
 }

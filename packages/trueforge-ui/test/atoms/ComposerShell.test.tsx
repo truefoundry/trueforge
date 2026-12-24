@@ -1,13 +1,19 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ComposerShell } from '@/atoms/ComposerShell.js';
+import { RuntimeHarness } from '../containers/RuntimeHarness.js';
+
+function renderShell(ui: ReactNode) {
+  return render(<RuntimeHarness messages={[]}>{ui}</RuntimeHarness>);
+}
 
 describe('ComposerShell', () => {
   it('composes input, attachments, metadata, and idle actions', () => {
     const onAttach = vi.fn();
     const onSubmit = vi.fn();
-    const { container } = render(
+    const { container } = renderShell(
       <ComposerShell
         input={<textarea aria-label="Message" defaultValue="Hello" />}
         attachments={<div>design.png</div>}
@@ -40,7 +46,7 @@ describe('ComposerShell', () => {
   it('shows the running cancel action and delegates cancellation', () => {
     const onSubmit = vi.fn();
     const onCancel = vi.fn();
-    render(
+    renderShell(
       <ComposerShell
         input={<textarea aria-label="Message" />}
         disabled={false}
@@ -62,7 +68,7 @@ describe('ComposerShell', () => {
 
   it('shows send while running when hasContent is true', () => {
     const onSubmit = vi.fn();
-    render(
+    renderShell(
       <ComposerShell
         input={<textarea aria-label="Message" />}
         disabled={false}
@@ -80,7 +86,7 @@ describe('ComposerShell', () => {
   });
 
   it('omits optional composer chrome when labels and attachment handling are absent', () => {
-    render(
+    renderShell(
       <ComposerShell
         input={<input aria-label="Message" />}
         disabled={false}

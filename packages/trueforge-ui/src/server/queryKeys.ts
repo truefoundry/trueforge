@@ -93,6 +93,8 @@ export const queryKeys = {
   agentDetails: {
     all: () => key('agent-details'),
     agent: (agentId: string) => key('agent-details', 'agent', agentId),
+    namedChat: ({ agentId, agentName }: { agentId: string; agentName: string }) =>
+      key('agent-details', 'named-chat', agentId, agentName),
     codeSnippets: (agentId: string) => key('agent-details', 'code-snippets', agentId),
   },
   schedules: {
