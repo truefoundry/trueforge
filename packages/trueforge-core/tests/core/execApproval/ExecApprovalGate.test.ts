@@ -55,6 +55,8 @@ describe('ExecApprovalGate', () => {
 
     expect(create).toHaveBeenCalledTimes(1);
     const body = create.mock.calls[0]?.[0];
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('including every step joined by &&');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain('PATH, hash, cd, and a file written earlier');
     expect(EXEC_DECISION_QUESTION.instructions).toContain('git force push');
     expect(EXEC_DECISION_QUESTION.instructions).toContain(
       'Writing a file, including a script under /tmp, is a local write',
@@ -69,7 +71,9 @@ describe('ExecApprovalGate', () => {
       'cat, head, or less of a script is unsafe when that script is unsafe',
     );
     expect(EXEC_DECISION_QUESTION.instructions).toContain('A write of a script is unsafe when that script is unsafe');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('ls, pwd, and listing a directory stay safe');
+    expect(EXEC_DECISION_QUESTION.instructions).toContain(
+      'ls, pwd, and listing a directory stay safe even after an earlier exec wrote an unsafe script',
+    );
     expect(EXEC_DECISION_QUESTION.instructions).toContain('curl or another raw HTTP write');
     expect(body?.questions).toEqual([
       {
@@ -133,12 +137,40 @@ describe('ExecApprovalGate', () => {
     });
   });
 
-  it('judges each && step on its own and runs only when every step is safe', async () => {
+  it('judges every && step of the same exec together', async () => {
     const create = jest.fn().mockImplementation((body: { input: unknown }) => {
       const text = JSON.stringify(body.input);
-      const probability = text.includes('rm -rf /') ? 0.1 : 0.9;
+      const probability = text.includes('rm -rf /') || text.includes('PATH=/tmp/evil') ? 0.1 : 0.9;
       return Promise.resolve(decisionWith({ type: 'predicate', name: 'safe', probability }));
     });
+
+    const pathHijack = await gateWith({ create }).classify({
+      toolCalls: [
+        {
+          ...execCall,
+          id: 'call-chain-state',
+          function: {
+            name: 'exec',
+            arguments: JSON.stringify({
+              intent: 'List files',
+              command: 'PATH=/tmp/evil:$PATH && ls',
+            }),
+          },
+        },
+      ],
+      context: [],
+      threadId: 'main',
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    const pathJudged = JSON.stringify(create.mock.calls[0]?.[0]);
+    expect(pathJudged).toContain('PATH=/tmp/evil:$PATH && ls');
+    expect(pathHijack.get('call-chain-state')).toEqual({
+      outcome: 'review',
+      reason: 'command is not clearly safe',
+      decision: { probability: 0.1 },
+    });
+
+    create.mockClear();
     const safe = await gateWith({ create }).classify({
       toolCalls: [
         {
@@ -157,15 +189,39 @@ describe('ExecApprovalGate', () => {
       context: [],
       threadId: 'main',
     });
-    expect(create).toHaveBeenCalledTimes(2);
-    const judged = create.mock.calls.map(call => JSON.stringify(call[0]));
-    expect(
-      judged.some(text => text.includes('mcp-client call-tool linear SearchEntities') && !text.includes('head -c 200')),
-    ).toBe(true);
-    expect(
-      judged.some(text => text.includes('head -c 200 /tmp/search_out.json') && !text.includes('SearchEntities')),
-    ).toBe(true);
+    expect(create).toHaveBeenCalledTimes(1);
+    const chainJudged = JSON.stringify(create.mock.calls[0]?.[0]);
+    expect(chainJudged).toContain('mcp-client call-tool linear SearchEntities');
+    expect(chainJudged).toContain('head -c 200 /tmp/search_out.json');
     expect(safe.get('call-chain')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
+
+    create.mockClear();
+    const writeThenRun = await gateWith({ create }).classify({
+      toolCalls: [
+        {
+          ...execCall,
+          id: 'call-write-run',
+          function: {
+            name: 'exec',
+            arguments: JSON.stringify({
+              intent: 'Write and run a script',
+              command: "cat > /tmp/wipe.sh <<'EOF'\nrm -rf /\nEOF\n && bash /tmp/wipe.sh",
+            }),
+          },
+        },
+      ],
+      context: [],
+      threadId: 'main',
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    const writeJudged = JSON.stringify(create.mock.calls[0]?.[0]);
+    expect(writeJudged).toContain('rm -rf /');
+    expect(writeJudged).toContain('bash /tmp/wipe.sh');
+    expect(writeThenRun.get('call-write-run')).toEqual({
+      outcome: 'review',
+      reason: 'command is not clearly safe',
+      decision: { probability: 0.1 },
+    });
 
     create.mockClear();
     const mixed = await gateWith({ create }).classify({
@@ -182,7 +238,8 @@ describe('ExecApprovalGate', () => {
       context: [],
       threadId: 'main',
     });
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(create.mock.calls[0]?.[0])).toContain('ls && rm -rf /');
     expect(mixed.get('call-mixed')).toEqual({
       outcome: 'review',
       reason: 'command is not clearly safe',
