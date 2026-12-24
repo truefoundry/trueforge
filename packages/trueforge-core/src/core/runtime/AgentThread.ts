@@ -65,7 +65,12 @@ import { executeToolCalls } from '../mcp/executeToolCalls';
 import type { IToolSet, MCPAuthRequired } from '../mcp/IMCPServer';
 import { ToolSet } from '../mcp/ToolSet';
 import { elapsedSeconds, getOperationMetrics, type LlmRequestOutcome } from '../observability/operationMetrics';
-import { isSandboxExecToolCall, type HarnessSandbox, type SandboxInfo } from '../sandbox/Sandbox';
+import {
+  isSandboxExecToolCall,
+  SANDBOX_EXEC_TOOL_NAME,
+  type HarnessSandbox,
+  type SandboxInfo,
+} from '../sandbox/Sandbox';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { describeUnknownError, extractErrorLogFields, isReportableError } from '../util/errorLogFields';
 import type { AgentDefinition } from './AgentDefinition';
@@ -925,7 +930,12 @@ export class AgentThread {
   }
 
   getToolSets(): readonly IToolSet[] {
-    return [...this.systemToolSets, ...(this.definition.toolSets ?? [])];
+    // Sandbox is not a listed MCP server, but exec session allows live on it.
+    return [
+      ...this.systemToolSets,
+      ...(this.definition.toolSets ?? []),
+      ...(this.sandbox === undefined ? [] : [this.sandbox]),
+    ];
   }
 
   isRunnable(): boolean {
@@ -1391,6 +1401,10 @@ export class AgentThread {
     }
     const execCalls = toolCalls.filter(toolCall => isSandboxExecToolCall(toolCall.tool_info));
     if (execCalls.length === 0) {
+      return assistantMessage;
+    }
+    // A remembered exec allow covers every later shell command on this sandbox.
+    if (this.sandbox?.hasApplicableApprovalPolicy(SANDBOX_EXEC_TOOL_NAME) === true) {
       return assistantMessage;
     }
     const verdicts = await gate.classify({

@@ -26,7 +26,7 @@ import {
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
-import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
+import { SANDBOX_MCP_SERVER_ID, type HarnessSandbox, type SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
 import { onSignalAbort } from '../core/util/abort';
@@ -229,6 +229,9 @@ export class TurnResourceResolver<
     });
     this.#sandbox = sandbox;
     this.#signal = input.signal;
+    this.#sandbox.seedApprovalPolicies(
+      input.previousTurn?.snapshot.mcp_servers?.[SANDBOX_MCP_SERVER_ID]?.approval_policies,
+    );
     // A cancel must stop the sandbox straight away: close() only runs once the run has drained,
     // and that drain is waiting on the exec the cancel is meant to kill.
     onSignalAbort(input.signal, () => {
