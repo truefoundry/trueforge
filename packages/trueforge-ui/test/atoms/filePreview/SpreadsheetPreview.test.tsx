@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 function chooseSheet(name: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Sheet' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Sheet:/ }));
   fireEvent.click(screen.getByRole('option', { name }));
 }
 
@@ -71,6 +71,18 @@ describe('SpreadsheetPreview', () => {
     render(<SpreadsheetPreview blob={new Blob(['x'])} />);
 
     expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sheet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Sheet:/ })).not.toBeInTheDocument();
+  });
+
+  it('names the picker after the open sheet', async () => {
+    vi.mocked(parseSpreadsheet).mockResolvedValue([
+      { name: 'People', table: { headers: ['name'], rows: [['Ada']], ...TABLE } },
+      { name: 'Totals', table: { headers: ['sum'], rows: [['9']], ...TABLE } },
+    ]);
+    render(<SpreadsheetPreview blob={new Blob(['x'])} />);
+
+    expect(await screen.findByRole('button', { name: 'Sheet: People' })).toBeInTheDocument();
+    chooseSheet('Totals');
+    expect(screen.getByRole('button', { name: 'Sheet: Totals' })).toBeInTheDocument();
   });
 });

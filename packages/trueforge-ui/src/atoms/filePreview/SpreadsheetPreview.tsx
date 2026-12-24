@@ -45,7 +45,7 @@ export function SpreadsheetPreview({ blob }: SpreadsheetPreviewProps) {
             options={sheetOptions}
             value={sheet.name}
             onValueChange={setChosenSheet}
-            aria-label="Sheet"
+            aria-label={`Sheet: ${sheet.name}`}
             className="max-w-48"
           />
         </PreviewHeaderControls>

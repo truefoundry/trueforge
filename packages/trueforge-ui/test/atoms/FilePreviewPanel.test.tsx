@@ -124,6 +124,38 @@ describe('FilePreviewPanel', () => {
     expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
   });
 
+  it('never paints the view switch inside the content', async () => {
+    const { container } = render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'a,b\n1,2\n', delimiter: ',' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('cell', { name: '1' });
+    const controls = container.querySelector('[data-slot="aui_file-preview-controls"]');
+    const switchGroup = screen.getByRole('group', { name: 'Table view' });
+    expect(controls).toContainElement(switchGroup);
+    expect(container.querySelectorAll('[role="group"]')).toHaveLength(1);
+  });
+
+  it('closes on Escape from inside the panel', () => {
+    const onClose = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="page.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Hi</h1>' }}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Raw' }), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('offers Preview and Raw for html in the header', () => {
     render(
       <FilePreviewPanel

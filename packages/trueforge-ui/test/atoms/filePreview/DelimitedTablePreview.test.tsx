@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { DelimitedTablePreview } from '@/atoms/filePreview/DelimitedTablePreview.js';
+import { PreviewHeaderControlsTarget } from '@/filePreview/PreviewHeaderControls.js';
 
 describe('DelimitedTablePreview', () => {
   it('renders a table by default and switches to the raw text', async () => {
@@ -42,5 +43,26 @@ describe('DelimitedTablePreview', () => {
     rerender(<DelimitedTablePreview text={'a\n2\n'} delimiter="," />);
     expect(await screen.findByRole('cell', { name: '2' })).toBeInTheDocument();
     expect(screen.queryByRole('cell', { name: '1' })).not.toBeInTheDocument();
+  });
+
+  it('renders nothing for the switch until the panel header is attached, then puts it there', async () => {
+    const header = document.createElement('div');
+    document.body.append(header);
+    const { container, rerender } = render(
+      <PreviewHeaderControlsTarget.Provider value={null}>
+        <DelimitedTablePreview text={'a\n1\n'} delimiter="," />
+      </PreviewHeaderControlsTarget.Provider>,
+    );
+    await screen.findByRole('cell', { name: '1' });
+    expect(container.querySelector('[role="group"]')).toBeNull();
+
+    rerender(
+      <PreviewHeaderControlsTarget.Provider value={header}>
+        <DelimitedTablePreview text={'a\n1\n'} delimiter="," />
+      </PreviewHeaderControlsTarget.Provider>,
+    );
+    expect(header.querySelector('[role="group"]')).not.toBeNull();
+    expect(container.querySelector('[role="group"]')).toBeNull();
+    header.remove();
   });
 });
