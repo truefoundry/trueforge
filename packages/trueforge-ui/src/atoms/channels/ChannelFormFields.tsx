@@ -154,6 +154,34 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentNam
                 Pick your workspace, paste the manifest, create it, then click <strong>Install to Workspace</strong>.
               </li>
             </ol>
+
+            {webhookUrl != null && webhookUrl !== '' ? (
+              <div className="flex flex-col gap-1 pt-3">
+                <label
+                  className="text-[0.6875rem] font-semibold tracking-wider text-text-secondary uppercase"
+                  htmlFor={webhookField}
+                >
+                  Slack Request URL
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    id={webhookField}
+                    className="h-8 min-w-0 flex-1 cursor-text truncate rounded-md border border-input-border bg-input-box-bg px-2.5 font-mono text-xs text-text-primary outline-none"
+                    value={webhookUrl}
+                    readOnly
+                  />
+                  <button
+                    type="button"
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-input-border bg-input-box-bg text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary"
+                    title={copied ? 'Copied' : 'Copy'}
+                    aria-label={copied ? 'Copied' : 'Copy Slack Request URL'}
+                    onClick={handleCopyWebhook}
+                  >
+                    <Icon name={copied ? 'check' : 'copy'} className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div className="flex gap-1.5 pt-2">
               <Button.Secondary type="button" size="small" onClick={handleCopyManifest}>
                 <Icon name={manifestCopied ? 'check' : 'copy'} className="size-3" />
@@ -240,32 +268,6 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentNam
           autoComplete="off"
         />
       </label>
-
-      {webhookUrl != null && webhookUrl !== '' ? (
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-text-primary" htmlFor={webhookField}>
-            Slack Request URL
-          </label>
-          <div className="flex h-9 items-center overflow-hidden rounded-md border border-input-border bg-input-box-bg">
-            <input
-              id={webhookField}
-              className="h-full min-w-0 flex-1 cursor-text bg-transparent px-3 text-sm text-text-primary outline-none"
-              value={webhookUrl}
-              readOnly
-            />
-            <button
-              type="button"
-              className="inline-flex h-full shrink-0 cursor-pointer items-center justify-center border-l border-input-border px-2.5 text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary"
-              title={copied ? 'Copied' : 'Copy'}
-              aria-label={copied ? 'Copied' : 'Copy Slack Request URL'}
-              onClick={handleCopyWebhook}
-            >
-              <Icon name={copied ? 'check' : 'copy'} className="size-3.5" />
-            </button>
-          </div>
-          <p className="text-xs text-text-secondary">Paste this into the Slack app Event Subscriptions Request URL.</p>
-        </div>
-      ) : null}
 
       <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-secondary-bg/40 p-3">
         <div className="flex min-w-0 items-center gap-1.5">
