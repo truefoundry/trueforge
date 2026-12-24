@@ -6,6 +6,7 @@ import { Icon } from '../../icons/Icon.js';
 import { auiInputClass } from '../lib/inputClasses.js';
 import { Button } from '../primitives/Button.js';
 import { Switch } from '../primitives/Switch.js';
+import { Tooltip } from '../primitives/Tooltip.js';
 import { SLACK_APPS_URL, slackAppManifest } from './slackAppManifest.js';
 
 export type ChannelFormValues = {
@@ -23,6 +24,7 @@ export type ChannelFormFieldsProps = {
   onChange: (next: ChannelFormValues) => void;
   mode: 'create' | 'edit';
   webhookUrl?: string;
+  agentName: string;
 };
 
 const APP_OPTIONS = [
@@ -32,9 +34,28 @@ const APP_OPTIONS = [
 ] as const;
 
 const KEEP_SECRET_PLACEHOLDER = 'Leave blank to keep the current secret';
+const SIGNING_SECRET_HINT = 'Find this in the Slack app under Basic Information → App Credentials → Signing Secret.';
+const BOT_TOKEN_HINT =
+  'Find this in the Slack app under OAuth & Permissions. The Bot User OAuth Token starts with xoxb-.';
+const KEEP_REPLYING_HINT = 'After the bot is mentioned in a thread, keep replying there without another mention.';
+const SELF_SUBSCRIBE_HINT = 'When the agent posts a new message on its own, replies to it reach the agent.';
 
 function secretPlaceholder({ mode, createLabel }: { mode: 'create' | 'edit'; createLabel: string }): string {
   return mode === 'edit' ? KEEP_SECRET_PLACEHOLDER : createLabel;
+}
+
+function FieldInfoHint({ label, description }: { label: string; description: string }) {
+  return (
+    <Tooltip content={description} side="top" className="max-w-xs whitespace-normal text-left">
+      <button
+        type="button"
+        className="inline-flex size-3.5 shrink-0 items-center justify-center text-text-secondary cursor-pointer"
+        aria-label={`About ${label}`}
+      >
+        <Icon name="info" className="size-3.5" />
+      </button>
+    </Tooltip>
+  );
 }
 
 export function defaultChannelFormValues(): ChannelFormValues {
@@ -49,12 +70,13 @@ export function defaultChannelFormValues(): ChannelFormValues {
   };
 }
 
-export function ChannelFormFields({ values, onChange, mode, webhookUrl }: ChannelFormFieldsProps) {
+export function ChannelFormFields({ values, onChange, mode, webhookUrl, agentName }: ChannelFormFieldsProps) {
   const teamIdField = useId();
   const appIdField = useId();
   const signingSecretField = useId();
   const botTokenField = useId();
   const continuesField = useId();
+  const selfSubscribeField = useId();
   const webhookField = useId();
   const [copied, setCopied] = useState(false);
   const [manifestCopied, setManifestCopied] = useState(false);
@@ -73,7 +95,7 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
   };
 
   const handleCopyManifest = () => {
-    void navigator.clipboard.writeText(slackAppManifest({ webhookUrl })).then(() => {
+    void navigator.clipboard.writeText(slackAppManifest({ webhookUrl, agentName })).then(() => {
       setManifestCopied(true);
       window.setTimeout(() => setManifestCopied(false), 2000);
     });
@@ -154,30 +176,25 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
         />
       </div>
 
-      <label className="flex flex-col gap-1.5 text-sm" htmlFor={teamIdField}>
-        <span className="font-medium text-text-primary">Workspace ID</span>
-        <input
-          id={teamIdField}
-          className={auiInputClass('h-9')}
-          value={values.teamId}
-          onChange={event => set('teamId', event.target.value)}
-          autoComplete="off"
-        />
-      </label>
-
       <label className="flex flex-col gap-1.5 text-sm" htmlFor={appIdField}>
         <span className="font-medium text-text-primary">App ID</span>
         <input
           id={appIdField}
           className={auiInputClass('h-9')}
           value={values.appId}
+          placeholder="A07ABC12345"
           onChange={event => set('appId', event.target.value)}
           autoComplete="off"
         />
       </label>
 
-      <label className="flex flex-col gap-1.5 text-sm" htmlFor={signingSecretField}>
-        <span className="font-medium text-text-primary">Signing secret</span>
+      <div className="flex flex-col gap-1.5 text-sm">
+        <div className="flex items-center gap-1.5">
+          <label className="font-medium text-text-primary" htmlFor={signingSecretField}>
+            Signing secret
+          </label>
+          <FieldInfoHint label="Signing secret" description={SIGNING_SECRET_HINT} />
+        </div>
         <input
           id={signingSecretField}
           type="password"
@@ -187,10 +204,15 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
           onChange={event => set('signingSecret', event.target.value)}
           autoComplete="new-password"
         />
-      </label>
+      </div>
 
-      <label className="flex flex-col gap-1.5 text-sm" htmlFor={botTokenField}>
-        <span className="font-medium text-text-primary">Bot token</span>
+      <div className="flex flex-col gap-1.5 text-sm">
+        <div className="flex items-center gap-1.5">
+          <label className="font-medium text-text-primary" htmlFor={botTokenField}>
+            Bot token
+          </label>
+          <FieldInfoHint label="Bot token" description={BOT_TOKEN_HINT} />
+        </div>
         <input
           id={botTokenField}
           type="password"
@@ -199,6 +221,18 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
           placeholder={secretPlaceholder({ mode, createLabel: 'xoxb-…' })}
           onChange={event => set('botToken', event.target.value)}
           autoComplete="new-password"
+        />
+      </div>
+
+      <label className="flex flex-col gap-1.5 text-sm" htmlFor={teamIdField}>
+        <span className="font-medium text-text-primary">Workspace ID</span>
+        <input
+          id={teamIdField}
+          className={auiInputClass('h-9')}
+          value={values.teamId}
+          placeholder="T07ABC12345"
+          onChange={event => set('teamId', event.target.value)}
+          autoComplete="off"
         />
       </label>
 
@@ -228,14 +262,12 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
+      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-secondary-bg/40 p-3">
+        <div className="flex min-w-0 items-center gap-1.5">
           <label className="text-sm font-medium text-text-primary" htmlFor={continuesField}>
             Keep replying in threads
           </label>
-          <p className="text-xs text-text-secondary">
-            After the bot is mentioned in a thread, keep replying there without another mention.
-          </p>
+          <FieldInfoHint label="Keep replying in threads" description={KEEP_REPLYING_HINT} />
         </div>
         <Switch
           id={continuesField}
@@ -245,12 +277,12 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
         />
       </div>
 
-      {/* <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
+      <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-secondary-bg/40 p-3">
+        <div className="flex min-w-0 items-center gap-1.5">
           <label className="text-sm font-medium text-text-primary" htmlFor={selfSubscribeField}>
             Listen to threads the agent starts
           </label>
-          <p className="text-xs text-text-secondary">When the agent posts a new message on its own, replies to it reach the agent.</p>
+          <FieldInfoHint label="Listen to threads the agent starts" description={SELF_SUBSCRIBE_HINT} />
         </div>
         <Switch
           id={selfSubscribeField}
@@ -258,7 +290,7 @@ export function ChannelFormFields({ values, onChange, mode, webhookUrl }: Channe
           onCheckedChange={checked => set('selfSubscribe', checked)}
           aria-label="Listen to threads the agent starts"
         />
-      </div> */}
+      </div>
     </div>
   );
 }

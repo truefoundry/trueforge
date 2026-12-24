@@ -18,6 +18,7 @@ export type ChannelFormDrawerProps = {
   onOpenChange: (open: boolean) => void;
   mode: 'create' | 'edit';
   agentId: string;
+  agentName: string;
   channel?: Channel;
   onSaved?: () => void;
 };
@@ -74,7 +75,15 @@ function canSubmitForm({ values, mode }: { values: ChannelFormValues; mode: 'cre
   return true;
 }
 
-export function ChannelFormDrawer({ open, onOpenChange, mode, agentId, channel, onSaved }: ChannelFormDrawerProps) {
+export function ChannelFormDrawer({
+  open,
+  onOpenChange,
+  mode,
+  agentId,
+  agentName,
+  channel,
+  onSaved,
+}: ChannelFormDrawerProps) {
   const channelServer = useChannelServer();
   const ChannelFormFields = useSlot('ChannelFormFields');
   const track = useTrackAnalytics();
@@ -164,6 +173,7 @@ export function ChannelFormDrawer({ open, onOpenChange, mode, agentId, channel, 
           values={form}
           onChange={setForm}
           mode={mode}
+          agentName={agentName}
           {...(channelServer.slackWebhookUrl == null ? {} : { webhookUrl: channelServer.slackWebhookUrl })}
         />
       </form>

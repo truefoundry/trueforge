@@ -80,6 +80,7 @@ function renderDrawer({
         open
         mode={mode}
         agentId="agent-1"
+        agentName="alpha"
         onOpenChange={() => undefined}
         {...(channel == null ? {} : { channel })}
       />
@@ -98,6 +99,41 @@ describe('ChannelFormDrawer', () => {
 
     fireEvent.click(keepReplying);
     expect(screen.getByLabelText('Slack Request URL')).toBeInTheDocument();
+  });
+
+  it('places Workspace ID after Bot token and shows field help on the info icons', () => {
+    renderDrawer({ mode: 'create' });
+
+    const botToken = screen.getByLabelText('Bot token');
+    const workspaceId = screen.getByLabelText('Workspace ID');
+    expect(botToken.compareDocumentPosition(workspaceId) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(
+      screen.queryByText('After the bot is mentioned in a thread, keep replying there without another mention.'),
+    ).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Signing secret' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Find this in the Slack app under Basic Information → App Credentials → Signing Secret.',
+    );
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Signing secret' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Bot token' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Find this in the Slack app under OAuth & Permissions. The Bot User OAuth Token starts with xoxb-.',
+    );
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Bot token' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Keep replying in threads' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'After the bot is mentioned in a thread, keep replying there without another mention.',
+    );
+    fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Keep replying in threads' }));
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Listen to threads the agent starts' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'When the agent posts a new message on its own, replies to it reach the agent.',
+    );
   });
 
   it('offers Slack, Teams and Other and copies the manifest on create', async () => {
@@ -128,6 +164,7 @@ describe('ChannelFormDrawer', () => {
     fireEvent.change(screen.getByLabelText('App ID'), { target: { value: 'A0123PROD01' } });
     fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
     fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Listen to threads the agent starts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
@@ -141,7 +178,7 @@ describe('ChannelFormDrawer', () => {
           signingSecret: 'signing',
           botToken: 'xoxb-token',
           continuesConversation: true,
-          selfSubscribe: false,
+          selfSubscribe: true,
         },
       });
     });
