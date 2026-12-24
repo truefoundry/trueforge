@@ -20,13 +20,12 @@ import { fullModelName } from './configuredModelGroups.js';
 import { useModelProviderCatalogQuery, useModelProvidersQuery } from './useModelProviderQueries.js';
 
 const NO_PROVIDERS: ModelProviderBase[] = [];
-const NO_ACCOUNTS: ModelProviderCatalogEntry[] = [];
 
 export type UseTenantModels = {
   /** Selected TrueFoundry provider rows, undefined until the list loads. Empty means every gateway model is reachable. */
   providers: readonly ModelProviderBase[] | undefined;
-  /** Gateway accounts the admin can pick from. */
-  accounts: readonly ModelProviderCatalogEntry[];
+  /** Gateway accounts the admin can pick from, undefined until the catalog loads. */
+  accounts: readonly ModelProviderCatalogEntry[] | undefined;
   /** `account/model` names currently stored on the selection rows. */
   selectedNames: readonly string[];
   loading: boolean;
@@ -159,7 +158,7 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
   );
 
   const providers = tenantProviders;
-  const accounts = (catalogQuery.data ?? NO_ACCOUNTS).filter(entry => entry.type === 'truefoundry');
+  const accounts = catalogQuery.data?.filter(entry => entry.type === 'truefoundry');
   const selectedNames =
     providers === undefined
       ? []
@@ -171,17 +170,18 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
       scope: { id: 'tenant-configuration' },
       mutationFn: async (names: string[]) => {
         // Read the cache at save time: the mutation can close over the render where the catalog had not loaded yet.
+        // A removal can be confirmed before the catalog arrives; it needs only the stored rows, so it does not wait.
         const listed = queryClient.getQueryData<ModelProviderBase[]>(queryKeys.settings.modelProviders());
         const catalog = queryClient.getQueryData<ModelProviderCatalogEntry[]>(
           queryKeys.settings.modelProviderCatalog(),
         );
-        if (listed === undefined || catalog === undefined) {
+        if (listed === undefined) {
           throw new Error('Model selection is still loading.');
         }
         return writeSelection({
           names,
           providers: listed.filter(provider => provider.type === 'truefoundry'),
-          accounts: catalog.filter(entry => entry.type === 'truefoundry'),
+          accounts: catalog?.filter(entry => entry.type === 'truefoundry') ?? [],
           modelCatalog,
         });
       },
@@ -225,7 +225,9 @@ export function useTenantModels({ enabled }: { enabled: boolean }): UseTenantMod
     providers: tenantProviders ?? (providersQuery.isSuccess ? NO_PROVIDERS : undefined),
     accounts,
     selectedNames,
-    loading: enabled && (providersQuery.isPending || catalogQuery.isPending),
+    // The catalog lists every gateway model and is slow, so saved models show without it. With nothing saved, the page
+    // may list the catalog itself and has to wait.
+    loading: enabled && (providersQuery.isPending || (tenantProviders?.length === 0 && catalogQuery.isPending)),
     loadError,
     saving: saveMutation.isPending,
     saveSelection,
