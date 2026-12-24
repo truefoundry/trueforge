@@ -20,7 +20,12 @@ class McpAuthStatus(UncheckedBaseModel):
 
     status: McpAuthStatusStatus = pydantic.Field()
     """
-    Current auth state for this MCP server.
+    Current auth state for this MCP server. For `auth.type: "header"` servers, `authenticated` means a header credential is configured; it is not checked against the server (see `verified`).
+    """
+
+    verified: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    `false` when `status` comes from configuration alone and the server was not contacted, as for `auth.type: "header"` servers. Call `GET /api/v1/mcp-servers/{name}/tools` to verify that the credential is accepted. Absent otherwise.
     """
 
     if IS_PYDANTIC_V2:
