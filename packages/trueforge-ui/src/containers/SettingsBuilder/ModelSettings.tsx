@@ -367,7 +367,10 @@ const ModelSettings = () => {
     editingCatalogType != null ? (catalog.find(item => item.type === editingCatalogType) ?? null) : null;
   const keyModalOpen = editingProvider != null || editingCatalogEntry != null;
 
-  if (canManageProviders && catalogQuery.isPending && !trueFoundryMode) {
+  // An empty or failed catalog does not tell the mode, so wait for the saved providers too. Otherwise the standalone
+  // editor or the catalog error would show until they arrive and switch the page.
+  const modeUndecided = !trueFoundryMode && catalog.length === 0;
+  if (canManageProviders && modeUndecided && (catalogQuery.isPending || providersQuery.isPending)) {
     return (
       <>
         <h3 className="text-xl font-semibold tracking-tight text-text-primary">Models</h3>

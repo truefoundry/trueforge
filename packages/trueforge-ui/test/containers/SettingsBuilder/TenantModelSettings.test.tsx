@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -222,6 +222,37 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       expect(screen.getByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add Models' })).toBeDisabled();
     });
+  });
+
+  it.each([
+    { outcome: 'is empty', loadCatalog: async () => [] },
+    {
+      outcome: 'fails',
+      loadCatalog: async () => {
+        throw new Error('Gateway catalog unavailable');
+      },
+    },
+  ])('keeps loading until the saved models arrive when the catalog $outcome first', async ({ loadCatalog }) => {
+    let resolveList: (value: ModelProviderBase[]) => void = () => undefined;
+    const { getModelProviderCatalog } = renderAutoSettings({
+      autoModelRouting: { status: 'enabled' },
+      listModelProviders: () =>
+        new Promise<ModelProviderBase[]>(resolve => {
+          resolveList = resolve;
+        }),
+      configuration: { getConfiguration: async () => configuration({ enabled: false }), updateConfiguration: vi.fn() },
+    });
+    getModelProviderCatalog.mockImplementation(loadCatalog);
+
+    await waitFor(() => expect(getModelProviderCatalog).toHaveBeenCalled());
+    // Let the settled catalog render before checking that it did not decide the page.
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Custom Provider' })).toBeNull();
+    expect(screen.queryByText('Gateway catalog unavailable')).toBeNull();
+
+    resolveList(providersFromSelection({ selected: ['acct/haiku'], catalog: platform }));
+    expect(await screen.findByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
   });
 
   it('prompts to add models when nothing is selected', async () => {
