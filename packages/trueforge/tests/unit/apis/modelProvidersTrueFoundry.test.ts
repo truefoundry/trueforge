@@ -354,6 +354,38 @@ describe('TrueFoundry model provider responses and gateway calls', () => {
     expect(await inner.listProviders({ tenant_id: TENANT })).toHaveLength(2);
   });
 
+  it('listing asks the gateway only for the selected accounts', async () => {
+    const { router, client } = await createRouter({ candidateModels: [], storedModels: ['gpt-4'] });
+
+    expect((await router.request('/')).status).toBe(200);
+    expect(client.listProviderIntegrations).toHaveBeenCalledWith({
+      accessToken: 'caller-token',
+      filter: { provider_account_names: [ACCOUNT] },
+    });
+  });
+
+  it('listing reads the full gateway when too many accounts are selected to name them', async () => {
+    const { router, client, inner } = await createRouter({ candidateModels: [] });
+    for (let index = 0; index < 51; index++) {
+      const name = `account-${index}`;
+      await inner.upsertProvider({
+        tenant_id: TENANT,
+        name,
+        manifest: { type: 'truefoundry', name, models: [gatewayModel('gpt-4')] },
+      });
+    }
+
+    expect((await router.request('/')).status).toBe(200);
+    expect(client.listProviderIntegrations).toHaveBeenCalledWith({ accessToken: 'caller-token' });
+  });
+
+  it('saving reads the full gateway, so unselected accounts leave Auto', async () => {
+    const { router, client } = await createRouter({ candidateModels: [], storedModels: ['gpt-4'] });
+
+    expect((await router.request('/', putInit(['gpt-4']))).status).toBe(200);
+    expect(client.listProviderIntegrations).toHaveBeenCalledWith({ accessToken: 'caller-token' });
+  });
+
   it('marks only the models the gateway dropped as unavailable', async () => {
     const { router } = await createRouter({ candidateModels: [], storedModels: ['gpt-4', UNAVAILABLE_MODEL] });
 
