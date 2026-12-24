@@ -3,7 +3,12 @@
  * Zod product contracts and session/turn runtime.
  */
 
-export { AgentSpecSchema, DEFAULT_AGENT_CONFIG_ITERATION_LIMIT, RuntimeConfigSchema } from './schemas/agentSpec';
+export {
+  AgentSpecSchema,
+  DEFAULT_AGENT_CONFIG_ITERATION_LIMIT,
+  RuntimeConfigSchema,
+  parseStoredAgentSpec,
+} from './schemas/agentSpec';
 export type { AgentSpec, Skill } from './schemas/agentSpec';
 
 export { TurnUserEventMessageSchema, TurnUserEventSchema } from '../core/events/schema';

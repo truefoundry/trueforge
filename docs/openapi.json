@@ -194,6 +194,7 @@
         "type": "object"
       },
       "AgentSpec": {
+        "additionalProperties": false,
         "description": "Complete agent definition used inline on a session or saved as a named agent.",
         "properties": {
           "config": {
@@ -605,6 +606,7 @@
         "type": "object"
       },
       "ArtifactsConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": false
         },
@@ -618,6 +620,7 @@
         "type": "object"
       },
       "AskUserQuestionsConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": true
         },
@@ -1986,6 +1989,7 @@
         "type": "object"
       },
       "ContextManagementConfig": {
+        "additionalProperties": false,
         "default": {
           "compaction": {
             "enabled": true
@@ -2538,6 +2542,7 @@
         "type": "object"
       },
       "DynamicSubAgentsConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": true
         },
@@ -2713,6 +2718,7 @@
         "type": "object"
       },
       "GenerativeUIConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": true
         },
@@ -3225,6 +3231,7 @@
         "type": "object"
       },
       "InitialUserMessage": {
+        "additionalProperties": false,
         "properties": {
           "content": {
             "description": "Initial user message content injected at the start of every session.",
@@ -3268,6 +3275,7 @@
         "type": "object"
       },
       "LargeToolResponseConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": true
         },
@@ -3939,6 +3947,7 @@
         "type": "object"
       },
       "MCPServer": {
+        "additionalProperties": false,
         "properties": {
           "disable_tools": {
             "default": [],
@@ -4277,6 +4286,7 @@
         "type": "object"
       },
       "MemoryConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": false
         },
@@ -5377,6 +5387,7 @@
         "type": "string"
       },
       "RuntimeConfig": {
+        "additionalProperties": false,
         "default": {
           "artifacts": {
             "enabled": false
@@ -5462,6 +5473,7 @@
         "type": "object"
       },
       "SandboxConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": false,
           "file_downloads": true
@@ -8915,6 +8927,7 @@
         "type": "object"
       },
       "WebSearchConfig": {
+        "additionalProperties": false,
         "default": {
           "enabled": false
         },
