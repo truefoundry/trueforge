@@ -344,6 +344,56 @@ describe('orchestration: pause then resume on tool approval', () => {
       ]);
     });
   });
+
+  describe('user.tool_response', () => {
+    it('rejects a client tool response for an approval-gated server tool call, leaving the approval pending', async () => {
+      const { orchestrator, callTool } = makeApprovalHarness('note saved');
+
+      for await (const _event of orchestrator.send([{ type: EventType.USER_MESSAGE, content: 'hello' }])) {
+        void _event;
+      }
+      const iterator = orchestrator.execute({ signal: new AbortController().signal });
+      const paused = await driveUntilPauseOrDone(iterator);
+      expect(paused.kind).toBe('paused');
+
+      const sendToolResponse = async (): Promise<void> => {
+        for await (const _batch of orchestrator.send([
+          {
+            type: EventType.USER_TOOL_RESPONSE,
+            id: newEventId(),
+            created_at: new Date().toISOString(),
+            thread_id: ROOT_ID,
+            tool_call_id: WRITE_NOTE_CALL_ID,
+            content: 'note written',
+          },
+        ])) {
+          void _batch;
+        }
+      };
+      await expect(sendToolResponse()).rejects.toThrow(
+        `no pending client-side tool call for tool_call_id '${WRITE_NOTE_CALL_ID}'`,
+      );
+
+      // The approval is still pending and resolves normally.
+      for await (const _batch of orchestrator.send([
+        {
+          type: EventType.USER_TOOL_APPROVAL,
+          id: newEventId(),
+          created_at: new Date().toISOString(),
+          thread_id: ROOT_ID,
+          tool_call_id: WRITE_NOTE_CALL_ID,
+          approval: { status: 'allow' },
+        },
+      ])) {
+        void _batch;
+      }
+      orchestrator.wake();
+
+      const resumed = await driveUntilPauseOrDone(iterator);
+      expect(resumed.kind).toBe('done');
+      expect(callTool).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 const POLICY_SERVER_NAME = 'notes';
