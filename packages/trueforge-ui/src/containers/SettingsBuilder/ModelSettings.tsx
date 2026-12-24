@@ -98,17 +98,19 @@ const ModelSettings = () => {
     capabilities != null &&
     capabilities.autoModelRouting.status !== 'not_supported' &&
     isSettingsSectionEnabled({ settings: capabilities.settings, section: 'autoModelRouting' });
+  const autoActive = showAutoMode && auto.switchedOn;
 
-  // The model catalog drives the standalone Auto columns (tiers) and the context sublabels on every row.
+  // Only Auto tiers need the resolved listing; until the Auto switch is on, rows show the limits saved on each provider.
   const modelsQuery = useQuery(
     {
       queryKey: queryKeys.catalog.models(),
       queryFn: () => (server == null ? Promise.reject(new Error('Server is not configured.')) : server.getModels()),
-      enabled: server != null && canManageProviders,
+      enabled: server != null && canManageProviders && autoActive,
     },
     queryClient,
   );
-  const models = useMemo(() => modelsQuery.data ?? [], [modelsQuery.data]);
+  const modelsLoading = autoActive && modelsQuery.isPending;
+  const models = useMemo(() => (autoActive ? (modelsQuery.data ?? []) : []), [autoActive, modelsQuery.data]);
   const modelsByFullName = useMemo(() => new Map(models.map(model => [model.name, model])), [models]);
 
   // TrueFoundry mode is the only deployment whose picker catalog lists gateway accounts.
@@ -117,7 +119,8 @@ const ModelSettings = () => {
   const configured = providersQuery.data ?? NO_PROVIDERS;
   const catalog = catalogQuery.data ?? NO_CATALOG;
   const loading = canManageProviders && providersQuery.isPending;
-  const providersReady = providersQuery.isSuccess;
+  // Without a loaded list every catalog provider would look unconfigured; a failed refetch keeps the last good list.
+  const providersReady = providersQuery.data !== undefined;
   const trueFoundryMode = catalogQuery.data?.some(entry => entry.type === 'truefoundry') === true;
 
   // Standalone Auto columns are shown only once the capability is on and the switch is on (or being turned on).
@@ -205,10 +208,13 @@ const ModelSettings = () => {
     setError(null);
     try {
       await fn();
-      // Tiers and Auto availability depend on the model list, so pull it and the capabilities fresh.
+      // With Auto off nothing here reads the model listing, so it is only marked stale for pickers to refetch on mount.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.catalog.models() }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.catalog.models(),
+          refetchType: autoActive ? 'active' : 'none',
+        }),
       ]);
       refreshCapabilities?.();
       closeKeyEditor();
@@ -425,7 +431,7 @@ const ModelSettings = () => {
           provider,
           model,
           selection: modelsByFullName.get(fullModelName({ provider, model })),
-          modelsLoading: modelsQuery.isPending,
+          modelsLoading,
           removable: provider.models.length > 1 || canDeleteProvider,
         }),
       ),
@@ -495,7 +501,7 @@ const ModelSettings = () => {
 
                   <ConfiguredModelProviders
                     groups={configuredGroups}
-                    modelsLoading={modelsQuery.isPending}
+                    modelsLoading={modelsLoading}
                     busy={busy}
                     guardAutoRemoval
                     onRemoveModel={handleRemoveModel}

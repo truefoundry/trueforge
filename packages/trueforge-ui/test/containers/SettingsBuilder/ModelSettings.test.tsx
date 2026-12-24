@@ -217,12 +217,13 @@ describe('ModelSettings Auto mode switch', () => {
       autoModelRouting = { status: 'enabled' },
       configuration,
       models = catalog,
+      providers = [stdProvider],
     }: {
       autoModelRouting?: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
       configuration: ConfigurationServer;
       models?: TestModel[];
-    }) =>
-      renderAutoSettings({ autoModelRouting, manageProviders: true, models, providers: [stdProvider], configuration });
+      providers?: ModelProviderBase[];
+    }) => renderAutoSettings({ autoModelRouting, manageProviders: true, models, providers, configuration });
 
     const findAutoSwitch = (fqn: string) => screen.findByRole('switch', { name: `Use ${fqn} in Auto` });
 
@@ -238,10 +239,17 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.queryByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeNull();
     });
 
-    it('shows plain rows with a sublabel and trash while Auto is off', async () => {
-      renderStandalone({
+    it('shows plain rows with the saved limits and trash while Auto is off, without listing models', async () => {
+      const { getModels } = renderStandalone({
         autoModelRouting: { status: 'disabled', reason: 'Auto mode is turned off for this tenant.' },
-        models: [{ name: 'acct/haiku', categories: ['basic'], contextLength: 128000 }],
+        providers: [
+          {
+            ...stdProvider,
+            models: stdProvider.models.map(model =>
+              model.id === 'haiku' ? { ...model, properties: { contextLength: 128000 } } : model,
+            ),
+          },
+        ],
         configuration: { getConfiguration: async () => withModels(covering, false), updateConfiguration: vi.fn() },
       });
 
@@ -249,6 +257,7 @@ describe('ModelSettings Auto mode switch', () => {
       expect(screen.getByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
       expect(screen.queryByText('Use in Auto')).toBeNull();
       expect(screen.queryByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeNull();
+      expect(getModels).not.toHaveBeenCalled();
     });
 
     it('saves the candidate list immediately when a Use-in-Auto toggle flips', async () => {
