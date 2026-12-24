@@ -228,6 +228,21 @@ describe('DraftModelSelector', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('scrolls the selected model into view when the picker opens', async () => {
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      renderSelector();
+      fireEvent.click(await screen.findByRole('button', { name: 'Select model' }));
+
+      const selected = await screen.findByRole('option', { name: /gpt-4.1/i });
+      expect(scrollIntoView.mock.instances).toContain(selected);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
   it('clears sticky reasoningEffort when switching to a model without efforts', async () => {
     agentSpec = {
       model: {

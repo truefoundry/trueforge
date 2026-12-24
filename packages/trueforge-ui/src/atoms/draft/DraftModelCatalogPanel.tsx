@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type SyntheticEvent } from 'react';
+import { useCallback, useMemo, type SyntheticEvent } from 'react';
 import { Icon } from '../../icons/Icon.js';
 import type { ModelSelection } from '../../server/types.js';
 import { cn } from '../lib/cn.js';
@@ -178,6 +178,10 @@ export function DraftModelCatalogPanel({
   const autoActive = selectedName === AUTO_MODEL;
   const detailedGridClass = 'grid-cols-[minmax(0,1fr)_5rem_1rem]';
   const listActiveClass = 'bg-dropdown-selected-item-bg text-dropdown-selected-item-text';
+  const scrollSelectedIntoView = useCallback((node: HTMLButtonElement | null) => {
+    // When the picker opens, this row mounts and we scroll it into view so its effort can be changed.
+    node?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
 
   return (
     <>
@@ -228,6 +232,7 @@ export function DraftModelCatalogPanel({
                 }
               >
                 <button
+                  ref={autoActive ? scrollSelectedIntoView : undefined}
                   type="button"
                   role="option"
                   aria-selected={autoActive}
@@ -285,6 +290,7 @@ export function DraftModelCatalogPanel({
                     return (
                       <button
                         key={model.id || model.name}
+                        ref={active ? scrollSelectedIntoView : undefined}
                         type="button"
                         role="option"
                         aria-selected={active}
