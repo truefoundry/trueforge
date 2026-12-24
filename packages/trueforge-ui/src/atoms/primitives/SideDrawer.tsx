@@ -148,7 +148,12 @@ export function SideDrawer({
       )}
     >
       {hideHeader ? null : (
-        <header className="bg-topbar-bg flex shrink-0 items-start gap-3 border-b border-border px-5 py-4">
+        <header
+          className={cn(
+            'bg-topbar-bg flex shrink-0 gap-3 border-b border-border px-5 py-4',
+            description ? 'items-start' : 'items-center',
+          )}
+        >
           {headerIcon}
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-1.5">

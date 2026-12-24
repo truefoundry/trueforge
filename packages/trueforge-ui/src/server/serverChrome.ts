@@ -4,6 +4,7 @@ import type {
   AgentSessionsServer,
   ArtifactServer,
   CatalogServer,
+  ChannelServer,
   SandboxEnvironmentServer,
   ScheduleServer,
   SettingsCapability,
@@ -74,6 +75,11 @@ export function isSessionsChromeEnabled({ sessions }: { sessions: AgentSessionsS
 /** Schedules page + library schedules column. */
 export function isSchedulesChromeEnabled({ schedules }: { schedules: ScheduleServer | null | undefined }): boolean {
   return schedules != null;
+}
+
+/** Agent-details Channels tab. */
+export function isChannelsChromeEnabled({ channels }: { channels: ChannelServer | null | undefined }): boolean {
+  return channels != null;
 }
 
 /** Environments page (sandbox environments CRUD). */
