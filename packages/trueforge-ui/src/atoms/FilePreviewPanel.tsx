@@ -221,13 +221,9 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
-    // An open menu (the sheet picker) closes itself on Escape; closing the preview here would also stop that.
-    if (
-      event.target instanceof Element &&
-      event.target.closest('[role="listbox"], [aria-haspopup="listbox"][aria-expanded="true"]') != null
-    ) {
-      return;
-    }
+    // An open menu (the sheet picker) closes itself on Escape, wherever focus is by then (Tab does not trap it).
+    // Handling the key here too would close the preview and stop the menu from seeing it.
+    if (panelRef.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]') != null) return;
     // preventDefault so a parent modal <dialog> does not also cancel (drawer close) on the same Escape.
     event.preventDefault();
     event.stopPropagation();

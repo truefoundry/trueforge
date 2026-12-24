@@ -46,4 +46,16 @@ describe('FilePreviewPanel sheet picker', () => {
 
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it('leaves Escape to the open menu after focus moved elsewhere in the panel', async () => {
+    const onClose = vi.fn();
+    renderWorkbook(onClose);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Sheet/ }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close preview' }), { key: 'Escape' });
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
