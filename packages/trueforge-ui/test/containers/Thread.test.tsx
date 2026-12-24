@@ -14,6 +14,7 @@ vi.mock('@truefoundry/trueforge-assistant-ui-runtime', () => ({
   useTrueForgeAgentSpec: () => ({ agentSpec: { model: { type: 'fixed', name: 'test/model' } } }),
   // SessionArtifactsContainer gates output preview on runtime extras; Thread mounts that panel.
   tryGetTrueForgeExtras: () => undefined,
+  useTrueForgeSyncLatestTurn: () => undefined,
 }));
 
 function WelcomeOverride({ heading }: WelcomeScreenProps) {

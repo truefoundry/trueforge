@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AgentSessions } from '@/atoms/agent-details/AgentSessions.js';
+import { OPEN_SESSION_TURN_POLL_MS } from '@/hooks/usePollOpenSessionTurns.js';
+import { ServerProvider } from '@/server/ServerContext.js';
+import { ShellModeProvider } from '@/server/ShellModeContext.js';
+import type { Session, SessionEventItem, SessionListEntry } from '@/server/types.js';
+import { SlotsProvider } from '@/theme/SlotsProvider.js';
+import { createMockAgentUIServer } from '../../server/mockServer.js';
+
+const row: SessionListEntry = {
+  id: 'sess-1',
+  title: 'Slack thread',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-02T00:00:00.000Z',
+  lastActivityAt: '2026-01-02T00:00:00.000Z',
+  metrics: { totalTurns: 1, totalCostInUsd: 0, totalDurationMs: 1000 },
+};
+
+function turnEvents(turnId: string, text: string, previousTurnId: string | null): SessionEventItem[] {
+  const createdAt = '2026-01-01T00:00:00.000Z';
+  return [
+    {
+      turnId,
+      event: {
+        type: 'turn.created',
+        id: `${turnId}-created`,
+        turnId,
+        previousTurnId,
+        input: [{ type: 'user.message', content: text }],
+        state: { status: 'running' },
+        createdAt,
+        threadId: null,
+      },
+    },
+    {
+      turnId,
+      event: {
+        type: 'turn.done',
+        id: `${turnId}-done`,
+        state: { status: 'done', completedAt: createdAt, output: null, requiredActions: [] },
+        createdAt,
+        threadId: null,
+      },
+    },
+  ];
+}
+
+function session({ updatedAt, turnId }: { updatedAt: string; turnId: string }): Session {
+  return {
+    id: 'sess-1',
+    title: 'Slack thread',
+    isMutable: false,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt,
+    lastTurnDetails: { id: turnId, state: { status: 'done' } },
+  };
+}
+
+describe('AgentSessions turn polling', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows a turn that arrived after the session was opened, without the reload spinner', async () => {
+    let current = session({ updatedAt: '2026-01-02T00:00:00.000Z', turnId: 'turn-1' });
+    let events = turnEvents('turn-1', 'first message', null);
+    const getSession = vi.fn(async () => current);
+    const listSessionEvents = vi.fn(async () => ({ data: [...events].reverse() }));
+
+    render(
+      <MemoryRouter>
+        <SlotsProvider
+          overrides={{
+            AgentSessionTimelineContainer: ({ events }: { events?: SessionEventItem[] }) => (
+              <div>
+                {(events ?? [])
+                  .flatMap(item =>
+                    item.event.type === 'turn.created'
+                      ? (item.event.input ?? []).flatMap(part =>
+                          part.type === 'user.message' && typeof part.content === 'string' ? [part.content] : [],
+                        )
+                      : [],
+                  )
+                  .join('|')}
+              </div>
+            ),
+          }}
+        >
+          <ServerProvider
+            server={createMockAgentUIServer({
+              getSession,
+              sessions: {
+                getAgent: async () => {
+                  throw new Error('unused');
+                },
+                getCodeSnippets: async () => [],
+                listSessions: async () => ({ data: [row] }),
+                listSessionEvents,
+              },
+            })}
+          >
+            <ShellModeProvider>
+              <AgentSessions agentId="agent-1" />
+            </ShellModeProvider>
+          </ServerProvider>
+        </SlotsProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText('Slack thread'));
+    expect(await screen.findByText('first message')).toBeInTheDocument();
+    const fetchesAfterOpen = getSession.mock.calls.length;
+
+    current = session({ updatedAt: '2026-01-02T00:01:00.000Z', turnId: 'turn-2' });
+    events = [...turnEvents('turn-1', 'first message', null), ...turnEvents('turn-2', 'from slack', 'turn-1')];
+
+    await act(async () => {
+      vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(getSession.mock.calls.length).toBeGreaterThan(fetchesAfterOpen));
+    expect(await screen.findByText('first message|from slack')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload session' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reload session' }).querySelector('.animate-spin')).toBeNull();
+  });
+});

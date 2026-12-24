@@ -140,6 +140,7 @@ function useTrueForgeAgentRuntimeImpl(
     resolveSandboxIdForTurn,
     lastUsedModel,
     retryLoad,
+    syncLatestTurn,
   } = useTrueForgeAgentMessages({
     server,
     sessionId,
@@ -252,6 +253,7 @@ function useTrueForgeAgentRuntimeImpl(
       // resetFromTurn/branchFromTurn/sendTurn already report via onError.
       resetFromTurn: (turnId: string) => resetFromTurn(turnId).catch(() => undefined),
       reload: retryLoad,
+      syncLatestTurn,
       hasOlderHistory,
       isLoadingOlderHistory,
       loadOlderHistory,

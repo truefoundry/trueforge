@@ -122,6 +122,13 @@ export const useTrueForgeReload = () => {
   };
 };
 
+/**
+ * Loads a turn this client did not start, such as a Slack reply.
+ * Undefined when the current thread is not backed by the TrueForge runtime.
+ */
+export const useTrueForgeSyncLatestTurn = (): ((turnId: string) => Promise<void>) | undefined =>
+  useTrueForgeRuntimeExtras()?.syncLatestTurn;
+
 /** Older history pagination state plus a load-more action for scroll-up. */
 export const useTrueForgeHistoryPagination = () => {
   const extras = useTrueForgeRuntimeExtras();
