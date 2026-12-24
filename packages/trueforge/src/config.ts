@@ -1299,11 +1299,6 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   /** Memory provider API URL; defaults to the provider's hosted API. Env: `TRUEFOUNDRY_MEMORY_SERVER_URL`. */
   TRUEFOUNDRY_MEMORY_SERVER_URL: string | undefined;
   /**
-   * Tenants that get memory while `TRUEFOUNDRY_MEMORY_ENABLED`; every other tenant has none. JSON
-   * string array of tenant ids. Env: `TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST`. Unset or empty: every tenant.
-   */
-  TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST: string[];
-  /**
    * Static JSON settings for the memory-ingest loop: `interval_ms`, `max_sessions_per_run`,
    * `max_exchanges_per_session`, `lookback_ms` (each optional, with defaults).
    * Env: `TRUEFOUNDRY_MEMORY_SETTINGS`.
@@ -1702,10 +1697,6 @@ const configuration: ServerConfiguration = standalone
       ),
       TRUEFOUNDRY_MEMORY_API_KEY: getEnv('TRUEFOUNDRY_MEMORY_API_KEY', { required: false }),
       TRUEFOUNDRY_MEMORY_SERVER_URL: getEnv('TRUEFOUNDRY_MEMORY_SERVER_URL', { required: false }),
-      TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST: parseJsonStringArrayEnv({
-        envKey: 'TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST',
-        raw: getEnv('TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST'),
-      }),
       TRUEFOUNDRY_MEMORY_SETTINGS: getEnv('TRUEFOUNDRY_MEMORY_SETTINGS', { required: false }),
     };
 
