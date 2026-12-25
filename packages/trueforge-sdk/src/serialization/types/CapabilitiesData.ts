@@ -5,6 +5,7 @@ import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { ArtifactsCapability } from "./ArtifactsCapability.js";
 import { AutoCapability } from "./AutoCapability.js";
+import { ChannelsCapability } from "./ChannelsCapability.js";
 import { MemoryCapability } from "./MemoryCapability.js";
 import { SandboxCapability } from "./SandboxCapability.js";
 import { SessionSharingCapability } from "./SessionSharingCapability.js";
@@ -18,6 +19,7 @@ export const CapabilitiesData: core.serialization.ObjectSchema<
 > = core.serialization.object({
     artifacts: ArtifactsCapability,
     autoModelRouting: core.serialization.property("auto_model_routing", AutoCapability),
+    channels: ChannelsCapability,
     memory: MemoryCapability.optional(),
     sandbox: SandboxCapability,
     sessionSharing: core.serialization.property("session_sharing", SessionSharingCapability),
@@ -30,6 +32,7 @@ export declare namespace CapabilitiesData {
     export interface Raw {
         artifacts: ArtifactsCapability.Raw;
         auto_model_routing: AutoCapability.Raw;
+        channels: ChannelsCapability.Raw;
         memory?: MemoryCapability.Raw | null;
         sandbox: SandboxCapability.Raw;
         session_sharing: SessionSharingCapability.Raw;

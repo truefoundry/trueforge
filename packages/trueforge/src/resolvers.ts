@@ -27,6 +27,7 @@ import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { IOAuthTokenStore } from './mcp/auth/types';
 import type { MemoryProviderCache, TenantMemoryDeps } from './memory/providers';
 import { createS3ObjectStore } from './objectStore/S3ObjectStore';
+import { describeAutoRoutingSupport } from './runtime/autoModelRouting';
 import { parsePerServerMcpHeaders, X_TFG_MCP_HEADERS } from './runtime/perServerMcpHeaders';
 import type { CatalogModelProvider } from './schemas/modelCatalog';
 import { headerValue } from './truefoundry/gatewayMetadata';
@@ -125,7 +126,20 @@ export function buildListModelProviderCatalog<TTransaction>(options: {
   const { modelCatalog, persistenceStore, client, logger } = options;
   if (client === undefined) {
     const providers: CatalogModelProvider[] = [
-      ...modelCatalog.list(),
+      ...modelCatalog.list().map(provider => ({
+        ...provider,
+        models: provider.models.map(model => ({
+          ...model,
+          properties: {
+            ...model.properties,
+            auto_routing: describeAutoRoutingSupport({
+              name: `${provider.type}/${model.name}`,
+              canonical_model: model.canonical_model,
+              cost: undefined,
+            }),
+          },
+        })),
+      })),
       { type: 'custom', supported_reasoning_efforts: [...SUPPORTED_REASONING_EFFORTS] },
     ];
     return () => Promise.resolve(providers);

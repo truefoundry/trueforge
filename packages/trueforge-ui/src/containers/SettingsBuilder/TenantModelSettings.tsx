@@ -6,9 +6,11 @@ import { Button } from '@/atoms/primitives/Button.js';
 import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import { Skeleton } from '@/atoms/primitives/Skeleton.js';
+import { Spinner } from '@/atoms/primitives/Spinner.js';
 import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
 import AutoTurnOnBar from '@/containers/SettingsBuilder/AutoTurnOnBar.js';
 import {
+  availableModelsByFullName,
   providersFromGatewayAccounts,
   toTenantProviderGroups,
 } from '@/containers/SettingsBuilder/configuredModelGroups.js';
@@ -45,7 +47,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
   const selectedNames = tenant.selectedNames;
   // Nothing stored means every gateway model is reachable, which is also the set Auto may pick from.
   const unrestricted = tenant.providers !== undefined && tenant.providers.length === 0;
-  const gatewayProviders = useMemo(() => providersFromGatewayAccounts(tenant.accounts), [tenant.accounts]);
+  const gatewayProviders = useMemo(() => providersFromGatewayAccounts(tenant.accounts ?? []), [tenant.accounts]);
   const selectedNameSet = useMemo(() => {
     if (unrestricted) {
       return new Set(
@@ -54,7 +56,10 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     }
     return selectedNames.length > 0 ? new Set(selectedNames) : undefined;
   }, [gatewayProviders, selectedNames, unrestricted]);
-  const modelsByFullName = useMemo(() => new Map(tenant.models.map(model => [model.name, model])), [tenant.models]);
+  const modelsByFullName = useMemo(
+    () => availableModelsByFullName(unrestricted ? gatewayProviders : (tenant.providers ?? [])),
+    [gatewayProviders, tenant.providers, unrestricted],
+  );
   const { columns: autoColumns, turnOn } = useAutoSelection({
     auto,
     modelsByFullName,
@@ -68,21 +73,31 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
     () =>
       toTenantProviderGroups({
         providers: listGatewayModels ? gatewayProviders : (tenant.providers ?? []),
-        models: tenant.models,
-        modelsLoading: !tenant.modelsReady,
         query,
         removable: !listGatewayModels,
       }),
-    [gatewayProviders, listGatewayModels, tenant.providers, tenant.models, tenant.modelsReady, query],
+    [gatewayProviders, listGatewayModels, tenant.providers, query],
   );
 
   const loadError = tenant.loadError;
+  // Saved models can show before the catalog arrives. The picker drops saved models missing from the catalog, so it
+  // must not open without one.
+  const pickerLoading = tenant.accounts === undefined && loadError === null;
   const trimmedQuery = query.trim();
   const removalInAuto =
     pendingRemoval !== null &&
     auto.routing?.enabled === true &&
     auto.routing.candidateModels.includes(pendingRemoval.fullName);
   const lastSelected = selectedNames.length === 1;
+  let removalEffect = ' will no longer be available in TrueForge.';
+  if (lastSelected) {
+    removalEffect = ` is the last model in the list, so every TrueFoundry model becomes available again.${
+      removalInAuto ? ' It is also removed from Auto Routing. Tier coverage may be affected.' : ''
+    }`;
+  } else if (removalInAuto) {
+    removalEffect =
+      ' is used by Auto Routing. Removing it from TrueForge also removes it from Auto routing. Tier coverage may be affected.';
+  }
 
   const handleOpenPicker = () => setPickerOpen(true);
 
@@ -122,8 +137,18 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
             className="w-56"
             autoFocus={false}
           />
-          <Button.Primary type="button" aria-haspopup="dialog" disabled={tenant.loading} onClick={handleOpenPicker}>
-            <Icon name="plus" size="1rem" className="mr-1" />
+          <Button.Primary
+            type="button"
+            aria-haspopup="dialog"
+            aria-busy={pickerLoading}
+            disabled={tenant.loading || tenant.accounts === undefined}
+            onClick={handleOpenPicker}
+          >
+            {pickerLoading ? (
+              <Spinner size={16} className="mr-1" aria-hidden role="presentation" />
+            ) : (
+              <Icon name="plus" size="1rem" className="mr-1" />
+            )}
             Add Models
           </Button.Primary>
         </div>
@@ -151,7 +176,6 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
               </div>
               <ConfiguredModelProviders
                 groups={groups}
-                modelsLoading={!tenant.modelsReady}
                 busy={tenant.saving}
                 guardAutoRemoval={false}
                 onRemoveModel={handleRemoveModel}
@@ -179,12 +203,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
           description={
             <>
               <span className="font-medium text-primary-button-bg">{pendingRemoval.label}</span>
-              {removalInAuto
-                ? ' is used by Auto Routing. Removing it from TrueForge also removes it from Auto routing. Tier coverage may be affected.'
-                : ' will no longer be available in TrueForge.'}
-              {lastSelected
-                ? ' It is the last model in the list, so every TrueFoundry model becomes available again.'
-                : ''}
+              {removalEffect}
             </>
           }
           busy={tenant.saving}
@@ -194,7 +213,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
         />
       )}
 
-      {pickerOpen ? (
+      {pickerOpen && tenant.accounts !== undefined ? (
         <TenantModelPickerModal
           open
           onOpenChange={setPickerOpen}

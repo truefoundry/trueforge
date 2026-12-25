@@ -13,6 +13,7 @@ import { channelTurnSubject, prepareChannelTurn } from '../channels/channelTurns
 import { slackUserName } from '../channels/slack/api';
 import { decideInbound } from '../channels/slack/gate';
 import { isSignedSlackRequest, slackInboundEvent, slackTurnContent, type SlackSender } from '../channels/slack/inbound';
+import configuration from '../config';
 import type { ChannelRecord } from '../db/channelStore';
 import { updateLogContext } from '../logger';
 import { serverTurnExecutionDeps, type ServerTurnExecutionDeps } from './serverTurns';
@@ -63,6 +64,9 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
   const { channelStore, logger } = deps;
   const router = new Hono();
   router.post('/', async c => {
+    if (!configuration.CHANNELS_ENABLED) {
+      return c.body(null, 200);
+    }
     const body = await c.req.text();
     const payload: unknown = await c.req.json().catch(() => undefined);
     const envelope = SlackEnvelopeSchema.safeParse(payload);

@@ -8,10 +8,10 @@ import type {
   AutoRoutingCategory,
   ConfigurationServer,
   DecisionModelCatalogServer,
+  ModelCatalogServer,
   ModelEntry,
   ModelProviderBase,
   ModelProviderCatalogEntry,
-  ModelSelection,
 } from '@/server/types.js';
 
 import { createMockAgentUIServer, createMockCatalog, tenantSessionSharing } from '../../server/mockServer.js';
@@ -24,23 +24,24 @@ export const builtInProvider: ModelProviderBase = {
   models: [{ id: 'gpt-4.1', name: 'gpt-4-1' }],
 };
 
-/** A model as `getModels` lists it: tiers when Auto can route to it, a reason when it can't, nothing when unreported. */
+/** A model as providers list it: tiers when Auto can route to it, a reason when it can't, nothing when unreported. */
 export type TestModel = (
   { name: string; categories: AutoRoutingCategory[] } | { name: string; unsupportedReason: string } | { name: string }
 ) & { contextLength?: number; maxOutputTokens?: number; available?: boolean };
 
-export function toModelSelection(model: TestModel): ModelSelection {
-  const [account = 'acct', id = model.name] = model.name.split('/');
+/** A provider or catalog row for an `account/model` test model. */
+export function toModelEntry(model: TestModel): ModelEntry {
+  const name = modelNameOf(model.name);
   const autoRouting =
     'categories' in model
-      ? { supported: true as const, enabled: false, categories: model.categories }
+      ? { supported: true as const, categories: model.categories }
       : 'unsupportedReason' in model
         ? { supported: false as const, unsupportedReason: model.unsupportedReason }
         : undefined;
   return {
-    id,
-    name: model.name,
-    provider: { name: account },
+    id: name,
+    name,
+    ...(model.available === false ? { available: false } : {}),
     properties: {
       ...(autoRouting === undefined ? {} : { autoRouting }),
       ...(model.contextLength === undefined ? {} : { contextLength: model.contextLength }),
@@ -65,9 +66,8 @@ export function catalogFromModels(models: readonly TestModel[]): ModelProviderCa
   for (const model of models) {
     if (model.available === false) continue;
     const account = accountOf(model.name);
-    const name = modelNameOf(model.name);
     const list = accounts.get(account) ?? [];
-    list.push({ id: name, name });
+    list.push(toModelEntry(model));
     accounts.set(account, list);
   }
   return [...accounts.entries()].map(([name, accountModels]) => ({
@@ -88,14 +88,9 @@ export function providersFromSelection({
   const byAccount = new Map<string, ModelEntry[]>();
   for (const fullName of selected) {
     const account = accountOf(fullName);
-    const name = modelNameOf(fullName);
     const listed = catalog.find(model => model.name === fullName);
     const list = byAccount.get(account) ?? [];
-    list.push({
-      id: name,
-      name,
-      ...(listed?.available === false ? { available: false } : {}),
-    });
+    list.push(toModelEntry(listed ?? { name: fullName }));
     byAccount.set(account, list);
   }
   return [...byAccount.entries()].map(([name, models]) => ({
@@ -117,13 +112,12 @@ export function renderAutoSettings({
   manageProviders = true,
   autoSettingsEnabled = true,
   configuration,
-  models = [],
   providers = [builtInProvider],
   catalog,
   decisionModelCatalog,
-  createModelProvider,
-  updateModelProvider,
   deleteModelProvider,
+  replaceModelProviders,
+  deleteModel,
   listModelProviders: listModelProvidersOverride,
 }: {
   autoModelRouting: AgentBuilderCapabilitiesResponse['data']['autoModelRouting'];
@@ -131,31 +125,21 @@ export function renderAutoSettings({
   /** False when the caller may not open the Auto settings section (for example, not a tenant admin). */
   autoSettingsEnabled?: boolean;
   configuration: ConfigurationServer;
-  models?: TestModel[];
   /** Configured providers the standalone list renders. */
   providers?: ModelProviderBase[];
   /** Catalog entries; TrueFoundry tests pass gateway accounts so ModelSettings opens the tenant screen. */
   catalog?: ModelProviderCatalogEntry[];
   /** When set, the host exposes a decision-model port so its controls render. */
   decisionModelCatalog?: DecisionModelCatalogServer;
-  createModelProvider?: (request: {
-    type: string;
-    name: string;
-    apiKey: string;
-    models: ModelEntry[];
-  }) => Promise<ModelProviderBase>;
-  updateModelProvider?: (request: {
-    id: string;
-    type: string;
-    name: string;
-    apiKey: string;
-    models: ModelEntry[];
-  }) => Promise<ModelProviderBase>;
-  deleteModelProvider?: (req: { id: string }) => Promise<void>;
+  deleteModelProvider?: ModelCatalogServer['deleteModelProvider'];
+  replaceModelProviders?: ModelCatalogServer['replaceModelProviders'];
+  deleteModel?: ModelCatalogServer['deleteModel'];
   listModelProviders?: () => Promise<ModelProviderBase[]>;
 }) {
+  const getModelProviderCatalog = vi.fn(async () => catalog ?? []);
   const listModelProviders = vi.fn(listModelProvidersOverride ?? (async () => providers));
-  const getModels = vi.fn(async () => models.map(toModelSelection));
+  // The Models page reads tiers from its provider rows, so tests assert this is never called.
+  const getModels = vi.fn(async () => []);
   const getCapabilities = vi.fn(async () => ({
     data: {
       sandbox: { enabled: true },
@@ -172,11 +156,13 @@ export function renderAutoSettings({
   const server = createMockAgentUIServer({
     catalog: createMockCatalog({
       modelCatalog: {
-        getModelProviderCatalog: async () => catalog ?? [],
+        getModelProviderCatalog,
         listModelProviders,
-        createModelProvider: createModelProvider ?? vi.fn(),
-        updateModelProvider: updateModelProvider ?? vi.fn(),
+        createModelProvider: vi.fn(),
+        updateModelProvider: vi.fn(),
         ...(deleteModelProvider === undefined ? {} : { deleteModelProvider }),
+        ...(replaceModelProviders === undefined ? {} : { replaceModelProviders }),
+        ...(deleteModel === undefined ? {} : { deleteModel }),
       },
       ...(decisionModelCatalog === undefined ? {} : { decisionModelCatalog }),
     }),
@@ -189,5 +175,5 @@ export function renderAutoSettings({
       <ModelSettings />
     </ServerProvider>,
   );
-  return { getCapabilities, getModels, listModelProviders };
+  return { getCapabilities, getModelProviderCatalog, getModels, listModelProviders };
 }
