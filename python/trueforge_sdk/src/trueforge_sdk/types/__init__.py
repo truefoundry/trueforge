@@ -124,6 +124,7 @@ if typing.TYPE_CHECKING:
     from .dynamic_sub_agents_config import DynamicSubAgentsConfig
     from .extended_chunk_delta_tool_call import ExtendedChunkDeltaToolCall
     from .file_content import FileContent
+    from .file_reference_content import FileReferenceContent
     from .finish_reason import FinishReason
     from .fireworks_model_provider_input import FireworksModelProviderInput
     from .fireworks_model_provider_output import FireworksModelProviderOutput
@@ -327,7 +328,6 @@ if typing.TYPE_CHECKING:
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
     from .stored_file_content import StoredFileContent
-    from .stored_file_reference_content import StoredFileReferenceContent
     from .subject import Subject
     from .tenant_list_permissions_data import TenantListPermissionsData
     from .text_content import TextContent
@@ -520,6 +520,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DynamicSubAgentsConfig": ".dynamic_sub_agents_config",
     "ExtendedChunkDeltaToolCall": ".extended_chunk_delta_tool_call",
     "FileContent": ".file_content",
+    "FileReferenceContent": ".file_reference_content",
     "FinishReason": ".finish_reason",
     "FireworksModelProviderInput": ".fireworks_model_provider_input",
     "FireworksModelProviderOutput": ".fireworks_model_provider_output",
@@ -723,7 +724,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
     "StoredFileContent": ".stored_file_content",
-    "StoredFileReferenceContent": ".stored_file_reference_content",
     "Subject": ".subject",
     "TenantListPermissionsData": ".tenant_list_permissions_data",
     "TextContent": ".text_content",
@@ -940,6 +940,7 @@ __all__ = [
     "DynamicSubAgentsConfig",
     "ExtendedChunkDeltaToolCall",
     "FileContent",
+    "FileReferenceContent",
     "FinishReason",
     "FireworksModelProviderInput",
     "FireworksModelProviderOutput",
@@ -1143,7 +1144,6 @@ __all__ = [
     "SkillManifest",
     "SkillVersion",
     "StoredFileContent",
-    "StoredFileReferenceContent",
     "Subject",
     "TenantListPermissionsData",
     "TextContent",

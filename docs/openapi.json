@@ -2218,7 +2218,7 @@
             "$ref": "#/components/schemas/FileContent"
           },
           {
-            "$ref": "#/components/schemas/StoredFileReferenceContent"
+            "$ref": "#/components/schemas/FileReferenceContent"
           }
         ]
       },
@@ -2627,6 +2627,35 @@
           "type",
           "name",
           "data"
+        ],
+        "type": "object"
+      },
+      "FileReferenceContent": {
+        "properties": {
+          "attachment_id": {
+            "description": "Id of the stored session file to reuse.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "data_type": {
+            "description": "Reuses the stored file identified by `attachment_id`.",
+            "enum": [
+              "attachment_ref"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "Existing stored file content part.",
+            "enum": [
+              "file"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "data_type",
+          "attachment_id"
         ],
         "type": "object"
       },
@@ -6951,35 +6980,6 @@
           "name",
           "mime_type",
           "size_bytes"
-        ],
-        "type": "object"
-      },
-      "StoredFileReferenceContent": {
-        "properties": {
-          "attachment_id": {
-            "description": "Id of the stored session file to reuse.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "data_type": {
-            "description": "Reuses the stored file identified by `attachment_id`.",
-            "enum": [
-              "attachment_ref"
-            ],
-            "type": "string"
-          },
-          "type": {
-            "description": "Existing stored file content part.",
-            "enum": [
-              "file"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "data_type",
-          "attachment_id"
         ],
         "type": "object"
       },

@@ -168,15 +168,7 @@ function storedFileFromMetadata(input: {
   if (encodedName === undefined || mimeType === undefined || mimeType.length === 0) {
     throw new Error(`Attachment ${input.attachment_id} has invalid object metadata`);
   }
-  const nameBytes = Buffer.from(encodedName, 'base64');
-  const name = nameBytes.toString('utf8');
-  if (
-    name.length === 0 ||
-    nameBytes.toString('base64') !== encodedName ||
-    !Buffer.from(name, 'utf8').equals(nameBytes)
-  ) {
-    throw new Error(`Attachment ${input.attachment_id} has invalid filename metadata`);
-  }
+  const name = Buffer.from(encodedName, 'base64').toString('utf8');
   return {
     type: 'file',
     data_type: 'attachment_ref',

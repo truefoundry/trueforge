@@ -3,6 +3,6 @@
 import typing
 
 from .file_content import FileContent
-from .stored_file_reference_content import StoredFileReferenceContent
+from .file_reference_content import FileReferenceContent
 
-CreateTurnFileContent = typing.Union[FileContent, StoredFileReferenceContent]
+CreateTurnFileContent = typing.Union[FileContent, FileReferenceContent]

@@ -162,16 +162,16 @@ const AttachArtifactContentPartSchema = z
   .openapi('AttachArtifactContent');
 
 // keeping this separate cause in the edit and rerun request we will receive only attachment_id, not the other properties which we store in db for the persisted attachment
-const StoredFileReferenceContentPartSchema = z
+const FileReferenceContentPartSchema = z
   .object({
     type: z.literal('file').describe('Existing stored file content part.'),
     data_type: z.literal('attachment_ref').describe('Reuses the stored file identified by `attachment_id`.'),
     attachment_id: z.string().min(1).describe('Id of the stored session file to reuse.'),
   })
-  .openapi('StoredFileReferenceContent');
+  .openapi('FileReferenceContent');
 
 const CreateTurnFileContentPartSchema = z
-  .discriminatedUnion('data_type', [RawFileContentPartSchema, StoredFileReferenceContentPartSchema])
+  .discriminatedUnion('data_type', [RawFileContentPartSchema, FileReferenceContentPartSchema])
   // Empty mapping for the same reason as FileContentPartSchema.
   .openapi('CreateTurnFileContent', { discriminator: { propertyName: 'data_type', mapping: {} } });
 

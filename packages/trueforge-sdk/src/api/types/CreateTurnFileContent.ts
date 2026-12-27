@@ -2,4 +2,4 @@
 
 import type * as TrueForge from "../index.js";
 
-export type CreateTurnFileContent = TrueForge.FileContent | TrueForge.StoredFileReferenceContent;
+export type CreateTurnFileContent = TrueForge.FileContent | TrueForge.FileReferenceContent;
