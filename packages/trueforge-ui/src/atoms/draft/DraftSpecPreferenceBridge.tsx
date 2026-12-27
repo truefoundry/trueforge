@@ -329,22 +329,15 @@ export function DraftSpecPreferenceBridge() {
   useEffect(() => {
     const previousMemoryEnabled = prevMemoryEnabledRef.current;
     prevMemoryEnabledRef.current = memoryEnabled;
-    // New Agent drafts only: New Chat does not use the agent memory setting.
-    if (
-      !isMutableDraft ||
-      preferenceKind !== 'agent' ||
-      editsStoredSpec ||
-      !canReconcileLiveSpec ||
-      agentSpec == null ||
-      updateAgentSpec == null
-    ) {
+    // Apply to New Chat and New Agent drafts, never to a stored spec.
+    if (!isMutableDraft || editsStoredSpec || !canReconcileLiveSpec || agentSpec == null || updateAgentSpec == null) {
       return;
     }
     const update = reconcileDraftMemory({
       agentSpec,
       memoryEnabled,
       previousMemoryEnabled,
-      explicitOff: persistedMemoryEnabled() === false,
+      explicitOff: preferenceKind === 'agent' && persistedMemoryEnabled() === false,
     });
     if (Object.keys(update).length > 0) {
       updateAgentSpec(update);
