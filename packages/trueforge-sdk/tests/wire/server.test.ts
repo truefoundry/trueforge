@@ -15,7 +15,7 @@ describe("ServerClient", () => {
                 auto_model_routing: { reason: "reason", status: "not_supported" },
                 channels: { enabled: true },
                 memory: { enabled: true, reason: "reason" },
-                sandbox: { enabled: true, environments: { enabled: true } },
+                sandbox: { enabled: true, environments: { enabled: true }, reason: "reason" },
                 session_sharing: { granularity: "tenant" },
                 settings: {
                     auto_model_routing: { enabled: true, manage_providers: true },
@@ -63,6 +63,7 @@ describe("ServerClient", () => {
                     environments: {
                         enabled: true,
                     },
+                    reason: "reason",
                 },
                 sessionSharing: {
                     granularity: "tenant",

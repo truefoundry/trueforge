@@ -3,7 +3,9 @@
 import type * as TrueForge from "../index.js";
 
 export interface SandboxCapability {
-    /** Whether a sandbox provider is configured for this tenant. */
+    /** Whether a sandbox is available for this tenant. */
     enabled: boolean;
     environments: TrueForge.SandboxEnvironmentsCapability;
+    /** Present when the sandbox is disabled. Explains why. */
+    reason?: string;
 }

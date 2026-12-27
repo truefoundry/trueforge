@@ -90,7 +90,9 @@ let mockLatestDefaultStatus: SandboxEnvironmentVersionStatus | undefined;
 
 function mockDefaultEnvStore(): ISandboxEnvironmentStore {
   const withStatus = (status: SandboxEnvironmentVersionStatus | undefined) =>
-    status === undefined ? undefined : ({ version: { status } } as unknown as SandboxEnvironmentWithVersion);
+    status === undefined
+      ? undefined
+      : ({ environment: { name: 'default' }, version: { status } } as unknown as SandboxEnvironmentWithVersion);
   return {
     getEnvironment: () => Promise.resolve(withStatus(mockLatestDefaultStatus)),
     getActiveEnvironment: () => Promise.resolve(withStatus(mockActiveDefaultStatus)),
@@ -228,6 +230,7 @@ describe('capabilities routers', () => {
       data: {
         sandbox: {
           enabled: false,
+          reason: 'No sandbox provider is configured.',
           environments: { enabled: true },
         },
         skill: {
@@ -666,16 +669,21 @@ describe('capabilities routers', () => {
     });
   });
 
-  it('reports sandbox disabled with a "being prepared" skill reason while the image is still pending', async () => {
+  it('reports sandbox disabled with a "being prepared" reason while the image is still pending', async () => {
     disableOidcAuth();
     mockActiveDefaultStatus = 'pending';
+    setCachedLocalSandboxSupport({ supported: false, reason: 'local probe failed' });
     const router = makeRouter();
 
     const response = await router.request('/');
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       data: {
-        sandbox: { enabled: false, environments: { enabled: true } },
+        sandbox: {
+          enabled: false,
+          reason: 'The sandbox image is still being prepared — retry shortly.',
+          environments: { enabled: true },
+        },
         skill: {
           enabled: false,
           reason: 'Skills run in a sandbox whose image is still being prepared — retry shortly.',
@@ -684,7 +692,65 @@ describe('capabilities routers', () => {
     });
   });
 
-  it('reports "not configured" skill reason when the image build failed', async () => {
+  it('reports "being prepared" when a rebuild is pending after a failed build', async () => {
+    disableOidcAuth();
+    mockActiveDefaultStatus = 'failed';
+    mockLatestDefaultStatus = 'pending';
+    setCachedLocalSandboxSupport({ supported: false, reason: 'local probe failed' });
+
+    const response = await makeRouter().request('/');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      data: {
+        sandbox: {
+          enabled: false,
+          reason: 'The sandbox image is still being prepared — retry shortly.',
+        },
+        skill: {
+          enabled: false,
+          reason: 'Skills run in a sandbox whose image is still being prepared — retry shortly.',
+        },
+      },
+    });
+  });
+
+  it('explains local sandbox probe failures without leaking raw diagnostics', async () => {
+    disableOidcAuth();
+    setCachedLocalSandboxSupport({
+      supported: false,
+      platform: 'linux',
+      reason: 'raw /host/path diagnostic',
+      attempts: [
+        { kind: 'host', name: 'bwrap', resolved: undefined },
+        { kind: 'host', name: 'socat', resolved: '/usr/bin/socat' },
+        { kind: 'host', name: 'rg', resolved: undefined },
+      ],
+    });
+
+    const missingRes = await makeRouter().request('/');
+    expect(missingRes.status).toBe(200);
+    const missingReason =
+      'The local sandbox needs bubblewrap and ripgrep on this host; install them, or configure a hosted sandbox provider.';
+    expect(await missingRes.json()).toMatchObject({
+      data: {
+        sandbox: { enabled: false, reason: missingReason },
+        skill: { enabled: false, reason: `Skills run in a sandbox. ${missingReason}` },
+      },
+    });
+
+    setCachedLocalSandboxSupport({ supported: false, reason: 'unsupported platform win32' });
+    const genericRes = await makeRouter().request('/');
+    expect(genericRes.status).toBe(200);
+    const genericReason = 'The local sandbox is unavailable on this host; configure a hosted sandbox provider.';
+    expect(await genericRes.json()).toMatchObject({
+      data: {
+        sandbox: { enabled: false, reason: genericReason },
+        skill: { enabled: false, reason: `Skills run in a sandbox. ${genericReason}` },
+      },
+    });
+  });
+
+  it('reports "not configured" reason when the image build failed', async () => {
     disableOidcAuth();
     mockActiveDefaultStatus = 'failed';
     const router = makeRouter();
@@ -693,7 +759,11 @@ describe('capabilities routers', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       data: {
-        sandbox: { enabled: false, environments: { enabled: true } },
+        sandbox: {
+          enabled: false,
+          reason: 'No sandbox provider is configured.',
+          environments: { enabled: true },
+        },
         skill: { enabled: false, reason: 'Skills run in a sandbox, which is not configured.' },
       },
     });
@@ -879,6 +949,7 @@ describe('capabilities routers', () => {
         data: {
           sandbox: {
             enabled: false,
+            reason: 'No sandbox provider is configured.',
             environments: { enabled: true },
           },
           skill: {
@@ -903,6 +974,7 @@ describe('capabilities routers', () => {
         data: {
           sandbox: {
             enabled: false,
+            reason: 'No sandbox provider is configured.',
             environments: { enabled: true },
           },
           skill: {

@@ -11,10 +11,14 @@ from .sandbox_environments_capability import SandboxEnvironmentsCapability
 class SandboxCapability(UncheckedBaseModel):
     enabled: bool = pydantic.Field()
     """
-    Whether a sandbox provider is configured for this tenant.
+    Whether a sandbox is available for this tenant.
     """
 
     environments: SandboxEnvironmentsCapability
+    reason: typing.Optional[str] = pydantic.Field(default=None)
+    """
+    Present when the sandbox is disabled. Explains why.
+    """
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow")  # type: ignore # Pydantic v2

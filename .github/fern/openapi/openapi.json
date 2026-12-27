@@ -5464,11 +5464,15 @@
       "SandboxCapability": {
         "properties": {
           "enabled": {
-            "description": "Whether a sandbox provider is configured for this tenant.",
+            "description": "Whether a sandbox is available for this tenant.",
             "type": "boolean"
           },
           "environments": {
             "$ref": "#/components/schemas/SandboxEnvironmentsCapability"
+          },
+          "reason": {
+            "description": "Present when the sandbox is disabled. Explains why.",
+            "type": "string"
           }
         },
         "required": [
