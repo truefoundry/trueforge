@@ -221,7 +221,19 @@ describe('sessions HTTP agent binding', () => {
     );
   });
 
-  it('deletes the attachment prefix before deleting the session row', async () => {
+  it('deletes the session even when deleting its attachments fails', async () => {
+    const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
+    const { data: session } = GetSessionResponseSchema.parse(await created.json());
+    deleteAttachmentObjects.mockRejectedValueOnce(new Error('object store down'));
+
+    const response = await app.request(`/${session.id}`, { method: 'DELETE' });
+
+    expect(response.status).toBe(204);
+    expect(deleteAttachmentObjects).toHaveBeenCalledTimes(1);
+    await expect(sessionStore.getSession({ tenant_id: 'default', session_id: session.id })).resolves.toBeUndefined();
+  });
+
+  it('deletes the session row and its attachment prefix', async () => {
     await sessionStore.createSession({
       tenant_id: 'default',
       session_id: 'cleanup-session',

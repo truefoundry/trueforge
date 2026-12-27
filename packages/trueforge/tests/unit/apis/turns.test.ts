@@ -155,7 +155,7 @@ describe('turns', () => {
           sha256_b64: createHash('sha256').update(Buffer.alloc(1, 1)).digest('base64'),
           file_content: expect.any(Uint8Array),
           content_type: 'application/octet-stream',
-          metadata: { name_b64: Buffer.from(smallFilename).toString('base64') },
+          name: smallFilename,
         }),
       );
     });
@@ -165,7 +165,7 @@ describe('turns', () => {
         Promise.resolve({
           size_bytes: 42,
           content_type: 'image/png',
-          metadata: { name_b64: Buffer.from('trusted.png').toString('base64') },
+          name: 'trusted.png',
         }),
       );
 

@@ -604,16 +604,22 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     ) {
       return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
     }
-    await deps.resolveObjectStore?.(requestContext.tenant_id)?.deleteObjects({
-      prefix: sessionAttachmentsPrefix({
-        tenant_id: requestContext.tenant_id,
-        session_id: sessionId,
-      }),
-    });
     await deps.sessionStore.deleteSession({
       tenant_id: requestContext.tenant_id,
       session_id: sessionId,
     });
+    const prefix = sessionAttachmentsPrefix({ tenant_id: requestContext.tenant_id, session_id: sessionId });
+    try {
+      await deps.resolveObjectStore?.(requestContext.tenant_id)?.deleteObjects({ prefix });
+    } catch (error) {
+      // Best-effort: an object-store failure must not block session deletion.
+      deps.logger.warn('Failed to delete session attachments', {
+        ...extractErrorLogFields(error),
+        session_id: sessionId,
+        prefix,
+        reportable_error: { error, extra: { session_id: sessionId, prefix } },
+      });
+    }
     return c.body(null, 204);
   };
 

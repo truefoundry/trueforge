@@ -20,8 +20,8 @@ export interface ObjectStorePutInput {
   file_content?: Uint8Array | undefined;
   /** Stored with `file_content`; ignored when only presigning. */
   content_type?: string | undefined;
-  /** Stored with `file_content`; keys and values must be portable across object-store providers. */
-  metadata?: Record<string, string> | undefined;
+  /** Original filename, stored with `file_content`; may contain any Unicode. */
+  name?: string | undefined;
 }
 
 export interface ObjectStoreGetInput {
@@ -32,10 +32,10 @@ export interface ObjectStoreGetInput {
 export interface ObjectStoreObjectMetadata {
   size_bytes: number;
   content_type: string | undefined;
-  metadata: Record<string, string>;
+  name: string | undefined;
 }
 
-export interface ObjectStoreObject extends ObjectStoreObjectMetadata {
+export interface ObjectStoreObject {
   body: Uint8Array;
 }
 

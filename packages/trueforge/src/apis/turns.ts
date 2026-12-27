@@ -152,7 +152,6 @@ import { canReadAgentBoundResource, canReadSession } from './agentAccess';
 const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this session';
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
 const MAX_OWNERSHIP_ATTEMPTS = 3;
-const ATTACHMENT_NAME_METADATA_KEY = 'name_b64';
 // This is the threshold size to decide whether to store attachments in the object store or keep them inline in DB
 const DEFAULT_ATTACHMENT_INLINE_MAX_BYTES = 100 * 1024;
 
@@ -163,19 +162,17 @@ function storedFileFromMetadata(input: {
   if (input.metadata === undefined) {
     throw new HTTPException(404, { message: `Attachment not found: ${input.attachment_id}` });
   }
-  const encodedName = input.metadata.metadata[ATTACHMENT_NAME_METADATA_KEY];
-  const mimeType = input.metadata.content_type;
-  if (encodedName === undefined || mimeType === undefined || mimeType.length === 0) {
+  const { name, content_type: mimeType, size_bytes } = input.metadata;
+  if (!name || !mimeType) {
     throw new Error(`Attachment ${input.attachment_id} has invalid object metadata`);
   }
-  const name = Buffer.from(encodedName, 'base64').toString('utf8');
   return {
     type: 'file',
     data_type: 'attachment_ref',
     attachment_id: input.attachment_id,
     name,
     mime_type: mimeType,
-    size_bytes: input.metadata.size_bytes,
+    size_bytes,
   };
 }
 
@@ -209,7 +206,7 @@ async function uploadStoredFiles(input: {
           sha256_b64: createHash('sha256').update(file.decoded.body).digest('base64'),
           file_content: file.decoded.body,
           content_type: file.decoded.mime_type,
-          metadata: { [ATTACHMENT_NAME_METADATA_KEY]: Buffer.from(file.part.name, 'utf8').toString('base64') },
+          name: file.part.name,
         });
       } catch (error) {
         uploadFailed = true;
