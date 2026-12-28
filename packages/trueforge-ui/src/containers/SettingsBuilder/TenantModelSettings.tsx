@@ -3,7 +3,7 @@
 import { useId, useMemo, useState } from 'react';
 
 import { Button } from '@/atoms/primitives/Button.js';
-import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '@/atoms/primitives/ConfirmDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import { Skeleton } from '@/atoms/primitives/Skeleton.js';
 import { Spinner } from '@/atoms/primitives/Spinner.js';
@@ -197,7 +197,7 @@ const TenantModelSettings = ({ auto, showAutoMode }: TenantModelSettingsProps) =
       </div>
 
       {pendingRemoval === null ? null : (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Remove model from TrueForge?"
           confirmLabel="Remove Model"
           description={

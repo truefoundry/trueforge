@@ -8,7 +8,7 @@ import { cn } from '../../atoms/lib/cn.js';
 import { auiInputClass } from '../../atoms/lib/inputClasses.js';
 import { Button } from '../../atoms/primitives/Button.js';
 import { CenteredModal } from '../../atoms/primitives/CenteredModal.js';
-import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../../atoms/primitives/ConfirmDialog.js';
 import { Spinner } from '../../atoms/primitives/Spinner.js';
 import type { ModelEntry, ModelProviderCatalogEntry } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
@@ -268,7 +268,7 @@ const TenantModelPickerModal = ({
         </div>
       </div>
       {confirmClear ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Remove the model allow-list?"
           confirmLabel="Clear allow-list"
           description="No models will stay selected, so every TrueFoundry model becomes available again."
