@@ -9,8 +9,8 @@ permissions: {}
 env:
   # Mirror targets from helm-charts scripts/sync-images/images.yaml, same as
   # release.yml's hardened build.
-  BUILD_BASE_IMAGE: '526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24-dev'
-  RUNTIME_BASE_IMAGE: '526077812922.dkr.ecr.us-east-1.amazonaws.com/tfy-internal/node:24-slim'
+  BUILD_BASE_IMAGE: 'tfy.jfrog.io/tfy-images/node:24-dev'
+  RUNTIME_BASE_IMAGE: 'tfy.jfrog.io/tfy-images/node:24-slim'
 
 jobs:
   upload-grype:
