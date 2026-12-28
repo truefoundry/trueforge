@@ -344,6 +344,10 @@ export interface FileContent {
   dataType?: 'raw_bytes' | undefined;
   name: string;
   data: string;
+  /** Set by the server on returned turns; missing on older turns. */
+  mimeType?: string | undefined;
+  /** Decoded size. Missing in the same cases as `mimeType`. */
+  sizeBytes?: number | undefined;
 }
 export interface ArtifactContent {
   type: 'artifact';
@@ -363,7 +367,7 @@ export interface StoredFileContent {
 export interface SessionAttachment {
   id: string;
   /** Short-lived download URL. */
-  s3Url: string;
+  signedUrl: string;
 }
 
 export type UserMessageContent = string | (TextContent | FileContent | StoredFileContent | ArtifactContent)[];

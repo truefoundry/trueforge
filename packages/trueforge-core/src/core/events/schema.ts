@@ -226,6 +226,20 @@ export const RawFileContentPartSchema = z
   .openapi('FileContent');
 export type RawFileContentPart = z.infer<typeof RawFileContentPartSchema>;
 
+/** Persisted and returned form of a raw file. The metadata is optional because older turns were saved without it. */
+export const RawFileResponseContentPartSchema = z
+  .object({
+    ...RawFileContentPartSchema.shape,
+    mime_type: z.string().min(1).optional().describe('Media type of the file. Absent on older turns.'),
+    size_bytes: z
+      .number()
+      .int()
+      .nonnegative()
+      .optional()
+      .describe('Decoded file size in bytes. Absent on older turns.'),
+  })
+  .openapi('RawFileContent');
+
 export const MAX_ATTACHED_ARTIFACTS = 10;
 
 export const ArtifactContentPartSchema = z
@@ -252,7 +266,7 @@ export type StoredFileContentPart = z.infer<typeof StoredFileContentPartSchema>;
 // The generated mapping omits raw files because their `data_type` is optional, and Fern drops unmapped variants.
 // An empty mapping makes Fern keep every variant.
 export const FileContentPartSchema = z
-  .discriminatedUnion('data_type', [RawFileContentPartSchema, StoredFileContentPartSchema])
+  .discriminatedUnion('data_type', [RawFileResponseContentPartSchema, StoredFileContentPartSchema])
   .openapi('UserMessageFileContent', { discriminator: { propertyName: 'data_type', mapping: {} } });
 export type FileContentPart = z.infer<typeof FileContentPartSchema>;
 

@@ -52,7 +52,7 @@ async function loadAttachmentUrl({
     openBatch = { server, sessionId, ids, attachments };
   }
   openBatch.ids.add(attachmentId);
-  return (await openBatch.attachments).find(attachment => attachment.id === attachmentId)?.s3Url ?? null;
+  return (await openBatch.attachments).find(attachment => attachment.id === attachmentId)?.signedUrl ?? null;
 }
 
 function useStoredAttachmentUrl({

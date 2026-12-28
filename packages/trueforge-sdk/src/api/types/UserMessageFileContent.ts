@@ -2,4 +2,4 @@
 
 import type * as TrueForge from "../index.js";
 
-export type UserMessageFileContent = TrueForge.FileContent | TrueForge.StoredFileContent;
+export type UserMessageFileContent = TrueForge.RawFileContent | TrueForge.StoredFileContent;

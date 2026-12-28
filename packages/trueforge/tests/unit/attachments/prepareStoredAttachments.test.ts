@@ -91,7 +91,9 @@ describe('prepareStoredAttachments', () => {
     };
 
     const inline = await prepareStoredAttachments({ ...input, inline_max_bytes: 4 });
-    expect(inline?.[0]?.content).toEqual([{ type: 'file', data_type: 'raw_bytes', name: 'notes.txt', data }]);
+    expect(inline?.[0]?.content).toEqual([
+      { type: 'file', data_type: 'raw_bytes', name: 'notes.txt', data, mime_type: 'text/plain', size_bytes: 4 },
+    ]);
     expect(presignPut).not.toHaveBeenCalled();
 
     await prepareStoredAttachments({ ...input, inline_max_bytes: 3 });

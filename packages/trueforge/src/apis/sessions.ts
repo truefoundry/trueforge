@@ -848,7 +848,7 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
       session_id: sessionId,
     });
     const data = await Promise.all(
-      attachmentIds.map(async id => ({ id, s3_url: await resolver.getDownloadUrl({ attachment_id: id }) })),
+      attachmentIds.map(async id => ({ id, signed_url: await resolver.getDownloadUrl({ attachment_id: id }) })),
     );
     return c.json({ data }, 200);
   };

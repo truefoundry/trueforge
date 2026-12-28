@@ -241,6 +241,7 @@ export * from "./PendingApprovalToolCall.js";
 export * from "./PendingSandboxEnvironmentVersion.js";
 export * from "./PermissionResourceType.js";
 export * from "./PreviousTurnIdInput.js";
+export * from "./RawFileContent.js";
 export * from "./RawToolCall.js";
 export * from "./ReasoningEffort.js";
 export * from "./RemoteMcpServerManifest.js";

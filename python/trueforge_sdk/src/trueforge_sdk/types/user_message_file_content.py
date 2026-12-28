@@ -2,7 +2,7 @@
 
 import typing
 
-from .file_content import FileContent
+from .raw_file_content import RawFileContent
 from .stored_file_content import StoredFileContent
 
-UserMessageFileContent = typing.Union[FileContent, StoredFileContent]
+UserMessageFileContent = typing.Union[RawFileContent, StoredFileContent]

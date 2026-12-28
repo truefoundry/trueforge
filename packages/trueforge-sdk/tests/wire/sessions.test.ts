@@ -651,7 +651,7 @@ describe("SessionsClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
-        const rawResponseBody = { data: [{ id: "id", s3_url: "s3_url" }] };
+        const rawResponseBody = { data: [{ id: "id", signed_url: "signed_url" }] };
 
         server
             .mockEndpoint()
@@ -668,7 +668,7 @@ describe("SessionsClient", () => {
             data: [
                 {
                     id: "id",
-                    s3Url: "s3_url",
+                    signedUrl: "signed_url",
                 },
             ],
         });

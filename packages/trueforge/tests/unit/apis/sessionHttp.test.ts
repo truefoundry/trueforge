@@ -271,8 +271,8 @@ describe('sessions HTTP agent binding', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       data: [
-        { id: 'att-2', s3_url: attachmentObjectKey({ ...key, attachment_id: 'att-2' }) },
-        { id: 'att-1', s3_url: attachmentObjectKey({ ...key, attachment_id: 'att-1' }) },
+        { id: 'att-2', signed_url: attachmentObjectKey({ ...key, attachment_id: 'att-2' }) },
+        { id: 'att-1', signed_url: attachmentObjectKey({ ...key, attachment_id: 'att-1' }) },
       ],
     });
     for (const ids of ['att-1,bad%5Cid', '', Array(51).fill('att').join(',')]) {

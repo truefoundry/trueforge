@@ -1,4 +1,5 @@
 import type {
+  FileContentPart,
   IObjectStore,
   ObjectStoreObjectMetadata,
   RawFileContentPart,
@@ -133,9 +134,8 @@ export async function prepareStoredAttachments(input: {
   }
   const totalFileBytes = files.reduce((total, file) => total + file.body.byteLength, 0);
   const objectStore = input.objectStore;
-  const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
-  const storedFiles = new Map<RawFileContentPart, StoredFileContentPart>();
-  if (objectStore !== undefined && shouldStoreFiles) {
+  const preparedFiles = new Map<RawFileContentPart, FileContentPart>();
+  if (objectStore !== undefined && totalFileBytes > input.inline_max_bytes) {
     const uploads = files.map(file => ({ ...file, attachment_id: newId() }));
     await uploadStoredFiles({
       objectStore,
@@ -144,11 +144,20 @@ export async function prepareStoredAttachments(input: {
       files: uploads,
     });
     for (const file of uploads) {
-      storedFiles.set(file.part, {
+      preparedFiles.set(file.part, {
         type: 'file',
         data_type: 'attachment_ref',
         attachment_id: file.attachment_id,
         name: file.part.name,
+        mime_type: file.mime_type,
+        size_bytes: file.body.byteLength,
+      });
+    }
+  } else {
+    for (const file of files) {
+      preparedFiles.set(file.part, {
+        ...file.part,
+        data_type: 'raw_bytes',
         mime_type: file.mime_type,
         size_bytes: file.body.byteLength,
       });
@@ -174,15 +183,11 @@ export async function prepareStoredAttachments(input: {
         content.push(reusedFile);
         continue;
       }
-      if (!shouldStoreFiles) {
-        content.push({ ...part, data_type: 'raw_bytes' });
-        continue;
+      const preparedFile = preparedFiles.get(part);
+      if (preparedFile === undefined) {
+        throw new Error(`Prepared attachment result missing for ${part.name}`);
       }
-      const storedFile = storedFiles.get(part);
-      if (storedFile === undefined) {
-        throw new Error(`Stored attachment result missing for ${part.name}`);
-      }
-      content.push(storedFile);
+      content.push(preparedFile);
     }
     messages.push({ type: message.type, content });
   }

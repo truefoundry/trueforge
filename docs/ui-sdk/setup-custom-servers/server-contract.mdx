@@ -97,7 +97,7 @@ interface AgentChatServer {
   listAttachments?(req: {
     sessionId: string;
     attachmentIds: string[];
-  }): Promise<Array<{ id: string; s3Url: string }>>;
+  }): Promise<Array<{ id: string; signedUrl: string }>>;
 
   downloadSandboxFile?(req: {
     sessionId: string;
@@ -217,7 +217,7 @@ New files always arrive inline, with `data`. Your server can keep them that way,
 
 When the user edits or reruns a message, the UI sends its stored files back to `createTurn` as `StoredFileContent`. Reuse the file identified by `attachmentId`; the part carries no `data`.
 
-To show previews of stored images, implement `listAttachments`. Return an `id` matching each `attachmentId` and, in `s3Url`, a URL the browser can load directly. The URL does not have to point to S3. Without this method, stored images show as file chips.
+To show previews of stored images, implement `listAttachments`. Return an `id` matching each `attachmentId` and, in `signedUrl`, a URL the browser can load directly. The URL does not have to be signed. Without this method, stored images show as file chips.
 
 `createTurn` only starts a new turn from a chat message, so `input` always holds a `user.message`. Approvals, answers, and MCP sign-in never arrive here - they go to `sendTurnEvents` on the turn that is waiting for them.
 

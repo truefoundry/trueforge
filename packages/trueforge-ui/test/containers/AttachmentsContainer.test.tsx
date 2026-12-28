@@ -390,7 +390,7 @@ describe('attachment containers', () => {
     }
     vi.stubGlobal('Image', FakeImage);
     const listAttachments = vi.fn(async ({ attachmentIds }: { attachmentIds: string[] }) =>
-      attachmentIds.map(id => ({ id, s3Url: `https://s3.test/${id}` })),
+      attachmentIds.map(id => ({ id, signedUrl: `https://s3.test/${id}` })),
     );
     const stored = (attachmentId: string, type: 'image' | 'file') => ({
       id: attachmentId,

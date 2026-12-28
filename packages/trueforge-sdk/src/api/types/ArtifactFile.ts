@@ -7,7 +7,7 @@ export interface ArtifactFile {
     /** Path relative to the artifact files; directories end with `/`. */
     path: string;
     /** Short-lived download URL; null for directories. */
-    s3Url: string | null;
+    signedUrl: string | null;
     /** Size in bytes; null for directories. */
     sizeBytes: number | null;
 }

@@ -9,12 +9,12 @@ export const SessionAttachment: core.serialization.ObjectSchema<
     TrueForge.SessionAttachment
 > = core.serialization.object({
     id: core.serialization.string(),
-    s3Url: core.serialization.property("s3_url", core.serialization.string()),
+    signedUrl: core.serialization.property("signed_url", core.serialization.string()),
 });
 
 export declare namespace SessionAttachment {
     export interface Raw {
         id: string;
-        s3_url: string;
+        signed_url: string;
     }
 }

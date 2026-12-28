@@ -3,14 +3,14 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { FileContent } from "./FileContent.js";
+import { RawFileContent } from "./RawFileContent.js";
 import { StoredFileContent } from "./StoredFileContent.js";
 
 export const UserMessageFileContent: core.serialization.Schema<
     serializers.UserMessageFileContent.Raw,
     TrueForge.UserMessageFileContent
-> = core.serialization.undiscriminatedUnion([FileContent, StoredFileContent]);
+> = core.serialization.undiscriminatedUnion([RawFileContent, StoredFileContent]);
 
 export declare namespace UserMessageFileContent {
-    export type Raw = FileContent.Raw | StoredFileContent.Raw;
+    export type Raw = RawFileContent.Raw | StoredFileContent.Raw;
 }

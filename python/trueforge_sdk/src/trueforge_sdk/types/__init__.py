@@ -249,6 +249,7 @@ if typing.TYPE_CHECKING:
     from .pending_sandbox_environment_version import PendingSandboxEnvironmentVersion
     from .permission_resource_type import PermissionResourceType
     from .previous_turn_id_input import PreviousTurnIdInput
+    from .raw_file_content import RawFileContent
     from .raw_tool_call import RawToolCall
     from .reasoning_effort import ReasoningEffort
     from .remote_mcp_server_manifest import RemoteMcpServerManifest
@@ -645,6 +646,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "PendingSandboxEnvironmentVersion": ".pending_sandbox_environment_version",
     "PermissionResourceType": ".permission_resource_type",
     "PreviousTurnIdInput": ".previous_turn_id_input",
+    "RawFileContent": ".raw_file_content",
     "RawToolCall": ".raw_tool_call",
     "ReasoningEffort": ".reasoning_effort",
     "RemoteMcpServerManifest": ".remote_mcp_server_manifest",
@@ -1065,6 +1067,7 @@ __all__ = [
     "PendingSandboxEnvironmentVersion",
     "PermissionResourceType",
     "PreviousTurnIdInput",
+    "RawFileContent",
     "RawToolCall",
     "ReasoningEffort",
     "RemoteMcpServerManifest",

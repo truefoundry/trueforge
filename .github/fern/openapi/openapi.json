@@ -500,7 +500,7 @@
             "description": "Path relative to the artifact files; directories end with `/`.",
             "type": "string"
           },
-          "s3_url": {
+          "signed_url": {
             "description": "Short-lived download URL; null for directories.",
             "type": [
               "string",
@@ -519,7 +519,7 @@
         "required": [
           "path",
           "is_dir",
-          "s3_url",
+          "signed_url",
           "size_bytes",
           "last_modified"
         ],
@@ -5157,6 +5157,48 @@
         ],
         "type": "object"
       },
+      "RawFileContent": {
+        "properties": {
+          "data": {
+            "description": "Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.",
+            "type": "string"
+          },
+          "data_type": {
+            "description": "File bytes are inline in `data`. Assumed when omitted.",
+            "enum": [
+              "raw_bytes"
+            ],
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "Media type of the file. Absent on older turns.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Filename presented to the agent.",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Decoded file size in bytes. Absent on older turns.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "File attachment content part.",
+            "enum": [
+              "file"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "data"
+        ],
+        "type": "object"
+      },
       "RawToolCall": {
         "allOf": [
           {
@@ -6250,14 +6292,14 @@
             "description": "Attachment identifier.",
             "type": "string"
           },
-          "s3_url": {
+          "signed_url": {
             "description": "Short-lived download URL.",
             "type": "string"
           }
         },
         "required": [
           "id",
-          "s3_url"
+          "signed_url"
         ],
         "type": "object"
       },
@@ -8828,7 +8870,7 @@
         },
         "oneOf": [
           {
-            "$ref": "#/components/schemas/FileContent"
+            "$ref": "#/components/schemas/RawFileContent"
           },
           {
             "$ref": "#/components/schemas/StoredFileContent"

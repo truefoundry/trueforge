@@ -85,8 +85,8 @@ export function createArtifactServer(client: TrueForge): ArtifactServer {
     async readArtifactFile({ id, path }) {
       // The API only hands out a download url per listed file, so the file is found in a folder listing.
       const entry = path === undefined ? await singleFileEntry(id) : await listedFile(id, path);
-      if (entry.s3Url == null) throw new Error(`Artifact file not found: ${entry.path}`);
-      const download = await fetch(entry.s3Url);
+      if (entry.signedUrl == null) throw new Error(`Artifact file not found: ${entry.path}`);
+      const download = await fetch(entry.signedUrl);
       if (!download.ok) throw new Error(`Couldn't download artifact file (${String(download.status)})`);
       return download.blob();
     },

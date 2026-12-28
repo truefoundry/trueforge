@@ -121,7 +121,7 @@ export const GetAttachmentsRequestQuerySchema = z
 export const SessionAttachmentSchema = z
   .object({
     id: z.string().describe('Attachment identifier.'),
-    s3_url: z.string().describe('Short-lived download URL.'),
+    signed_url: z.string().describe('Short-lived download URL.'),
   })
   .strict()
   .openapi('SessionAttachment');

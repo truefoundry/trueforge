@@ -9,7 +9,7 @@ export const ArtifactFile: core.serialization.ObjectSchema<serializers.ArtifactF
         isDir: core.serialization.property("is_dir", core.serialization.boolean()),
         lastModified: core.serialization.property("last_modified", core.serialization.date().nullable()),
         path: core.serialization.string(),
-        s3Url: core.serialization.property("s3_url", core.serialization.string().nullable()),
+        signedUrl: core.serialization.property("signed_url", core.serialization.string().nullable()),
         sizeBytes: core.serialization.property("size_bytes", core.serialization.number().nullable()),
     });
 
@@ -18,7 +18,7 @@ export declare namespace ArtifactFile {
         is_dir: boolean;
         last_modified?: string | null;
         path: string;
-        s3_url?: string | null;
+        signed_url?: string | null;
         size_bytes?: number | null;
     }
 }

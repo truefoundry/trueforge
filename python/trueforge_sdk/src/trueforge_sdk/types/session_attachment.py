@@ -3,9 +3,7 @@
 import typing
 
 import pydantic
-import typing_extensions
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
-from ..core.serialization import FieldMetadata
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
@@ -15,9 +13,7 @@ class SessionAttachment(UncheckedBaseModel):
     Attachment identifier.
     """
 
-    s3url: typing_extensions.Annotated[
-        str, FieldMetadata(alias="s3_url"), pydantic.Field(alias="s3_url", description="Short-lived download URL.")
-    ]
+    signed_url: str = pydantic.Field()
     """
     Short-lived download URL.
     """

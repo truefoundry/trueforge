@@ -4,5 +4,5 @@ export interface SessionAttachment {
     /** Attachment identifier. */
     id: string;
     /** Short-lived download URL. */
-    s3Url: string;
+    signedUrl: string;
 }

@@ -86,7 +86,7 @@ export const ArtifactFileSchema = z
   .object({
     path: z.string().describe('Path relative to the artifact files; directories end with `/`.'),
     is_dir: z.boolean(),
-    s3_url: z.string().nullable().describe('Short-lived download URL; null for directories.'),
+    signed_url: z.string().nullable().describe('Short-lived download URL; null for directories.'),
     size_bytes: z.number().int().nonnegative().nullable().describe('Size in bytes; null for directories.'),
     last_modified: z.iso.datetime().nullable().describe('Last modification time; null for directories.'),
   })
