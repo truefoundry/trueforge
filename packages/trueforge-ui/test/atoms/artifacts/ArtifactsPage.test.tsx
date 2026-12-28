@@ -27,6 +27,14 @@ import {
   tenantSessionSharing,
 } from '../../server/mockServer.js';
 
+// The real editor loads Monaco, which cannot run in jsdom. A stand-in that prints the value keeps source previews assertable.
+vi.mock('@/atoms/MonacoEditorCore.js', async () => {
+  const { createElement } = await import('react');
+  return {
+    MonacoEditorCore: ({ value }: { value: string }) => createElement('div', { 'data-testid': 'monaco' }, value),
+  };
+});
+
 // The chrome shows only when capabilities report artifacts enabled.
 const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
   sandbox: { enabled: true },

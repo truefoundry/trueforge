@@ -6,6 +6,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ThreadContainer } from '@/containers/ThreadContainer.js';
 
+// The real editor loads Monaco, which cannot run in jsdom. A stand-in that prints the value keeps source previews assertable.
+vi.mock('@/atoms/MonacoEditorCore.js', async () => {
+  const { createElement } = await import('react');
+  return {
+    MonacoEditorCore: ({ value }: { value: string }) => createElement('div', { 'data-testid': 'monaco' }, value),
+  };
+});
+
 const artifactMessage = {
   role: 'assistant',
   content: ['Files ready:', '', '```sandbox_artifacts', '[report.txt](/tmp/report.txt)', '```'].join('\n'),

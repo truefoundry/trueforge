@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
 
+import { WithFakeMonaco } from '../utils/fakeMonaco.js';
+
+// Views that show source mount a code editor; keep the real Monaco bundle out of jsdom.
+vi.mock('@/atoms/monacoPreload.js', () => ({ preloadMonaco: () => new Promise(() => undefined) }));
+
 describe('FilePreviewPanel', () => {
   it('renders html in a sandboxed frame and closes from the header', () => {
     const onClose = vi.fn();
@@ -26,6 +31,24 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('shows source files in a read-only editor with folding', () => {
+    render(
+      <FilePreviewPanel
+        name="Dockerfile"
+        placement="side"
+        view={{ status: 'text', text: 'FROM node:22', language: 'docker' }}
+        onClose={vi.fn()}
+      />,
+      { wrapper: WithFakeMonaco },
+    );
+
+    const editor = screen.getByTestId('monaco');
+    expect(editor).toHaveTextContent('FROM node:22');
+    expect(editor).toHaveAttribute('data-language', 'dockerfile');
+    expect(editor).toHaveAttribute('data-read-only', 'true');
+    expect(editor).toHaveAttribute('data-folding', 'true');
   });
 
   it('renders svg in a script-free sandboxed frame without an object url', () => {
@@ -279,6 +302,39 @@ describe('FilePreviewPanel', () => {
       />,
     );
     expect(screen.getByText('file tree')).toBeVisible();
+  });
+
+  it('shows a copy button in the header for copyable files and omits it for binary/media views', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const { rerender } = render(
+      <WithFakeMonaco>
+        <FilePreviewPanel
+          name="logo.svg"
+          placement="side"
+          view={{ status: 'svg', text: '<svg></svg>' }}
+          onClose={vi.fn()}
+        />
+      </WithFakeMonaco>,
+    );
+
+    const copyBtn = screen.getByRole('button', { name: 'Copy logo.svg' });
+    fireEvent.click(copyBtn);
+    expect(writeText).toHaveBeenCalledWith('<svg></svg>');
+
+    rerender(
+      <FilePreviewPanel
+        name="photo.png"
+        placement="side"
+        view={{ status: 'media', media: 'image', objectUrl: 'blob:photo' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument();
   });
 });
 
