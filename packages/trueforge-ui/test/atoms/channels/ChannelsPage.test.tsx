@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ChannelsPage } from '@/atoms/channels/ChannelsPage.js';
+import { ToasterProvider } from '@/containers/ToasterContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import type { Channel, ListPermissionsResponse } from '@/server/types.js';
 import { replaceChannelShareSearch } from '@/utils/channelShareUrl.js';
@@ -89,7 +90,9 @@ function renderPage({
   });
   render(
     <ServerProvider server={server}>
-      <ChannelsPage agentId={agentId} />
+      <ToasterProvider>
+        <ChannelsPage agentId={agentId} />
+      </ToasterProvider>
     </ServerProvider>,
   );
   return { channelServer };
@@ -232,20 +235,103 @@ describe('ChannelsPage', () => {
     });
   });
 
-  it('pauses a live channel with the full manifest', async () => {
-    const updateChannel = vi.fn(async req => ({ ...live, status: req.status }));
-    renderPage({ updateChannel });
+  describe('pause and resume', () => {
+    async function openToggleDialog(action: 'Pause' | 'Resume') {
+      fireEvent.click(await screen.findByRole('button', { name: 'Actions for A0123PROD01' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: action }));
+      return screen.findByRole('dialog', { name: `${action} chat channel?` });
+    }
 
-    expect(await screen.findByText('Slack')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Actions for A0123PROD01' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Pause' }));
+    it('pauses a live channel with the full manifest after confirmation', async () => {
+      const updateChannel = vi.fn(async req => ({ ...live, status: req.status }));
+      renderPage({ updateChannel });
 
-    await waitFor(() => {
-      expect(updateChannel).toHaveBeenCalledWith({
-        id: live.id,
-        manifest: live.manifest,
-        status: 'paused',
+      await openToggleDialog('Pause');
+      expect(updateChannel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Pause channel' }));
+
+      await waitFor(() => {
+        expect(updateChannel).toHaveBeenCalledWith({
+          id: live.id,
+          manifest: live.manifest,
+          status: 'paused',
+        });
       });
+    });
+
+    it('resumes a paused channel after confirmation', async () => {
+      const paused: Channel = { ...live, status: 'paused' };
+      const updateChannel = vi.fn(async req => ({ ...paused, status: req.status }));
+      renderPage({ channels: [paused], updateChannel });
+
+      await openToggleDialog('Resume');
+      fireEvent.click(screen.getByRole('button', { name: 'Resume channel' }));
+
+      await waitFor(() => {
+        expect(updateChannel).toHaveBeenCalledWith({
+          id: paused.id,
+          manifest: paused.manifest,
+          status: 'active',
+        });
+      });
+    });
+
+    it('leaves the channel untouched when cancelled', async () => {
+      const updateChannel = vi.fn(async req => ({ ...live, status: req.status }));
+      renderPage({ updateChannel });
+
+      await openToggleDialog('Pause');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(updateChannel).not.toHaveBeenCalled();
+    });
+
+    it('locks the dialog while the update is in flight', async () => {
+      let release: (value: Channel) => void = () => undefined;
+      const pending = new Promise<Channel>(resolve => {
+        release = resolve;
+      });
+      renderPage({ updateChannel: () => pending });
+
+      const dialog = await openToggleDialog('Pause');
+      fireEvent.click(screen.getByRole('button', { name: 'Pause channel' }));
+
+      expect(screen.getByRole('button', { name: 'Pause channel' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+      fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      release({ ...live, status: 'paused' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+    });
+
+    it('shows a failed update in a toast and keeps the dialog retryable', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      renderPage({
+        updateChannel: async () => {
+          throw new Error('update rejected');
+        },
+      });
+
+      await openToggleDialog('Pause');
+      fireEvent.click(screen.getByRole('button', { name: 'Pause channel' }));
+
+      const toast = await screen.findByRole('alert');
+      expect(toast).toHaveTextContent('Something went wrong');
+      expect(toast).toHaveTextContent('update rejected');
+      expect(screen.getByText(/The bot will stop receiving messages/)).not.toHaveTextContent('update rejected');
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Pause channel' })).toBeEnabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('update rejected');
+      });
+      consoleError.mockRestore();
     });
   });
 

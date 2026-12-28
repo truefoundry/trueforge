@@ -6,12 +6,13 @@ import { Button } from './Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './Dialog.js';
 import { Spinner } from './Spinner.js';
 
-export type ConfirmDeleteDialogProps = {
+export type ConfirmDialogProps = {
   title: string;
   description: ReactNode;
   confirmLabel?: string;
+  confirmVariant?: 'destructive' | 'primary';
   busy?: boolean;
-  /** Kept in the dialog: a rejected delete explains which agents still use the entry. */
+  /** Kept in the dialog so a rejected action explains why, such as agents still using the entry. */
   error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
@@ -22,16 +23,17 @@ function refusedTitle(title: string): string {
   return title.replace(/\?$/, '').replace(/^Remove /i, "Can't remove ");
 }
 
-/** Render only while a removal is pending; closing is the caller's `onCancel`. */
-const ConfirmDeleteDialog = ({
+/** Render only while an action is pending; closing is the caller's `onCancel`. */
+const ConfirmDialog = ({
   title,
   description,
   confirmLabel = 'Remove',
+  confirmVariant = 'destructive',
   busy = false,
   error = null,
   onCancel,
   onConfirm,
-}: ConfirmDeleteDialogProps) => {
+}: ConfirmDialogProps) => {
   const refused = error != null && error !== '';
   const heading = refused ? refusedTitle(title) : title;
 
@@ -66,10 +68,10 @@ const ConfirmDeleteDialog = ({
             <Button.Secondary type="button" disabled={busy} onClick={onCancel}>
               Cancel
             </Button.Secondary>
-            <Button.Destructive type="button" disabled={busy} onClick={onConfirm}>
+            <Button variant={confirmVariant} type="button" disabled={busy} onClick={onConfirm}>
               {busy ? <Spinner size={14} className="mr-1.5" aria-hidden role="presentation" /> : null}
               {confirmLabel}
-            </Button.Destructive>
+            </Button>
           </>
         )}
       </DialogFooter>
@@ -77,4 +79,4 @@ const ConfirmDeleteDialog = ({
   );
 };
 
-export default ConfirmDeleteDialog;
+export default ConfirmDialog;
