@@ -58,8 +58,10 @@ function ownsScroll(view: FilePreviewView): boolean {
   switch (view.status) {
     case 'html':
     case 'svg':
+    case 'table':
     case 'text':
     case 'markdown':
+    case 'document':
       return true;
     case 'media':
       return view.media === 'pdf';
@@ -80,10 +82,12 @@ function copyableText(view: FilePreviewView): string | null {
     case 'markdown':
     case 'html':
     case 'svg':
+    case 'table':
       return view.text;
     case 'loading':
     case 'error':
     case 'media':
+    case 'document':
     case 'unavailable':
       return null;
     default: {
@@ -267,6 +271,9 @@ export function FilePreviewPanel({
 
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape') return;
+    // An open menu (the sheet picker) closes itself on Escape, wherever focus is by then (Tab does not trap it).
+    // Handling the key here too would close the preview and stop the menu from seeing it.
+    if (panelRef.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]') != null) return;
     // preventDefault so a parent modal <dialog> does not also cancel (drawer close) on the same Escape.
     event.preventDefault();
     event.stopPropagation();

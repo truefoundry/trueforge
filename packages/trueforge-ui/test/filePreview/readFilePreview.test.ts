@@ -55,6 +55,43 @@ describe('readFilePreview', () => {
     });
   });
 
+  it('classifies csv and tsv files as tables by extension, not content', async () => {
+    await expect(readFilePreview(new Blob(['a,b\n1,2\n']), source('data.CSV'))).resolves.toEqual({
+      status: 'table',
+      text: 'a,b\n1,2\n',
+      delimiter: ',',
+    });
+    await expect(readFilePreview(new Blob(['a\tb\n1\t2\n']), source('Results', '/tmp/results.tsv'))).resolves.toEqual({
+      status: 'table',
+      text: 'a\tb\n1\t2\n',
+      delimiter: '\t',
+    });
+    await expect(readFilePreview(new Blob(['a,b\n']), source('data.txt'))).resolves.toEqual({
+      status: 'text',
+      text: 'a,b\n',
+    });
+  });
+
+  it('keeps office documents as blobs without reading them as text', async () => {
+    const xlsx = new Blob([new Uint8Array([80, 75, 3, 4])]);
+    await expect(readFilePreview(xlsx, source('Q3', '/tmp/q3.xlsx'))).resolves.toEqual({
+      status: 'document',
+      format: 'xlsx',
+      blob: xlsx,
+    });
+    await expect(
+      readFilePreview(new Blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0])]), source('old.xls')),
+    ).resolves.toEqual({
+      status: 'unavailable',
+      message: 'No preview available',
+    });
+  });
+
+  it('keeps the text size limit for office documents', async () => {
+    const tooBig = new Blob([new Uint8Array(FILE_PREVIEW_BYTE_LIMIT + 1)]);
+    await expect(readFilePreview(tooBig, source('big.xlsx'))).resolves.toMatchObject({ status: 'unavailable' });
+  });
+
   it('uses the sandbox path when the chip label has no extension', async () => {
     const html = '<!DOCTYPE html><html><body><h1>Sample</h1></body></html>';
     await expect(readFilePreview(new Blob([html]), source('Sample HTML', '/tmp/sample.html'))).resolves.toEqual({

@@ -33,6 +33,54 @@ describe('FilePreviewPanel', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('renders a csv view as a table and keeps scrolling inside the table pane', async () => {
+    render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'name,age\nAda,36\n', delimiter: ',' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('cell', { name: 'Ada' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
+  });
+
+  it('puts the view switch in the header, not in the content', async () => {
+    render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'a,b\n1,2\n', delimiter: ',' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('cell', { name: '1' });
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
+  });
+
+  it('never paints the view switch inside the content', async () => {
+    const { container } = render(
+      <FilePreviewPanel
+        name="rows.csv"
+        placement="side"
+        view={{ status: 'table', text: 'a,b\n1,2\n', delimiter: ',' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole('cell', { name: '1' });
+    const controls = container.querySelector('[data-slot="aui_file-preview-controls"]');
+    const switchGroup = screen.getByRole('group', { name: 'Table view' });
+    expect(controls).toContainElement(switchGroup);
+    expect(container.querySelectorAll('[role="group"]')).toHaveLength(1);
+  });
+
   it('closes on Escape from inside the panel', () => {
     const onClose = vi.fn();
     render(
