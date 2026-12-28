@@ -183,12 +183,34 @@ export function fileTypeLabel(source: { name: string; path: string }): string | 
   return extension.length > 0 ? extension.toUpperCase() : undefined;
 }
 
+export type InlinePreviewKind =
+  | 'html'
+  | 'svg'
+  | 'image'
+  | 'pdf'
+  | 'table'
+  | 'json'
+  | 'notebook'
+  | 'mermaid'
+  | 'spreadsheet'
+  | 'document'
+  | 'audio'
+  | 'video';
+
 /** Media / document kind used for type labels; chat cards are shown for every file when preview is available. */
-export function inlinePreviewKind(source: { name: string; path: string }): 'html' | 'svg' | 'image' | 'pdf' | null {
+export function inlinePreviewKind(source: { name: string; path: string }): InlinePreviewKind | null {
   const extension = previewExtension(source);
+  if (tableDelimiter(extension) != null) return 'table';
   if (HTML_EXT.has(extension)) return 'html';
   if (SVG_EXT.has(extension)) return 'svg';
   if (extension === 'pdf') return 'pdf';
+  if (extension === 'json' || JSON_LINES_EXT.has(extension)) return 'json';
+  if (extension === 'ipynb') return 'notebook';
+  if (MERMAID_EXT.has(extension)) return 'mermaid';
+  if (extension === 'xlsx') return 'spreadsheet';
+  if (extension === 'docx') return 'document';
+  const playable = playableMedia(extension);
+  if (playable != null) return playable.media;
   if (IMAGE_MIME_BY_EXT[extension] != null) return 'image';
   return null;
 }
@@ -219,6 +241,7 @@ export async function readFilePreview(
   if (blob.size === 0) {
     return { status: 'unavailable', message: EMPTY_FILE_MESSAGE };
   }
+
   const extension = previewExtension(source);
   const playable = playableMedia(extension);
   if (playable != null) {

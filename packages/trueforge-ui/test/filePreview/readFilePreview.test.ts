@@ -101,6 +101,27 @@ describe('readFilePreview', () => {
     });
   });
 
+  it('keeps office documents as blobs without reading them as text', async () => {
+    const xlsx = new Blob([new Uint8Array([80, 75, 3, 4])]);
+    await expect(readFilePreview(xlsx, source('Q3', '/tmp/q3.xlsx'))).resolves.toEqual({
+      status: 'document',
+      format: 'xlsx',
+      blob: xlsx,
+    });
+    const docx = new Blob([new Uint8Array([80, 75, 3, 4, 0])]);
+    await expect(readFilePreview(docx, source('brief.docx'))).resolves.toEqual({
+      status: 'document',
+      format: 'docx',
+      blob: docx,
+    });
+    await expect(
+      readFilePreview(new Blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0])]), source('old.xls')),
+    ).resolves.toEqual({
+      status: 'unavailable',
+      message: 'No preview available',
+    });
+  });
+
   it('plays audio and video from an object url with a larger size limit than text', async () => {
     const bytes = new Blob([new Uint8Array(3 * 1024 * 1024)]);
     await expect(readFilePreview(bytes, source('clip.mp3'))).resolves.toEqual({
@@ -125,30 +146,44 @@ describe('readFilePreview', () => {
     });
   });
 
-  it('keeps office documents as blobs without reading them as text', async () => {
-    const xlsx = new Blob([new Uint8Array([80, 75, 3, 4])]);
-    await expect(readFilePreview(xlsx, source('Q3', '/tmp/q3.xlsx'))).resolves.toEqual({
-      status: 'document',
-      format: 'xlsx',
-      blob: xlsx,
-    });
-    const docx = new Blob([new Uint8Array([80, 75, 3, 4, 0])]);
-    await expect(readFilePreview(docx, source('brief.docx'))).resolves.toEqual({
-      status: 'document',
-      format: 'docx',
-      blob: docx,
-    });
-    await expect(
-      readFilePreview(new Blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0])]), source('old.xls')),
-    ).resolves.toEqual({
-      status: 'unavailable',
-      message: 'No preview available',
-    });
-  });
-
   it('keeps the text size limit for office documents', async () => {
     const tooBig = new Blob([new Uint8Array(FILE_PREVIEW_BYTE_LIMIT + 1)]);
     await expect(readFilePreview(tooBig, source('big.xlsx'))).resolves.toMatchObject({ status: 'unavailable' });
+  });
+
+  it('maps extra source languages, including extensionless build files', async () => {
+    const cases: [string, string][] = [
+      ['change.diff', 'diff'],
+      ['change.patch', 'diff'],
+      ['app.ini', 'ini'],
+      ['api.proto', 'protobuf'],
+      ['main.tf', 'hcl'],
+      ['vars.hcl', 'hcl'],
+      ['model.r', 'r'],
+      ['init.lua', 'lua'],
+      ['App.vue', 'markup'],
+      ['App.svelte', 'markup'],
+      ['post.mdx', 'markdown'],
+    ];
+    for (const [name, language] of cases) {
+      await expect(readFilePreview(new Blob(['x']), source(name))).resolves.toEqual({
+        status: 'text',
+        text: 'x',
+        language,
+      });
+    }
+    await expect(
+      readFilePreview(new Blob(['FROM node']), source('Dockerfile', '/tmp/Dockerfile')),
+    ).resolves.toMatchObject({
+      language: 'docker',
+    });
+    await expect(readFilePreview(new Blob(['all:']), source('Makefile'))).resolves.toMatchObject({
+      language: 'makefile',
+    });
+    await expect(readFilePreview(new Blob(['x']), source('Readme', '/tmp/constructor'))).resolves.toEqual({
+      status: 'text',
+      text: 'x',
+    });
   });
 
   it('uses the sandbox path when the chip label has no extension', async () => {
@@ -204,46 +239,21 @@ describe('readFilePreview', () => {
     expect(languageForFileName('notes.txt')).toBeUndefined();
   });
 
-  it('maps extra source languages, including extensionless build files', async () => {
-    const cases: [string, string][] = [
-      ['change.diff', 'diff'],
-      ['change.patch', 'diff'],
-      ['app.ini', 'ini'],
-      ['api.proto', 'protobuf'],
-      ['main.tf', 'hcl'],
-      ['vars.hcl', 'hcl'],
-      ['model.r', 'r'],
-      ['init.lua', 'lua'],
-      ['App.vue', 'markup'],
-      ['App.svelte', 'markup'],
-      ['post.mdx', 'markdown'],
-    ];
-    for (const [name, language] of cases) {
-      await expect(readFilePreview(new Blob(['x']), source(name))).resolves.toEqual({
-        status: 'text',
-        text: 'x',
-        language,
-      });
-    }
-    await expect(
-      readFilePreview(new Blob(['FROM node']), source('Dockerfile', '/tmp/Dockerfile')),
-    ).resolves.toMatchObject({
-      language: 'docker',
-    });
-    await expect(readFilePreview(new Blob(['all:']), source('Makefile'))).resolves.toMatchObject({
-      language: 'makefile',
-    });
-    await expect(readFilePreview(new Blob(['x']), source('Readme', '/tmp/constructor'))).resolves.toEqual({
-      status: 'text',
-      text: 'x',
-    });
-  });
-
   it('maps media and document extensions for type labels', () => {
     expect(inlinePreviewKind(source('Metrics', '/tmp/metrics.html'))).toBe('html');
     expect(inlinePreviewKind(source('chart.png'))).toBe('image');
     expect(inlinePreviewKind(source('brief.pdf'))).toBe('pdf');
     expect(inlinePreviewKind(source('diagram.svg'))).toBe('svg');
+    expect(inlinePreviewKind(source('data.json'))).toBe('json');
+    expect(inlinePreviewKind(source('events.jsonl'))).toBe('json');
+    expect(inlinePreviewKind(source('a.ipynb'))).toBe('notebook');
+    expect(inlinePreviewKind(source('a.mmd'))).toBe('mermaid');
+    expect(inlinePreviewKind(source('a.xlsx'))).toBe('spreadsheet');
+    expect(inlinePreviewKind(source('a.docx'))).toBe('document');
+    expect(inlinePreviewKind(source('a.mp3'))).toBe('audio');
+    expect(inlinePreviewKind(source('a.webm'))).toBe('video');
+    expect(inlinePreviewKind(source('rows.csv'))).toBe('table');
+    expect(inlinePreviewKind(source('rows.tsv'))).toBe('table');
     expect(inlinePreviewKind(source('main.py'))).toBeNull();
     expect(inlinePreviewKind(source('Sample HTML', '/tmp/Sample HTML'))).toBeNull();
   });
