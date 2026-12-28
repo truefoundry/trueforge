@@ -72,7 +72,7 @@ describe('readFilePreview', () => {
     });
   });
 
-  it('classifies json and json lines files by extension', async () => {
+  it('classifies json, json lines and notebook files by extension', async () => {
     await expect(readFilePreview(new Blob(['{"a":1}']), source('data.json'))).resolves.toEqual({
       status: 'json',
       text: '{"a":1}',
@@ -87,6 +87,10 @@ describe('readFilePreview', () => {
       status: 'json',
       lines: true,
     });
+    await expect(readFilePreview(new Blob(['{"cells":[]}']), source('analysis.ipynb'))).resolves.toEqual({
+      status: 'notebook',
+      text: '{"cells":[]}',
+    });
   });
 
   it('keeps office documents as blobs without reading them as text', async () => {
@@ -95,6 +99,12 @@ describe('readFilePreview', () => {
       status: 'document',
       format: 'xlsx',
       blob: xlsx,
+    });
+    const docx = new Blob([new Uint8Array([80, 75, 3, 4, 0])]);
+    await expect(readFilePreview(docx, source('brief.docx'))).resolves.toEqual({
+      status: 'document',
+      format: 'docx',
+      blob: docx,
     });
     await expect(
       readFilePreview(new Blob([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0])]), source('old.xls')),

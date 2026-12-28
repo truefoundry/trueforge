@@ -33,6 +33,8 @@ export default defineConfig({
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@mui/material/styles/styled': '@mui/material/styles/styled.js',
+      // Vitest resolves mammoth's Node build, which cannot read the ArrayBuffer a browser passes it.
+      mammoth: fileURLToPath(new URL('./node_modules/mammoth/mammoth.browser.js', import.meta.url)),
     },
   },
   test: {

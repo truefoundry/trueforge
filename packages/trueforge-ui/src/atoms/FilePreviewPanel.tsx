@@ -68,6 +68,7 @@ function ownsScroll(view: FilePreviewView): boolean {
       return view.media === 'pdf';
     case 'loading':
     case 'error':
+    case 'notebook':
     case 'unavailable':
       return false;
     default: {
@@ -85,6 +86,7 @@ function copyableText(view: FilePreviewView): string | null {
     case 'svg':
     case 'table':
     case 'json':
+    case 'notebook':
       return view.text;
     case 'loading':
     case 'error':

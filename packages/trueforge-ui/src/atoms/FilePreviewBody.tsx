@@ -10,7 +10,9 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
   const MarkupPreview = useSlot('MarkupPreview');
   const DelimitedTablePreview = useSlot('DelimitedTablePreview');
   const JsonPreview = useSlot('JsonPreview');
+  const NotebookPreview = useSlot('NotebookPreview');
   const SpreadsheetPreview = useSlot('SpreadsheetPreview');
+  const DocxPreview = useSlot('DocxPreview');
 
   if (view.status === 'loading') {
     return (
@@ -67,8 +69,16 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
     return <JsonPreview text={view.text} lines={view.lines} />;
   }
 
+  if (view.status === 'notebook') {
+    return <NotebookPreview text={view.text} />;
+  }
+
   if (view.status === 'document') {
-    return <SpreadsheetPreview blob={view.blob} />;
+    return view.format === 'xlsx' ? (
+      <SpreadsheetPreview blob={view.blob} />
+    ) : (
+      <DocxPreview name={name} blob={view.blob} />
+    );
   }
 
   return <SourceCodeView code={view.text} language={view.language} />;
