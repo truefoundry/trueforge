@@ -140,7 +140,6 @@ export function DraftConnectorsPanel({
   const pinnedAvailableConnectors = filteredConnectors.filter(c => !pinnedMcpIds.has(c.id));
   const selectedFilteredConnectors = filteredConnectors.filter(c => selectedMcpIds.has(c.id));
   const showBulkAction = filteredConnectors.length > 0;
-  const someSelected = selectedFilteredConnectors.length > 0;
   const allVisibleSelected =
     filteredConnectors.length > 0 && selectedFilteredConnectors.length === filteredConnectors.length;
 
@@ -156,7 +155,6 @@ export function DraftConnectorsPanel({
     ? {
         label: 'Select all connectors',
         checked: allVisibleSelected,
-        indeterminate: someSelected && !allVisibleSelected,
         onToggle: handleSelectAll,
       }
     : undefined;

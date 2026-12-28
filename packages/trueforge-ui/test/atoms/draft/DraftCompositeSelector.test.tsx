@@ -244,7 +244,7 @@ describe('DraftCompositeSelector', () => {
     openSubmenu(/Connectors/);
     await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
     const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' });
-    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(selectAll).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(selectAll);
 
     expect(screen.getByRole('menuitemcheckbox', { name: /GitHub/ })).toHaveAttribute('aria-checked', 'true');
@@ -497,7 +497,7 @@ describe('DraftCompositeSelector', () => {
     openAddMenu();
     openSubmenu(/Skills/);
     const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
-    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(selectAll).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(selectAll);
 
     expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute('aria-checked', 'true');
@@ -528,7 +528,7 @@ describe('DraftCompositeSelector', () => {
     openAddMenu();
     openSubmenu(/Skills/);
     const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
-    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(selectAll).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(selectAll);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
@@ -570,7 +570,7 @@ describe('DraftCompositeSelector', () => {
 
     release();
     const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
-    expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+    expect(selectAll).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(selectAll);
     expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute('aria-checked', 'true');
   });

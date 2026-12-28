@@ -16,7 +16,6 @@ export type CatalogBulkToggle = {
   /** Tooltip and accessible name, for example "Select all connectors". */
   label: string;
   checked: boolean;
-  indeterminate: boolean;
   onToggle: () => void;
 };
 
@@ -38,11 +37,11 @@ export function SectionHeading({
             type="button"
             role="menuitemcheckbox"
             aria-label={bulkToggle.label}
-            aria-checked={bulkToggle.checked ? true : bulkToggle.indeterminate ? 'mixed' : false}
+            aria-checked={bulkToggle.checked}
             className="hover:bg-ghost-button-hover -my-1 -mr-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md"
             onClick={bulkToggle.onToggle}
           >
-            <Checkbox checked={bulkToggle.checked} indeterminate={bulkToggle.indeterminate} />
+            <Checkbox checked={bulkToggle.checked} />
           </button>
         </Tooltip>
       ) : null}

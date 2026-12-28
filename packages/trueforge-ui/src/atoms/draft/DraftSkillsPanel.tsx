@@ -62,15 +62,14 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onSetSkillsSelected,
   const bulkSelectableSkills = skillsDisabled ? [] : filteredSkills;
   // Until capabilities load, `skillsDisabled` only means "unknown", so Select all stays hidden rather than clearing mounts.
   const showBulkAction = capabilities != null && (bulkSelectableSkills.length > 0 || selectedFilteredSkills.length > 0);
-  const allSelected = filteredSkills.length > 0 && selectedFilteredSkills.length === filteredSkills.length;
-  const someSelected = selectedFilteredSkills.length > 0;
 
   // With nothing addable (skills disabled), every addable skill is vacuously selected, so the click clears mounted ones.
-  const deselecting = someSelected && bulkSelectableSkills.every(s => selectedFamilyIds.has(skillFamilyId(s.id)));
+  const allSelected =
+    selectedFilteredSkills.length > 0 && bulkSelectableSkills.every(s => selectedFamilyIds.has(skillFamilyId(s.id)));
 
   const handleSelectAll = () => {
     onSetSkillsSelected(
-      deselecting
+      allSelected
         ? { skills: selectedFilteredSkills, selected: false }
         : { skills: bulkSelectableSkills, selected: true },
     );
@@ -80,7 +79,6 @@ export function DraftSkillsPanel({ selected, onToggleSkill, onSetSkillsSelected,
     ? {
         label: 'Select all skills',
         checked: allSelected,
-        indeterminate: someSelected && !allSelected,
         onToggle: handleSelectAll,
       }
     : undefined;
