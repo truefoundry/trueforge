@@ -47,7 +47,12 @@ function fakeSlackApi(handlers: Record<string, SlackHandler>) {
     ...handlers,
   };
   jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-    const method = new URL(input instanceof Request ? input.url : input).pathname.split('/').pop() ?? '';
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === 'files.slack.com') {
+      calls.push({ method: 'files.fetch', params: new URLSearchParams({ url: url.toString() }) });
+      return Promise.resolve(new Response(Buffer.from('png-bytes'), { headers: { 'content-type': 'image/png' } }));
+    }
+    const method = url.pathname.split('/').pop() ?? '';
     const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
     calls.push({ method, params });
     const body = all[method]?.(params) ?? { ok: false, error: 'unknown_method' };
@@ -91,8 +96,12 @@ function adapter({
   });
 }
 
+const ORIGINAL_FETCH = globalThis.fetch;
+
 afterEach(() => {
   jest.restoreAllMocks();
+  // Jest's restore can drop fetch when it lives on the global prototype rather than as an own property.
+  globalThis.fetch = ORIGINAL_FETCH;
 });
 
 describe('SlackChannelAdapter', () => {
@@ -141,6 +150,9 @@ describe('SlackChannelAdapter', () => {
       slack.react({ thread_ref: otherThread, message_id: '1765371300.000100', emoji: 'eyes' }),
     ).rejects.toThrow('does not follow');
     await expect(slack.fetchMessages({ thread_ref: otherThread, limit: 10 })).rejects.toThrow('does not follow');
+    await expect(slack.downloadAttachments({ thread_ref: otherThread, file_ids: ['F1'] })).rejects.toThrow(
+      'does not follow',
+    );
     expect(calls).toEqual([]);
   });
 
@@ -171,14 +183,29 @@ describe('SlackChannelAdapter', () => {
 
     expect(await slack.fetchMessages({ thread_ref: THREAD_REF, limit: 3 })).toEqual({
       messages: [
-        { id: '1765371300.000100', author: 'support', mention: '<@U0BOT>', text: 'Looking.', from_agent: true },
-        { id: '1765371400.000100', author: 'hary', mention: '<@U0HARY>', text: 'any luck?', from_agent: false },
+        {
+          id: '1765371300.000100',
+          author: 'support',
+          mention: '<@U0BOT>',
+          text: 'Looking.',
+          from_agent: true,
+          files: [],
+        },
+        {
+          id: '1765371400.000100',
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: 'any luck?',
+          from_agent: false,
+          files: [],
+        },
         {
           id: '1765371500.000100',
           author: 'deploy-bot',
           mention: undefined,
           text: 'Deploy rolled back.',
           from_agent: false,
+          files: [],
         },
       ],
       before: '1765371300.000100',
@@ -204,8 +231,8 @@ describe('SlackChannelAdapter', () => {
     const slack = adapter();
     expect(await slack.fetchMessages({ thread_ref: DM_REF, limit: 2 })).toEqual({
       messages: [
-        { id: '1765371300.000100', author: 'deploy-bot', text: 'first', from_agent: false },
-        { id: '1765371400.000100', author: 'deploy-bot', text: 'second', from_agent: false },
+        { id: '1765371300.000100', author: 'deploy-bot', text: 'first', from_agent: false, files: [] },
+        { id: '1765371400.000100', author: 'deploy-bot', text: 'second', from_agent: false, files: [] },
       ],
       before: '1765371300.000100',
     });
@@ -289,5 +316,97 @@ describe('SlackChannelAdapter', () => {
         markdown: 'Hi',
       }),
     ).rejects.toThrow('database unavailable');
+  });
+
+  it("lists a message's files when reading a thread", async () => {
+    fakeSlackApi({
+      'conversations.replies': () => ({
+        ok: true,
+        messages: [
+          {
+            ts: THREAD_TS,
+            user: 'U0HARY',
+            text: 'see this',
+            files: [{ id: 'F1', name: 'shot.png', mimetype: 'image/png', size: 9 }],
+          },
+        ],
+      }),
+      'users.info': () => ({ ok: true, user: { name: 'hary.a', profile: { display_name: 'hary' } } }),
+    });
+    expect(await adapter().fetchMessages({ thread_ref: THREAD_REF, limit: 10 })).toEqual({
+      messages: [
+        {
+          id: THREAD_TS,
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: 'see this',
+          from_agent: false,
+          files: [{ id: 'F1', name: 'shot.png', mime: 'image/png', size: 9 }],
+        },
+      ],
+      before: undefined,
+    });
+  });
+
+  it("downloads a thread's files by id with the bot token", async () => {
+    const calls = fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          mimetype: 'image/png',
+          size: 9,
+          url_private: 'https://files.slack.com/files-pri/T0-F1/shot.png',
+          channels: ['C0ENG'],
+          shares: { public: { C0ENG: [{ ts: '1765371300.000100', thread_ts: THREAD_TS }] } },
+        },
+      }),
+    });
+
+    expect(await adapter().downloadAttachments({ thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', filename: 'shot.png', mime: 'image/png', content: Buffer.from('png-bytes') },
+    ]);
+    expect(calls.map(call => call.method)).toEqual(['files.info', 'files.fetch']);
+  });
+
+  it('downloads a DM file that Slack shared in that conversation', async () => {
+    fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          mimetype: 'image/png',
+          size: 9,
+          url_private_download: 'https://files.slack.com/files-pri/T0-F1/download/shot.png',
+          ims: ['D0DM'],
+        },
+      }),
+    });
+
+    expect(await adapter().downloadAttachments({ thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', filename: 'shot.png', mime: 'image/png', content: Buffer.from('png-bytes') },
+    ]);
+  });
+
+  it('fails when the named file is not in the thread', async () => {
+    fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          mimetype: 'image/png',
+          size: 9,
+          url_private: 'https://files.slack.com/files-pri/T0-F1/shot.png',
+          channels: ['C0ENG'],
+          shares: { public: { C0ENG: [{ ts: '1765371999.000100', thread_ts: '1765371999.000100' }] } },
+        },
+      }),
+    });
+    await expect(adapter().downloadAttachments({ thread_ref: THREAD_REF, file_ids: ['F1'] })).rejects.toThrow(
+      'Slack file F1 is not in this thread.',
+    );
   });
 });

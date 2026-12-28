@@ -3,6 +3,7 @@ import { formatSlackUser, slackMrkdwnToMarkdown } from '@chat-adapter/slack/form
 import {
   extractErrorLogFields,
   type ChannelDestination,
+  type ChannelDownloadedFile,
   type ChannelMessagesPage,
   type IChannelAdapter,
 } from '@truefoundry/trueforge-core/core';
@@ -10,6 +11,7 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { ChannelRecord, IChannelStore } from '../../db/channelStore';
 import { slackApiOptions, slackBotUserId, slackUserName } from './api';
+import { downloadSlackFiles, slackAttachments, SlackFileSchema, slackMessageFiles } from './files';
 import { slackSender } from './inbound';
 
 /** Messages per Slack request; a thread is read to its end to return its newest messages. */
@@ -33,6 +35,8 @@ const SlackMessageSchema = z.looseObject({
   username: z.string().optional(),
   bot_id: z.string().optional(),
   text: z.string().optional(),
+  files: z.array(SlackFileSchema).optional(),
+  file: SlackFileSchema.optional(),
 });
 type SlackMessage = z.infer<typeof SlackMessageSchema>;
 
@@ -132,6 +136,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
           mention: message.user === undefined ? undefined : formatSlackUser(message.user),
           text: slackMrkdwnToMarkdown(message.text ?? ''),
           from_agent: message.user !== undefined && message.user === botUserId,
+          files: slackAttachments(slackMessageFiles(message)),
         })),
       ),
       before: page.before,
@@ -184,6 +189,17 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
       });
     }
     return { thread_ref };
+  }
+
+  async downloadAttachments({
+    thread_ref,
+    file_ids,
+  }: {
+    thread_ref: string;
+    file_ids: string[];
+  }): Promise<ChannelDownloadedFile[]> {
+    const { channel, threadTs } = await this.#followedThread(thread_ref);
+    return downloadSlackFiles({ botToken: this.#botToken, fileIds: file_ids, channel, threadTs });
   }
 
   async #followedThread(threadRef: string): Promise<{ channel: string; threadTs: string }> {

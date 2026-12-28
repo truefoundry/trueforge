@@ -1,9 +1,10 @@
 import dedent from 'dedent';
 import { z } from 'zod';
-import type { IChannelAdapter } from '../../channels/ChannelAdapter';
+import type { ChannelDownloadedFile, IChannelAdapter } from '../../channels/ChannelAdapter';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
+import type { HarnessSandbox, SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
 import type { AgentCapability } from '../AgentCapability';
 
@@ -12,6 +13,7 @@ export const CHANNEL_TOOLS_SERVER_ID = 'built_in:channel';
 export const CHANNEL_REPLY_TOOL_NAME = 'reply';
 export const CHANNEL_REACT_TOOL_NAME = 'react';
 export const CHANNEL_FETCH_MESSAGES_TOOL_NAME = 'fetch_messages';
+export const CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME = 'download_attachments';
 export const CHANNEL_LIST_DESTINATIONS_TOOL_NAME = 'list_destinations';
 export const CHANNEL_START_THREAD_TOOL_NAME = 'start_thread';
 const CHANNEL_INSTRUCTION_TAG = 'channel';
@@ -62,6 +64,16 @@ const fetchMessagesInputSchema = z
   })
   .strict();
 
+const downloadAttachmentsInputSchema = z
+  .object({
+    thread: threadField,
+    files: z
+      .array(z.string().min(1))
+      .min(1)
+      .describe(`File ids from the [Attachments: …] line or a ${CHANNEL_FETCH_MESSAGES_TOOL_NAME} result.`),
+  })
+  .strict();
+
 const listDestinationsInputSchema = z.object({}).strict();
 
 const startThreadInputSchema = z
@@ -78,6 +90,14 @@ const channelDestinationSchema = z.object({
 });
 export type ChannelDestination = z.infer<typeof channelDestinationSchema>;
 
+const channelAttachmentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  mime: z.string(),
+  size: z.number().int().nonnegative(),
+});
+export type ChannelAttachment = z.infer<typeof channelAttachmentSchema>;
+
 const channelMessageSchema = z.object({
   id: z.string(),
   /** The author's name as the channel shows it. */
@@ -87,6 +107,8 @@ const channelMessageSchema = z.object({
   text: z.string(),
   /** Posted by the agent itself, so it can tell its own replies apart in the thread. */
   from_agent: z.boolean(),
+  /** Files on the message. Empty when it has none. Bytes are not included; download them to read the files. */
+  files: z.array(channelAttachmentSchema).default([]),
 });
 
 /** What fetch_messages returns: a thread's newest messages, oldest first. */
@@ -109,22 +131,42 @@ function buildChannelInstruction(builder: InstructionBuilder): void {
 
       You see only mentions, direct messages and replies in threads you follow; when the rest of a thread matters, read it with ${CHANNEL_FETCH_MESSAGES_TOOL_NAME}.
 
+      A message can carry files, including images. Inbound messages list them as [Attachments: F1 shot.png (image/png)], and ${CHANNEL_FETCH_MESSAGES_TOOL_NAME} includes their ids. They are not downloaded unless you call ${CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME} with those ids, which saves them in the sandbox. Call it only when you need the file, such as to look at an image.
+
       Start a new thread with ${CHANNEL_START_THREAD_TOOL_NAME} only when asked to or when your task says so; find where with ${CHANNEL_LIST_DESTINATIONS_TOOL_NAME}.
     `.trim(),
   );
 }
 
-function ok(result: Record<string, unknown>): CallToolResponse {
-  return toolResultResponse({ text: JSON.stringify(result) });
+function ok(
+  result: Record<string, unknown>,
+  overrides?: { sandboxCreated: boolean; sandboxInfo: SandboxInfo },
+): CallToolResponse {
+  return toolResultResponse({ text: JSON.stringify(result), overrides });
 }
 
-/** Tools that reply, react and read in the agent's threads, and start new ones. */
+function sandboxFileName({ fileId, filename }: { fileId: string; filename: string }): string {
+  const base = filename.replaceAll('\\', '/').split('/').pop() ?? '';
+  const safe = base.replace(/[^\w.\- ()]/g, '_').trim();
+  const name = safe === '' || safe === '.' || safe === '..' ? 'file' : safe;
+  return `${fileId.replaceAll('.', '_')}-${name}`;
+}
+
+/** Tools that reply, react and read in the agent's threads, download attachments, and start new ones. */
 class ChannelTools extends LocalToolMCP {
   readonly name = CHANNEL_TOOLS_SERVER_ID;
   readonly displayName = 'Channel';
   readonly #tools: ToolDefinition[];
 
-  constructor({ adapter, tracing }: { adapter: IChannelAdapter; tracing: AgentTracing }) {
+  constructor({
+    adapter,
+    sandbox,
+    tracing,
+  }: {
+    adapter: IChannelAdapter;
+    sandbox: Pick<HarnessSandbox, 'uploadUserFile'> | undefined;
+    tracing: AgentTracing;
+  }) {
     super({ tracing });
     this.#tools = [
       defineTool({
@@ -159,6 +201,33 @@ class ChannelTools extends LocalToolMCP {
         },
       }),
       defineTool({
+        name: CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
+        description:
+          "Download the named files into the sandbox. Call this only when you need an attachment, such as an image. Returns each file's sandbox path.",
+        schema: downloadAttachmentsInputSchema,
+        handler: async input => {
+          if (sandbox === undefined) {
+            return toolResultResponse({
+              text: JSON.stringify({
+                error: 'Attachments need a sandbox, which is not configured for this agent.',
+              }),
+              isError: true,
+            });
+          }
+          const downloaded = await adapter.downloadAttachments({
+            thread_ref: input.thread,
+            file_ids: input.files,
+          });
+          const stored = await storeAttachments({ sandbox, files: downloaded });
+          return ok(
+            { files: stored.files },
+            stored.sandboxCreated === undefined
+              ? undefined
+              : { sandboxCreated: true, sandboxInfo: stored.sandboxCreated },
+          );
+        },
+      }),
+      defineTool({
         name: CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
         description: 'List where you can start a new thread, e.g. the Slack channels you are in.',
         schema: listDestinationsInputSchema,
@@ -184,15 +253,47 @@ class ChannelTools extends LocalToolMCP {
   }
 }
 
+async function storeAttachments({
+  sandbox,
+  files,
+}: {
+  sandbox: Pick<HarnessSandbox, 'uploadUserFile'>;
+  files: ChannelDownloadedFile[];
+}): Promise<{
+  files: { id: string; filename: string; path: string; mime: string; size: number }[];
+  sandboxCreated: SandboxInfo | undefined;
+}> {
+  const stored: { id: string; filename: string; path: string; mime: string; size: number }[] = [];
+  let sandboxCreated: SandboxInfo | undefined;
+  for (const file of files) {
+    const uploaded = await sandbox.uploadUserFile({
+      fileName: sandboxFileName({ fileId: file.id, filename: file.filename }),
+      content: file.content,
+      mime: file.mime,
+    });
+    sandboxCreated ??= uploaded.sandboxCreated;
+    stored.push({
+      id: file.id,
+      filename: file.filename,
+      path: uploaded.filePath,
+      mime: file.mime,
+      size: file.content.length,
+    });
+  }
+  return { files: stored, sandboxCreated };
+}
+
 export function channelTools({
   adapter,
+  sandbox,
   tracing,
 }: {
   adapter: IChannelAdapter;
+  sandbox: Pick<HarnessSandbox, 'uploadUserFile'> | undefined;
   tracing: AgentTracing;
 }): AgentCapability {
   return {
-    systemToolSets: [new ChannelTools({ adapter, tracing })],
+    systemToolSets: [new ChannelTools({ adapter, sandbox, tracing })],
     instructionBuilders: [buildChannelInstruction],
   };
 }

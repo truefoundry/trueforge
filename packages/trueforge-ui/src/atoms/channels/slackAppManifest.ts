@@ -26,6 +26,7 @@ export function slackAppManifest({ webhookUrl }: { webhookUrl?: string }): strin
     '      - users:read',
     '      - channels:read',
     '      - groups:read',
+    '      - files:read',
     '  pkce_enabled: false',
     'settings:',
     '  event_subscriptions:',

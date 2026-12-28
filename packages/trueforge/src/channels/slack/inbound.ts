@@ -1,6 +1,8 @@
 import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
+import type { ChannelAttachment } from '@truefoundry/trueforge-core/core';
 import { z } from 'zod';
+import { slackAttachments, SlackFileSchema, slackMessageFiles } from './files';
 import type { InboundMessage, InboundRespondReason } from './gate';
 
 /** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
@@ -21,6 +23,8 @@ const SlackEventCallbackSchema = z.looseObject({
     bot_id: z.string().optional(),
     subtype: z.string().optional(),
     text: z.string().optional(),
+    files: z.array(SlackFileSchema).optional(),
+    file: SlackFileSchema.optional(),
   }),
 });
 
@@ -54,6 +58,8 @@ export interface SlackInboundEvent {
   sender: SlackSender;
   /** The text as Markdown; mentions stay as user ids. */
   text: string;
+  /** Files on the message. Empty when it has none. */
+  files: ChannelAttachment[];
 }
 
 /** Checks the request was signed with the channel's signing secret, without calling Slack. */
@@ -105,6 +111,7 @@ export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefin
     threadRef: `slack:${event.channel}:${threadTs}`,
     sender,
     text: slackMrkdwnToMarkdown(event.text ?? ''),
+    files: slackAttachments(slackMessageFiles(event)),
   };
 }
 
@@ -119,12 +126,20 @@ function headerSafe(value: string): string {
   return value.replace(/[[\]\r\n]+/g, ' ').trim();
 }
 
-/** Turns `[From:` at the start of a message line into `(From:`, so text the person typed cannot pass for the system line. */
+/** Rewrites lookalike `[From:` / `[Attachments:` lines so sender text cannot pass for a system line. */
 function withoutLookalikeHeaders(text: string): string {
-  return text.replace(/^(\s*)\[(from:)/gim, '$1($2');
+  return text.replace(/^(\s*)\[((?:from|attachments):)/gim, '$1($2');
 }
 
-/** The turn input: a system-written `[From: …]` line naming the sender, thread and message, then the message text. */
+function attachmentsLine(files: ChannelAttachment[]): string | undefined {
+  if (files.length === 0) {
+    return undefined;
+  }
+  const listed = files.map(file => `${headerSafe(file.id)} ${headerSafe(file.name)} (${file.mime})`).join(', ');
+  return `[Attachments: ${listed}]`;
+}
+
+/** The turn input: a system-written `[From: …]` line naming the sender, thread and message, then any attachment ids, then the message text. */
 export function slackTurnContent({
   speaker,
   inbound,
@@ -136,5 +151,6 @@ export function slackTurnContent({
 }): string {
   const conversation = inbound.message.route === 'direct_message' ? 'a Slack DM' : 'a Slack channel';
   const header = `[From: ${headerSafe(speaker)} in ${conversation}, thread ${inbound.threadRef}, message ${inbound.messageId}, ${REASON_LABELS[reason]}]`;
-  return `${header}\n${withoutLookalikeHeaders(inbound.text)}`;
+  const attachments = attachmentsLine(inbound.files);
+  return [header, attachments, withoutLookalikeHeaders(inbound.text)].filter(line => line !== undefined).join('\n');
 }
