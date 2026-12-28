@@ -16,6 +16,7 @@ import {
   type UserToolResponseEvent,
 } from '../events/schema';
 import type { LLMToolMessage } from '../llm/LLMTypes';
+import type { IToolSet } from '../mcp/IMCPServer';
 import { ToolSet } from '../mcp/ToolSet';
 import { getOperationMetrics } from '../observability/operationMetrics';
 import type { CodeModeApprovalBroker } from '../sandbox/codeMode/CodeModeApprovalBroker';
@@ -75,6 +76,16 @@ function countNewlyActiveThreads(threads: readonly AgentThread[], countedThreadI
     started += 1;
   }
   return started;
+}
+
+function hasSamePolicy(toolSet: IToolSet, item: ToolApprovalPolicyItem): boolean {
+  const policies = toolSet.getApprovalPolicies();
+  // Own-property only — Record bracket access inherits Object.prototype (e.g. `constructor`).
+  if (!Object.hasOwn(policies, item.name)) {
+    return false;
+  }
+  const existing = policies[item.name];
+  return existing?.type === item.policy.type && existing.expire_at === item.policy.expire_at;
 }
 
 function wrapGeneratorWithTrace<T, TReturn = void, TNext = unknown>(
@@ -289,23 +300,15 @@ export class AgentThreadOrchestrator {
     yield* thread.send(messages);
   }
 
-  // Pure: every `server_name` must match an approval tool set on some thread, and every
-  // `(server_name, name)` must match an open pending approval: a parked call in a thread's
-  // context or a Code Mode call parked in the broker. Returns one error string per invalid
-  // entry (empty when all valid). Applies nothing.
+  // Every `server_name` must match an approval tool set on some thread, and every
+  // `(server_name, tool_name)` must match an open pending approval for a tool.
+  // A resend of a policy already set on the tool grants nothing new, so it is accepted without one.
+  // Returns one error string per invalid entry (empty when all valid).
   private validateApprovalPolicies(policies: ToolApprovalPolicyItem[]): string[] {
-    const knownServerNames = new Set<string>();
-    const pendingToolsByServer = new Map<string, Set<string>>();
-    for (const thread of this.agentThreads.values()) {
-      for (const toolSet of thread.getToolSets().filter(t => t.supportsApprovals)) {
-        knownServerNames.add(toolSet.name);
-      }
-      for (const pending of thread.getPendingApprovalTools()) {
-        const tools = pendingToolsByServer.get(pending.server_name) ?? new Set<string>();
-        tools.add(pending.name);
-        pendingToolsByServer.set(pending.server_name, tools);
-      }
-    }
+    const approvalToolSets = [...this.agentThreads.values()].flatMap(thread =>
+      thread.getToolSets().filter(t => t.supportsApprovals),
+    );
+    const knownServerNames = new Set(approvalToolSets.map(toolSet => toolSet.name));
 
     const errors: string[] = [];
     policies.forEach((policy, index) => {
@@ -313,11 +316,13 @@ export class AgentThreadOrchestrator {
         errors.push(`policies[${String(index)}]: unknown server_name '${policy.server_name}'`);
         return;
       }
-      const pendingInContext = pendingToolsByServer.get(policy.server_name)?.has(policy.name) === true;
-      const pendingInCodeMode =
-        (this.codeModeApprovalBroker?.pendingIdsForTool({ serverName: policy.server_name, toolName: policy.name })
-          .length ?? 0) > 0;
-      if (!pendingInContext && !pendingInCodeMode) {
+      const tool = { serverName: policy.server_name, toolName: policy.name };
+      const pendingInContext = [...this.agentThreads.values()].some(thread => thread.hasPendingApprovalForTool(tool));
+      const pendingInCodeMode = this.codeModeApprovalBroker?.hasPendingApprovalForTool(tool);
+      const alreadySet = approvalToolSets.some(
+        toolSet => toolSet.name === policy.server_name && hasSamePolicy(toolSet, policy),
+      );
+      if (!pendingInContext && !pendingInCodeMode && !alreadySet) {
         errors.push(
           `policies[${String(index)}]: tool '${policy.name}' on server '${policy.server_name}' has no open pending approval`,
         );
@@ -632,11 +637,9 @@ export class AgentThreadOrchestrator {
         if (!ToolSet.isPolicyApplicable(item.policy, asOf)) {
           continue;
         }
-        codeModeApprovalBroker.resolve({
-          toolCallIds: codeModeApprovalBroker.pendingIdsForTool({
-            serverName: item.server_name,
-            toolName: item.name,
-          }),
+        codeModeApprovalBroker.resolvePendingApprovalForTool({
+          serverName: item.server_name,
+          toolName: item.name,
           decision: { status: 'allow' },
         });
       }

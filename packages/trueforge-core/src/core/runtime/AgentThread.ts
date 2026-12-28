@@ -720,12 +720,13 @@ export class AgentThread {
     }
   }
 
-  /** Pending approval `(server_name, name)` pairs currently open on this thread. */
-  getPendingApprovalTools(): { server_name: string; name: string }[] {
-    return getPendingApprovalToolCalls(this.context).map(toolCall => ({
-      server_name: toolCall.tool_info.mcp_server_name,
-      name: toolCall.tool_info.original_tool_name,
-    }));
+  /** Whether this thread has an open pending approval for `(serverName, toolName)`. */
+  hasPendingApprovalForTool(input: { serverName: string; toolName: string }): boolean {
+    return getPendingApprovalToolCalls(this.context).some(
+      toolCall =>
+        toolCall.tool_info.mcp_server_name === input.serverName &&
+        toolCall.tool_info.original_tool_name === input.toolName,
+    );
   }
 
   /**

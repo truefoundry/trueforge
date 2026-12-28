@@ -43,6 +43,7 @@ function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
   approvals: CodeModeApprovalBroker;
 } {
   const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: APPROVAL_TIMEOUT_MS });
+  jest.spyOn(approvals, 'open');
   const dispatcher = new CodeModeDispatcher({
     toolSets,
     logger: makeSilentLogger(),
@@ -71,9 +72,18 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
+/** Ids the host minted for calls still waiting, in the order they were opened; the script never sees them. */
+function waitingToolCallIds(approvals: CodeModeApprovalBroker): string[] {
+  return jest
+    .mocked(approvals.open)
+    .mock.calls.map(([request]) => request)
+    .filter(request => approvals.owns({ threadId: request.threadId, toolCallId: request.toolCallId }))
+    .map(request => request.toolCallId);
+}
+
 /** The id the host minted for the call now waiting; the script never sees it. */
 function waitingToolCallId(approvals: CodeModeApprovalBroker): string {
-  const [toolCallId] = approvals.pendingIdsForTool({ serverName: 'github', toolName: 'tool_a' });
+  const [toolCallId] = waitingToolCallIds(approvals);
   if (toolCallId === undefined) {
     throw new Error('expected a gated call to be waiting on a decision');
   }
@@ -509,7 +519,7 @@ describe('CodeModeDispatcher', () => {
     void gatedCall(dispatcher);
     void gatedCall(dispatcher, 'call_exec_2');
     await flushMicrotasks();
-    const [first, second] = approvals.pendingIdsForTool({ serverName: 'github', toolName: 'tool_a' });
+    const [first, second] = waitingToolCallIds(approvals);
 
     dispatcher.endExec(EXEC_ID);
 
@@ -541,7 +551,7 @@ describe('CodeModeDispatcher', () => {
 
     const otherExecCall = gatedCall(dispatcher, 'call_exec_2');
     await flushMicrotasks();
-    const ids = approvals.pendingIdsForTool({ serverName: 'github', toolName: 'tool_a' });
+    const ids = waitingToolCallIds(approvals);
     const otherId = ids[MAX_OUTSTANDING_APPROVALS];
     expect(otherId).toBeDefined();
 

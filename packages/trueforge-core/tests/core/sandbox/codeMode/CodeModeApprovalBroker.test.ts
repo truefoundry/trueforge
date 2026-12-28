@@ -107,7 +107,7 @@ describe('CodeModeApprovalBroker', () => {
     await expect(parked).resolves.toEqual(ALLOWED);
   });
 
-  it('reports every id waiting on the same tool, so a remembered allow settles them together', async () => {
+  it('settles every call waiting on the same tool together, so a remembered allow clears them all', async () => {
     const broker = makeBroker();
     const waiting = [
       broker.open(request({ toolCallId: 'call_cm_1' })),
@@ -115,11 +115,15 @@ describe('CodeModeApprovalBroker', () => {
       broker.open(request({ toolCallId: 'call_cm_3', toolName: 'delete_branch' })),
     ];
 
-    const ids = broker.pendingIdsForTool({ serverName: 'github', toolName: 'update_pull_request' });
-    expect(ids).toEqual(['call_cm_1', 'call_cm_2']);
-
-    expect(broker.resolve({ toolCallIds: ids, decision: { status: 'allow' } })).toBe(2);
+    expect(
+      broker.resolvePendingApprovalForTool({
+        serverName: 'github',
+        toolName: 'update_pull_request',
+        decision: { status: 'allow' },
+      }),
+    ).toBe(2);
     await expect(Promise.all([waiting[0], waiting[1]])).resolves.toEqual([ALLOWED, ALLOWED]);
+    expect(broker.hasPendingApprovalForTool({ serverName: 'github', toolName: 'update_pull_request' })).toBe(false);
     expect(broker.owns({ threadId: 'main', toolCallId: 'call_cm_3' })).toBe(true);
     void waiting[2];
   });
@@ -128,7 +132,15 @@ describe('CodeModeApprovalBroker', () => {
     const broker = makeBroker();
     void broker.open(request({ toolCallId: 'call_cm_1', serverName: 'gitlab' }));
 
-    expect(broker.pendingIdsForTool({ serverName: 'github', toolName: 'update_pull_request' })).toEqual([]);
+    expect(
+      broker.resolvePendingApprovalForTool({
+        serverName: 'github',
+        toolName: 'update_pull_request',
+        decision: { status: 'allow' },
+      }),
+    ).toBe(0);
+    expect(broker.hasPendingApprovalForTool({ serverName: 'github', toolName: 'update_pull_request' })).toBe(false);
+    expect(broker.hasPendingApprovalForTool({ serverName: 'gitlab', toolName: 'update_pull_request' })).toBe(true);
   });
 
   it('drains calls from one exec as a single batch sharing one deadline', () => {

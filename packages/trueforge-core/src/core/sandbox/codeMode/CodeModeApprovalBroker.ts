@@ -49,6 +49,11 @@ function waitOutcomeOf(outcome: CodeModeApprovalOutcome): CodeModeApprovalWaitOu
   return outcome.cause === 'user' ? 'denied_by_user' : outcome.cause;
 }
 
+function isEntryForTool(entry: PendingEntry, input: { serverName: string; toolName: string }): boolean {
+  const info = entry.request.toolCall.tool_info;
+  return info.type === 'mcp' && info.server_name === input.serverName && info.name === input.toolName;
+}
+
 /**
  * Sandbox-owned registry for Code Mode tool approvals. Owns the pending calls,
  * batches them into `tool.approval_required` events per exec, and settles the promise the
@@ -174,18 +179,25 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
   }
 
   /**
-   * Other ids waiting on the same MCP tool, so a remembered allow settles everything already
-   * on screen for it across threads. A plain approve-once settles only the one card it named.
+   * Settles every call waiting on the same MCP tool, so a remembered allow settles everything
+   * already on screen for it across threads. A plain approve-once settles only the one card it
+   * named. Returns how many were settled.
    */
-  pendingIdsForTool(input: { serverName: string; toolName: string }): string[] {
-    const ids: string[] = [];
-    for (const [toolCallId, entry] of this.pending) {
-      const info = entry.request.toolCall.tool_info;
-      if (info.type === 'mcp' && info.server_name === input.serverName && info.name === input.toolName) {
-        ids.push(toolCallId);
+  resolvePendingApprovalForTool(input: { serverName: string; toolName: string; decision: ApprovalDecision }): number {
+    const toolCallIds = [...this.pending]
+      .filter(([, entry]) => isEntryForTool(entry, input))
+      .map(([toolCallId]) => toolCallId);
+    return this.resolve({ toolCallIds, decision: input.decision });
+  }
+
+  /** Whether any call is waiting on a decision for `(serverName, toolName)`. */
+  hasPendingApprovalForTool(input: { serverName: string; toolName: string }): boolean {
+    for (const entry of this.pending.values()) {
+      if (isEntryForTool(entry, input)) {
+        return true;
       }
     }
-    return ids;
+    return false;
   }
 
   /**

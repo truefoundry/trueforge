@@ -1,5 +1,11 @@
 /** Pause on write_note approval, then resume after allow or deny. */
-import { EventType, newEventId, type MCPServerInitInfo } from '../../src/core/events/schema';
+import {
+  EventType,
+  newEventId,
+  type MCPServerInitInfo,
+  type ToolApprovalPolicy,
+  type UserToolApprovalPolicyEvent,
+} from '../../src/core/events/schema';
 import type { IToolSet, ToolSource } from '../../src/core/mcp/IMCPServer';
 import { toolResultResponse } from '../../src/core/mcp/IMCPServer';
 import { ToolSet } from '../../src/core/mcp/ToolSet';
@@ -758,7 +764,6 @@ describe('orchestration: a policy that lands while the root is finishing', () =>
       mcpServers: [mcpServer],
       codeModeApprovalBroker: approvals,
     });
-    // The user answers while the script's gated call is parked, which is the only moment Code Mode offers.
     callTool.mockImplementation(async () => {
       const parked = approvals.open({
         threadId: ROOT_ID,
@@ -907,6 +912,60 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
     await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
     // The gate the script hits next is the tool set's own policy, so the grant has to land here too.
     expect(toolSet.getApprovalPolicies()).toEqual({ [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } });
+  });
+
+  describe('resending a policy after its Code Mode call has settled', () => {
+    const policyEvent = (policy: ToolApprovalPolicy): UserToolApprovalPolicyEvent => ({
+      type: EventType.USER_TOOL_APPROVAL_POLICY,
+      id: newEventId(),
+      created_at: new Date().toISOString(),
+      policies: [{ server_name: POLICY_SERVER_NAME, name: WRITE_NOTE_TOOL_NAME, policy }],
+    });
+
+    const grantAndSettle = async (policy: ToolApprovalPolicy): Promise<AgentThreadOrchestrator> => {
+      const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
+      const codeModeOrchestrator = makeOrchestrator(toolSet, approvals);
+      const parked = approvals.open({
+        threadId: ROOT_ID,
+        toolCallId: 'call_cm_resend',
+        sandboxSourceToolCallId: 'call_exec_1',
+        toolCall: {
+          id: 'call_cm_resend',
+          type: 'function',
+          function: { name: WRITE_NOTE_TOOL_NAME, arguments: JSON.stringify(WRITE_NOTE_ARGUMENTS) },
+          tool_info: {
+            type: 'mcp',
+            server_id: 'notes',
+            server_name: POLICY_SERVER_NAME,
+            name: WRITE_NOTE_TOOL_NAME,
+          },
+        },
+      });
+      await drain(codeModeOrchestrator.send([policyEvent(policy)]));
+      await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
+      return codeModeOrchestrator;
+    };
+
+    it('accepts the same policy again as a no-op, e.g. a client retry after a lost response', async () => {
+      const codeModeOrchestrator = await grantAndSettle({ type: 'allow_session' });
+
+      await expect(drain(codeModeOrchestrator.send([policyEvent({ type: 'allow_session' })]))).resolves.toBeUndefined();
+      expect(toolSet.getApprovalPolicies()).toEqual({ [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } });
+    });
+
+    it('still rejects a different policy, since nothing is waiting on approval', async () => {
+      const codeModeOrchestrator = await grantAndSettle({
+        type: 'allow_session',
+        expire_at: '2099-01-01T00:00:00.000Z',
+      });
+
+      await expect(drain(codeModeOrchestrator.send([policyEvent({ type: 'allow_session' })]))).rejects.toThrow(
+        /has no open pending approval/,
+      );
+      expect(toolSet.getApprovalPolicies()).toEqual({
+        [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session', expire_at: '2099-01-01T00:00:00.000Z' },
+      });
+    });
   });
 
   it('an expired allow_session policy does not settle a parked Code Mode call', async () => {
