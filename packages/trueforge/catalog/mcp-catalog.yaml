@@ -132,3 +132,11 @@ mcp_servers:
       type: header
       headers:
         X-Api-Key: YOUR_SERPLY_API_KEY
+  - type: remote
+    name: studio-router
+    url: https://api.studiorouter.com/mcp
+    description: Generate video, images and audio with models such as Seedance, Wan, Muse, GPT Image and Nano Banana using Studio Router. Needs a Studio Router API key; listing models and estimating prices are free, and generations are charged to your Studio Router balance.
+    auth:
+      type: header
+      headers:
+        Authorization: Bearer YOUR_STUDIO_ROUTER_API_KEY
