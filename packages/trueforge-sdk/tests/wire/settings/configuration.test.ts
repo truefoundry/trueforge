@@ -14,7 +14,6 @@ describe("ConfigurationClient", () => {
                 manifest: {
                     auto_model_routing: { candidate_models: ["candidate_models"], enabled: true },
                     memory: { enabled: true },
-                    models: { names: ["names"] },
                     web_search: { enabled: true },
                 },
                 updated_at: "2024-01-15T09:30:00Z",
@@ -39,9 +38,6 @@ describe("ConfigurationClient", () => {
                     },
                     memory: {
                         enabled: true,
-                    },
-                    models: {
-                        names: ["names"],
                     },
                     webSearch: {
                         enabled: true,
@@ -99,7 +95,6 @@ describe("ConfigurationClient", () => {
                 manifest: {
                     auto_model_routing: { candidate_models: ["candidate_models"], enabled: true },
                     memory: { enabled: true },
-                    models: { names: ["names"] },
                     web_search: { enabled: true },
                 },
                 updated_at: "2024-01-15T09:30:00Z",
@@ -127,9 +122,6 @@ describe("ConfigurationClient", () => {
                     },
                     memory: {
                         enabled: true,
-                    },
-                    models: {
-                        names: ["names"],
                     },
                     webSearch: {
                         enabled: true,

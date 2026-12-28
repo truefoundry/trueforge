@@ -19,6 +19,7 @@ import type {
   AgentUIServer,
   ArtifactServer,
   CatalogServer,
+  ChannelServer,
   ConfigurationServer,
   PermissionsServer,
   SandboxEnvironmentServer,
@@ -184,6 +185,18 @@ export function useScheduleServer(): ScheduleServer {
 
 export function useOptionalScheduleServer(): ScheduleServer | null {
   return useOptionalServer()?.schedules ?? null;
+}
+
+export function useChannelServer(): ChannelServer {
+  const server = useServer();
+  if (server.channels == null) {
+    throw new Error('useChannelServer requires AgentUIServer.channels. Pass channels to createTrueForgeServer.');
+  }
+  return server.channels;
+}
+
+export function useOptionalChannelServer(): ChannelServer | null {
+  return useOptionalServer()?.channels ?? null;
 }
 
 export function useSandboxEnvironmentServer(): SandboxEnvironmentServer {

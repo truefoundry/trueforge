@@ -9,6 +9,7 @@ export interface Channel {
     createdBySubject: TrueForge.Subject;
     id: string;
     manifest: TrueForge.ChannelManifest;
+    status: TrueForge.ChannelStatus;
     /** ISO-8601 last update time. */
     updatedAt: Date;
 }

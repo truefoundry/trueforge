@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from './Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './Dialog.js';
+import { Spinner } from './Spinner.js';
 
 export type ConfirmDeleteDialogProps = {
   title: string;
@@ -66,6 +67,7 @@ const ConfirmDeleteDialog = ({
               Cancel
             </Button.Secondary>
             <Button.Destructive type="button" disabled={busy} onClick={onConfirm}>
+              {busy ? <Spinner size={14} className="mr-1.5" aria-hidden role="presentation" /> : null}
               {confirmLabel}
             </Button.Destructive>
           </>

@@ -1,5 +1,60 @@
 # @truefoundry/trueforge-assistant-ui-runtime
 
+## 0.191.0
+
+### Patch Changes
+
+- 8c0b149: Hide Add artifact and Save as artifact when the agent or chat has Artifacts turned off, when a resumed draft spec failed to load, or when a saved session has no agent to confirm the setting with. Keep Save available when a named-agent Artifacts lookup fails, and keep the last confirmed setting if a later refresh fails.
+
+  Show a static file card (name, type, download) in chat for artifacts and sandbox files without an inline preview, and a "No preview available" state in the preview panel.
+
+- 54855ff: Fetch the model listing on the Models settings tab only when Auto routing is shown, show saved context limits otherwise, and keep the provider lists visible when a refetch fails.
+- 2ea8b7f: Add artifact sharing: an artifact access server port (viewer, editor and manager roles) with a role-assignments adapter, and a share popover with a copyable link and a role menu. Share is available from the artifacts table, the preview header and the session artifacts list, and a dedicated share route opens shared previews maximized.
+- 54855ff: **Breaking:** `PUT /api/v1/settings/model-providers` takes `manifest` as the complete list of providers, removes any left out, and returns the saved list. A model the gateway no longer offers now has `unavailable: true`, replacing `unavailable_models` on the provider. TrueFoundry providers no longer have `auth`; it only held a redacted copy of the caller's token. Saving one needs only `type`, `name` and each model's `name`, and other fields are ignored. `GET /models` omits `canonical_model` when it is unknown instead of returning `null`. SDK model-provider types with separate request and response versions now end in `Input` or `Output`: for example, `ConfiguredModel` is now `ConfiguredModelInput` and `ConfiguredModelOutput`. The SDK types `SupportedAutoRouting` and `UnsupportedAutoRouting` are now `AutoRoutingCategories` and `AutoRoutingUnsupportedReason`.
+
+  Settings and catalog models now include `auto_routing`, and settings models include `warning`. New `DELETE /api/v1/settings/model-providers/{name}/models/{model_name}` removes one model. Saving the TrueFoundry Models page now makes one request, and removing a model no longer waits for the gateway.
+
+- c1c6775: Show agent icon and name under the chat title in the history hover tip; place Agents, Schedules, schedule task, and agents-registry name tooltips below and text-anchored.
+- 6e13ef7: Add Delete to the Artifacts page row menu, shown to artifact managers. It asks for confirmation, then removes the artifact and its files. `ArtifactServer` gains `deleteArtifact`.
+
+  Artifact preview, folder list and deep-link errors now show the API's own message instead of fixed access and not-found copy.
+
+- 54855ff: The Models settings page no longer calls `GET /models`, on load or after a save. It reads Auto routing tiers and context limits from the provider list, or from the gateway catalog when no TrueFoundry models are selected. In TrueFoundry mode, saving or removing models no longer lists the providers again, so it doesn't wait for a second gateway read.
+- 0908261: Start the 0.191.0 release candidate line.
+- 26aaa41: In TrueFoundry mode, Settings > Models lets an admin choose which gateway models TrueForge may use. `+ Add Models` opens an account and model picker, and each row has a remove button with a confirmation. Selected models the gateway no longer lists show "Unavailable in TrueFoundry" and can still be removed. Auto is configured on the same provider-grouped rows, with the Use-in-Auto switch and tier columns. When no allow-list is stored, every gateway model stays reachable and Auto can be turned on from that full catalog. Saving an empty picker selection asks before clearing the allow-list. A catalog load failure no longer opens the standalone provider editor, and model-load errors stay visible if Auto settings also fail.
+
+## 0.191.0-rc.3
+
+### Patch Changes
+
+- 54855ff: Fetch the model listing on the Models settings tab only when Auto routing is shown, show saved context limits otherwise, and keep the provider lists visible when a refetch fails.
+- 54855ff: **Breaking:** `PUT /api/v1/settings/model-providers` takes `manifest` as the complete list of providers, removes any left out, and returns the saved list. A model the gateway no longer offers now has `unavailable: true`, replacing `unavailable_models` on the provider. TrueFoundry providers no longer have `auth`; it only held a redacted copy of the caller's token. Saving one needs only `type`, `name` and each model's `name`, and other fields are ignored. `GET /models` omits `canonical_model` when it is unknown instead of returning `null`. SDK model-provider types with separate request and response versions now end in `Input` or `Output`: for example, `ConfiguredModel` is now `ConfiguredModelInput` and `ConfiguredModelOutput`. The SDK types `SupportedAutoRouting` and `UnsupportedAutoRouting` are now `AutoRoutingCategories` and `AutoRoutingUnsupportedReason`.
+
+  Settings and catalog models now include `auto_routing`, and settings models include `warning`. New `DELETE /api/v1/settings/model-providers/{name}/models/{model_name}` removes one model. Saving the TrueFoundry Models page now makes one request, and removing a model no longer waits for the gateway.
+
+- 54855ff: The Models settings page no longer calls `GET /models`, on load or after a save. It reads Auto routing tiers and context limits from the provider list, or from the gateway catalog when no TrueFoundry models are selected. In TrueFoundry mode, saving or removing models no longer lists the providers again, so it doesn't wait for a second gateway read.
+
+## 0.191.0-rc.2
+
+### Patch Changes
+
+- 8c0b149: Hide Add artifact and Save as artifact when the agent or chat has Artifacts turned off, when a resumed draft spec failed to load, or when a saved session has no agent to confirm the setting with. Keep Save available when a named-agent Artifacts lookup fails, and keep the last confirmed setting if a later refresh fails.
+
+  Show a static file card (name, type, download) in chat for artifacts and sandbox files without an inline preview, and a "No preview available" state in the preview panel.
+
+## 0.191.0-rc.1
+
+### Patch Changes
+
+- 2ea8b7f: Add artifact sharing: an artifact access server port (viewer, editor and manager roles) with a role-assignments adapter, and a share popover with a copyable link and a role menu. Share is available from the artifacts table, the preview header and the session artifacts list, and a dedicated share route opens shared previews maximized.
+- c1c6775: Show agent icon and name under the chat title in the history hover tip; place Agents, Schedules, schedule task, and agents-registry name tooltips below and text-anchored.
+- 6e13ef7: Add Delete to the Artifacts page row menu, shown to artifact managers. It asks for confirmation, then removes the artifact and its files. `ArtifactServer` gains `deleteArtifact`.
+
+  Artifact preview, folder list and deep-link errors now show the API's own message instead of fixed access and not-found copy.
+
+- Start the 0.191.0 release candidate line.
+- 26aaa41: In TrueFoundry mode, Settings > Models lets an admin choose which gateway models TrueForge may use. `+ Add Models` opens an account and model picker, and each row has a remove button with a confirmation. Selected models the gateway no longer lists show "Unavailable in TrueFoundry" and can still be removed. Auto is configured on the same provider-grouped rows, with the Use-in-Auto switch and tier columns. When no allow-list is stored, every gateway model stays reachable and Auto can be turned on from that full catalog. Saving an empty picker selection asks before clearing the allow-list. A catalog load failure no longer opens the standalone provider editor, and model-load errors stay visible if Auto settings also fail.
+
 ## 0.190.0
 
 ### Patch Changes

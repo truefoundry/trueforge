@@ -173,7 +173,7 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
           agent_name: input.agent_name,
           external_ref: channelExternalRef(input.manifest),
           manifest: jsonbBind(input.manifest),
-          status: input.manifest.status,
+          status: input.status,
           created_by_subject: jsonbBind(input.created_by_subject),
           created_at: timestamp,
           updated_at: timestamp,
@@ -201,7 +201,7 @@ export class SqliteChannelStore implements IChannelStore<Transaction<Database>> 
           type: input.manifest.type,
           external_ref: channelExternalRef(input.manifest),
           manifest: jsonbBind(input.manifest),
-          status: input.manifest.status,
+          status: input.status,
           updated_at: nowIso(),
         })
         .where('tenant_id', '=', input.tenant_id)

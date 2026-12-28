@@ -79,11 +79,12 @@ function toBlendedCost(metadata: IntegrationMetadata | undefined): number | unde
 }
 
 function integrationModelInfo(metadata: IntegrationMetadata | undefined): {
-  canonical_model: string | null;
+  canonical_model?: string;
   cost: number | undefined;
 } {
+  const canonicalModel = metadata?.canonical_model;
   return {
-    canonical_model: metadata?.canonical_model ?? null,
+    ...(canonicalModel ? { canonical_model: canonicalModel } : {}),
     cost: toBlendedCost(metadata),
   };
 }
@@ -93,7 +94,7 @@ export interface TrueFoundryEnabledModel {
   modelName: string;
   properties: ModelProperties;
   /** Provider-neutral model id from the integration metadata. */
-  canonical_model: string | null;
+  canonical_model?: string;
   /** Blended USD per million tokens from the integration's default-region cost. */
   cost: number | undefined;
 }

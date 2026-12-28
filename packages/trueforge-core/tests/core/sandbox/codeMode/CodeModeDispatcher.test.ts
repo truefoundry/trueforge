@@ -2,7 +2,6 @@ import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../../../../src/core/errors';
 import { EventType, type ApprovalDecision } from '../../../../src/core/events/schema';
 import type { CallToolResponse, IToolSet, ListToolsResponse } from '../../../../src/core/mcp/IMCPServer';
-import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../../../src/core/mcp/toolSelectors';
 import {
   CodeModeApprovalBroker,
   EXEC_CLOSED_DENIAL_REASON,
@@ -31,15 +30,14 @@ const APPROVAL_TIMEOUT_MS = 90_000;
 const EXEC_ID = 'call_exec_1';
 const THREAD_ID = 'thread_main';
 
-function makeDispatcher(toolSets: readonly IToolSet[], approvalsEnabled = false): CodeModeDispatcher {
+function makeDispatcher(toolSets: readonly IToolSet[]): CodeModeDispatcher {
   return new CodeModeDispatcher({
     toolSets,
-    approvalsEnabled,
     logger: makeSilentLogger(),
   });
 }
 
-/** Dispatcher with approvals on and a live broker, plus one registered exec. */
+/** Dispatcher with a live broker, plus one registered exec. */
 function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
   dispatcher: CodeModeDispatcher;
   approvals: CodeModeApprovalBroker;
@@ -47,7 +45,6 @@ function makeApprovingDispatcher(toolSets: readonly IToolSet[]): {
   const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: APPROVAL_TIMEOUT_MS });
   const dispatcher = new CodeModeDispatcher({
     toolSets,
-    approvalsEnabled: true,
     logger: makeSilentLogger(),
   });
   dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID, approvals });
@@ -264,41 +261,21 @@ describe('CodeModeDispatcher', () => {
     expect(reply.error).toBe('boom');
   });
 
-  it('approvals off refuses a tool the default selectors would gate, before it runs', async () => {
-    const server = makeAnnotatedServer({ destructiveHint: true });
+  it('a tool needing interactive handling is caller fault', async () => {
+    const server = makeMockIMCPServer({ name: 'github', preload: true });
+    jest.mocked(server.callTool).mockResolvedValue({
+      clientSideToolRequired: {
+        tool_info: {
+          type: 'mcp',
+          original_tool_name: 'tool_a',
+          mcp_server_id: 'github',
+          mcp_server_name: 'github',
+          is_client_side: true,
+        },
+      },
+    } satisfies CallToolResponse);
+
     const dispatcher = makeDispatcher([server]);
-
-    const reply = await dispatcher.dispatch({
-      request: { op: 'call_tool', server: 'github', tool: 'wipe' },
-      traceCarrier: {},
-    });
-
-    expect(reply.ok).toBe(false);
-    if (reply.ok) throw new Error('unreachable');
-    expect(reply.source).toBe('caller');
-    expect(reply.error).toMatch(/destructive and cannot be called in Code Mode/);
-    expect(server.callTool).not.toHaveBeenCalled();
-  });
-
-  it('approvals off refuses a write tool even when the agent requires no approval for it', async () => {
-    // The agent narrowed `require_approval_for_tools`, so the tool set itself would run the call.
-    const server = makeAnnotatedServer({ readOnlyHint: false });
-    const dispatcher = makeDispatcher([server]);
-
-    const reply = await dispatcher.dispatch({
-      request: { op: 'call_tool', server: 'github', tool: 'wipe' },
-      traceCarrier: {},
-    });
-
-    expect(reply.ok).toBe(false);
-    if (reply.ok) throw new Error('unreachable');
-    expect(reply.source).toBe('caller');
-    expect(server.callTool).not.toHaveBeenCalled();
-  });
-
-  it('approvals off keeps the existing refusal for an approval-gated tool', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()]);
-
     const reply = await dispatcher.dispatch({
       request: { op: 'call_tool', server: 'github', tool: 'tool_a' },
       traceCarrier: {},
@@ -310,9 +287,9 @@ describe('CodeModeDispatcher', () => {
     expect(reply.error).toMatch(/requires interactive handling/);
   });
 
-  it('approvals on let the agent policy decide: an unapproved destructive tool still runs', async () => {
+  it('the agent policy decides: a destructive tool it does not gate still runs', async () => {
     const server = makeAnnotatedServer({ destructiveHint: true });
-    const dispatcher = makeDispatcher([server], true);
+    const dispatcher = makeDispatcher([server]);
 
     const reply = await dispatcher.dispatch({
       request: { op: 'call_tool', server: 'github', tool: 'wipe' },
@@ -323,7 +300,7 @@ describe('CodeModeDispatcher', () => {
   });
 
   it('a gated call is refused when the run cannot collect a decision', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+    const dispatcher = makeDispatcher([approvalRequiredServer()]);
 
     const reply = await gatedCall(dispatcher);
 
@@ -333,7 +310,7 @@ describe('CodeModeDispatcher', () => {
   });
 
   it('a gated call from an exec registered without an approval handle is refused', async () => {
-    const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+    const dispatcher = makeDispatcher([approvalRequiredServer()]);
     dispatcher.beginExec({ sandboxToolCallId: EXEC_ID, threadId: THREAD_ID, approvals: null });
 
     const reply = await gatedCall(dispatcher);
@@ -598,29 +575,13 @@ describe('CodeModeDispatcher', () => {
     });
   });
 
-  // Flag-off refusal uses DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS; keep that aligned with write/destructive tags.
-  it('default selectors gate write and destructive annotations', () => {
-    const hints = [true, false, undefined];
-    for (const destructiveHint of hints) {
-      for (const readOnlyHint of hints) {
-        const annotations: ToolAnnotations = {
-          ...(destructiveHint === undefined ? {} : { destructiveHint }),
-          ...(readOnlyHint === undefined ? {} : { readOnlyHint }),
-        };
-        expect(toolRequiresApproval('wipe', annotations, DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS)).toBe(
-          destructiveHint === true || readOnlyHint === false,
-        );
-      }
-    }
-  });
-
   describe('metrics', () => {
     beforeEach(() => {
       jest.clearAllMocks();
     });
 
     it('counts a gated call refused for want of a route as no_route', async () => {
-      const dispatcher = makeDispatcher([approvalRequiredServer()], true);
+      const dispatcher = makeDispatcher([approvalRequiredServer()]);
 
       await gatedCall(dispatcher);
 

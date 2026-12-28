@@ -28,7 +28,7 @@ const SUBJECT = {
   subject_display_name: 'Tester',
 };
 
-const routableModel = (name: string, canonical_model: string | null): ModelInfo => ({
+const routableModel = (name: string, canonical_model: string | undefined): ModelInfo => ({
   name,
   model_id: name,
   provider: { name: 'acct' },
@@ -91,7 +91,6 @@ async function turnAutoOn({ configurationStore }: { configurationStore: IConfigu
       web_search: { enabled: true },
       memory: { enabled: true },
       auto_model_routing: { enabled: true, candidate_models: [] },
-      models: { names: [] },
     },
   });
 }
@@ -226,7 +225,7 @@ describe('validateAgentSpec', () => {
   });
 
   it.each([
-    ['has no canonical id', null],
+    ['has no canonical id', undefined],
     ['has a canonical id no cluster lists', 'acme/custom-llm'],
   ])('rejects auto when a candidate model %s, without naming it', async (_label, canonical_model) => {
     const stores = await setup();
@@ -306,7 +305,6 @@ describe('validateAgentSpec', () => {
           web_search: { enabled: true },
           memory: { enabled: true },
           auto_model_routing: { enabled: true, candidate_models: tenantModels.map(model => model.name) },
-          models: { names: [] },
         },
       });
       return stores;
@@ -391,7 +389,7 @@ describe('validateAgentSpec', () => {
         }),
       ).rejects.toMatchObject({
         status: 422,
-        message: 'model.candidate_models needs at least 3 models',
+        message: 'model.candidate_models must list models covering every routing tier',
       } satisfies Partial<HTTPException>);
     });
   });
@@ -404,7 +402,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: true },
         memory: { enabled: true },
         auto_model_routing: { enabled: false, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -598,7 +595,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: false },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -627,7 +623,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: false },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -678,7 +673,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: false },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -708,7 +702,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: true },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -736,7 +729,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: true },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     const memorySpec = AgentSpecSchema.parse({
@@ -767,7 +759,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: true },
         memory: { enabled: false },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -800,7 +791,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: true },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await expect(
@@ -848,7 +838,6 @@ describe('validateAgentSpec', () => {
         web_search: { enabled: true },
         memory: { enabled: true },
         auto_model_routing: { enabled: true, candidate_models: [] },
-        models: { names: [] },
       },
     });
     await stores.memoryProviderStore.upsertProvider({

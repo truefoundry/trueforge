@@ -1077,16 +1077,13 @@ export interface SharedServerConfiguration {
    */
   MCP_HTTP_MAX_RETRIES: number;
   /**
-   * Let a Code Mode script wait for approval on a gated tool instead of being refused.
-   * Env: `CODE_MODE_APPROVALS_ENABLED`. Default false.
-   */
-  CODE_MODE_APPROVALS_ENABLED: boolean;
-  /**
    * How long a Code Mode approval ticket stays valid before the gated call fails. Must stay
    * below the sandbox provider's `exec_timeout_ms`, with room left to run the approved call.
    * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 1 minute.
    */
   CODE_MODE_APPROVAL_TIMEOUT_MS: number;
+  /** Channels feature flag: enables inbound channel webhooks and turn-time channel tools. Env: `CHANNELS_ENABLED`. Default false. */
+  CHANNELS_ENABLED: boolean;
   SENTRY_ENABLED: boolean;
   SENTRY_DSN: string | undefined;
   SENTRY_ADDITIONAL_TAGS: Record<string, string>;
@@ -1301,11 +1298,6 @@ export type DistributedServerConfiguration = SharedServerConfiguration & {
   TRUEFOUNDRY_MEMORY_API_KEY: string | undefined;
   /** Memory provider API URL; defaults to the provider's hosted API. Env: `TRUEFOUNDRY_MEMORY_SERVER_URL`. */
   TRUEFOUNDRY_MEMORY_SERVER_URL: string | undefined;
-  /**
-   * Tenants that get memory while `TRUEFOUNDRY_MEMORY_ENABLED`; every other tenant has none. JSON
-   * string array of tenant ids. Env: `TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST`. Unset or empty: every tenant.
-   */
-  TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST: string[];
   /**
    * Static JSON settings for the memory-ingest loop: `interval_ms`, `max_sessions_per_run`,
    * `max_exchanges_per_session`, `lookback_ms` (each optional, with defaults).
@@ -1559,15 +1551,15 @@ const shared: SharedServerConfiguration = {
     raw: getEnv('MCP_HTTP_MAX_RETRIES'),
     defaultValue: 2,
   }),
-  CODE_MODE_APPROVALS_ENABLED: parseBoolean({
-    envKey: 'CODE_MODE_APPROVALS_ENABLED',
-    raw: getEnv('CODE_MODE_APPROVALS_ENABLED'),
-    defaultValue: false,
-  }),
   CODE_MODE_APPROVAL_TIMEOUT_MS: parsePositiveInt({
     envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
     raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
     defaultValue: 60_000,
+  }),
+  CHANNELS_ENABLED: parseBoolean({
+    envKey: 'CHANNELS_ENABLED',
+    raw: getEnv('CHANNELS_ENABLED'),
+    defaultValue: false,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',
@@ -1705,10 +1697,6 @@ const configuration: ServerConfiguration = standalone
       ),
       TRUEFOUNDRY_MEMORY_API_KEY: getEnv('TRUEFOUNDRY_MEMORY_API_KEY', { required: false }),
       TRUEFOUNDRY_MEMORY_SERVER_URL: getEnv('TRUEFOUNDRY_MEMORY_SERVER_URL', { required: false }),
-      TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST: parseJsonStringArrayEnv({
-        envKey: 'TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST',
-        raw: getEnv('TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST'),
-      }),
       TRUEFOUNDRY_MEMORY_SETTINGS: getEnv('TRUEFOUNDRY_MEMORY_SETTINGS', { required: false }),
     };
 

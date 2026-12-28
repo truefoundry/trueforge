@@ -8,8 +8,9 @@ import { DraftComposerLeftSection, DraftComposerRightSection } from '@/atoms/dra
 import { CompactLayoutProvider } from '@/atoms/lib/CompactLayoutContext.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
-import type { AgentSpec } from '@/server/types.js';
-import { createMockAgentUIServer } from '../../server/mockServer.js';
+import type { AgentBuilderCapabilitiesResponse, AgentSpec } from '@/server/types.js';
+import { RuntimeHarness } from '../../containers/RuntimeHarness.js';
+import { createMockAgentUIServer, createMockArtifactServer, tenantSessionSharing } from '../../server/mockServer.js';
 
 let agentSpec: AgentSpec;
 const updateAgentSpec = vi.fn();
@@ -20,14 +21,24 @@ vi.mock('@truefoundry/trueforge-assistant-ui-runtime', async importOriginal => (
   useTrueForgeUpdateAgentSpec: () => updateAgentSpec,
 }));
 
+const enabledCapabilities: AgentBuilderCapabilitiesResponse['data'] = {
+  sandbox: { enabled: true },
+  skill: { enabled: true },
+  autoModelRouting: { status: 'disabled' },
+  sessionSharing: tenantSessionSharing,
+  artifacts: { status: 'enabled' },
+};
+
 function DraftSections({
   onAttach,
   disabled = false,
   isRunning = false,
+  artifactsEnabled,
 }: {
   onAttach?: () => void;
   disabled?: boolean;
   isRunning?: boolean;
+  artifactsEnabled?: boolean;
 }) {
   const server = createMockAgentUIServer({
     getModels: async () => [
@@ -38,15 +49,21 @@ function DraftSections({
         properties: { reasoningEfforts: ['low', 'high'] },
       },
     ],
+    ...(artifactsEnabled === undefined ? {} : { artifacts: createMockArtifactServer() }),
   });
 
   return (
-    <ServerProvider server={server}>
-      <DraftCatalogProvider>
-        <DraftComposerLeftSection disabled={disabled} isRunning={isRunning} onAttach={onAttach} />
-        <DraftComposerRightSection disabled={disabled} isRunning={isRunning} />
-      </DraftCatalogProvider>
-    </ServerProvider>
+    <RuntimeHarness messages={[]}>
+      <ServerProvider
+        server={server}
+        {...(artifactsEnabled === undefined ? {} : { capabilities: enabledCapabilities })}
+      >
+        <DraftCatalogProvider>
+          <DraftComposerLeftSection disabled={disabled} isRunning={isRunning} onAttach={onAttach} />
+          <DraftComposerRightSection disabled={disabled} isRunning={isRunning} />
+        </DraftCatalogProvider>
+      </ServerProvider>
+    </RuntimeHarness>
   );
 }
 
@@ -176,6 +193,34 @@ describe('draft composer sections', () => {
 
     expect(onAttach).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+  });
+
+  it('hides Add artifact in the builder when Runtime Config has Artifacts off', () => {
+    agentSpec = { ...agentSpec, config: { artifacts: { enabled: false } } };
+    render(
+      <ShellModeProvider agentConfig={{ mode: 'AgentComposer' }}>
+        <BuilderMode>
+          <DraftSections onAttach={vi.fn()} artifactsEnabled={true} />
+        </BuilderMode>
+      </ShellModeProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
+  });
+
+  it('shows Add artifact in the builder when Runtime Config has Artifacts on', () => {
+    agentSpec = { ...agentSpec, config: { artifacts: { enabled: true } } };
+    render(
+      <ShellModeProvider agentConfig={{ mode: 'AgentComposer' }}>
+        <BuilderMode>
+          <DraftSections onAttach={vi.fn()} artifactsEnabled={true} />
+        </BuilderMode>
+      </ShellModeProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
   });
 
   it('propagates disabled state to composed controls', async () => {

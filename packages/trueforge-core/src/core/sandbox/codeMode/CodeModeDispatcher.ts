@@ -12,7 +12,6 @@ import {
   isCallToolResponseResult,
   type IToolSet,
 } from '../../mcp/IMCPServer';
-import { DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS, toolRequiresApproval } from '../../mcp/toolSelectors';
 import { getOperationMetrics } from '../../observability/operationMetrics';
 import { toToolCallInfo } from '../../runtime/contextUtils';
 import { extractErrorLogFields } from '../../util/errorLogFields';
@@ -92,19 +91,17 @@ interface ExecRoute {
  */
 export class CodeModeDispatcher {
   private readonly toolSets: Map<string, IToolSet>;
-  private readonly approvalsEnabled: boolean;
   // One dispatcher serves every concurrent exec, so each script's thread and approval handle
   // are looked up by the exec id it reports rather than held as a single current value.
   private readonly execRoutes = new Map<string, ExecRoute>();
   private readonly logger: CodeModeLogger;
   private closed = false;
 
-  constructor(params: { toolSets: readonly IToolSet[]; approvalsEnabled: boolean; logger: CodeModeLogger }) {
+  constructor(params: { toolSets: readonly IToolSet[]; logger: CodeModeLogger }) {
     this.toolSets = new Map();
     for (const server of params.toolSets) {
       this.toolSets.set(server.name, server);
     }
-    this.approvalsEnabled = params.approvalsEnabled;
     this.logger = params.logger.child({ module: 'CodeModeDispatcher' });
   }
 
@@ -196,9 +193,6 @@ export class CodeModeDispatcher {
   }): Promise<unknown> {
     const { server, tool, arguments: args } = req;
     const toolSet = this.getToolSet(server);
-    if (!this.approvalsEnabled) {
-      await this.assertAllowedWithoutApprovals(toolSet, tool);
-    }
     const response = await toolSet.callTool({ name: tool, arguments: args ?? {} });
     if (isAuthRequired(response)) {
       throw new InvalidMCPUsageError(`MCP server '${server}' requires OAuth; cannot call tool from sandbox`);
@@ -206,7 +200,7 @@ export class CodeModeDispatcher {
     if (isCallToolResponseCreateSubAgent(response)) {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
     }
-    if (this.approvalsEnabled && isApprovalRequiredResponse(response)) {
+    if (isApprovalRequiredResponse(response)) {
       return this.awaitApproval({
         server,
         tool,
@@ -221,26 +215,6 @@ export class CodeModeDispatcher {
       );
     }
     return response.result;
-  }
-
-  /**
-   * When Code Mode approvals are off, refuse tools the default `@write` / `@destructive` selectors
-   * would gate. Uses those defaults rather than the agent's `require_approval_for_tools`, so an
-   * agent that narrowed its list cannot run those tools from a script without a person.
-   */
-  private async assertAllowedWithoutApprovals(toolSet: IToolSet, tool: string): Promise<void> {
-    const listed = await toolSet.listTools();
-    if (isAuthRequired(listed)) {
-      // Let the following callTool surface OAuth with the message the script expects.
-      return;
-    }
-    const annotations = listed.result.tools.find(t => t.name === tool)?.annotations;
-    if (toolRequiresApproval(tool, annotations, DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS)) {
-      throw new InvalidMCPUsageError(
-        `Tool '${tool}' on MCP server '${toolSet.name}' is destructive and cannot be called in Code Mode; ` +
-          `call it directly so it can go through the user approval flow`,
-      );
-    }
   }
 
   /**

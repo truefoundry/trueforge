@@ -11,7 +11,11 @@ import { ToolSchema as McpToolSchema } from '@modelcontextprotocol/sdk/types.js'
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { McpServerManifestSchema, type McpServerManifest } from '../schemas/mcpServer';
-import { ModelProviderManifestSchema, type ModelProviderManifest } from '../schemas/modelProvider';
+import {
+  ModelProviderManifestInputSchema,
+  toModelProviderManifest,
+  type ModelProviderManifest,
+} from '../schemas/modelProvider';
 import { GitSkillSchema, type GitSkill } from '../schemas/skill';
 
 export const X_TFG_MCP = 'x-tfg-mcp';
@@ -116,9 +120,9 @@ export function parseInlineModelProviders(raw: string): InlineModelProviders {
     raw,
     header: X_TFG_MODELS,
     parseEntry: (name, definition) => {
-      const parsed = ModelProviderManifestSchema.safeParse({ ...definition, type: 'custom', name });
+      const parsed = ModelProviderManifestInputSchema.safeParse({ ...definition, type: 'custom', name });
       return parsed.success
-        ? { ok: true, manifest: parsed.data }
+        ? { ok: true, manifest: toModelProviderManifest(parsed.data) }
         : { ok: false, reason: 'is not a valid model provider definition' };
     },
   });

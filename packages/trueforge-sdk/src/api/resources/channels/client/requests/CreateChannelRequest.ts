@@ -18,4 +18,5 @@ import type * as TrueForge from "../../../../index.js";
 export interface CreateChannelRequest {
     agentName: TrueForge.ResourceName;
     manifest: TrueForge.ChannelManifest;
+    status?: TrueForge.ChannelStatus;
 }
