@@ -17,6 +17,7 @@ import {
   persistedWebSearchEnabled,
   recoverMemoryAfterCapabilityAvailable,
   recoverWebSearchAfterCapabilityAvailable,
+  withCapabilitiesMemory,
   withCapabilitiesSandbox,
   withCapabilitiesWebSearch,
 } from '../../server/draftSpecPreferences.js';
@@ -218,20 +219,14 @@ export function reconcileDraftMemory({
   previousMemoryEnabled?: boolean | null | undefined;
   explicitOff?: boolean;
 }): Partial<AgentSpec> {
-  const spec = recoverMemoryAfterCapabilityAvailable({
+  const recovered = recoverMemoryAfterCapabilityAvailable({
     spec: agentSpec,
     previousMemoryEnabled,
     memoryEnabled,
     explicitOff,
   });
-  if (memoryEnabled === false && spec.config?.memory?.enabled === true) {
-    const { memory: _memory, ...config } = spec.config;
-    return { config };
-  }
-  if (memoryEnabled === true && spec.config?.memory === undefined) {
-    return { config: { ...spec.config, memory: { enabled: true } } };
-  }
-  return spec === agentSpec ? {} : { config: spec.config };
+  const nextSpec = withCapabilitiesMemory({ spec: recovered, memoryEnabled });
+  return nextSpec === agentSpec ? {} : { config: nextSpec.config };
 }
 
 /**

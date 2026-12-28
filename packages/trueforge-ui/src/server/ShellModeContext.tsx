@@ -11,6 +11,7 @@ import {
   readDraftSpecPreferences,
   selectDraftSpecPreferences,
   webSearchPreferenceToStore,
+  withCapabilitiesMemory,
   withCapabilitiesSandbox,
   withCapabilitiesWebSearch,
   writeDraftSpecPreferences,
@@ -732,15 +733,14 @@ export function ShellModeProvider({
     // in-memory seed has not been rewritten yet this tick.
     // Align web-search and memory with capabilities so inline New Chat sessions admit enabled:true
     // even if createSession races the preference bridge.
-    const webSearchSeed = withCapabilitiesWebSearch({
-      spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
-      webSearchEnabled,
-      kind: 'chat',
+    const seed = withCapabilitiesMemory({
+      spec: withCapabilitiesWebSearch({
+        spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
+        webSearchEnabled,
+        kind: 'chat',
+      }),
+      memoryEnabled,
     });
-    const seed =
-      memoryEnabled === true && webSearchSeed.config?.memory === undefined
-        ? { ...webSearchSeed, config: { ...webSearchSeed.config, memory: { enabled: true } } }
-        : webSearchSeed;
     chatSeedRef.current = seed;
     selectLibraryAgent({ isMutable: true, isCreateAgent: false, agentSpec: seed });
   }, [
@@ -995,10 +995,13 @@ export function ShellModeProvider({
         const agentSpec =
           kind === 'agent'
             ? (liveSpec ?? effectiveMode.agentSpec ?? agentSeedRef.current)
-            : withCapabilitiesWebSearch({
-                spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
-                webSearchEnabled,
-                kind: 'chat',
+            : withCapabilitiesMemory({
+                spec: withCapabilitiesWebSearch({
+                  spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
+                  webSearchEnabled,
+                  kind: 'chat',
+                }),
+                memoryEnabled,
               });
         if (kind === 'chat') {
           chatSeedRef.current = agentSpec;
@@ -1018,7 +1021,7 @@ export function ShellModeProvider({
       }
       bumpEpoch(false);
     },
-    [effectiveMode, bumpEpoch, webSearchEnabled],
+    [effectiveMode, bumpEpoch, memoryEnabled, webSearchEnabled],
   );
 
   const openLibraryHome = useCallback(() => {

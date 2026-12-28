@@ -638,6 +638,44 @@ describe('ShellModeProvider', () => {
     });
   });
 
+  it.each(['openDraft', 'clearChat'] as const)(
+    '%s enables memory on New Chat when the capability is available',
+    async action => {
+      const getCapabilities = vi.fn(async () => ({
+        data: {
+          sandbox: { enabled: true, environments: { enabled: true } },
+          skill: { enabled: true },
+          autoModelRouting: autoNotConfigured,
+          sessionSharing: tenantSessionSharing,
+          settings: allSettingsSections(true),
+          memory: { enabled: true },
+        },
+      }));
+      const server = createMockAgentUIServer({ catalog: createMockCatalog(), getCapabilities });
+      const { result } = renderHook(
+        () => ({
+          shell: useShellMode(),
+          capabilities: useServerCapabilities(),
+        }),
+        {
+          wrapper: wrapWithServer(server, {
+            mode: 'AgentComposer',
+            defaultAgentSpec: { model: { type: 'fixed' as const, name: 'openai-main/gpt-4.1' } },
+          }),
+        },
+      );
+      await waitFor(() => expect(result.current.capabilities?.memory?.enabled).toBe(true));
+
+      act(() => result.current.shell[action]());
+      expect(result.current.shell.mode).toMatchObject({
+        status: 'active',
+        isMutable: true,
+        isCreateAgent: false,
+        agentSpec: { config: { memory: { enabled: true } } },
+      });
+    },
+  );
+
   it('does not persist capability-forced web-search off as a chat preference', async () => {
     const getCapabilities = vi.fn(async () => ({
       data: {
