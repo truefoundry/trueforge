@@ -12,6 +12,8 @@ import { IconButton } from './primitives/IconButton.js';
 export type MermaidDiagramProps = {
   code: string;
   darkTheme?: boolean;
+  /** Omit the card border and top toolbar when the parent preview panel already owns those controls. */
+  frameless?: boolean;
   className?: string;
 };
 
@@ -194,14 +196,15 @@ function MermaidPreview({ svg, zoom, lockHeight }: { svg: string; zoom: number; 
   );
 }
 
-function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagramProps) {
+function MermaidDiagramImpl({ code, darkTheme = false, frameless = false, className }: MermaidDiagramProps) {
   const SyntaxHighlighter = useSlot('SyntaxHighlighter');
   const render = useMermaidSvg({ code, darkTheme });
   const [view, setView] = useState<'preview' | 'source'>('preview');
   const [zoom, setZoom] = useState(1);
   const [copied, setCopied] = useState(false);
   const [maximized, setMaximized] = useState(false);
-  const isPreviewReady = view === 'preview' && render.status === 'ready';
+  const effectiveView = frameless ? 'preview' : view;
+  const isPreviewReady = effectiveView === 'preview' && render.status === 'ready';
 
   const handleToggleView = () => setView(current => (current === 'preview' ? 'source' : 'preview'));
   const handleZoomIn = () => setZoom(current => clampZoom(current * ZOOM_FACTOR));
@@ -226,7 +229,7 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
   };
 
   let body: ReactNode;
-  if (view === 'source') {
+  if (effectiveView === 'source') {
     body = (
       <SyntaxHighlighter
         code={code}
@@ -236,7 +239,7 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
       />
     );
   } else if (render.status === 'ready') {
-    body = <MermaidPreview svg={render.svg} zoom={zoom} lockHeight={!maximized} />;
+    body = <MermaidPreview svg={render.svg} zoom={zoom} lockHeight={!maximized && !frameless} />;
   } else {
     body = (
       <p className="px-3 py-2 text-sm text-text-secondary">
@@ -248,30 +251,32 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
   const panel = (
     <div
       className={cn(
-        'aui-mermaid-diagram relative flex min-w-0 max-w-full flex-col overflow-hidden rounded-md border border-input-border',
-        maximized ? 'h-full' : 'my-2',
+        'aui-mermaid-diagram relative flex min-w-0 max-w-full flex-col overflow-hidden',
+        frameless ? 'h-full' : cn('rounded-md border border-input-border', maximized ? 'h-full' : 'my-2'),
         className,
       )}
       data-testid="aui-mermaid-diagram"
     >
-      <div className="flex items-center justify-end gap-1 border-b border-input-border px-1.5 py-1">
-        <div className="flex items-center gap-0.5">
-          <ToolbarButton label={view === 'preview' ? 'Show source' : 'Show preview'} onClick={handleToggleView}>
-            <Icon name={view === 'preview' ? 'code' : 'chart'} size="0.875em" />
-          </ToolbarButton>
-          <ToolbarButton label={copied ? 'Copied!' : 'Copy source'} onClick={handleCopy}>
-            <Icon name={copied ? 'check' : 'copy'} size="0.875em" />
-          </ToolbarButton>
-          <ToolbarButton label="Download SVG" disabled={render.status !== 'ready'} onClick={handleDownload}>
-            <Icon name="download" size="0.875em" />
-          </ToolbarButton>
-          <ToolbarButton label={maximized ? 'Minimize' : 'Maximize'} onClick={handleToggleMaximized}>
-            <Icon name={maximized ? 'compress' : 'expand'} size="0.875em" />
-          </ToolbarButton>
+      {frameless ? null : (
+        <div className="flex items-center justify-end gap-1 border-b border-input-border px-1.5 py-1">
+          <div className="flex items-center gap-0.5">
+            <ToolbarButton label={view === 'preview' ? 'Show source' : 'Show preview'} onClick={handleToggleView}>
+              <Icon name={view === 'preview' ? 'code' : 'chart'} size="0.875em" />
+            </ToolbarButton>
+            <ToolbarButton label={copied ? 'Copied!' : 'Copy source'} onClick={handleCopy}>
+              <Icon name={copied ? 'check' : 'copy'} size="0.875em" />
+            </ToolbarButton>
+            <ToolbarButton label="Download SVG" disabled={render.status !== 'ready'} onClick={handleDownload}>
+              <Icon name="download" size="0.875em" />
+            </ToolbarButton>
+            <ToolbarButton label={maximized ? 'Minimize' : 'Maximize'} onClick={handleToggleMaximized}>
+              <Icon name={maximized ? 'compress' : 'expand'} size="0.875em" />
+            </ToolbarButton>
+          </div>
         </div>
-      </div>
+      )}
       {body}
-      {view === 'preview' ? (
+      {effectiveView === 'preview' ? (
         <div
           className="absolute right-2 bottom-2 z-10 flex items-center rounded-md border border-input-border bg-card-bg p-0.5 shadow-sm"
           data-testid="aui-mermaid-zoom-controls"
@@ -300,7 +305,7 @@ function MermaidDiagramImpl({ code, darkTheme = false, className }: MermaidDiagr
     </div>
   );
 
-  if (!maximized) return panel;
+  if (frameless || !maximized) return panel;
 
   // The panel moves into the dialog rather than being duplicated, so the SVG's ids stay unique on the page.
   return (
