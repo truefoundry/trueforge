@@ -136,6 +136,51 @@ describe('InlineFilePreviewCard', () => {
     expect(screen.getByText('styles.css')).toBeInTheDocument();
   });
 
+  it('shows the first rows of a csv as a source thumbnail', () => {
+    render(
+      <InlineFilePreviewCard
+        name="rows.csv"
+        enlarged={false}
+        view={{ status: 'table', text: 'name,age\nAda,36', delimiter: ',' }}
+        onEnlarge={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTitle('Thumbnail of rows.csv')).toHaveTextContent('name,age');
+  });
+
+  it('shows the start of json, notebook and mermaid files as source thumbnails', () => {
+    const cases = [
+      { name: 'data.json', view: { status: 'json', text: '{"alpha":1}', lines: false } },
+      { name: 'run.ipynb', view: { status: 'notebook', text: '{"nbformat":4,"cells":[]}' } },
+      { name: 'flow.mmd', view: { status: 'mermaid', text: 'graph TD' } },
+    ] as const;
+    for (const { name, view } of cases) {
+      const { unmount } = render(
+        <InlineFilePreviewCard name={name} enlarged={false} view={view} onEnlarge={vi.fn()} onDownload={vi.fn()} />,
+      );
+      expect(screen.getByTitle(`Thumbnail of ${name}`)).toHaveTextContent(view.text.slice(0, 8));
+      unmount();
+    }
+  });
+
+  it('shows an icon and type label for documents, audio and video', () => {
+    const cases = [
+      { name: 'q3.xlsx', view: { status: 'document', format: 'xlsx', blob: new Blob(['x']) }, label: 'XLSX' },
+      { name: 'brief.docx', view: { status: 'document', format: 'docx', blob: new Blob(['x']) }, label: 'DOCX' },
+      { name: 'clip.mp3', view: { status: 'media', media: 'audio', objectUrl: 'blob:a' }, label: 'Audio' },
+      { name: 'demo.mp4', view: { status: 'media', media: 'video', objectUrl: 'blob:v' }, label: 'Video' },
+    ] as const;
+    for (const { name, view, label } of cases) {
+      const { unmount } = render(
+        <InlineFilePreviewCard name={name} enlarged={false} view={view} onEnlarge={vi.fn()} onDownload={vi.fn()} />,
+      );
+      expect(screen.getByText(label)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it('shows an Artifact badge instead of save when the card is already saved', () => {
     const onSave = vi.fn();
     render(
