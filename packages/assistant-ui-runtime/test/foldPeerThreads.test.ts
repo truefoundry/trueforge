@@ -10,6 +10,8 @@ import {
   buildRootAssistantContentForIds,
   buildRootAssistantFoldForIds,
   deriveLastUsedModel,
+  dropPromptsOfEndedTurn,
+  dropPromptsOfPriorTurns,
   earliestOpenModelMessageId,
   ingestStreamEvent,
   ingestTurnEvent,
@@ -17,8 +19,6 @@ import {
   recordToolApprovalInFold,
   recordToolResponseInFold,
   resolveToolApprovalPolicyTarget,
-  retireFinishedTurn,
-  retireSupersededTurns,
   turnLifecycleFor,
 } from '../src/foldPeerThreads.js';
 
@@ -723,7 +723,7 @@ describe('foldPeerThreads', () => {
     const bucket = state.threads.get(ROOT_THREAD_ID)!;
     expect(bucket.pendingApprovals.has('call_cm_1')).toBe(true);
 
-    retireFinishedTurn({
+    dropPromptsOfEndedTurn({
       state,
       turnId: 'turn-1',
       turnState: { status: 'done', completedAt: createdAt },
@@ -767,7 +767,7 @@ describe('foldPeerThreads', () => {
     });
     const bucket = state.threads.get(ROOT_THREAD_ID)!;
 
-    retireFinishedTurn({
+    dropPromptsOfEndedTurn({
       state,
       turnId: 'turn-1',
       turnState: {
@@ -788,7 +788,7 @@ describe('foldPeerThreads', () => {
     expect([...bucket.pendingApprovals.keys()]).toEqual(['bash-2']);
     expect(bucket.pendingResponses.size).toBe(0);
 
-    retireFinishedTurn({
+    dropPromptsOfEndedTurn({
       state,
       turnId: 'turn-1',
       turnState: { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt },
@@ -829,7 +829,7 @@ describe('foldPeerThreads', () => {
       const state = seedPrompts();
       const bucket = state.threads.get(ROOT_THREAD_ID)!;
 
-      retireFinishedTurn({
+      dropPromptsOfEndedTurn({
         state,
         turnId: 'turn-old',
         turnState: { status: 'cancelled', reason: 'cancelled-for-next-turn', completedAt: createdAt },
@@ -844,7 +844,7 @@ describe('foldPeerThreads', () => {
       turnLifecycleFor(state, 'turn-old').authoritative = 'paused';
       turnLifecycleFor(state, 'turn-new').authoritative = 'running';
 
-      retireSupersededTurns({ state, turnId: 'turn-new' });
+      dropPromptsOfPriorTurns({ state, turnId: 'turn-new' });
 
       expect([...bucket.pendingApprovals.keys()]).toEqual(['call-turn-new']);
       expect([...state.turnLifecycles.keys()]).toEqual(['turn-new']);
@@ -854,7 +854,7 @@ describe('foldPeerThreads', () => {
       const state = seedPrompts();
       turnLifecycleFor(state, 'turn-old').authoritative = 'paused';
 
-      retireFinishedTurn({ state, turnId: 'turn-old', turnState: { status: 'done', completedAt: createdAt } });
+      dropPromptsOfEndedTurn({ state, turnId: 'turn-old', turnState: { status: 'done', completedAt: createdAt } });
 
       expect(state.turnLifecycles.has('turn-old')).toBe(false);
     });

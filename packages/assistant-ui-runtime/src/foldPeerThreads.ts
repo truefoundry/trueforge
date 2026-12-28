@@ -1274,19 +1274,19 @@ export function buildRootAssistantFoldForIds(
   return buildThreadAssistantFold(state, ROOT_THREAD_ID, modelMessageIds);
 }
 
-function retirePrompts({
+function dropPendingPrompts({
   state,
-  shouldRetire,
+  shouldDrop,
   stillAwaited = new Set<string>(),
 }: {
   state: PeerThreadFoldState;
-  shouldRetire: (promptTurnId: string | undefined) => boolean;
+  shouldDrop: (promptTurnId: string | undefined) => boolean;
   stillAwaited?: ReadonlySet<string>;
 }): void {
   for (const bucket of state.threads.values()) {
     for (const prompts of [bucket.pendingApprovals, bucket.pendingResponses]) {
       for (const [toolCallId, prompt] of prompts) {
-        if (!stillAwaited.has(toolCallId) && shouldRetire(prompt.turnId)) {
+        if (!stillAwaited.has(toolCallId) && shouldDrop(prompt.turnId)) {
           prompts.delete(toolCallId);
         }
       }
@@ -1303,7 +1303,7 @@ function retirePrompts({
  * go, so a superseded stream finishing late cannot clear a newer turn's. A `done` turn that ends
  * awaiting input names those calls in `requiredActions`, so they stay.
  */
-export function retireFinishedTurn({
+export function dropPromptsOfEndedTurn({
   state,
   turnId,
   turnState,
@@ -1321,10 +1321,10 @@ export function retireFinishedTurn({
       }
     }
   }
-  retirePrompts({
+  dropPendingPrompts({
     state,
     stillAwaited,
-    shouldRetire: promptTurnId => turnId === undefined || promptTurnId === undefined || promptTurnId === turnId,
+    shouldDrop: promptTurnId => turnId === undefined || promptTurnId === undefined || promptTurnId === turnId,
   });
   if (turnId !== undefined) {
     state.turnLifecycles.delete(turnId);
@@ -1338,8 +1338,8 @@ export function retireFinishedTurn({
  * send may never see that turn's `turn.done`. Its unanswered prompts would otherwise report the
  * new turn as paused.
  */
-export function retireSupersededTurns({ state, turnId }: { state: PeerThreadFoldState; turnId: string }): void {
-  retirePrompts({ state, shouldRetire: promptTurnId => promptTurnId !== turnId });
+export function dropPromptsOfPriorTurns({ state, turnId }: { state: PeerThreadFoldState; turnId: string }): void {
+  dropPendingPrompts({ state, shouldDrop: promptTurnId => promptTurnId !== turnId });
   for (const lifecycleTurnId of state.turnLifecycles.keys()) {
     if (lifecycleTurnId !== turnId) {
       state.turnLifecycles.delete(lifecycleTurnId);

@@ -38,14 +38,14 @@ import { ROOT_THREAD_ID } from './constants.js';
 import { extractTurnUserText } from './extractTurnUserText.js';
 import {
   buildRootAssistantFoldForIds,
+  dropPromptsOfEndedTurn,
+  dropPromptsOfPriorTurns,
   earliestOpenModelMessageId,
   findFirstPendingApprovalThreadId,
   findFirstPendingResponseThreadId,
   ingestStreamEvent,
   ingestTurnEvent,
   PeerThreadFoldState,
-  retireFinishedTurn,
-  retireSupersededTurns,
   turnLifecycleFor,
   type ThreadBucket,
   type TurnLifecycle,
@@ -461,7 +461,7 @@ function ingestSessionEventsIntoSnapshot(
       currentContentEvents = [];
       beforeCount = snapshot.fold.threads.get(ROOT_THREAD_ID)?.modelMessageIds.length ?? 0;
     } else if (event.type === EVENT_TYPE.TURN_DONE) {
-      retireFinishedTurn({ state: snapshot.fold, turnId, turnState: event.state });
+      dropPromptsOfEndedTurn({ state: snapshot.fold, turnId, turnState: event.state });
       if (currentTurnId == null || currentCreatedEvent == null) {
         continue;
       }
@@ -2335,7 +2335,7 @@ export async function* streamTurnEvents(
       // When the user sends while the previous turn waits on a prompt, the client stops reading
       // that stream and may never see its turn.done. We retire the earlier turns' prompts here so
       // they do not report this turn as paused; this turn's own prompts are kept for a replay.
-      retireSupersededTurns({ state: foldState, turnId: event.turnId });
+      dropPromptsOfPriorTurns({ state: foldState, turnId: event.turnId });
       onTurnIdAvailable?.(event.turnId, event.previousTurnId);
       continue;
     }
@@ -2403,7 +2403,7 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.TURN_DONE) {
-      retireFinishedTurn({ state: foldState, turnId: activeTurnId, turnState: event.state });
+      dropPromptsOfEndedTurn({ state: foldState, turnId: activeTurnId, turnState: event.state });
       // Live cancel: stash wire reason for UI banner and mark open sub-agents cancelled.
       if (event.state.status === TURN_STATUS.CANCELLED) {
         const previousParentTerminal = foldState.parentTerminalStatus;
