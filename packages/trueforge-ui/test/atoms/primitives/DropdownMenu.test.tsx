@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@/atoms/primitives/DropdownMenu.js';
@@ -311,11 +311,47 @@ describe('DropdownMenu', () => {
       expect(menu.style.maxHeight).toBe('');
     });
 
-    it('caps the menu height when neither side has enough room', () => {
+    it('opens on the side with more room when neither side fits, without capping the height', () => {
       const menu = renderMenuNearBottom({ triggerTop: 300, menuHeight: 900 });
 
-      expect(menu.style.maxHeight).not.toBe('');
-      expect(menu.style.overflowY).toBe('auto');
+      expect(menu.style.top).toBe('296px');
+      expect(menu.style.transform).toContain('translateY(-100%)');
+      expect(menu.style.maxHeight).toBe('');
+      expect(menu.style.overflowY).toBe('');
+    });
+
+    it('re-places the menu when it grows after opening', () => {
+      let observed: (() => void) | undefined;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            observed = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      let menuHeight = 40;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mockRect(this: HTMLElement) {
+        return this.getAttribute('role') === 'menu'
+          ? new DOMRect(0, 0, 176, menuHeight)
+          : new DOMRect(900, 500, 28, 28);
+      });
+      render(
+        <DropdownMenu trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Share</DropdownMenuItem>
+        </DropdownMenu>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+      expect(screen.getByRole('menu').style.top).toBe('532px');
+
+      menuHeight = 200;
+      act(() => observed?.());
+
+      expect(screen.getByRole('menu').style.top).toBe('496px');
+      vi.unstubAllGlobals();
     });
   });
 });

@@ -26,12 +26,12 @@ export type DropdownMenuProps = {
 const VIEWPORT_PAD_PX = 8;
 const TRIGGER_GAP_PX = 4;
 
-type MenuPlacement = { top: number; left: number; side: 'top' | 'bottom'; maxHeight: number | undefined };
+type MenuPlacement = { top: number; left: number; side: 'top' | 'bottom' };
 
 /**
  * When the trigger sits near the bottom of the viewport (the last row of a table), a menu that always opens
  * below the trigger runs off screen and hides its last items. We open on the side with more room when the
- * preferred side is too short, and cap the height when neither side fits.
+ * preferred side is too short. We do not cap the height: nested panels such as share results paint outside the menu box.
  */
 function resolvePlacement({
   trigger,
@@ -52,26 +52,16 @@ function resolvePlacement({
   const otherSpace = side === 'bottom' ? spaceAbove : spaceBelow;
   const flip = menuHeight > preferredSpace && otherSpace > preferredSpace;
   const resolvedSide = flip ? (side === 'bottom' ? 'top' : 'bottom') : side;
-  const available = Math.max(0, resolvedSide === 'bottom' ? spaceBelow : spaceAbove);
   return {
     top: resolvedSide === 'top' ? trigger.top - TRIGGER_GAP_PX : trigger.bottom + TRIGGER_GAP_PX,
     left: align === 'end' ? trigger.right : trigger.left,
     side: resolvedSide,
-    maxHeight: menuHeight > available ? available : undefined,
   };
 }
 
-/**
- * Some menus set their own `max-h-*` and scroll, so `scrollHeight` overstates what they render. We read the rendered
- * height instead, with our inline cap cleared so a cap from an earlier pass does not shrink the next measurement.
- */
+/** Some menus set their own `max-h-*` and scroll, so we read the rendered height, not `scrollHeight`. */
 function measureMenuHeight(menu: HTMLElement | null): number {
-  if (menu == null) return 0;
-  const inlineMaxHeight = menu.style.maxHeight;
-  menu.style.maxHeight = '';
-  const { height } = menu.getBoundingClientRect();
-  menu.style.maxHeight = inlineMaxHeight;
-  return height;
+  return menu?.getBoundingClientRect().height ?? 0;
 }
 
 // Returns true if the click was on the menu surface, not its contents or scrollbar.
@@ -152,22 +142,22 @@ export function DropdownMenu({
         viewportHeight: window.innerHeight,
       });
       setPos(prev =>
-        prev != null &&
-        prev.top === next.top &&
-        prev.left === next.left &&
-        prev.side === next.side &&
-        prev.maxHeight === next.maxHeight
-          ? prev
-          : next,
+        prev != null && prev.top === next.top && prev.left === next.left && prev.side === next.side ? prev : next,
       );
     };
 
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    // Menus can grow after they open, for example when a list finishes loading. We re-place them so the new
+    // rows do not run past the viewport. jsdom has no ResizeObserver, so we skip it there.
+    const menuEl = menuRef.current;
+    const observer = menuEl != null && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    if (menuEl != null) observer?.observe(menuEl);
     return () => {
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      observer?.disconnect();
     };
   }, [open, align, side, menuMounted]);
 
@@ -303,8 +293,6 @@ export function DropdownMenu({
             style={{
               top: pos.top,
               left: pos.left,
-              maxHeight: pos.maxHeight,
-              overflowY: pos.maxHeight == null ? undefined : 'auto',
               transform:
                 [align === 'end' ? 'translateX(-100%)' : null, pos.side === 'top' ? 'translateY(-100%)' : null]
                   .filter(value => value !== null)
