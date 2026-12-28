@@ -2,11 +2,24 @@ import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
 import type { ChannelAttachment } from '@truefoundry/trueforge-core/core';
 import { z } from 'zod';
-import { slackAttachments, SlackFileSchema } from './files';
 import type { InboundMessage, InboundRespondReason } from './gate';
+
+// Reads Slack messages and webhook requests, and writes the turn input, without calling Slack. Calls belong in `api.ts`.
 
 /** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
 const CONVERSATION_SUBTYPES = new Set(['bot_message', 'file_share', 'thread_broadcast']);
+
+/** The fields read from a message's files, in Web API responses and inbound events. */
+const SlackFileSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  mimetype: z.string().optional(),
+  size: z.number().nonnegative().optional(),
+  /** `tombstone` once the file is deleted. */
+  mode: z.string().optional(),
+});
+
+export type SlackFile = z.infer<typeof SlackFileSchema>;
 
 const SlackEventCallbackSchema = z.looseObject({
   type: z.literal('event_callback'),
@@ -46,6 +59,15 @@ export function slackSender(message: {
     return { type: 'user', user_id: message.user };
   }
   return { type: 'integration', name: message.username ?? message.bot_id ?? 'unknown' };
+}
+
+/** The files on a Slack message, leaving out deleted ones. */
+export function slackAttachments(files: SlackFile[] | undefined): ChannelAttachment[] {
+  return (files ?? []).flatMap(({ id, name, mimetype, size, mode }) =>
+    id === undefined || mode === 'tombstone'
+      ? []
+      : [{ id, name: name ?? id, mime: mimetype ?? 'application/octet-stream', size: size ?? 0 }],
+  );
 }
 
 /** One Slack message for the gate. */

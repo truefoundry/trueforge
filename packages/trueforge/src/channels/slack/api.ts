@@ -1,8 +1,15 @@
-import { assertSlackOk, callSlackApi, SlackApiError, type SlackApiOptions } from '@chat-adapter/slack/api';
-import { z } from 'zod';
+import { fetchSlackFile } from '@chat-adapter/slack/api';
+import { ErrorCode, WebClient, type FilesInfoResponse, type WebAPICallError } from '@slack/web-api';
+import type { ChannelDownloadedFile } from '@truefoundry/trueforge-core/core';
 import type { ChannelManifest } from '../../schemas/channel';
 
+// Calls to Slack with the bot token. Reading what a Slack message says, without calling Slack, belongs in `inbound.ts`.
+
 const SLACK_API_TIMEOUT_MS = 10_000;
+/** Slack allows large uploads; keep one download in the same range as other sandbox files. */
+const SLACK_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+/** Long enough to read a file at the size limit over a slow link. */
+const SLACK_FILE_DOWNLOAD_TIMEOUT_MS = 60_000;
 
 /** Slack errors that mean the credentials themselves are unusable, as opposed to Slack being unavailable. */
 const SLACK_CREDENTIAL_ERRORS = new Set([
@@ -13,22 +20,6 @@ const SLACK_CREDENTIAL_ERRORS = new Set([
   'token_expired',
   'missing_scope',
 ]);
-
-const SlackAuthTestResponseSchema = z.object({
-  team_id: z.string().min(1),
-  bot_id: z.string().min(1),
-  user_id: z.string().min(1),
-});
-type SlackAuthTest = z.infer<typeof SlackAuthTestResponseSchema>;
-const SlackBotsInfoResponseSchema = z.object({
-  bot: z.object({ app_id: z.string().min(1) }),
-});
-const SlackUsersInfoResponseSchema = z.object({
-  user: z.object({
-    name: z.string(),
-    profile: z.object({ display_name: z.string().optional(), real_name: z.string().optional() }).optional(),
-  }),
-});
 
 /** Slack refused the bot token, or it belongs to another app or workspace than the manifest names. */
 export class SlackManifestRejectedError extends Error {
@@ -46,46 +37,47 @@ export class SlackUnavailableError extends Error {
   }
 }
 
-/** The SDK's API helpers have no timeout of their own. The timeout also covers reading the response body. */
-export function slackApiOptions(
-  botToken: string,
-  { timeoutMs = SLACK_API_TIMEOUT_MS }: { timeoutMs?: number } = {},
-): SlackApiOptions {
-  return {
-    token: botToken,
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
-  };
-}
-
-async function slackAuthTest(botToken: string): Promise<SlackAuthTest> {
-  const response = await callSlackApi('auth.test', {}, slackApiOptions(botToken));
-  assertSlackOk('auth.test', response);
-  return SlackAuthTestResponseSchema.parse(response);
+/**
+ * A Slack Web API client. The SDK has no timeout and by default retries ten times over half an hour. With
+ * `retries: 0` a call is sent once and fails at once when rate limited: for writes, which a retry could repeat, and
+ * for checks a request is waiting on.
+ */
+export function slackWebClient(botToken: string, { retries = 2 }: { retries?: number } = {}): WebClient {
+  return new WebClient(botToken, {
+    timeout: SLACK_API_TIMEOUT_MS,
+    retryConfig: { retries },
+    rejectRateLimitedCalls: retries === 0,
+  });
 }
 
 /** The bot's own Slack user id (`U…`), which its messages carry as `user`. */
-export async function slackBotUserId(botToken: string): Promise<string> {
-  return (await slackAuthTest(botToken)).user_id;
+export async function slackBotUserId(botToken: string): Promise<string | undefined> {
+  return (await slackWebClient(botToken).auth.test()).user_id;
 }
 
 /** `auth.test` for the workspace, then `bots.info` (needs the `users:read` scope) for the app. */
-async function slackBotIdentity(botToken: string): Promise<{ app_id: string; team_id: string }> {
-  const options = slackApiOptions(botToken);
-  const auth = await slackAuthTest(botToken);
-  const botResponse = await callSlackApi('bots.info', { bot: auth.bot_id }, options);
-  assertSlackOk('bots.info', botResponse);
-  const bot = SlackBotsInfoResponseSchema.parse(botResponse);
-  return { app_id: bot.bot.app_id, team_id: auth.team_id };
+async function slackBotIdentity(
+  botToken: string,
+): Promise<{ app_id: string | undefined; team_id: string | undefined }> {
+  const client = slackWebClient(botToken, { retries: 0 });
+  const { bot_id, team_id } = await client.auth.test();
+  if (bot_id === undefined) {
+    throw new SlackManifestRejectedError('The token is not a bot token');
+  }
+  const { bot } = await client.bots.info({ bot: bot_id });
+  return { app_id: bot?.app_id, team_id };
 }
 
 /** The name Slack shows for a user (`users.info`, `users:read` scope). */
 export async function slackUserName({ botToken, userId }: { botToken: string; userId: string }): Promise<string> {
-  const response = await callSlackApi('users.info', { user: userId }, slackApiOptions(botToken));
-  assertSlackOk('users.info', response);
-  const { user } = SlackUsersInfoResponseSchema.parse(response);
+  const { user } = await slackWebClient(botToken).users.info({ user: userId });
   // Slack sends an empty display name when the user has not set one.
-  const names = [user.profile?.display_name, user.profile?.real_name];
-  return names.find(name => name !== undefined && name !== '') ?? user.name;
+  const names = [user?.profile?.display_name, user?.profile?.real_name, user?.name];
+  return names.find(name => name !== undefined && name !== '') ?? userId;
+}
+
+function isSlackError(error: unknown): error is WebAPICallError {
+  return error instanceof Error && 'code' in error && Object.values<unknown>(ErrorCode).includes(error.code);
 }
 
 /** Checks with Slack that the bot token is valid and belongs to the manifest's app and workspace. */
@@ -94,12 +86,12 @@ export async function verifySlackManifest({
   team_id,
   bot_token,
 }: Pick<ChannelManifest, 'app_id' | 'team_id' | 'bot_token'>): Promise<void> {
-  let identity: { app_id: string; team_id: string };
+  let identity: Awaited<ReturnType<typeof slackBotIdentity>>;
   try {
     identity = await slackBotIdentity(bot_token);
   } catch (error) {
-    if (error instanceof SlackApiError) {
-      const reason = error.response?.error ?? error.message;
+    if (isSlackError(error)) {
+      const reason = error.code === ErrorCode.PlatformError ? error.data.error : error.message;
       if (SLACK_CREDENTIAL_ERRORS.has(reason)) {
         const hint = reason === 'missing_scope' ? ' (the bot needs the users:read scope)' : '';
         throw new SlackManifestRejectedError(`Slack rejected the bot token: ${reason}${hint}`, { cause: error });
@@ -109,11 +101,106 @@ export async function verifySlackManifest({
     throw error;
   }
   if (identity.app_id !== app_id) {
-    throw new SlackManifestRejectedError(`The bot token belongs to Slack app ${identity.app_id}, not ${app_id}`);
+    throw new SlackManifestRejectedError(
+      `The bot token belongs to Slack app ${identity.app_id ?? 'unknown'}, not ${app_id}`,
+    );
   }
   if (identity.team_id !== team_id) {
     throw new SlackManifestRejectedError(
-      `The bot token belongs to Slack workspace ${identity.team_id}, not ${team_id}`,
+      `The bot token belongs to Slack workspace ${identity.team_id ?? 'unknown'}, not ${team_id}`,
     );
   }
+}
+
+type SlackFileInfo = NonNullable<FilesInfoResponse['file']>;
+
+/** True when Slack says this file was posted in the followed channel thread, or the DM. */
+function slackFileInThread({
+  file,
+  channel,
+  threadTs,
+}: {
+  file: SlackFileInfo;
+  channel: string;
+  threadTs: string;
+}): boolean {
+  const shares = [...(file.shares?.public?.[channel] ?? []), ...(file.shares?.private?.[channel] ?? [])];
+  const listed = [file.channels, file.groups, file.ims].some(ids => ids?.includes(channel));
+  if (!listed && shares.length === 0) {
+    return false;
+  }
+  // A DM outside a Slack thread is one conversation, so a share in that DM is enough.
+  if (threadTs === '' || shares.length === 0) {
+    return true;
+  }
+  return shares.some(share => share.ts === threadTs || share.thread_ts === threadTs);
+}
+
+/** The SDK does not download files. `fetchSlackFile` sends the token only to Slack's own hosts. */
+async function downloadSlackFile({
+  botToken,
+  fileId,
+  file,
+}: {
+  botToken: string;
+  fileId: string;
+  file: SlackFileInfo;
+}): Promise<ChannelDownloadedFile> {
+  const filename = file.name ?? fileId;
+  const url = file.url_private_download ?? file.url_private;
+  if (url === undefined) {
+    throw new Error(`Slack file ${fileId} has no download URL.`);
+  }
+  const tooLarge = (bytes: number) =>
+    new Error(
+      `Slack file ${filename} is too large (${String(bytes)} bytes, max ${String(SLACK_ATTACHMENT_MAX_BYTES)}).`,
+    );
+  const size = file.size ?? 0;
+  if (size > SLACK_ATTACHMENT_MAX_BYTES) {
+    throw tooLarge(size);
+  }
+  const response = await fetchSlackFile({
+    token: botToken,
+    url,
+    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(SLACK_FILE_DOWNLOAD_TIMEOUT_MS) }),
+  });
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > SLACK_ATTACHMENT_MAX_BYTES) {
+    throw tooLarge(declared);
+  }
+  const content = Buffer.from(await response.arrayBuffer());
+  if (content.length > SLACK_ATTACHMENT_MAX_BYTES) {
+    throw tooLarge(content.length);
+  }
+  return { id: fileId, filename, mime: file.mimetype ?? 'application/octet-stream', content };
+}
+
+/** Downloads Slack files by id with the bot token. Needs the `files:read` scope. */
+export async function downloadSlackFiles({
+  botToken,
+  fileIds,
+  channel,
+  threadTs,
+}: {
+  botToken: string;
+  fileIds: string[];
+  channel: string;
+  threadTs: string;
+}): Promise<ChannelDownloadedFile[]> {
+  const client = slackWebClient(botToken);
+  const downloaded: ChannelDownloadedFile[] = [];
+  for (const fileId of new Set(fileIds)) {
+    const { file } = await client.files.info({ file: fileId });
+    if (file === undefined) {
+      throw new Error(`Slack did not return file ${fileId}.`);
+    }
+    if (file.mode === 'tombstone') {
+      throw new Error(`Slack file ${fileId} was deleted.`);
+    }
+    if (!slackFileInThread({ file, channel, threadTs })) {
+      throw new Error(`Slack file ${fileId} is not in this thread.`);
+    }
+    downloaded.push(await downloadSlackFile({ botToken, fileId, file }));
+  }
+  return downloaded;
 }

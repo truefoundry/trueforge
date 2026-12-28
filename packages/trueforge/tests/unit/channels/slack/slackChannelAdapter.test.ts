@@ -1,3 +1,4 @@
+import { WebClient, type WebAPICallResult } from '@slack/web-api';
 import { createLogger } from 'winston';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../../src/auth/identity';
 import { SlackChannelAdapter } from '../../../../src/channels/slack/slackChannelAdapter';
@@ -32,9 +33,12 @@ const CHANNEL: ChannelRecord = {
   updated_at: '2026-12-01T00:00:00.000Z',
 };
 
-type SlackHandler = (params: URLSearchParams) => Record<string, unknown>;
+type SlackHandler = (params: URLSearchParams) => WebAPICallResult & Record<string, unknown>;
 
-/** Stands in for the Slack Web API, which names the bot user `BOT_USER_ID`; records each call's method and form parameters. */
+/**
+ * Stands in for the Slack Web API, which names the bot user `BOT_USER_ID`, and for Slack's file host; records each
+ * call's method and parameters.
+ */
 function fakeSlackApi(handlers: Record<string, SlackHandler>) {
   const calls: { method: string; params: URLSearchParams }[] = [];
   const all: Record<string, SlackHandler> = {
@@ -46,17 +50,19 @@ function fakeSlackApi(handlers: Record<string, SlackHandler>) {
     }),
     ...handlers,
   };
-  jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (url.hostname === 'files.slack.com') {
-      calls.push({ method: 'files.fetch', params: new URLSearchParams({ url: url.toString() }) });
-      return Promise.resolve(new Response(Buffer.from('png-bytes'), { headers: { 'content-type': 'image/png' } }));
-    }
-    const method = url.pathname.split('/').pop() ?? '';
-    const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
+  jest.spyOn(WebClient.prototype, 'apiCall').mockImplementation((method, options = {}) => {
+    const params = new URLSearchParams(
+      Object.entries(options).map(([key, value]): [string, string] => [key, String(value)]),
+    );
     calls.push({ method, params });
     const body = all[method]?.(params) ?? { ok: false, error: 'unknown_method' };
-    return Promise.resolve(Response.json(body));
+    // The SDK rejects a response that is not ok.
+    return body.ok ? Promise.resolve(body) : Promise.reject(new Error(`An API error occurred: ${String(body.error)}`));
+  });
+  jest.spyOn(globalThis, 'fetch').mockImplementation(input => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    calls.push({ method: 'files.fetch', params: new URLSearchParams({ url: url.toString() }) });
+    return Promise.resolve(new Response(Buffer.from('png-bytes'), { headers: { 'content-type': 'image/png' } }));
   });
   return calls;
 }
