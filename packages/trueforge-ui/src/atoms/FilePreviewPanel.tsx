@@ -62,6 +62,7 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'json':
     case 'text':
     case 'markdown':
+    case 'mermaid':
     case 'document':
       return true;
     case 'media':
@@ -69,9 +70,32 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'loading':
     case 'error':
     case 'notebook':
-    case 'mermaid':
     case 'unavailable':
       return false;
+    default: {
+      const unhandled: never = view;
+      return unhandled;
+    }
+  }
+}
+
+function copyableText(view: FilePreviewView): string | null {
+  switch (view.status) {
+    case 'text':
+    case 'markdown':
+    case 'html':
+    case 'svg':
+    case 'table':
+    case 'json':
+    case 'notebook':
+    case 'mermaid':
+      return view.text;
+    case 'loading':
+    case 'error':
+    case 'media':
+    case 'document':
+    case 'unavailable':
+      return null;
     default: {
       const unhandled: never = view;
       return unhandled;
@@ -174,8 +198,11 @@ export function FilePreviewPanel({
   const FilePreviewBody = useSlot('FilePreviewBody');
   const panelRef = useRef<HTMLElement>(null);
   const [headerControls, setHeaderControls] = useState<HTMLElement | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A folder has nothing to reload or download until one of its files is open.
   const previewing = folder == null || folder.fileOpen;
+  const textToCopy = previewing ? copyableText(view) : null;
   // Maximized, the preview gets the whole width; the list returns when the pane is restored.
   const listHidden = folder?.fileOpen === true && placement === 'full';
   const showResizeHandle = placement === 'side' && onWidthChange != null;
@@ -192,6 +219,35 @@ export function FilePreviewPanel({
   useEffect(() => {
     panelRef.current?.focus();
   }, [name, placement]);
+
+  useEffect(() => {
+    setCopied(false);
+    if (copyTimerRef.current != null) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    return () => {
+      if (copyTimerRef.current != null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, [name, textToCopy]);
+
+  const handleCopy = () => {
+    if (textToCopy == null) return;
+    void navigator.clipboard
+      ?.writeText(textToCopy)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => undefined);
+  };
 
   const onResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (onWidthChange == null) return;
@@ -305,6 +361,18 @@ export function FilePreviewPanel({
           data-slot="aui_file-preview-controls"
           className="flex shrink-0 items-center gap-1"
         />
+        {textToCopy != null ? (
+          <LightTooltip title={copied ? 'Copied' : 'Copy'} side="bottom">
+            <button
+              type="button"
+              onClick={handleCopy}
+              aria-label={copied ? 'Copied' : `Copy ${name}`}
+              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+            >
+              <Icon name={copied ? 'check' : 'copy'} size={14} />
+            </button>
+          </LightTooltip>
+        ) : null}
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">
             <Button.Ghost

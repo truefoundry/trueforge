@@ -446,6 +446,64 @@ describe('FilePreviewPanel', () => {
     );
     expect(screen.getByText('file tree')).toBeVisible();
   });
+
+  it('shows a copy button in the header for copyable files and omits it for binary/media views', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const { rerender } = render(
+      <WithFakeMonaco>
+        <FilePreviewPanel
+          name="logo.svg"
+          placement="side"
+          view={{ status: 'svg', text: '<svg></svg>' }}
+          onClose={vi.fn()}
+        />
+      </WithFakeMonaco>,
+    );
+
+    const copyBtn = screen.getByRole('button', { name: 'Copy logo.svg' });
+    fireEvent.click(copyBtn);
+    expect(writeText).toHaveBeenCalledWith('<svg></svg>');
+
+    rerender(
+      <FilePreviewPanel
+        name="photo.png"
+        placement="side"
+        view={{ status: 'media', media: 'image', objectUrl: 'blob:photo' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument();
+  });
+
+  it('renders mermaid files without duplicate diagram toolbar controls and portals preview/raw into the header', async () => {
+    render(
+      <WithFakeMonaco>
+        <FilePreviewPanel
+          name="seq.mermaid"
+          placement="side"
+          view={{ status: 'mermaid', text: 'sequenceDiagram\n  A->>B: Hi' }}
+          onClose={vi.fn()}
+        />
+      </WithFakeMonaco>,
+    );
+
+    expect(await screen.findByTestId('aui-mermaid-preview')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download SVG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Maximize' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('aui-mermaid-zoom-controls')).toBeInTheDocument();
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Copy seq.mermaid' })).toBeInTheDocument();
+    fireEvent.click(within(header).getByRole('button', { name: 'Raw' }));
+    expect(screen.getByTestId('monaco')).toHaveTextContent('sequenceDiagram');
+  });
 });
 
 function rect(width: number): DOMRect {

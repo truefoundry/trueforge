@@ -1,9 +1,39 @@
 'use client';
 
+import { useState } from 'react';
+
+import { PreviewHeaderControls } from '../filePreview/PreviewHeaderControls.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import type { FilePreviewView } from './FilePreviewPanel.js';
+import { SegmentedControl, type SegmentedControlOption } from './primitives/SegmentedControl.js';
 import { Spinner } from './primitives/Spinner.js';
+
+type MermaidViewMode = 'preview' | 'raw';
+
+const MERMAID_MODES = [
+  { value: 'preview', label: 'Preview', icon: 'eye' },
+  { value: 'raw', label: 'Raw', icon: 'code' },
+] as const satisfies readonly SegmentedControlOption<MermaidViewMode>[];
+
+function MermaidFileView({ text, darkTheme }: { text: string; darkTheme: boolean }) {
+  const MermaidDiagram = useSlot('MermaidDiagram');
+  const SourceCodeView = useSlot('SourceCodeView');
+  const [mode, setMode] = useState<MermaidViewMode>('preview');
+
+  return (
+    <>
+      <PreviewHeaderControls>
+        <SegmentedControl options={MERMAID_MODES} value={mode} onChange={setMode} aria-label="Preview mode" iconOnly />
+      </PreviewHeaderControls>
+      {mode === 'raw' ? (
+        <SourceCodeView code={text} language="mermaid" />
+      ) : (
+        <MermaidDiagram code={text} darkTheme={darkTheme} frameless />
+      )}
+    </>
+  );
+}
 
 export function FilePreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SourceCodeView = useSlot('SourceCodeView');
@@ -13,7 +43,6 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
   const NotebookPreview = useSlot('NotebookPreview');
   const SpreadsheetPreview = useSlot('SpreadsheetPreview');
   const DocxPreview = useSlot('DocxPreview');
-  const MermaidDiagram = useSlot('MermaidDiagram');
   const darkTheme = useThemeMode() === 'dark';
 
   if (view.status === 'loading') {
@@ -90,11 +119,7 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
   }
 
   if (view.status === 'mermaid') {
-    return (
-      <div className="p-4">
-        <MermaidDiagram code={view.text} darkTheme={darkTheme} />
-      </div>
-    );
+    return <MermaidFileView text={view.text} darkTheme={darkTheme} />;
   }
 
   if (view.status === 'document') {
