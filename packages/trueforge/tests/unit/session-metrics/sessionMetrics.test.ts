@@ -13,6 +13,7 @@ const emptyAggregate = {
   min_turns_per_session: 0,
   max_turns_per_session: 0,
   median_turns_per_session: 0,
+  total_session_duration_ms: 0,
   min_session_duration_ms: 0,
   max_session_duration_ms: 0,
   median_session_duration_ms: 0,
@@ -62,6 +63,7 @@ describe('session metrics builders', () => {
         min_turns_per_session: 0,
         max_turns_per_session: 4,
         median_turns_per_session: 1.5,
+        total_session_duration_ms: 1500,
         min_session_duration_ms: 0,
         max_session_duration_ms: 1000,
         median_session_duration_ms: 250,
@@ -70,14 +72,15 @@ describe('session metrics builders', () => {
       created_by_me: { ...emptyAggregate, total_sessions: 2, total_turns: 3, total_cost_in_usd: 0.5 },
     });
 
-    expect(metrics.meters).toHaveLength(12);
+    expect(metrics.meters).toHaveLength(13);
     expect(metrics.meters.find(meter => meter.name === 'cost_per_session_in_usd')).toEqual({
       name: 'cost_per_session_in_usd',
       aggregate_value: 0.25,
       created_by_me_aggregate_value: 0.25,
-      description: 'Total cost / total sessions',
+      description: 'Average cost',
       unit: '$',
     });
+    expect(metrics.meters.find(meter => meter.name === 'total_session_duration_ms')?.aggregate_value).toBe(1500);
     expect(metrics.meters.find(meter => meter.name === 'avg_turns_per_session')?.aggregate_value).toBe(1.75);
     expect(metrics.meters.find(meter => meter.name === 'avg_turns_per_session')?.created_by_me_aggregate_value).toBe(
       1.5,
@@ -130,7 +133,7 @@ describe('session metrics builders', () => {
   });
 
   it('returns empty meters for an empty aggregate', () => {
-    expect(buildSessionMetricsMeters({ total: emptyAggregate, created_by_me: emptyAggregate }).meters).toHaveLength(12);
+    expect(buildSessionMetricsMeters({ total: emptyAggregate, created_by_me: emptyAggregate }).meters).toHaveLength(13);
   });
 
   it('includes zero-turn and zero-duration sessions in distributions', () => {

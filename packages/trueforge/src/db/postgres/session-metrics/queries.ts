@@ -31,6 +31,9 @@ async function fetchSessionMetricsAggregate(
       sql<number>`COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY (metrics->>'total_turns')::double precision), 0)::double precision`.as(
         'median_turns_per_session',
       ),
+      sql<number>`COALESCE(SUM((metrics->>'total_duration_ms')::bigint), 0)::double precision`.as(
+        'total_session_duration_ms',
+      ),
       sql<number>`COALESCE(MIN((metrics->>'total_duration_ms')::bigint), 0)::double precision`.as(
         'min_session_duration_ms',
       ),
@@ -61,6 +64,7 @@ async function fetchSessionMetricsAggregate(
     min_turns_per_session: aggregateRow.min_turns_per_session,
     max_turns_per_session: aggregateRow.max_turns_per_session,
     median_turns_per_session: aggregateRow.median_turns_per_session,
+    total_session_duration_ms: aggregateRow.total_session_duration_ms,
     min_session_duration_ms: aggregateRow.min_session_duration_ms,
     max_session_duration_ms: aggregateRow.max_session_duration_ms,
     median_session_duration_ms: aggregateRow.median_session_duration_ms,

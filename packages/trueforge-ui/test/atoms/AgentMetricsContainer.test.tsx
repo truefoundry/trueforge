@@ -91,7 +91,7 @@ describe('AgentMetricsContainer', () => {
         name: 'cost_per_session_in_usd',
         aggregateValue: 0.104,
         createdByMeAggregateValue: 0.1,
-        description: 'Total cost / total sessions',
+        description: 'Average cost',
         unit: '$',
       },
       {
@@ -121,6 +121,13 @@ describe('AgentMetricsContainer', () => {
         createdByMeAggregateValue: 3,
         description: 'Max turns',
         unit: 'count',
+      },
+      {
+        name: 'total_session_duration_ms',
+        aggregateValue: 48_000,
+        createdByMeAggregateValue: 7_900,
+        description: 'Total duration',
+        unit: 'ms',
       },
       {
         name: 'min_session_duration_ms',
@@ -175,22 +182,31 @@ describe('AgentMetricsContainer', () => {
       getChartData,
     });
 
-    expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(4);
+    expect(await screen.findAllByRole('heading', { level: 3 })).toHaveLength(6);
     expect(screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
       'Total cost',
-      'Total cost / total sessions',
+      'Average cost',
       'Total sessions',
       'Avg turns / session',
+      'Turns',
+      'Session duration',
     ]);
-    const turnStatistics = screen.getByRole('region', { name: 'Turn statistics' });
-    expect(within(turnStatistics).getByText('Total turns')).toBeInTheDocument();
-    expect(within(turnStatistics).getByText('30')).toBeInTheDocument();
-    expect(within(turnStatistics).getByText('Median')).toBeInTheDocument();
-    expect(within(turnStatistics).getByText('2')).toBeInTheDocument();
-    const durationStatistics = screen.getByRole('region', { name: 'Duration statistics' });
-    expect(within(durationStatistics).getByText('Duration (s)')).toBeInTheDocument();
-    expect(within(durationStatistics).getAllByText('3.981')).toHaveLength(2);
-    expect(within(durationStatistics).getByText('4.561')).toBeInTheDocument();
+    expect(screen.getByText('Total cost divided by total sessions.')).toBeInTheDocument();
+    const turnStatistics = screen.getByRole('region', { name: 'Turns' });
+    const allSessions = within(turnStatistics).getByRole('group', { name: 'All sessions' });
+    expect(within(allSessions).getByText('Total turns')).toBeInTheDocument();
+    expect(within(allSessions).getByText('30')).toBeInTheDocument();
+    const turnsPerSession = within(turnStatistics).getByRole('group', { name: 'Turns per session' });
+    expect(within(turnsPerSession).getByText('Median')).toBeInTheDocument();
+    expect(within(turnsPerSession).getByText('2')).toBeInTheDocument();
+    const durationStatistics = screen.getByRole('region', { name: 'Session duration' });
+    const allSessionDuration = within(durationStatistics).getByRole('group', { name: 'All sessions' });
+    expect(within(allSessionDuration).getByText('Total duration')).toBeInTheDocument();
+    expect(within(allSessionDuration).getByText('48s')).toHaveAttribute('title', '48 seconds');
+    const durationPerSession = within(durationStatistics).getByRole('group', { name: 'Duration per session' });
+    expect(within(durationPerSession).getByText('Median')).toBeInTheDocument();
+    expect(within(durationPerSession).getByText('4s')).toHaveAttribute('title', '4 seconds');
+    expect(within(durationPerSession).queryByText('P95')).not.toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
     expect(screen.getByText('$1.2480')).toBeInTheDocument();
     expect(await screen.findByText('Sessions: 4')).toBeInTheDocument();
@@ -233,8 +249,35 @@ describe('AgentMetricsContainer', () => {
     });
 
     expect(await screen.findByText('$0.5000')).toBeInTheDocument();
-    const durationStatistics = screen.getByRole('region', { name: 'Duration statistics' });
-    expect(within(durationStatistics).getAllByText('3.5').length).toBeGreaterThan(0);
+    const durationStatistics = screen.getByRole('region', { name: 'Session duration' });
+    expect(within(durationStatistics).getByText('4s')).toBeInTheDocument();
+  });
+
+  it('shows long session durations in minutes and hours', async () => {
+    renderMetrics({
+      getCharts: vi.fn(async () => []),
+      getMeters: vi.fn(async () => [
+        {
+          name: 'median_session_duration_ms',
+          aggregateValue: 115_200,
+          createdByMeAggregateValue: 0,
+          description: 'Median duration',
+          unit: 'ms',
+        },
+        {
+          name: 'max_session_duration_ms',
+          aggregateValue: 196_171_649,
+          createdByMeAggregateValue: 0,
+          description: 'Max duration',
+          unit: 'ms',
+        },
+      ]),
+      getChartData: vi.fn(async () => ({ step: '3600', graphs: [] })),
+    });
+
+    const durationStatistics = await screen.findByRole('region', { name: 'Session duration' });
+    expect(within(durationStatistics).getByText('1.92m')).toHaveAttribute('title', '1 minute 55 seconds');
+    expect(within(durationStatistics).getByText('54.49h')).toHaveAttribute('title', '54 hours 29 minutes 32 seconds');
   });
 
   it('shows empty states when the server returns no metrics', async () => {
