@@ -627,16 +627,27 @@ jobs:
           git fetch --no-tags origin main
           git fetch --no-tags origin "$RELEASE_SHA"
 
-          # Consumed = present at the branch cut, absent on the release branch
-          # now. After `changeset pre exit` that covers both the files deleted
-          # outright and the ones that passed through .changeset/pre/.
-          # ls-tree is non-recursive on purpose: .changeset/pre/ contents are
+          # Consumed = reached this release line at some point, absent on the
+          # release branch now, still on main. The branch-cut tree alone is not
+          # enough: a cherry-pick adds its changeset after the cut, so
+          # `changeset version` consumes a file the cut never had and the drain
+          # would leave it on main to be released twice. Union the cut with
+          # every changeset the release range touched. After `changeset pre
+          # exit` that covers both the files deleted outright and the ones that
+          # passed through .changeset/pre/.
+          # Only top-level .changeset/*.md counts: .changeset/pre/ contents are
           # release-branch-only state and must not be listed.
           base="$(git merge-base origin/main "$RELEASE_SHA")"
-          list() {
-            git ls-tree --name-only "$1" .changeset/ | grep '\.md$' | grep -v '/README\.md$' | sort
+          changesets() {
+            awk '/^\.changeset\/[^\/]+\.md$/ && $0 != ".changeset/README.md"' | sort -u
           }
-          consumed="$(comm -23 <(list "$base") <(list "$RELEASE_SHA") || true)"
+          plan="$(mktemp -d)"
+          git ls-tree --name-only -r "$base" .changeset/ | changesets > "$plan/at-cut"
+          git log --format= --name-only "$base..$RELEASE_SHA" -- .changeset/ | changesets > "$plan/touched"
+          git ls-tree --name-only -r "$RELEASE_SHA" .changeset/ | changesets > "$plan/on-release"
+          git ls-tree --name-only -r origin/main .changeset/ | changesets > "$plan/on-main"
+          sort -u "$plan/at-cut" "$plan/touched" > "$plan/ever"
+          consumed="$(comm -23 "$plan/ever" "$plan/on-release" | comm -12 - "$plan/on-main")"
           changelogs="$(git ls-tree --name-only -r "$RELEASE_SHA" packages/ | grep '/CHANGELOG\.md$' || true)"
 
           : > "$CONSUMED_FILE"
