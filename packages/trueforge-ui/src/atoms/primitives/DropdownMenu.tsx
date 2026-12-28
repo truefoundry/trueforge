@@ -61,6 +61,19 @@ function resolvePlacement({
   };
 }
 
+/**
+ * Some menus set their own `max-h-*` and scroll, so `scrollHeight` overstates what they render. We read the rendered
+ * height instead, with our inline cap cleared so a cap from an earlier pass does not shrink the next measurement.
+ */
+function measureMenuHeight(menu: HTMLElement | null): number {
+  if (menu == null) return 0;
+  const inlineMaxHeight = menu.style.maxHeight;
+  menu.style.maxHeight = '';
+  const { height } = menu.getBoundingClientRect();
+  menu.style.maxHeight = inlineMaxHeight;
+  return height;
+}
+
 // Returns true if the click was on the menu surface, not its contents or scrollbar.
 export function isSurfaceClick(event: React.MouseEvent<HTMLElement>): boolean {
   return event.target === event.currentTarget;
@@ -130,7 +143,7 @@ export function DropdownMenu({
       if (!el) return;
       // The menu is not mounted on the first pass, so its height is 0 and we place it on the preferred side.
       // Once it mounts, `menuMounted` re-runs this effect and we re-place it with the measured height.
-      const menuHeight = menuRef.current?.scrollHeight ?? 0;
+      const menuHeight = measureMenuHeight(menuRef.current);
       const next = resolvePlacement({
         trigger: el.getBoundingClientRect(),
         menuHeight,

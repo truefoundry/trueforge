@@ -271,8 +271,11 @@ describe('DropdownMenu', () => {
 
     function renderMenuNearBottom({ triggerTop, menuHeight }: { triggerTop: number; menuHeight: number }) {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
-      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(menuHeight);
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, triggerTop, 28, 28));
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mockRect(this: HTMLElement) {
+        return this.getAttribute('role') === 'menu'
+          ? new DOMRect(0, 0, 176, menuHeight)
+          : new DOMRect(900, triggerTop, 28, 28);
+      });
       render(
         <DropdownMenu trigger={<button>Actions</button>}>
           <DropdownMenuItem>Share</DropdownMenuItem>
@@ -296,6 +299,16 @@ describe('DropdownMenu', () => {
 
       expect(menu.style.top).toBe('496px');
       expect(menu.style.transform).toContain('translateY(-100%)');
+    });
+
+    it('measures the rendered height, so a menu with its own max height does not flip needlessly', () => {
+      // The menu has 900px of content but renders at 160px because the host class caps it.
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+      const menu = renderMenuNearBottom({ triggerTop: 500, menuHeight: 40 });
+
+      expect(menu.style.top).toBe('532px');
+
+      expect(menu.style.maxHeight).toBe('');
     });
 
     it('caps the menu height when neither side has enough room', () => {
