@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
+import { PreviewHeaderControlsTarget } from '../filePreview/PreviewHeaderControls.js';
 import { clampPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import type { ReadFilePreviewResult } from '../filePreview/readFilePreview.js';
 import { Icon } from '../icons/Icon.js';
@@ -51,6 +52,46 @@ export type FilePreviewPanelProps = {
   /** With a portal target, span from its left edge to the viewport's top, right, and bottom, non-modally so the sidebar stays usable. */
   fullPageEdgeToEdge?: boolean;
 };
+
+/** Views that fill the pane and scroll inside it, so the pane itself must not scroll. */
+function ownsScroll(view: FilePreviewView): boolean {
+  switch (view.status) {
+    case 'html':
+    case 'svg':
+    case 'text':
+      return true;
+    case 'media':
+      return view.media === 'pdf';
+    case 'loading':
+    case 'error':
+    case 'markdown':
+    case 'unavailable':
+      return false;
+    default: {
+      const unhandled: never = view;
+      return unhandled;
+    }
+  }
+}
+
+function copyableText(view: FilePreviewView): string | null {
+  switch (view.status) {
+    case 'text':
+    case 'markdown':
+    case 'html':
+    case 'svg':
+      return view.text;
+    case 'loading':
+    case 'error':
+    case 'media':
+    case 'unavailable':
+      return null;
+    default: {
+      const unhandled: never = view;
+      return unhandled;
+    }
+  }
+}
 
 function FullPagePreviewDialog({
   boundsTarget,
@@ -146,8 +187,12 @@ export function FilePreviewPanel({
 }: FilePreviewPanelProps) {
   const FilePreviewBody = useSlot('FilePreviewBody');
   const panelRef = useRef<HTMLElement>(null);
+  const [headerControls, setHeaderControls] = useState<HTMLElement | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A folder has nothing to reload or download until one of its files is open.
   const previewing = folder == null || folder.fileOpen;
+  const textToCopy = previewing ? copyableText(view) : null;
   // Maximized, the preview gets the whole width; the list returns when the pane is restored.
   const listHidden = folder?.fileOpen === true && placement === 'full';
   const showResizeHandle = placement === 'side' && onWidthChange != null;
@@ -164,6 +209,35 @@ export function FilePreviewPanel({
   useEffect(() => {
     panelRef.current?.focus();
   }, [name, placement]);
+
+  useEffect(() => {
+    setCopied(false);
+    if (copyTimerRef.current != null) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    return () => {
+      if (copyTimerRef.current != null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, [name, textToCopy]);
+
+  const handleCopy = () => {
+    if (textToCopy == null) return;
+    void navigator.clipboard
+      ?.writeText(textToCopy)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current != null) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          setCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => undefined);
+  };
 
   const onResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (onWidthChange == null) return;
@@ -268,6 +342,24 @@ export function FilePreviewPanel({
           className="shrink-0 text-text-secondary"
         />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
+        {/* Renderers portal their view switches here, so the header owns every control. */}
+        <div
+          ref={setHeaderControls}
+          data-slot="aui_file-preview-controls"
+          className="flex shrink-0 items-center gap-1"
+        />
+        {textToCopy != null ? (
+          <LightTooltip title={copied ? 'Copied' : 'Copy'} side="bottom">
+            <button
+              type="button"
+              onClick={handleCopy}
+              aria-label={copied ? 'Copied' : `Copy ${name}`}
+              className={auiButtonClass({ variant: 'ghost', size: 'icon', className: 'h-7 w-7' })}
+            >
+              <Icon name={copied ? 'check' : 'copy'} size={14} />
+            </button>
+          </LightTooltip>
+        ) : null}
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">
             <Button.Ghost
@@ -342,14 +434,13 @@ export function FilePreviewPanel({
         <div
           className={cn(
             'relative h-full min-h-0 min-w-0 flex-1',
-            previewing &&
-              (view.status === 'html' || view.status === 'svg' || (view.status === 'media' && view.media === 'pdf'))
-              ? 'overflow-hidden'
-              : 'overflow-auto',
+            previewing && ownsScroll(view) ? 'overflow-hidden' : 'overflow-auto',
           )}
         >
           {previewing ? (
-            <FilePreviewBody name={name} view={view} />
+            <PreviewHeaderControlsTarget.Provider value={headerControls}>
+              <FilePreviewBody name={name} view={view} />
+            </PreviewHeaderControlsTarget.Provider>
           ) : (
             <div className="flex h-full items-center justify-center px-6 text-center text-sm text-text-secondary">
               Select a file to preview
