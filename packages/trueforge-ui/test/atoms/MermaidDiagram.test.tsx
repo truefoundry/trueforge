@@ -335,4 +335,16 @@ describe('MermaidDiagram', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByTestId('aui-mermaid-preview')).toBeInTheDocument();
   });
+
+  it('omits the top toolbar and card border in frameless mode while keeping zoom controls', async () => {
+    render(<MermaidDiagram code={CODE} frameless />);
+    await waitFor(() => {
+      expect(screen.getByTestId('aui-mermaid-preview').querySelector('svg')).not.toBeNull();
+    });
+    expect(screen.queryByRole('button', { name: 'Show source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download SVG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Maximize' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('aui-mermaid-zoom-controls')).toBeInTheDocument();
+  });
 });

@@ -48,6 +48,19 @@ describe('FilePreviewPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
   });
 
+  it('renders mermaid files through the diagram slot', async () => {
+    render(
+      <FilePreviewPanel
+        name="flow.mmd"
+        placement="side"
+        view={{ status: 'mermaid', text: 'graph TD\n  A-->B' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('aui-mermaid-preview')).toBeInTheDocument();
+  });
+
   it('renders json, notebooks and documents through their own views', async () => {
     const { rerender } = render(
       <FilePreviewPanel
@@ -438,6 +451,31 @@ describe('FilePreviewPanel', () => {
       />,
     );
     expect(screen.queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument();
+  });
+
+  it('renders mermaid files without duplicate diagram toolbar controls and portals preview/raw into the header', async () => {
+    render(
+      <WithFakeMonaco>
+        <FilePreviewPanel
+          name="seq.mermaid"
+          placement="side"
+          view={{ status: 'mermaid', text: 'sequenceDiagram\n  A->>B: Hi' }}
+          onClose={vi.fn()}
+        />
+      </WithFakeMonaco>,
+    );
+
+    expect(await screen.findByTestId('aui-mermaid-preview')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download SVG' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Maximize' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('aui-mermaid-zoom-controls')).toBeInTheDocument();
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Copy seq.mermaid' })).toBeInTheDocument();
+    fireEvent.click(within(header).getByRole('button', { name: 'Raw' }));
+    expect(screen.getByTestId('monaco')).toHaveTextContent('sequenceDiagram');
   });
 });
 

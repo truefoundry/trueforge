@@ -72,7 +72,7 @@ describe('readFilePreview', () => {
     });
   });
 
-  it('classifies json, json lines and notebook files by extension', async () => {
+  it('classifies json, json lines, notebooks and mermaid files by extension', async () => {
     await expect(readFilePreview(new Blob(['{"a":1}']), source('data.json'))).resolves.toEqual({
       status: 'json',
       text: '{"a":1}',
@@ -90,6 +90,13 @@ describe('readFilePreview', () => {
     await expect(readFilePreview(new Blob(['{"cells":[]}']), source('analysis.ipynb'))).resolves.toEqual({
       status: 'notebook',
       text: '{"cells":[]}',
+    });
+    await expect(readFilePreview(new Blob(['graph TD\n A-->B']), source('flow.mmd'))).resolves.toEqual({
+      status: 'mermaid',
+      text: 'graph TD\n A-->B',
+    });
+    await expect(readFilePreview(new Blob(['graph TD\n A-->B']), source('flow.mermaid'))).resolves.toMatchObject({
+      status: 'mermaid',
     });
   });
 

@@ -63,6 +63,7 @@ function tableDelimiter(extension: string): TableDelimiter | undefined {
 }
 
 const JSON_LINES_EXT = new Set(['jsonl', 'ndjson']);
+const MERMAID_EXT = new Set(['mmd', 'mermaid']);
 const HTML_EXT = new Set(['html', 'htm']);
 const MARKDOWN_EXT = new Set(['md', 'markdown']);
 
@@ -82,6 +83,7 @@ export type ReadFilePreviewResult =
   | { status: 'table'; text: string; delimiter: TableDelimiter }
   | { status: 'json'; text: string; lines: boolean }
   | { status: 'notebook'; text: string }
+  | { status: 'mermaid'; text: string }
   | { status: 'document'; format: PreviewDocumentFormat; blob: Blob }
   | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
   | { status: 'unavailable'; message: string };
@@ -204,6 +206,7 @@ export async function readFilePreview(
   if (extension === 'json') return { status: 'json', text, lines: false };
   if (JSON_LINES_EXT.has(extension)) return { status: 'json', text, lines: true };
   if (extension === 'ipynb') return { status: 'notebook', text };
+  if (MERMAID_EXT.has(extension)) return { status: 'mermaid', text };
 
   const delimiter = tableDelimiter(extension);
   if (delimiter != null) return { status: 'table', text, delimiter };
