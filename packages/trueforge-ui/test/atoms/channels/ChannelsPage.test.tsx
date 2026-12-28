@@ -245,7 +245,7 @@ describe('ChannelsPage', () => {
 
       await openToggleDialog('Pause');
       expect(updateChannel).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Pause channel' }));
 
       await waitFor(() => {
         expect(updateChannel).toHaveBeenCalledWith({
@@ -262,7 +262,7 @@ describe('ChannelsPage', () => {
       renderPage({ channels: [paused], updateChannel });
 
       await openToggleDialog('Resume');
-      fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Resume channel' }));
 
       await waitFor(() => {
         expect(updateChannel).toHaveBeenCalledWith({
@@ -292,9 +292,9 @@ describe('ChannelsPage', () => {
       renderPage({ updateChannel: () => pending });
 
       const dialog = await openToggleDialog('Pause');
-      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Pause channel' }));
 
-      expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Pause channel' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
       fireEvent(dialog, new Event('cancel', { cancelable: true }));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -313,10 +313,11 @@ describe('ChannelsPage', () => {
       });
 
       await openToggleDialog('Pause');
-      fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Pause channel' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('update rejected');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Pause channel' })).toBeEnabled();
     });
   });
 
