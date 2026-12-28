@@ -62,6 +62,7 @@ function tableDelimiter(extension: string): TableDelimiter | undefined {
   return undefined;
 }
 
+const JSON_LINES_EXT = new Set(['jsonl', 'ndjson']);
 const HTML_EXT = new Set(['html', 'htm']);
 const MARKDOWN_EXT = new Set(['md', 'markdown']);
 
@@ -78,6 +79,7 @@ export type ReadFilePreviewResult =
   | { status: 'html'; text: string }
   | { status: 'svg'; text: string }
   | { status: 'table'; text: string; delimiter: TableDelimiter }
+  | { status: 'json'; text: string; lines: boolean }
   | { status: 'document'; format: PreviewDocumentFormat; blob: Blob }
   | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
   | { status: 'unavailable'; message: string };
@@ -197,6 +199,8 @@ export async function readFilePreview(
   if (MARKDOWN_EXT.has(extension) || (extension.length === 0 && looksLikeMarkdown(text))) {
     return { status: 'markdown', text };
   }
+  if (extension === 'json') return { status: 'json', text, lines: false };
+  if (JSON_LINES_EXT.has(extension)) return { status: 'json', text, lines: true };
 
   const delimiter = tableDelimiter(extension);
   if (delimiter != null) return { status: 'table', text, delimiter };

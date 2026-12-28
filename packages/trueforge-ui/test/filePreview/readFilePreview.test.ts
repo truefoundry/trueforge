@@ -72,6 +72,23 @@ describe('readFilePreview', () => {
     });
   });
 
+  it('classifies json and json lines files by extension', async () => {
+    await expect(readFilePreview(new Blob(['{"a":1}']), source('data.json'))).resolves.toEqual({
+      status: 'json',
+      text: '{"a":1}',
+      lines: false,
+    });
+    await expect(readFilePreview(new Blob(['{"a":1}\n{"a":2}\n']), source('events.JSONL'))).resolves.toEqual({
+      status: 'json',
+      text: '{"a":1}\n{"a":2}\n',
+      lines: true,
+    });
+    await expect(readFilePreview(new Blob(['{"a":1}\n']), source('events.ndjson'))).resolves.toMatchObject({
+      status: 'json',
+      lines: true,
+    });
+  });
+
   it('keeps office documents as blobs without reading them as text', async () => {
     const xlsx = new Blob([new Uint8Array([80, 75, 3, 4])]);
     await expect(readFilePreview(xlsx, source('Q3', '/tmp/q3.xlsx'))).resolves.toEqual({

@@ -9,6 +9,7 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
   const SourceCodeView = useSlot('SourceCodeView');
   const MarkupPreview = useSlot('MarkupPreview');
   const DelimitedTablePreview = useSlot('DelimitedTablePreview');
+  const JsonPreview = useSlot('JsonPreview');
   const SpreadsheetPreview = useSlot('SpreadsheetPreview');
 
   if (view.status === 'loading') {
@@ -60,6 +61,10 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
 
   if (view.status === 'table') {
     return <DelimitedTablePreview text={view.text} delimiter={view.delimiter} />;
+  }
+
+  if (view.status === 'json') {
+    return <JsonPreview text={view.text} lines={view.lines} />;
   }
 
   if (view.status === 'document') {
