@@ -5,6 +5,7 @@
  * Handlers are registered in apis/sessions.ts.
  */
 import { createRoute, z } from '@hono/zod-openapi';
+import { ObjectKeySegmentSchema } from '@truefoundry/trueforge-core/core';
 import { ListSessionArtifactsResponseSchema } from '../schemas/artifact';
 import { RequestErrorResponseSchema } from '../schemas/errors';
 import { ListSessionEventsRequestQuerySchema, ListSessionEventsResponseSchema } from '../schemas/events';
@@ -22,7 +23,6 @@ import {
   CancelSessionResponseSchema,
   GetAttachmentsRequestQuerySchema,
   GetAttachmentsResponseSchema,
-  ObjectKeySegmentSchema,
 } from '../schemas/turn';
 import { TOKEN_PAGINATION } from './fernExtensions';
 import { OpenApiTag } from './openapiTags';

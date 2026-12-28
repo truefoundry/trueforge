@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi';
+import { ObjectKeySegmentSchema } from '../../core/attachments/objectKeySegment';
 import {
   ActionRequiredEventSchema,
   MAX_ATTACHED_ARTIFACTS,
@@ -166,7 +167,7 @@ const FileReferenceContentPartSchema = z
   .object({
     type: z.literal('file').describe('Existing stored file content part.'),
     data_type: z.literal('attachment_ref').describe('Reuses the stored file identified by `attachment_id`.'),
-    attachment_id: z.string().min(1).describe('Id of the stored session file to reuse.'),
+    attachment_id: ObjectKeySegmentSchema.describe('Id of the stored session file to reuse.'),
   })
   .openapi('FileReferenceContent');
 

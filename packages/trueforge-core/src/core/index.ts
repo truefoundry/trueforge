@@ -368,6 +368,7 @@ export {
   type ObjectStoreObjectMetadata,
   type ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
+export { ObjectKeySegmentSchema, isSafeObjectKeySegment } from './attachments/objectKeySegment';
 
 // Channels
 export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
