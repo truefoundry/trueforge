@@ -5,13 +5,11 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 
 import { VirtualList, type VirtualListHandle } from '../atoms/primitives/VirtualList.js';
 import { THREAD_VIEWPORT_SELECTOR } from '../atoms/ThreadShell.js';
+import { shouldVirtualizeMessages } from '../utils/virtualizeThreshold.js';
 import { useOptionalApprovalFocus } from './approvalFocus.js';
 import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { UserEditComposerContainer } from './UserEditComposerContainer.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
-
-/** Below this many messages the full list stays mounted, so short chats keep plain DOM and animations. */
-export const VIRTUALIZE_MESSAGE_THRESHOLD = 20;
 
 const ESTIMATED_MESSAGE_HEIGHT_REM = 8;
 const MESSAGE_GAP_REM = 1;
@@ -79,7 +77,7 @@ function VirtualThreadMessages({ messageIds }: { messageIds: readonly string[] }
 export function ThreadMessageList() {
   const messageIds = unstable_useThreadMessageIds();
 
-  if (messageIds.length >= VIRTUALIZE_MESSAGE_THRESHOLD) {
+  if (shouldVirtualizeMessages(messageIds.length)) {
     return <VirtualThreadMessages messageIds={messageIds} />;
   }
 

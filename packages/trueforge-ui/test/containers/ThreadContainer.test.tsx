@@ -5,8 +5,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { isNewChatView, ThreadContainer } from '@/containers/ThreadContainer.js';
-import { VIRTUALIZE_MESSAGE_THRESHOLD } from '@/containers/ThreadMessageList.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
+import { VIRTUALIZE_MESSAGE_THRESHOLD } from '@/utils/virtualizeThreshold.js';
 import { stubElementLayout } from '../stubElementLayout.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
