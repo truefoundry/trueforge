@@ -79,7 +79,7 @@ export async function followRunningTurn({
   };
 
   try {
-    for (;;) {
+    while (consecutiveFailures <= STREAM_RECONNECT_MAX_ATTEMPTS) {
       replayProgress.beginAttempt();
       const openedAt = Date.now();
       try {
@@ -140,6 +140,7 @@ export async function followRunningTurn({
         }
       }
     }
+    return 'ended';
   } finally {
     cancelFrame?.();
   }
