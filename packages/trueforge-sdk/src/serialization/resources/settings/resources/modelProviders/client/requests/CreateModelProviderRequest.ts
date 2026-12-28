@@ -3,17 +3,17 @@
 import type * as TrueForge from "../../../../../../../api/index.js";
 import * as core from "../../../../../../../core/index.js";
 import type * as serializers from "../../../../../../index.js";
-import { ModelProviderManifest } from "../../../../../../types/ModelProviderManifest.js";
+import { ModelProviderManifestInput } from "../../../../../../types/ModelProviderManifestInput.js";
 
 export const CreateModelProviderRequest: core.serialization.Schema<
     serializers.settings.CreateModelProviderRequest.Raw,
     TrueForge.settings.CreateModelProviderRequest
 > = core.serialization.object({
-    manifest: ModelProviderManifest,
+    manifest: ModelProviderManifestInput,
 });
 
 export declare namespace CreateModelProviderRequest {
     export interface Raw {
-        manifest: ModelProviderManifest.Raw;
+        manifest: ModelProviderManifestInput.Raw;
     }
 }

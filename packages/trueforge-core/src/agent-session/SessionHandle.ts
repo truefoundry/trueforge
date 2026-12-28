@@ -17,6 +17,8 @@ import type {
   ModelSnapshot,
 } from '../core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../core/runtime/AgentThreadOrchestrator';
+import type { ApprovalSource } from '../core/runtime/approvals/ApprovalSource';
+import { CodeModeApprovalSource } from '../core/runtime/approvals/CodeModeApprovalSource';
 import type { CreateDynamicSubAgentThread } from '../core/runtime/CreateDynamicSubAgentThread';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
@@ -527,6 +529,10 @@ export class SessionHandle<
 
     const previousMcpServers = input.previous?.snapshot.mcp_servers;
     const maxParallelSubAgents = input.resolver.maxParallelSubAgents;
+    // When the turn's sandbox runs gated Code Mode scripts, give the coordinator a source for them.
+    // The source registers itself as the sandbox's approval handle in its constructor.
+    const approvalSources: ApprovalSource[] =
+      sandbox && sandbox.isCodeModeConfigured ? [new CodeModeApprovalSource({ host: sandbox })] : [];
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads,
       ...(maxParallelSubAgents !== undefined ? { maxParallelSubAgents } : {}),
@@ -536,15 +542,8 @@ export class SessionHandle<
       pendingTurnEvents: input.pendingTurnEvents,
       mcpServers:
         previousMcpServers !== null && previousMcpServers !== undefined ? Object.values(previousMcpServers) : [],
-      codeModeApprovalTimeoutMs: sandbox?.codeModeApprovalTimeoutMs,
+      approvalSources,
     });
-
-    // The coordinator needs the turn's threads, so it is built with the orchestrator; hand its
-    // Code Mode view to the sandbox now so gated script calls park on the same entity.
-    if (sandbox?.isCodeModeConfigured) {
-      orchestrator.approvals.enableCodeMode();
-      sandbox.setCodeModeApprovals(orchestrator.approvals);
-    }
 
     const mainThreadModel: ModelSnapshot | null =
       spec.model.type === AUTO_MODEL

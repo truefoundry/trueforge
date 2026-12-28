@@ -5,7 +5,7 @@ import type * as TrueForge from "../index.js";
 export interface CatalogWellKnownModelProvider {
     /** URL of the provider logo asset */
     logo?: string;
-    /** Preset models */
+    /** Models this provider offers. */
     models: TrueForge.CatalogModel[];
     type: TrueForge.CatalogWellKnownModelProviderType;
 }

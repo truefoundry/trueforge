@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
-import type { ModelSelection } from '../../server/types.js';
+import { MAX_AUTO_CANDIDATE_MODELS } from '../../atoms/draft/autoModel.js';
+import type { ModelEntry } from '../../server/types.js';
 import { canSaveSelection, describeSelection, tierCoverageCounts, uncoveredTiers } from './autoRoutingTiers.js';
 import type { AutoColumnState } from './ConfiguredModelRows.js';
 import type { UseAutoModelRouting } from './useAutoModelRouting.js';
@@ -28,7 +28,7 @@ export function useAutoSelection({
   held = false,
 }: {
   auto: UseAutoModelRouting;
-  modelsByFullName: ReadonlyMap<string, ModelSelection>;
+  modelsByFullName: ReadonlyMap<string, ModelEntry>;
   active: boolean;
   /** When set, turn-on draft picks outside this set are dropped (e.g. after removing an allowed model). */
   allowedNames?: ReadonlySet<string> | undefined;
@@ -76,21 +76,22 @@ export function useAutoSelection({
         }
       : null;
 
-  // The draft's validity: enough models, no flagged ones, and every tier covered.
+  // The draft's validity: no flagged models and every tier covered.
   const gaps = uncoveredTiers(
     tierCoverageCounts(
       selectedNames.map(name => {
-        const routing = modelsByFullName.get(name)?.properties.autoRouting;
+        const routing = modelsByFullName.get(name)?.properties?.autoRouting;
         return routing?.supported === true ? routing.categories : [];
       }),
     ),
   );
-  const hasProblem = selectedNames.some(name => modelsByFullName.get(name)?.properties.autoRouting?.supported !== true);
+  const hasProblem = selectedNames.some(
+    name => modelsByFullName.get(name)?.properties?.autoRouting?.supported !== true,
+  );
   const status = describeSelection({
     selectedCount: selectedNames.length,
     gaps,
     hasProblem,
-    belowMinimum: selectedNames.length < MIN_AUTO_CANDIDATE_MODELS,
     action: 'turn on Auto',
   });
 
@@ -99,7 +100,7 @@ export function useAutoSelection({
       ? {
           selectedCount: selectedNames.length,
           status,
-          canTurnOn: canSaveSelection({ selectedCount: selectedNames.length, gaps, hasProblem }),
+          canTurnOn: canSaveSelection({ gaps, hasProblem }),
           onTurnOn: () => auto.saveCandidates([...selectedNames]),
         }
       : null;

@@ -14,11 +14,16 @@ describe("ModelProvidersClient", () => {
                 {
                     manifest: {
                         auth: { api_key: "api_key" },
-                        models: [{ model_id: "model_id", name: "name", properties: {} }],
+                        models: [
+                            {
+                                model_id: "model_id",
+                                name: "name",
+                                properties: { auto_routing: { categories: ["basic"], enabled: true, supported: true } },
+                            },
+                        ],
                         type: "alibaba",
                     },
                     name: "name",
-                    unavailable_models: ["unavailable_models"],
                 },
             ],
         };
@@ -43,13 +48,18 @@ describe("ModelProvidersClient", () => {
                             {
                                 modelId: "model_id",
                                 name: "name",
-                                properties: {},
+                                properties: {
+                                    autoRouting: {
+                                        categories: ["basic"],
+                                        enabled: true,
+                                        supported: true,
+                                    },
+                                },
                             },
                         ],
                         type: "alibaba",
                     },
                     name: "name",
-                    unavailableModels: ["unavailable_models"],
                 },
             ],
         });
@@ -108,11 +118,16 @@ describe("ModelProvidersClient", () => {
                 manifest: {
                     auth: { api_key: "api_key" },
                     base_url: "base_url",
-                    models: [{ model_id: "model_id", name: "name", properties: {} }],
+                    models: [
+                        {
+                            model_id: "model_id",
+                            name: "name",
+                            properties: { auto_routing: { categories: ["basic"], enabled: true, supported: true } },
+                        },
+                    ],
                     type: "alibaba",
                 },
                 name: "name",
-                unavailable_models: ["unavailable_models"],
             },
         };
 
@@ -151,13 +166,18 @@ describe("ModelProvidersClient", () => {
                         {
                             modelId: "model_id",
                             name: "name",
-                            properties: {},
+                            properties: {
+                                autoRouting: {
+                                    categories: ["basic"],
+                                    enabled: true,
+                                    supported: true,
+                                },
+                            },
                         },
                     ],
                     type: "alibaba",
                 },
                 name: "name",
-                unavailableModels: ["unavailable_models"],
             },
         });
     });
@@ -310,23 +330,31 @@ describe("ModelProvidersClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
-            manifest: {
-                auth: { api_key: "api_key" },
-                models: [{ model_id: "model_id", name: "name", properties: {} }],
-                type: "alibaba",
-            },
-        };
-        const rawResponseBody = {
-            data: {
-                manifest: {
+            manifest: [
+                {
                     auth: { api_key: "api_key" },
-                    base_url: "base_url",
                     models: [{ model_id: "model_id", name: "name", properties: {} }],
                     type: "alibaba",
                 },
-                name: "name",
-                unavailable_models: ["unavailable_models"],
-            },
+            ],
+        };
+        const rawResponseBody = {
+            data: [
+                {
+                    manifest: {
+                        auth: { api_key: "api_key" },
+                        models: [
+                            {
+                                model_id: "model_id",
+                                name: "name",
+                                properties: { auto_routing: { categories: ["basic"], enabled: true, supported: true } },
+                            },
+                        ],
+                        type: "alibaba",
+                    },
+                    name: "name",
+                },
+            ],
         };
 
         server
@@ -339,27 +367,11 @@ describe("ModelProvidersClient", () => {
             .build();
 
         const response = await client.settings.modelProviders.createOrUpdate({
-            manifest: {
-                auth: {
-                    apiKey: "api_key",
-                },
-                models: [
-                    {
-                        modelId: "model_id",
-                        name: "name",
-                        properties: {},
-                    },
-                ],
-                type: "alibaba",
-            },
-        });
-        expect(response).toEqual({
-            data: {
-                manifest: {
+            manifest: [
+                {
                     auth: {
                         apiKey: "api_key",
                     },
-                    baseUrl: "base_url",
                     models: [
                         {
                             modelId: "model_id",
@@ -369,9 +381,33 @@ describe("ModelProvidersClient", () => {
                     ],
                     type: "alibaba",
                 },
-                name: "name",
-                unavailableModels: ["unavailable_models"],
-            },
+            ],
+        });
+        expect(response).toEqual({
+            data: [
+                {
+                    manifest: {
+                        auth: {
+                            apiKey: "api_key",
+                        },
+                        models: [
+                            {
+                                modelId: "model_id",
+                                name: "name",
+                                properties: {
+                                    autoRouting: {
+                                        categories: ["basic"],
+                                        enabled: true,
+                                        supported: true,
+                                    },
+                                },
+                            },
+                        ],
+                        type: "alibaba",
+                    },
+                    name: "name",
+                },
+            ],
         });
     });
 
@@ -379,14 +415,24 @@ describe("ModelProvidersClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
-            manifest: {
-                auth: { api_key: "x" },
-                models: [
-                    { model_id: "x", name: "xy", properties: {} },
-                    { model_id: "x", name: "xy", properties: {} },
-                ],
-                type: "alibaba",
-            },
+            manifest: [
+                {
+                    auth: { api_key: "x" },
+                    models: [
+                        { model_id: "x", name: "xy", properties: {} },
+                        { model_id: "x", name: "xy", properties: {} },
+                    ],
+                    type: "alibaba",
+                },
+                {
+                    auth: { api_key: "x" },
+                    models: [
+                        { model_id: "x", name: "xy", properties: {} },
+                        { model_id: "x", name: "xy", properties: {} },
+                    ],
+                    type: "alibaba",
+                },
+            ],
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -401,24 +447,44 @@ describe("ModelProvidersClient", () => {
 
         await expect(async () => {
             return await client.settings.modelProviders.createOrUpdate({
-                manifest: {
-                    auth: {
-                        apiKey: "x",
+                manifest: [
+                    {
+                        auth: {
+                            apiKey: "x",
+                        },
+                        models: [
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                        ],
+                        type: "alibaba",
                     },
-                    models: [
-                        {
-                            modelId: "x",
-                            name: "xy",
-                            properties: {},
+                    {
+                        auth: {
+                            apiKey: "x",
                         },
-                        {
-                            modelId: "x",
-                            name: "xy",
-                            properties: {},
-                        },
-                    ],
-                    type: "alibaba",
-                },
+                        models: [
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                        ],
+                        type: "alibaba",
+                    },
+                ],
             });
         }).rejects.toThrow(TrueForgeTypes.BadRequestError);
     });
@@ -427,62 +493,24 @@ describe("ModelProvidersClient", () => {
         const server = mockServerPool.createServer();
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = {
-            manifest: {
-                auth: { api_key: "x" },
-                models: [
-                    { model_id: "x", name: "xy", properties: {} },
-                    { model_id: "x", name: "xy", properties: {} },
-                ],
-                type: "alibaba",
-            },
-        };
-        const rawResponseBody = { error: { message: "message" } };
-
-        server
-            .mockEndpoint()
-            .put("/api/v1/settings/model-providers")
-            .jsonBody(rawRequestBody)
-            .respondWith()
-            .statusCode(409)
-            .jsonBody(rawResponseBody)
-            .build();
-
-        await expect(async () => {
-            return await client.settings.modelProviders.createOrUpdate({
-                manifest: {
-                    auth: {
-                        apiKey: "x",
-                    },
+            manifest: [
+                {
+                    auth: { api_key: "x" },
                     models: [
-                        {
-                            modelId: "x",
-                            name: "xy",
-                            properties: {},
-                        },
-                        {
-                            modelId: "x",
-                            name: "xy",
-                            properties: {},
-                        },
+                        { model_id: "x", name: "xy", properties: {} },
+                        { model_id: "x", name: "xy", properties: {} },
                     ],
                     type: "alibaba",
                 },
-            });
-        }).rejects.toThrow(TrueForgeTypes.ConflictError);
-    });
-
-    test("create_or_update (4)", async () => {
-        const server = mockServerPool.createServer();
-        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
-        const rawRequestBody = {
-            manifest: {
-                auth: { api_key: "x" },
-                models: [
-                    { model_id: "x", name: "xy", properties: {} },
-                    { model_id: "x", name: "xy", properties: {} },
-                ],
-                type: "alibaba",
-            },
+                {
+                    auth: { api_key: "x" },
+                    models: [
+                        { model_id: "x", name: "xy", properties: {} },
+                        { model_id: "x", name: "xy", properties: {} },
+                    ],
+                    type: "alibaba",
+                },
+            ],
         };
         const rawResponseBody = { error: { message: "message" } };
 
@@ -497,24 +525,44 @@ describe("ModelProvidersClient", () => {
 
         await expect(async () => {
             return await client.settings.modelProviders.createOrUpdate({
-                manifest: {
-                    auth: {
-                        apiKey: "x",
+                manifest: [
+                    {
+                        auth: {
+                            apiKey: "x",
+                        },
+                        models: [
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                        ],
+                        type: "alibaba",
                     },
-                    models: [
-                        {
-                            modelId: "x",
-                            name: "xy",
-                            properties: {},
+                    {
+                        auth: {
+                            apiKey: "x",
                         },
-                        {
-                            modelId: "x",
-                            name: "xy",
-                            properties: {},
-                        },
-                    ],
-                    type: "alibaba",
-                },
+                        models: [
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                            {
+                                modelId: "x",
+                                name: "xy",
+                                properties: {},
+                            },
+                        ],
+                        type: "alibaba",
+                    },
+                ],
             });
         }).rejects.toThrow(TrueForgeTypes.FailedDependencyError);
     });
@@ -591,6 +639,62 @@ describe("ModelProvidersClient", () => {
 
         await expect(async () => {
             return await client.settings.modelProviders.delete("name");
+        }).rejects.toThrow(TrueForgeTypes.FailedDependencyError);
+    });
+
+    test("delete_model (1)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = {};
+
+        server
+            .mockEndpoint()
+            .delete("/api/v1/settings/model-providers/name/models/model_name")
+            .respondWith()
+            .statusCode(200)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        const response = await client.settings.modelProviders.deleteModel("name", "model_name");
+        expect(response).toEqual({});
+    });
+
+    test("delete_model (2)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .delete("/api/v1/settings/model-providers/name/models/model_name")
+            .respondWith()
+            .statusCode(404)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.modelProviders.deleteModel("name", "model_name");
+        }).rejects.toThrow(TrueForgeTypes.NotFoundError);
+    });
+
+    test("delete_model (3)", async () => {
+        const server = mockServerPool.createServer();
+        const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
+
+        const rawResponseBody = { error: { message: "message" } };
+
+        server
+            .mockEndpoint()
+            .delete("/api/v1/settings/model-providers/name/models/model_name")
+            .respondWith()
+            .statusCode(424)
+            .jsonBody(rawResponseBody)
+            .build();
+
+        await expect(async () => {
+            return await client.settings.modelProviders.deleteModel("name", "model_name");
         }).rejects.toThrow(TrueForgeTypes.FailedDependencyError);
     });
 });

@@ -1,5 +1,5 @@
 import type { Logger } from 'winston';
-import { AgentHarnessError, InvalidAgentSendInputError } from '../errors';
+import { InvalidAgentSendInputError } from '../errors';
 import {
   EventType,
   newEventId,
@@ -29,7 +29,8 @@ import {
   type InternalApprovalPolicyApplyEvent,
 } from './AgentThread.types';
 import { ApprovalCoordinator } from './approvals/ApprovalCoordinator';
-import type { TurnApprovalDefault } from './approvals/turnApprovalPolicy';
+import type { ApprovalSource } from './approvals/ApprovalSource';
+import { ThreadApprovalSource } from './approvals/ThreadApprovalSource';
 import {
   assistantMessageContentToStringForSubAgent,
   getThreadId,
@@ -204,12 +205,11 @@ export interface AgentThreadOrchestratorInput {
    */
   mcpServers: MCPServerInitInfo[];
   /**
-   * Code Mode approval deadline, from the sandbox. Only matters when Code Mode is configured; a turn
-   * without a sandbox never parks a gated script, so the coordinator falls back to a default.
+   * Extra approval sources to register beyond the always-present thread source — e.g. a Code Mode
+   * source when the turn's sandbox runs gated scripts. The orchestrator never inspects what these
+   * are; it just hands them to the coordinator.
    */
-  codeModeApprovalTimeoutMs?: number | undefined;
-  /** Turn-level default for calls that need approval. Defaults to prompting the client. */
-  approvalDefault?: TurnApprovalDefault | undefined;
+  approvalSources?: ApprovalSource[] | undefined;
 }
 
 export class AgentThreadOrchestrator {
@@ -222,7 +222,7 @@ export class AgentThreadOrchestrator {
   private finishedSubAgentMetrics: AgentThreadMetrics = createEmptyAgentThreadMetrics();
   private readonly wakeSignal: Signalable = signalable();
   private readonly pendingTurnEvents: TurnUserEvent[];
-  /** Single entry point for every tool approval, ordinary and Code Mode alike. */
+  /** Single entry point for every tool approval, whatever its source. */
   private readonly approvalCoordinator: ApprovalCoordinator;
 
   constructor(params: AgentThreadOrchestratorInput) {
@@ -233,15 +233,19 @@ export class AgentThreadOrchestrator {
     this.logger = params.logger.child({ module: 'AgentThreadOrchestrator' });
     this.pendingTurnEvents = [...params.pendingTurnEvents];
     this.approvalCoordinator = new ApprovalCoordinator({
-      agentThreads: params.agentThreads,
       mcpServers: params.mcpServers,
-      approvalTimeoutMs: params.codeModeApprovalTimeoutMs,
       logger: params.logger,
-      approvalDefault: params.approvalDefault,
     });
+    // The threads are always an approval source; anything else (e.g. Code Mode) is passed in.
+    this.approvalCoordinator.register(
+      new ThreadApprovalSource({ threads: params.agentThreads, logger: params.logger }),
+    );
+    for (const source of params.approvalSources ?? []) {
+      this.approvalCoordinator.register(source);
+    }
   }
 
-  /** The turn's approval coordinator, handed to the sandbox so Code Mode parks calls on it too. */
+  /** The turn's approval coordinator. */
   public get approvals(): ApprovalCoordinator {
     return this.approvalCoordinator;
   }
@@ -318,70 +322,15 @@ export class AgentThreadOrchestrator {
     }
   }
 
-  // Validate decisions against both committed context and decisions already accepted into the
-  // turn-level queue. Pure + synchronous: returns every validation error and the validated
-  // Code Mode approval event ids without mutating state.
-  private validateDecisionEvents(messages: (UserToolApprovalEvent | UserToolResponseEvent)[]): {
-    errors: string[];
-    codeModeEventIds: Set<string>;
-  } {
-    const grouped = new Map<string, typeof messages>();
-    const validationErrors: string[] = [];
-    const codeModeEventIds = new Set<string>();
-    const seenCodeModeToolCallIds = new Set<string>();
+  /** Decisions already accepted into the turn-level queue, which later batches validate against. */
+  private queuedDecisions(): (UserToolApprovalEvent | UserToolResponseEvent)[] {
+    const queued: (UserToolApprovalEvent | UserToolResponseEvent)[] = [];
     for (const event of this.pendingTurnEvents) {
-      if (event.type === EventType.USER_TOOL_APPROVAL_POLICY || event.type === EventType.USER_MCP_AUTH_CONTINUE) {
-        continue;
-      }
-      const queued = grouped.get(event.thread_id) ?? [];
-      queued.push(event);
-      grouped.set(event.thread_id, queued);
-    }
-
-    const affectedThreads = new Set<string>();
-    for (const msg of messages) {
-      const threadId = msg.thread_id;
-      if (!this.agentThreads.has(threadId)) {
-        validationErrors.push(`unknown thread_id: ${threadId}`);
-        continue;
-      }
-      // A Code Mode call is not in any thread's pending set, so the broker vouches for it
-      // on its originating thread. Only `user.tool_approval` applies, and a duplicate in the
-      // same batch is rejected up front.
-      if (
-        msg.type === EventType.USER_TOOL_APPROVAL &&
-        this.approvalCoordinator.ownsCodeMode({ threadId, toolCallId: msg.tool_call_id })
-      ) {
-        if (seenCodeModeToolCallIds.has(msg.tool_call_id)) {
-          validationErrors.push(`thread ${threadId}: duplicate decision for tool_call_id ${msg.tool_call_id}`);
-          continue;
-        }
-        seenCodeModeToolCallIds.add(msg.tool_call_id);
-        codeModeEventIds.add(msg.id);
-        continue;
-      }
-      const batch = grouped.get(threadId) ?? [];
-      batch.push(msg);
-      grouped.set(threadId, batch);
-      affectedThreads.add(threadId);
-    }
-
-    for (const threadId of affectedThreads) {
-      const thread = this.agentThreads.get(threadId);
-      if (!thread) {
-        throw new Error(`AgentThreadOrchestrator.send: unknown threadId ${threadId}`);
-      }
-      try {
-        thread.validateSendInput(grouped.get(threadId) ?? []);
-      } catch (e) {
-        if (e instanceof AgentHarnessError && e.code === 'invalid_send_input') {
-          validationErrors.push(`thread ${threadId}: ${e.message}`);
-        } else {
-          throw e;
-        }
+      if (event.type === EventType.USER_TOOL_APPROVAL || event.type === EventType.USER_TOOL_RESPONSE) {
+        queued.push(event);
       }
     }
-    return { errors: validationErrors, codeModeEventIds };
+    return queued;
   }
 
   public send(input: UserMessage[]): AsyncGenerator<AgentThreadAppendContext, void, unknown>;
@@ -395,7 +344,7 @@ export class AgentThreadOrchestrator {
 
     if (isUserMessageBatch(input)) {
       // A new turn may be created while the previous turn is running or paused:
-      // release any parked Code Mode calls without closing the coordinator for the upcoming
+      // release any parked in-flight approvals without closing the coordinator for the upcoming
       // `execute()`, cancel live children, close their open parent calls, then append
       // the new user input to the main thread immediately.
       this.approvalCoordinator.cancelPending(CANCELED_BECAUSE_USER_SENT_NEW_MESSAGE);
@@ -440,7 +389,10 @@ export class AgentThreadOrchestrator {
     }
 
     // All-or-nothing validation up front: collect every decision and policy error before rejecting.
-    const { errors: decisionErrors, codeModeEventIds } = this.validateDecisionEvents(decisions);
+    const { errors: decisionErrors, inFlightDecisionIds } = this.approvalCoordinator.validateDecisions({
+      messages: decisions,
+      queued: this.queuedDecisions(),
+    });
     const policyErrors = this.approvalCoordinator.validateApprovalPolicies(
       events.flatMap(event => (event.type === EventType.USER_TOOL_APPROVAL_POLICY ? event.policies : [])),
     );
@@ -455,24 +407,27 @@ export class AgentThreadOrchestrator {
     if (events.length === 0) {
       return;
     }
-    // Persist every event, but settle Code Mode decisions here rather than queueing them: the
-    // mailbox only drains between batches, and the script's thread is blocked inside a tool call
-    // until it is answered. Validated Code Mode events are never pushed to `pendingTurnEvents`,
-    // even if their timer or exec settled while `yield events` was persisting.
+    // Persist every event, but settle in-flight decisions here rather than queueing them: the
+    // mailbox only drains between batches, and an in-flight waiter (e.g. a blocked Code Mode exec)
+    // keeps its thread parked until it is answered. In-flight decisions are never pushed to
+    // `pendingTurnEvents`, even if their waiter settled on its own while `yield events` was persisting.
     yield events;
     for (const event of events) {
-      if (codeModeEventIds.has(event.id)) {
-        this.approvalCoordinator.resolveCodeModeDecision(event);
+      if (inFlightDecisionIds.has(event.id)) {
+        // Only decisions are ever recorded as in-flight, so this narrows safely.
+        if (event.type === EventType.USER_TOOL_APPROVAL || event.type === EventType.USER_TOOL_RESPONSE) {
+          this.approvalCoordinator.applyInFlightDecision(event);
+        }
         continue;
       }
       if (event.type === EventType.USER_TOOL_APPROVAL_POLICY) {
-        this.approvalCoordinator.grantPoliciesCodeModeHalf(event.policies);
+        this.approvalCoordinator.applyPolicyInSend(event.policies);
       }
       this.pendingTurnEvents.push(event);
     }
   }
 
-  /** Yields thread events, then runs `onSettled` so the Code Mode drain can leave with the batch. */
+  /** Yields thread events, then runs `onSettled` so the approval stream can leave with the batch. */
   private async *withOnSettled(
     events: AsyncGenerator<AgentThreadEvent>,
     onSettled: () => void,
@@ -485,30 +440,29 @@ export class AgentThreadOrchestrator {
   }
 
   /**
-   * Streams Code Mode approval cards and their outcomes alongside the running threads, so a card
-   * reaches the client while the thread that triggered it is still blocked in its tool call.
-   *
-   * Returns with the batch: `mergeAsyncGenerators` only finishes once every source does, so
+   * Streams approval cards and their outcomes alongside the running threads, so a card reaches the
+   * client while the thread that triggered it is still blocked in its tool call (as a Code Mode exec
+   * is). Returns with the batch: `mergeAsyncGenerators` only finishes once every source does, so
    * parking here forever would hold the merge open after the threads were done.
    */
-  private async *drainCodeModeApprovals(params: {
+  private async *streamPendingApprovals(params: {
     batchSettled: Signalable;
     isBatchSettled: () => boolean;
   }): AsyncGenerator<AgentThreadEvent> {
     for (;;) {
-      for (const event of this.approvalCoordinator.drain()) {
+      for (const event of this.approvalCoordinator.drainPending()) {
         yield event;
       }
       if (params.isBatchSettled()) {
         return;
       }
-      await Promise.race([this.approvalCoordinator.waitForChange(), params.batchSettled.wait()]);
+      await Promise.race([...this.approvalCoordinator.changeSignals(), params.batchSettled.wait()]);
     }
   }
 
-  /** Flushes any Code Mode approval or outcome events still buffered in the broker. */
-  private *flushCodeModeEvents(): Generator<AgentThreadExecutionEvent, void, unknown> {
-    for (const event of this.approvalCoordinator.drain()) {
+  /** Flushes any approval or outcome events still buffered across sources. */
+  private *flushPendingApprovals(): Generator<AgentThreadExecutionEvent, void, unknown> {
+    for (const event of this.approvalCoordinator.drainPending()) {
       yield event;
     }
   }
@@ -629,8 +583,9 @@ export class AgentThreadOrchestrator {
     const mainThread = this.getMainThread();
     const rootSpan = createRootAgentSpan(mainThread, this.tracing);
 
-    // Abort closes the approval coordinator immediately so any script parked on a gated call
-    // settles with `turn_ended` instead of holding its `sandbox_exec` open until timeout.
+    // Abort closes the approval coordinator immediately so any call parked on an in-flight source
+    // (e.g. a script parked on a gated call) settles with `turn_ended` instead of holding its
+    // `sandbox_exec` open until timeout.
     const handleAbort = (): void => {
       this.approvalCoordinator.close();
       this.wakeSignal.notify();
@@ -652,7 +607,7 @@ export class AgentThreadOrchestrator {
       for (;;) {
         if (isAborted() || rootSettled()) {
           if (!isAborted()) {
-            yield* this.flushCodeModeEvents();
+            yield* this.flushPendingApprovals();
             this.approvalCoordinator.close();
             yield* this.flushApprovalPolicies();
           }
@@ -695,7 +650,7 @@ export class AgentThreadOrchestrator {
         const runnable = active.filter(thread => thread.isRunnable());
 
         if (runnable.length === 0) {
-          yield* this.flushCodeModeEvents();
+          yield* this.flushPendingApprovals();
           if (!turnPaused) {
             yield { type: InternalEventType.TURN_STATE, transition: { status: 'paused' } };
             turnPaused = true;
@@ -728,7 +683,7 @@ export class AgentThreadOrchestrator {
             });
           });
           generators.push(
-            this.drainCodeModeApprovals({
+            this.streamPendingApprovals({
               batchSettled,
               isBatchSettled: () => liveThreads === 0,
             }),
@@ -762,7 +717,7 @@ export class AgentThreadOrchestrator {
             }
           }
           if (!isAborted()) {
-            yield* this.flushCodeModeEvents();
+            yield* this.flushPendingApprovals();
           }
 
           if (rootSettled() || isAborted()) {

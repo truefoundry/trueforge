@@ -1082,6 +1082,8 @@ export interface SharedServerConfiguration {
    * Env: `CODE_MODE_APPROVAL_TIMEOUT_MS`. Default 1 minute.
    */
   CODE_MODE_APPROVAL_TIMEOUT_MS: number;
+  /** Channels feature flag: enables inbound channel webhooks and turn-time channel tools. Env: `CHANNELS_ENABLED`. Default false. */
+  CHANNELS_ENABLED: boolean;
   SENTRY_ENABLED: boolean;
   SENTRY_DSN: string | undefined;
   SENTRY_ADDITIONAL_TAGS: Record<string, string>;
@@ -1558,6 +1560,11 @@ const shared: SharedServerConfiguration = {
     envKey: 'CODE_MODE_APPROVAL_TIMEOUT_MS',
     raw: getEnv('CODE_MODE_APPROVAL_TIMEOUT_MS'),
     defaultValue: 60_000,
+  }),
+  CHANNELS_ENABLED: parseBoolean({
+    envKey: 'CHANNELS_ENABLED',
+    raw: getEnv('CHANNELS_ENABLED'),
+    defaultValue: false,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',

@@ -1,8 +1,9 @@
-import { TrueForgeApi } from '@truefoundry/trueforge-sdk';
+import { TrueForge, TrueForgeApi } from '@truefoundry/trueforge-sdk';
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 
 import {
+  createModelProviderCatalog,
   toHarnessModelEntry,
   toHarnessModelProvider,
   toUiCatalogModelProviderEntry,
@@ -10,12 +11,15 @@ import {
   toUiModelProvider,
 } from '@/plugins/trueforge-agent-server-adapter/catalogs/modelProviderCatalog.js';
 
+const autoRouting = { supported: false as const, unsupportedReason: 'The model has no canonical model mapping.' };
+
 describe('modelProviderCatalog mappers', () => {
   it('round-trips harness model entries through the UI shape', () => {
     const harness = {
       modelId: 'gpt-5.6-sol',
       name: 'gpt-5-6-sol',
       properties: {
+        autoRouting,
         contextLength: 400000,
         maxOutputTokens: 32768,
         reasoningEfforts: ['low', 'medium', 'high'] as TrueForgeApi.ReasoningEffort[],
@@ -36,14 +40,14 @@ describe('modelProviderCatalog mappers', () => {
       modelId: 'gpt-5.4-mini',
       name: 'gpt-5-4-mini',
       canonicalModel: 'openai/gpt-5-4-mini',
-      properties: {},
+      properties: { autoRouting },
     };
 
     assert.deepEqual(toUiModelEntry(harness), {
       id: 'gpt-5.4-mini',
       name: 'gpt-5-4-mini',
       canonicalModel: 'openai/gpt-5-4-mini',
-      properties: {},
+      properties: { autoRouting },
     });
     assert.deepEqual(toHarnessModelEntry(toUiModelEntry(harness)), harness);
     assert.equal('canonicalModel' in toHarnessModelEntry({ id: 'llama3', name: 'llama3' }), false);
@@ -65,7 +69,7 @@ describe('modelProviderCatalog mappers', () => {
         {
           modelId: 'gpt-5.6-sol',
           name: 'gpt-5-6-sol',
-          properties: { contextLength: 400000, maxOutputTokens: 32768 },
+          properties: { autoRouting, contextLength: 400000, maxOutputTokens: 32768 },
         },
       ],
     };
@@ -78,7 +82,7 @@ describe('modelProviderCatalog mappers', () => {
         {
           id: 'gpt-5.6-sol',
           name: 'gpt-5-6-sol',
-          properties: { contextLength: 400000, maxOutputTokens: 32768 },
+          properties: { autoRouting, contextLength: 400000, maxOutputTokens: 32768 },
         },
       ],
     });
@@ -94,7 +98,7 @@ describe('modelProviderCatalog mappers', () => {
           name: 'local-llama',
           baseUrl: 'http://127.0.0.1:11434/v1',
           auth: { apiKey: 'sk-local' },
-          models: [{ modelId: 'llama3', name: 'llama3', properties: {} }],
+          models: [{ modelId: 'llama3', name: 'llama3', properties: { autoRouting } }],
         },
       }),
       {
@@ -102,22 +106,27 @@ describe('modelProviderCatalog mappers', () => {
         type: 'custom',
         name: 'local-llama',
         baseUrl: 'http://127.0.0.1:11434/v1',
-        models: [{ id: 'llama3', name: 'llama3', properties: {} }],
+        models: [{ id: 'llama3', name: 'llama3', properties: { autoRouting } }],
       },
     );
   });
 
-  it('maps unavailableModels from a TrueFoundry list row and never writes available back', () => {
+  it('maps unavailable models from a TrueFoundry list row and never writes available back', () => {
     const listed = toUiModelProvider({
       name: 'acct',
       manifest: {
         type: 'truefoundry',
         name: 'acct',
-        models: [{ modelId: 'haiku', name: 'haiku', properties: {} }],
+        models: [
+          { modelId: 'haiku', name: 'haiku', properties: { autoRouting }, unavailable: true },
+          { modelId: 'opus', name: 'opus', properties: { autoRouting } },
+        ],
       },
-      unavailableModels: ['haiku'],
     });
-    assert.equal(listed.models[0]?.available, false);
+    assert.deepEqual(
+      listed.models.map(model => model.available),
+      [false, undefined],
+    );
     assert.equal('available' in toHarnessModelEntry({ id: 'haiku', name: 'haiku', available: false }), false);
   });
 
@@ -129,7 +138,7 @@ describe('modelProviderCatalog mappers', () => {
           {
             modelId: 'claude-sonnet-4-6',
             name: 'claude-sonnet-4-6',
-            properties: { contextLength: 200000, maxOutputTokens: 32768 },
+            properties: { autoRouting, contextLength: 200000, maxOutputTokens: 32768 },
           },
         ],
       }),
@@ -140,7 +149,7 @@ describe('modelProviderCatalog mappers', () => {
           {
             id: 'claude-sonnet-4-6',
             name: 'claude-sonnet-4-6',
-            properties: { contextLength: 200000, maxOutputTokens: 32768 },
+            properties: { autoRouting, contextLength: 200000, maxOutputTokens: 32768 },
           },
         ],
       },
@@ -248,5 +257,138 @@ describe('modelProviderCatalog mappers', () => {
       });
       assert.equal(body.type, type);
     }
+  });
+});
+
+describe('createModelProviderCatalog writes', () => {
+  const wireModel = (name: string) => ({
+    model_id: name,
+    name,
+    properties: { auto_routing: { supported: true, enabled: false, categories: ['basic'] } },
+  });
+  const stored = [
+    {
+      name: 'openai',
+      manifest: {
+        type: 'openai',
+        base_url: 'https://api.openai.com/v1',
+        auth: { api_key: 'redacted-openai' },
+        models: [wireModel('gpt')],
+      },
+    },
+    {
+      name: 'local',
+      manifest: {
+        type: 'custom',
+        name: 'local',
+        base_url: 'http://localhost/v1',
+        auth: { api_key: 'redacted-local' },
+        models: [wireModel('llama')],
+      },
+    },
+  ];
+
+  function setup(data: { name: string; manifest: object }[] = stored) {
+    const requests: { method: string; path: string; body: unknown }[] = [];
+    const client = new TrueForge({
+      baseUrl: 'http://trueforge.test',
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        const text = await request.text();
+        requests.push({
+          method: request.method,
+          path: new URL(request.url).pathname,
+          body: text === '' ? undefined : JSON.parse(text),
+        });
+        return Response.json(request.method === 'DELETE' ? {} : { data });
+      },
+    });
+    return { catalog: createModelProviderCatalog(client), requests };
+  }
+
+  it('updates one provider by sending the complete list, keeping the stored key when the key is blank', async () => {
+    const { catalog, requests } = setup();
+
+    const saved = await catalog.updateModelProvider({
+      id: 'local',
+      type: 'custom',
+      name: 'local',
+      baseUrl: 'http://localhost/v1',
+      apiKey: '',
+      models: [{ id: 'llama-2', name: 'llama-2' }],
+    });
+
+    assert.equal(saved.id, 'local');
+    assert.deepEqual(
+      requests.map(request => request.method),
+      ['GET', 'PUT'],
+    );
+    assert.deepEqual(requests[1]?.body, {
+      manifest: [
+        stored[0]?.manifest,
+        {
+          type: 'custom',
+          name: 'local',
+          base_url: 'http://localhost/v1',
+          auth: { api_key: 'redacted-local' },
+          models: [{ model_id: 'llama-2', name: 'llama-2', properties: {} }],
+        },
+      ],
+    });
+  });
+
+  it('updates one TrueFoundry account while another is configured', async () => {
+    const account = (name: string) => ({
+      name,
+      manifest: {
+        type: 'truefoundry',
+        name,
+        base_url: 'https://gateway.example',
+        models: [{ ...wireModel('m'), model_id: `${name}/m` }],
+      },
+    });
+    const { catalog, requests } = setup([account('a'), account('b')]);
+
+    await catalog.updateModelProvider({
+      id: 'a',
+      type: 'truefoundry',
+      name: 'a',
+      apiKey: '',
+      models: [{ id: 'a/n', name: 'n' }],
+    });
+
+    assert.deepEqual(requests[1]?.body, {
+      manifest: [
+        { type: 'truefoundry', name: 'a', models: [{ name: 'n' }] },
+        { type: 'truefoundry', name: 'b', models: [{ name: 'm' }] },
+      ],
+    });
+  });
+
+  it('replaces the TrueFoundry selection with one PUT', async () => {
+    const { catalog, requests } = setup();
+
+    await catalog.replaceModelProviders?.({
+      providers: [
+        { type: 'truefoundry', name: 'a', apiKey: '', models: [{ id: 'a/m', name: 'm' }] },
+        { type: 'truefoundry', name: 'b', apiKey: '', models: [{ id: 'b/n', name: 'n' }] },
+      ],
+    });
+
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0]?.body, {
+      manifest: [
+        { type: 'truefoundry', name: 'a', models: [{ name: 'm' }] },
+        { type: 'truefoundry', name: 'b', models: [{ name: 'n' }] },
+      ],
+    });
+  });
+
+  it('deletes one model through its own endpoint', async () => {
+    const { catalog, requests } = setup();
+    await catalog.deleteModel?.({ providerId: 'openai', modelName: 'gpt' });
+    assert.deepEqual(requests, [
+      { method: 'DELETE', path: '/api/v1/settings/model-providers/openai/models/gpt', body: undefined },
+    ]);
   });
 });

@@ -1,5 +1,4 @@
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
-import { MIN_AUTO_CANDIDATE_MODELS } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { ConfigurationRecord, IConfigurationStore } from '../db/configurationStore';
@@ -17,7 +16,8 @@ import {
   type UpdateConfigurationRequest,
 } from '../schemas/configuration';
 
-const MIN_CANDIDATE_MODELS_TO_ENABLE_MESSAGE = `Choose at least ${String(MIN_AUTO_CANDIDATE_MODELS)} candidate models before turning on auto model routing.`;
+const NO_CANDIDATE_MODELS_TO_ENABLE_MESSAGE =
+  'Choose candidate models covering every tier before turning on auto model routing.';
 
 export interface ConfigurationRouterDeps {
   resolveConfigurationStore: (c: Context) => IConfigurationStore;
@@ -98,8 +98,8 @@ export function createConfigurationRouter(deps: ConfigurationRouterDeps) {
         return c.json({ error: { message } }, 400);
       }
       const { candidate_models } = manifest.auto_model_routing;
-      if (candidate_models.length < MIN_AUTO_CANDIDATE_MODELS) {
-        return c.json({ error: { message: MIN_CANDIDATE_MODELS_TO_ENABLE_MESSAGE } }, 400);
+      if (candidate_models.length === 0) {
+        return c.json({ error: { message: NO_CANDIDATE_MODELS_TO_ENABLE_MESSAGE } }, 400);
       }
       const rejection = await validateAutoCandidateModels({
         names: candidate_models,

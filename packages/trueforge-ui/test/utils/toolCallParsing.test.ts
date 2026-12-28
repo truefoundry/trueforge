@@ -31,7 +31,8 @@ describe('toolCallParsing', () => {
   });
 
   it('formats durations', () => {
-    expect(formatDuration(500)).toBe('<1s');
+    expect(formatDuration(500)).toBe('0.5s');
+    expect(formatDuration(40)).toBe('0.1s');
     expect(formatDuration(1500)).toBe('1.5s');
     expect(formatDuration(15000)).toBe('15s');
     expect(formatDuration(125000)).toBe('2m 5s');

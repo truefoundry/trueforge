@@ -5,14 +5,19 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
-from .true_foundry_configured_model import TrueFoundryConfiguredModel
+from .catalog_model import CatalogModel
 from .true_foundry_gateway_name import TrueFoundryGatewayName
 
 
 class CatalogTrueFoundryModelProvider(UncheckedBaseModel):
-    models: typing.List[TrueFoundryConfiguredModel] = pydantic.Field()
+    logo: typing.Optional[str] = pydantic.Field(default=None)
     """
-    Models available in this gateway account.
+    URL of the provider logo asset
+    """
+
+    models: typing.List[CatalogModel] = pydantic.Field()
+    """
+    Models this provider offers.
     """
 
     name: TrueFoundryGatewayName

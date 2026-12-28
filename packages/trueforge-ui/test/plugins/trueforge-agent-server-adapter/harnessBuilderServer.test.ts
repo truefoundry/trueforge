@@ -53,7 +53,6 @@ describe('harnessBuilderServer', () => {
           modelId: 'gpt-4o',
           name: 'openai/gpt-4o',
           provider: { name: 'openai' },
-          canonicalModel: null,
           properties: {
             autoRouting: { supported: false, unsupportedReason: 'The model has no canonical model mapping.' },
           },
