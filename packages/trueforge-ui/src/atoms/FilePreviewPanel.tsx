@@ -27,7 +27,7 @@ export type FilePreviewView =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | Exclude<ReadFilePreviewResult, { status: 'media' }>
-  | { status: 'media'; media: 'image' | 'pdf'; objectUrl: string };
+  | { status: 'media'; media: Extract<ReadFilePreviewResult, { status: 'media' }>['media']; objectUrl: string };
 
 export type FilePreviewPanelProps = {
   name: string;

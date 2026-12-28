@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FILE_PREVIEW_BYTE_LIMIT,
+  FILE_PREVIEW_MEDIA_BYTE_LIMIT,
   fileExtension,
   inlinePreviewKind,
   languageForFileName,
@@ -97,6 +98,30 @@ describe('readFilePreview', () => {
     });
     await expect(readFilePreview(new Blob(['graph TD\n A-->B']), source('flow.mermaid'))).resolves.toMatchObject({
       status: 'mermaid',
+    });
+  });
+
+  it('plays audio and video from an object url with a larger size limit than text', async () => {
+    const bytes = new Blob([new Uint8Array(3 * 1024 * 1024)]);
+    await expect(readFilePreview(bytes, source('clip.mp3'))).resolves.toEqual({
+      status: 'media',
+      media: 'audio',
+      mimeType: 'audio/mpeg',
+    });
+    await expect(readFilePreview(bytes, source('clip.m4a'))).resolves.toMatchObject({ mimeType: 'audio/mp4' });
+    await expect(readFilePreview(bytes, source('clip.wav'))).resolves.toMatchObject({ mimeType: 'audio/wav' });
+    await expect(readFilePreview(bytes, source('clip.ogg'))).resolves.toMatchObject({ mimeType: 'audio/ogg' });
+    await expect(readFilePreview(bytes, source('demo.mp4'))).resolves.toEqual({
+      status: 'media',
+      media: 'video',
+      mimeType: 'video/mp4',
+    });
+    await expect(readFilePreview(bytes, source('demo.webm'))).resolves.toMatchObject({ mimeType: 'video/webm' });
+
+    const tooBig = new Blob([new Uint8Array(FILE_PREVIEW_MEDIA_BYTE_LIMIT + 1)]);
+    await expect(readFilePreview(tooBig, source('long.mp4'))).resolves.toEqual({
+      status: 'unavailable',
+      message: 'This file is too large to preview. Download it to open it locally.',
     });
   });
 

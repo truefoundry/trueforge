@@ -1,6 +1,9 @@
 /** Cap preview reads so a huge sandbox file cannot freeze the chat. */
 export const FILE_PREVIEW_BYTE_LIMIT = 2 * 1024 * 1024;
 
+/** Audio and video play from an object URL, so they get a larger cap than text. The whole file is downloaded before this check. */
+export const FILE_PREVIEW_MEDIA_BYTE_LIMIT = 25 * 1024 * 1024;
+
 /** Prism is skipped above this so a long source file still paints as plain text. */
 export const FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT = 100_000;
 
@@ -15,6 +18,17 @@ const IMAGE_MIME_BY_EXT: Record<string, string> = {
   bmp: 'image/bmp',
   avif: 'image/avif',
   ico: 'image/x-icon',
+};
+
+type PlayableMedia = { media: 'audio' | 'video'; mimeType: string };
+
+const PLAYABLE_MEDIA_BY_EXT: Record<string, PlayableMedia> = {
+  mp3: { media: 'audio', mimeType: 'audio/mpeg' },
+  wav: { media: 'audio', mimeType: 'audio/wav' },
+  ogg: { media: 'audio', mimeType: 'audio/ogg' },
+  m4a: { media: 'audio', mimeType: 'audio/mp4' },
+  mp4: { media: 'video', mimeType: 'video/mp4' },
+  webm: { media: 'video', mimeType: 'video/webm' },
 };
 
 const SVG_EXT = new Set(['svg']);
@@ -67,6 +81,10 @@ const MERMAID_EXT = new Set(['mmd', 'mermaid']);
 const HTML_EXT = new Set(['html', 'htm']);
 const MARKDOWN_EXT = new Set(['md', 'markdown']);
 
+function playableMedia(extension: string): PlayableMedia | undefined {
+  return Object.hasOwn(PLAYABLE_MEDIA_BY_EXT, extension) ? PLAYABLE_MEDIA_BY_EXT[extension] : undefined;
+}
+
 export type PreviewDocumentFormat = 'xlsx' | 'docx';
 
 function documentFormat(extension: string): PreviewDocumentFormat | undefined {
@@ -85,7 +103,7 @@ export type ReadFilePreviewResult =
   | { status: 'notebook'; text: string }
   | { status: 'mermaid'; text: string }
   | { status: 'document'; format: PreviewDocumentFormat; blob: Blob }
-  | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
+  | { status: 'media'; media: 'image' | 'pdf' | 'audio' | 'video'; mimeType: string }
   | { status: 'unavailable'; message: string };
 
 const EMPTY_FILE_MESSAGE = 'This file is empty.';
@@ -160,8 +178,9 @@ export function blobWithMimeType(blob: Blob, mimeType: string): Blob {
 }
 
 /**
- * Classifies a sandbox file for in-chat preview. Images and PDFs stay binary;
- * everything else is treated as text unless the bytes look binary.
+ * Classifies a sandbox file for in-chat preview. Images, PDFs, audio, video and Office
+ * documents stay binary; everything else is treated as text unless the bytes look binary.
+ * Classification only: parsing happens when the preview is opened.
  */
 export async function readFilePreview(
   blob: Blob,
@@ -170,11 +189,19 @@ export async function readFilePreview(
   if (blob.size === 0) {
     return { status: 'unavailable', message: EMPTY_FILE_MESSAGE };
   }
+  const extension = previewExtension(source);
+  const playable = playableMedia(extension);
+  if (playable != null) {
+    if (blob.size > FILE_PREVIEW_MEDIA_BYTE_LIMIT) {
+      return { status: 'unavailable', message: TOO_LARGE_MESSAGE };
+    }
+    return { status: 'media', ...playable };
+  }
+
   if (blob.size > FILE_PREVIEW_BYTE_LIMIT) {
     return { status: 'unavailable', message: TOO_LARGE_MESSAGE };
   }
 
-  const extension = previewExtension(source);
   const imageMime = IMAGE_MIME_BY_EXT[extension];
   if (imageMime != null) {
     return { status: 'media', media: 'image', mimeType: imageMime };
