@@ -32,7 +32,7 @@ import {
   sessionDetailQuery,
 } from '../../server/sessionQueries.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
-import { TURN_STATUS, type ListResult, type SessionEventItem, type SessionListEntry } from '../../server/types.js';
+import type { ListResult, SessionEventItem, SessionListEntry } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { drainListPages } from '../../utils/drainListPages.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
@@ -200,8 +200,8 @@ export function AgentSessions({
   // Stay false while a versioned refetch is in flight — that is when retained must not lock the drawer early.
   const eventsReady = eventsQuery.data != null || (eventsQuery.isError && !eventsQuery.isFetching);
 
-  const [liveRestartKey, setLiveRestartKey] = useState(0);
-  const handleStreamSettled = useCallback(
+  const [liveRefreshKey, setLiveRefreshKey] = useState(0);
+  const handleStreamDone = useCallback(
     (sessionId: string) => {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(sessionId) }),
@@ -212,20 +212,12 @@ export function AgentSessions({
     },
     [queryClient],
   );
-  const lastTurn = detailSession?.lastTurnDetails;
-  const liveTurnId =
-    lastTurn?.state.status === TURN_STATUS.RUNNING || lastTurn?.state.status === TURN_STATUS.PAUSED
-      ? lastTurn.id
-      : undefined;
-  const liveStream = useMemo<SessionLiveStream | undefined>(
-    () =>
-      liveTurnId === undefined
-        ? undefined
-        : { turnId: liveTurnId, restartKey: liveRestartKey, onSettled: handleStreamSettled },
-    [handleStreamSettled, liveRestartKey, liveTurnId],
+  const liveStream = useMemo<SessionLiveStream>(
+    () => ({ refreshKey: liveRefreshKey, onDone: handleStreamDone }),
+    [handleStreamDone, liveRefreshKey],
   );
-  // When the user reloads, a stream that stopped early may attach again.
-  const reattachLiveStream = useCallback(() => setLiveRestartKey(key => key + 1), []);
+  // Resubscribe on reload even when the refetched events are unchanged.
+  const reattachLiveStream = useCallback(() => setLiveRefreshKey(key => key + 1), []);
   // An error only blocks the panel when nothing is cached; a failed background refetch keeps the last view.
   const detailLoadError = !hasSelection
     ? null
@@ -486,7 +478,7 @@ export function AgentSessions({
             <AgentSessionTimelineContainer
               sessionId={selectedSessionId}
               events={detailEvents}
-              {...(liveStream === undefined ? {} : { liveStream })}
+              liveStream={liveStream}
               sessionMetrics={detailSession?.metrics}
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />

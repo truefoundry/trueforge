@@ -11,61 +11,19 @@ import { useEffect, useRef, useState } from 'react';
 import type { AgentChatServer, SessionEventItem } from '../server/types.js';
 import { createCachedListEventsBridge } from '../utils/cachedListEventsBridge.js';
 
-/** Asks the session timeline to follow an open turn as it streams. */
+/** Asks the session timeline to stream its running turn. */
 export type SessionLiveStream = {
-  turnId: string;
-  /** Bump to reattach after the stream stopped early. */
-  restartKey: number;
-  /** Called once the stream finishes or stops early, so the caller can reload the snapshot. */
-  onSettled: (sessionId: string) => void;
-};
-
-type Source = {
-  server: AgentChatServer;
-  sessionId: string;
-  events: SessionEventItem[];
-  turnId: string | undefined;
-  restartKey: number;
+  /** Bump to reload and resubscribe even when the events are unchanged. */
+  refreshKey: number;
+  /** Called once the streamed turn finishes, so the caller can reload the snapshot. */
+  onDone: (sessionId: string) => void;
 };
 
 type Loaded = {
-  source: Source;
+  sessionId: string;
   messages: ThreadMessageLike[];
-  stream: 'none' | 'streaming' | 'done' | 'stopped';
-  /** Snapshot on screen when the stream stopped. */
-  settledOn?: SessionEventItem[];
+  liveTurn?: { turnId: string; streaming: boolean };
 };
-
-function hasTurnEvent({
-  events,
-  turnId,
-  type,
-}: {
-  events: SessionEventItem[];
-  turnId: string;
-  type: typeof EVENT_TYPE.TURN_CREATED | typeof EVENT_TYPE.TURN_DONE;
-}): boolean {
-  return events.some(item => item.turnId === turnId && item.event.type === type);
-}
-
-function keepSource({ current, next, loaded }: { current: Source; next: Source; loaded: Loaded | undefined }) {
-  if (current.server !== next.server || current.sessionId !== next.sessionId) return false;
-  const sameTurn = next.turnId === undefined || next.turnId === current.turnId;
-  const stream = loaded?.source === current ? loaded.stream : 'none';
-  if (current.turnId !== undefined && sameTurn) {
-    // While a turn streams, background snapshot refreshes leave the live stream connected.
-    if (stream === 'streaming') return true;
-    // After the stream stops, keep its messages until a newer snapshot replaces them.
-    if (
-      loaded?.settledOn !== undefined &&
-      loaded.settledOn === next.events &&
-      (next.turnId === undefined || current.restartKey === next.restartKey)
-    ) {
-      return true;
-    }
-  }
-  return current.events === next.events && current.turnId === next.turnId && current.restartKey === next.restartKey;
-}
 
 /** Keep a display-only user boundary on the open turn so its live output stays in its own section. */
 function withProjectedInput(server: AgentChatServer, events: SessionEventItem[]): AgentChatServer['getTurn'] {
@@ -81,7 +39,7 @@ function withProjectedInput(server: AgentChatServer, events: SessionEventItem[])
   };
 }
 
-/** Projects session events into messages and follows the open turn through the chat stream. */
+/** Projects session events into messages and streams the running turn through the chat stream. */
 export function useSessionLiveStream({
   server,
   sessionId,
@@ -92,105 +50,66 @@ export function useSessionLiveStream({
   sessionId: string;
   events: SessionEventItem[];
   liveStream: SessionLiveStream | undefined;
-}): {
-  messages: ThreadMessageLike[] | undefined;
-  loadFailed: boolean;
-  liveTurn: { turnId: string; streaming: boolean } | undefined;
-} {
-  const onSettledRef = useRef(liveStream?.onSettled);
-  if (liveStream != null) onSettledRef.current = liveStream.onSettled;
-  const eventsRef = useRef(events);
-  eventsRef.current = events;
+}): { messages: ThreadMessageLike[] | undefined; loadFailed: boolean; liveTurn: Loaded['liveTurn'] } {
   const [loaded, setLoaded] = useState<Loaded>();
-  const [failed, setFailed] = useState<Source>();
-  // A turn that already streamed once waits for a restart before attaching again.
-  const attemptedRef = useRef<string | undefined>(undefined);
-
-  const turnId =
-    liveStream != null &&
-    server.subscribeToTurn != null &&
-    hasTurnEvent({ events, turnId: liveStream.turnId, type: EVENT_TYPE.TURN_CREATED }) &&
-    !hasTurnEvent({ events, turnId: liveStream.turnId, type: EVENT_TYPE.TURN_DONE })
-      ? liveStream.turnId
-      : undefined;
-  const next: Source = { server, sessionId, events, turnId, restartKey: liveStream?.restartKey ?? 0 };
-  const [source, setSource] = useState(next);
-  const active = keepSource({ current: source, next, loaded }) ? source : next;
-  if (active !== source) setSource(active);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const onDoneRef = useRef(liveStream?.onDone);
+  onDoneRef.current = liveStream?.onDone;
+  const refreshKey = liveStream?.refreshKey;
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const { server: base, sessionId: id, events: items, turnId: followId } = source;
-    const bridge = createCachedListEventsBridge(items, { allAtOnce: true });
+    setLoadFailed(false);
+    const bridge = createCachedListEventsBridge(events, { allAtOnce: true });
     // Events already include every turn.created / turn.done, so skip listTurns.
     const chatServer: AgentChatServer = {
-      ...base,
+      ...server,
       listEvents: req => bridge.listEvents(req),
       listTurns: async () => ({ data: [] }),
-      ...(followId === undefined ? {} : { getTurn: withProjectedInput(base, items) }),
+      ...(refreshKey === undefined ? {} : { getTurn: withProjectedInput(server, events) }),
     };
-    const attempt = followId === undefined ? undefined : JSON.stringify([id, followId, source.restartKey]);
 
-    let following = false;
     const run = async () => {
-      let observer;
-      try {
-        observer = await convertTurnsToThreadMessages(chatServer, id);
-      } catch {
-        if (!signal.aborted) setFailed(source);
-        return;
-      }
+      const session = await convertTurnsToThreadMessages(chatServer, sessionId).catch(() => undefined);
       if (signal.aborted) return;
-      const publish = (messages: ThreadMessageLike[], stream: Loaded['stream']) => {
-        setLoaded({ source, messages, stream });
-      };
-      const settle = (messages: ThreadMessageLike[], stream: 'done' | 'stopped') => {
-        following = false;
-        setLoaded({ source, messages, stream, settledOn: eventsRef.current });
-        onSettledRef.current?.(id);
-      };
-      if (followId === undefined || attemptedRef.current === attempt) {
-        publish(observer.messages, 'none');
+      if (session === undefined) {
+        setLoadFailed(true);
         return;
       }
-      attemptedRef.current = attempt;
-      following = true;
-      let messages: ThreadMessageLike[] = observer.messages;
-      if (observer.runningTurn?.id !== followId) {
-        // The turn finished between loading events and checking it, so reload the snapshot.
-        settle(messages, 'done');
+      const turnId = session.runningTurn?.id;
+      if (refreshKey === undefined || turnId === undefined || server.subscribeToTurn == null) {
+        setLoaded({ sessionId, messages: session.messages });
         return;
       }
-      publish(messages, 'streaming');
+      let messages: ThreadMessageLike[] = session.messages;
+      const publish = (streaming: boolean) => setLoaded({ sessionId, messages, liveTurn: { turnId, streaming } });
+      publish(true);
       const result = await followRunningTurn({
         server: chatServer,
-        sessionId: id,
-        session: observer,
+        sessionId,
+        session,
         abortSignal: signal,
         onMessages: updated => {
           messages = updated;
-          publish(updated, 'streaming');
+          publish(true);
         },
       }).catch(() => 'ended' as const);
-      if (signal.aborted || result === 'aborted') return;
-      settle(messages, result === 'done' ? 'done' : 'stopped');
+      if (signal.aborted) return;
+      // Only a finished turn reloads the snapshot, so a failing stream cannot restart itself in a loop.
+      if (result === 'done') {
+        publish(false);
+        onDoneRef.current?.(sessionId);
+      } else {
+        setLoaded({ sessionId, messages });
+      }
     };
     void run();
 
-    return () => {
-      controller.abort();
-      // When this stream is torn down mid-flight, a later mount may attach to the same turn again.
-      if (following) attemptedRef.current = undefined;
-    };
-  }, [source]);
+    return () => controller.abort();
+  }, [events, refreshKey, server, sessionId]);
 
   // When events refresh for the same session(reload), keep the last messages so the scroll container stays mounted.
-  const current = loaded?.source.sessionId === sessionId ? loaded : undefined;
-  const liveTurnId = current?.stream === 'streaming' || current?.stream === 'done' ? current.source.turnId : undefined;
-  return {
-    messages: current?.messages,
-    loadFailed: failed === source,
-    liveTurn: liveTurnId === undefined ? undefined : { turnId: liveTurnId, streaming: current?.stream === 'streaming' },
-  };
+  const current = loaded?.sessionId === sessionId ? loaded : undefined;
+  return { messages: current?.messages, loadFailed, liveTurn: current?.liveTurn };
 }

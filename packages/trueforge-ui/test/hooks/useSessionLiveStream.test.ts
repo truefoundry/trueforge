@@ -76,11 +76,10 @@ function renderLive(server: AgentChatServer, liveStream?: SessionLiveStream) {
 }
 
 describe('useSessionLiveStream', () => {
-  it('follows the open turn from the loaded cursor and settles on turn.done', async () => {
+  it('follows the open turn from the loaded cursor and reports when it finishes', async () => {
     const stream = controllableStream();
-    const onSettled = vi.fn();
-    const liveStream = { turnId: 'turn-1', restartKey: 0, onSettled };
-    const { result, update } = renderLive(stream.server, liveStream);
+    const onDone = vi.fn();
+    const { result, update } = renderLive(stream.server, { refreshKey: 0, onDone });
 
     await waitFor(() => expect(result.current.liveTurn).toEqual({ turnId: 'turn-1', streaming: true }));
     expect(stream.requests[0]).toMatchObject({ sessionId: 'sess-1', turnId: 'turn-1', fromEventId: 'e2' });
@@ -89,21 +88,25 @@ describe('useSessionLiveStream', () => {
     await waitFor(() => expect(text(result.current.messages)).toContain('second'));
     expect(text(result.current.messages)).toContain('first');
 
-    // A background refresh of the snapshot keeps the same stream.
-    const refreshed = [...baseEvents];
-    update({ events: refreshed });
-    expect(stream.requests).toHaveLength(1);
-
     act(() => stream.push(done));
-    await waitFor(() => expect(onSettled).toHaveBeenCalledWith('sess-1'));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'));
     expect(result.current.liveTurn).toEqual({ turnId: 'turn-1', streaming: false });
     expect(text(result.current.messages)).toContain('second');
 
-    update({ events: refreshed, liveStream: undefined });
-    expect(text(result.current.messages)).toContain('second');
-
-    update({ events: [...baseEvents, { turnId: 'turn-1', event: done }], liveStream: undefined });
+    update({ events: [...baseEvents, { turnId: 'turn-1', event: done }] });
     await waitFor(() => expect(result.current.liveTurn).toBeUndefined());
+    expect(stream.requests).toHaveLength(1);
+  });
+
+  it('resubscribes when the session is refreshed', async () => {
+    const stream = controllableStream();
+    const onDone = vi.fn();
+    const { update } = renderLive(stream.server, { refreshKey: 0, onDone });
+    await waitFor(() => expect(stream.requests).toHaveLength(1));
+
+    update({ liveStream: { refreshKey: 1, onDone } });
+    await waitFor(() => expect(stream.requests).toHaveLength(2));
+    expect(stream.requests[0]?.abortSignal?.aborted).toBe(true);
   });
 
   it('reconnects from the last streamed event after a dropped subscription', async () => {
@@ -119,15 +122,15 @@ describe('useSessionLiveStream', () => {
         yield { event: done };
       },
     });
-    const onSettled = vi.fn();
-    const { result } = renderLive(server, { turnId: 'turn-1', restartKey: 0, onSettled });
-    await waitFor(() => expect(onSettled).toHaveBeenCalledWith('sess-1'), { timeout: 3000 });
+    const onDone = vi.fn();
+    const { result } = renderLive(server, { refreshKey: 0, onDone });
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'), { timeout: 3000 });
     expect(requests).toHaveLength(2);
     expect(requests[1]).toMatchObject({ fromEventId: 'e3' });
     expect(text(result.current.messages)).toContain('dropped');
   });
 
-  it('projects a static snapshot without subscribing when no live turn is requested', async () => {
+  it('projects a static snapshot without subscribing when streaming is off', async () => {
     const stream = controllableStream();
     const { result } = renderLive(stream.server);
     await waitFor(() => expect(text(result.current.messages)).toContain('first'));
@@ -137,44 +140,34 @@ describe('useSessionLiveStream', () => {
 
   it('aborts the subscription on unmount', async () => {
     const stream = controllableStream();
-    const onSettled = vi.fn();
-    const { result, unmount } = renderLive(stream.server, { turnId: 'turn-1', restartKey: 0, onSettled });
+    const onDone = vi.fn();
+    const { result, unmount } = renderLive(stream.server, { refreshKey: 0, onDone });
     await waitFor(() => expect(result.current.liveTurn?.streaming).toBe(true));
     unmount();
     expect(stream.requests[0]?.abortSignal?.aborted).toBe(true);
-    expect(onSettled).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('waits for a restart after the stream stops early', async () => {
+  it('falls back to the snapshot when the stream fails', async () => {
     const subscribeToTurn = vi.fn<Subscribe>(async function* () {
       yield { event: shell };
     });
-    const server = createMockAgentUIServer({ subscribeToTurn });
-    const onSettled = vi.fn();
-    const { result, update } = renderLive(server, { turnId: 'turn-1', restartKey: 0, onSettled });
-
-    await waitFor(() => expect(onSettled).toHaveBeenCalledTimes(1), { timeout: 5000 });
-    expect(result.current.liveTurn).toBeUndefined();
-    const calls = subscribeToTurn.mock.calls.length;
-
-    update({ events: [...baseEvents] });
-    await waitFor(() => expect(result.current.messages).toBeDefined());
-    await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
-    expect(subscribeToTurn).toHaveBeenCalledTimes(calls);
-
-    update({ liveStream: { turnId: 'turn-1', restartKey: 1, onSettled } });
-    await waitFor(() => expect(subscribeToTurn.mock.calls.length).toBeGreaterThan(calls));
+    const onDone = vi.fn();
+    const { result } = renderLive(createMockAgentUIServer({ subscribeToTurn }), { refreshKey: 0, onDone });
+    await waitFor(() => expect(result.current.liveTurn?.streaming).toBe(true));
+    await waitFor(() => expect(result.current.liveTurn).toBeUndefined(), { timeout: 5000 });
+    expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('reloads the snapshot when the turn already finished before streaming', async () => {
+  it('does not subscribe when the turn already finished', async () => {
     const stream = controllableStream();
     const server = createMockAgentUIServer({
       subscribeToTurn: stream.server.subscribeToTurn,
       getTurn: async () => ({ id: 'turn-1', sessionId: 'sess-1', state: done.state, createdAt }),
     });
-    const onSettled = vi.fn();
-    renderLive(server, { turnId: 'turn-1', restartKey: 0, onSettled });
-    await waitFor(() => expect(onSettled).toHaveBeenCalledWith('sess-1'));
+    const { result } = renderLive(server, { refreshKey: 0, onDone: vi.fn() });
+    await waitFor(() => expect(result.current.messages).toBeDefined());
+    expect(result.current.liveTurn).toBeUndefined();
     expect(stream.requests).toHaveLength(0);
   });
 });

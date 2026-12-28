@@ -743,7 +743,7 @@ describe('AgentDetailsPage', () => {
     expect(await screen.findByText('90000ms, $1.25')).toBeInTheDocument();
   });
 
-  it('asks the timeline to follow a running turn and refreshes the session once it settles', async () => {
+  it('refreshes the session once the streamed turn finishes', async () => {
     const createdAt = '2026-01-01T00:00:00.000Z';
     const created: SessionEventItem = {
       turnId: 'turn-1',
@@ -771,8 +771,8 @@ describe('AgentDetailsPage', () => {
       listSessionEvents,
       overrides: {
         AgentSessionTimelineContainer: ({ sessionId, events, liveStream }) => (
-          <button type="button" onClick={() => liveStream?.onSettled(sessionId)}>
-            {`events=${events.length} live=${liveStream?.turnId ?? 'none'}`}
+          <button type="button" onClick={() => liveStream?.onDone(sessionId)}>
+            {`events=${events.length}`}
           </button>
         ),
       },
@@ -781,12 +781,12 @@ describe('AgentDetailsPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Sessions' }));
     fireEvent.click(await screen.findByText('Release notes draft'));
 
-    const timeline = await screen.findByText('events=1 live=turn-1');
+    const timeline = await screen.findByText('events=1');
     const listCalls = vi.mocked(listSessions).mock.calls.length;
     finished = true;
     fireEvent.click(timeline);
 
-    expect(await screen.findByText('events=2 live=none')).toBeInTheDocument();
+    expect(await screen.findByText('events=2')).toBeInTheDocument();
     await waitFor(() => expect(vi.mocked(listSessions).mock.calls.length).toBeGreaterThan(listCalls));
   });
 

@@ -320,7 +320,7 @@ describe('AgentSessionTimelineContainer', () => {
       },
     });
     const timelineTurns: unknown[] = [];
-    const onSettled = vi.fn();
+    const onDone = vi.fn();
     const { container } = render(
       <SlotsProvider
         overrides={{
@@ -334,7 +334,7 @@ describe('AgentSessionTimelineContainer', () => {
           <AgentSessionTimelineContainer
             sessionId="sess-1"
             events={liveEvents}
-            liveStream={{ turnId: 'turn-live', restartKey: 0, onSettled }}
+            liveStream={{ refreshKey: 0, onDone }}
           />
         </ServerProvider>
       </SlotsProvider>,
@@ -367,7 +367,7 @@ describe('AgentSessionTimelineContainer', () => {
     expect(timelineTurns.at(-1)).toBe(initialTurns);
 
     push({ type: 'turn.done', id: 'd-live', state: { status: 'done', completedAt: createdAt }, createdAt });
-    await waitFor(() => expect(onSettled).toHaveBeenCalledWith('sess-1'));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'));
     expect(screen.queryByText('Turn is still in running, all events might not be visible')).not.toBeInTheDocument();
   });
 
