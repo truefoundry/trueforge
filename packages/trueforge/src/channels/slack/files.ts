@@ -5,6 +5,8 @@ import { slackApiOptions } from './api';
 
 /** Slack allows large uploads; keep one download in the same range as other sandbox files. */
 const SLACK_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+/** Long enough to read a file at the size limit over a slow link. */
+const SLACK_FILE_DOWNLOAD_TIMEOUT_MS = 60_000;
 const DEFAULT_MIME = 'application/octet-stream';
 
 const SlackFileShareSchema = z.looseObject({
@@ -13,15 +15,14 @@ const SlackFileShareSchema = z.looseObject({
 });
 
 export const SlackFileSchema = z.looseObject({
-  id: z.string().optional(),
+  id: z.string(),
   name: z.string().optional(),
-  title: z.string().optional(),
   mimetype: z.string().optional(),
-  size: z.number().optional(),
+  size: z.number().nonnegative().optional(),
   url_private: z.string().optional(),
   url_private_download: z.string().optional(),
+  /** `tombstone` once the file is deleted. */
   mode: z.string().optional(),
-  file_access: z.string().optional(),
   channels: z.array(z.string()).optional(),
   groups: z.array(z.string()).optional(),
   ims: z.array(z.string()).optional(),
@@ -34,44 +35,18 @@ const SlackFilesInfoResponseSchema = z.looseObject({
 });
 
 function slackFileName(file: SlackFile): string {
-  const named = [file.name, file.title].find(value => value !== undefined && value !== '');
-  return named ?? file.id ?? 'file';
+  return file.name ?? file.id;
 }
 
 function slackFileMime(file: SlackFile): string {
-  return file.mimetype !== undefined && file.mimetype !== '' ? file.mimetype : DEFAULT_MIME;
+  return file.mimetype ?? DEFAULT_MIME;
 }
 
-function slackFileSize(file: SlackFile): number {
-  return file.size !== undefined && Number.isFinite(file.size) && file.size >= 0 ? Math.trunc(file.size) : 0;
-}
-
-function isDownloadable(file: SlackFile): boolean {
-  return file.mode !== 'tombstone' && file.id !== undefined;
-}
-
-/** Files Slack listed on a message, including the older singular `file` field. */
-export function slackMessageFiles(message: {
-  files?: SlackFile[] | undefined;
-  file?: SlackFile | undefined;
-}): SlackFile[] {
-  const listed = [...(message.files ?? []), ...(message.file === undefined ? [] : [message.file])];
-  const seen = new Set<string>();
-  return listed.filter(file => {
-    if (!isDownloadable(file) || file.id === undefined || seen.has(file.id)) {
-      return false;
-    }
-    seen.add(file.id);
-    return true;
-  });
-}
-
-export function slackAttachments(files: SlackFile[]): ChannelAttachment[] {
-  return files.flatMap(file =>
-    file.id === undefined
-      ? []
-      : [{ id: file.id, name: slackFileName(file), mime: slackFileMime(file), size: slackFileSize(file) }],
-  );
+/** The files on a Slack message, leaving out deleted ones. */
+export function slackAttachments(files: SlackFile[] | undefined): ChannelAttachment[] {
+  return (files ?? [])
+    .filter(file => file.mode !== 'tombstone')
+    .map(file => ({ id: file.id, name: slackFileName(file), mime: slackFileMime(file), size: file.size ?? 0 }));
 }
 
 function slackFileUrl(file: SlackFile): string | undefined {
@@ -128,20 +103,20 @@ async function downloadSlackFile({
   botToken: string;
   file: SlackFile;
 }): Promise<ChannelDownloadedFile> {
-  if (file.id === undefined) {
-    throw new Error(`Slack file ${slackFileName(file)} has no id.`);
-  }
   const url = slackFileUrl(file);
   if (url === undefined) {
     throw new Error(`Slack file ${file.id} has no download URL.`);
   }
-  const size = slackFileSize(file);
+  const size = file.size ?? 0;
   if (size > SLACK_ATTACHMENT_MAX_BYTES) {
     throw new Error(
       `Slack file ${slackFileName(file)} is too large (${String(size)} bytes, max ${String(SLACK_ATTACHMENT_MAX_BYTES)}).`,
     );
   }
-  const response = await fetchSlackFile({ ...slackApiOptions(botToken), url });
+  const response = await fetchSlackFile({
+    ...slackApiOptions(botToken, { timeoutMs: SLACK_FILE_DOWNLOAD_TIMEOUT_MS }),
+    url,
+  });
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > SLACK_ATTACHMENT_MAX_BYTES) {
     throw new Error(
@@ -170,15 +145,10 @@ export async function downloadSlackFiles({
   threadTs: string;
 }): Promise<ChannelDownloadedFile[]> {
   const downloaded: ChannelDownloadedFile[] = [];
-  const seen = new Set<string>();
-  for (const fileId of fileIds) {
-    if (seen.has(fileId)) {
-      continue;
-    }
-    seen.add(fileId);
+  for (const fileId of new Set(fileIds)) {
     const file = await slackFileInfo({ botToken, fileId });
-    if (!isDownloadable(file) || file.id !== fileId) {
-      throw new Error(`Slack file ${fileId} is not available.`);
+    if (file.mode === 'tombstone') {
+      throw new Error(`Slack file ${fileId} was deleted.`);
     }
     if (!slackFileInThread({ file, channel, threadTs })) {
       throw new Error(`Slack file ${fileId} is not in this thread.`);

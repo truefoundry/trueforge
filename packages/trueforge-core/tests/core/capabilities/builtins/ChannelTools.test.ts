@@ -93,14 +93,21 @@ async function call(
 }
 
 describe('channelTools', () => {
-  it('lists the thread tools and tells the agent to answer through them', async () => {
+  async function listedToolsAndInstruction(sandbox?: Pick<HarnessSandbox, 'uploadUserFile'>) {
     const { channel } = makeChannel();
-    const { capability, toolSet } = toolSetFor(channel);
+    const { capability, toolSet } = toolSetFor(channel, sandbox);
     const listed = await toolSet.listTools();
     if ('authRequired' in listed) {
       throw new Error('expected listTools result');
     }
-    expect(listed.result.tools.map(tool => tool.name)).toEqual([
+    const builder = new InstructionBuilder('capabilities');
+    capability.instructionBuilders?.[0]?.(builder);
+    return { tools: listed.result.tools.map(tool => tool.name), instruction: builder.build() };
+  }
+
+  it('lists the thread tools and tells the agent to answer through them', async () => {
+    const { tools, instruction } = await listedToolsAndInstruction(makeSandbox().sandbox);
+    expect(tools).toEqual([
       CHANNEL_REPLY_TOOL_NAME,
       CHANNEL_REACT_TOOL_NAME,
       CHANNEL_FETCH_MESSAGES_TOOL_NAME,
@@ -108,10 +115,15 @@ describe('channelTools', () => {
       CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
       CHANNEL_START_THREAD_TOOL_NAME,
     ]);
-    const builder = new InstructionBuilder('capabilities');
-    capability.instructionBuilders?.[0]?.(builder);
-    expect(builder.build()).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
-    expect(builder.build()).toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+    expect(instruction).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
+    expect(instruction).toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+  });
+
+  it('leaves out attachment downloads when the agent has no sandbox', async () => {
+    const { tools, instruction } = await listedToolsAndInstruction();
+    expect(tools).not.toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+    expect(instruction).not.toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+    expect(instruction).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
   });
 
   it('replies in and reacts on the thread and message the model names', async () => {
@@ -166,14 +178,6 @@ describe('channelTools', () => {
       content: Buffer.from('png'),
       mime: 'image/png',
     });
-  });
-
-  it('refuses to download attachments when the agent has no sandbox', async () => {
-    const { channel, downloadAttachments } = makeChannel();
-    expect(await call(channel, CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME, { thread: THREAD_REF, files: ['F1'] })).toEqual({
-      error: 'Attachments need a sandbox, which is not configured for this agent.',
-    });
-    expect(downloadAttachments).not.toHaveBeenCalled();
   });
 
   it('lists destinations and starts a new thread, returning it', async () => {

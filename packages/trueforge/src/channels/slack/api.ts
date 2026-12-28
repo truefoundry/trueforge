@@ -46,11 +46,14 @@ export class SlackUnavailableError extends Error {
   }
 }
 
-/** The SDK's API helpers have no timeout of their own. */
-export function slackApiOptions(botToken: string): SlackApiOptions {
+/** The SDK's API helpers have no timeout of their own. The timeout also covers reading the response body. */
+export function slackApiOptions(
+  botToken: string,
+  { timeoutMs = SLACK_API_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): SlackApiOptions {
   return {
     token: botToken,
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(SLACK_API_TIMEOUT_MS) }),
+    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
   };
 }
 

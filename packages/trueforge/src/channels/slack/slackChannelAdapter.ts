@@ -11,7 +11,7 @@ import type { Logger } from 'winston';
 import { z } from 'zod';
 import type { ChannelRecord, IChannelStore } from '../../db/channelStore';
 import { slackApiOptions, slackBotUserId, slackUserName } from './api';
-import { downloadSlackFiles, slackAttachments, SlackFileSchema, slackMessageFiles } from './files';
+import { downloadSlackFiles, slackAttachments, SlackFileSchema } from './files';
 import { slackSender } from './inbound';
 
 /** Messages per Slack request; a thread is read to its end to return its newest messages. */
@@ -36,7 +36,6 @@ const SlackMessageSchema = z.looseObject({
   bot_id: z.string().optional(),
   text: z.string().optional(),
   files: z.array(SlackFileSchema).optional(),
-  file: SlackFileSchema.optional(),
 });
 type SlackMessage = z.infer<typeof SlackMessageSchema>;
 
@@ -136,7 +135,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
           mention: message.user === undefined ? undefined : formatSlackUser(message.user),
           text: slackMrkdwnToMarkdown(message.text ?? ''),
           from_agent: message.user !== undefined && message.user === botUserId,
-          files: slackAttachments(slackMessageFiles(message)),
+          files: slackAttachments(message.files),
         })),
       ),
       before: page.before,

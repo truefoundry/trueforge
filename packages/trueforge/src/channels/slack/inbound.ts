@@ -2,7 +2,7 @@ import { slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
 import { isBotMention, SlackWebhookVerificationError, verifySlackSignature } from '@chat-adapter/slack/webhook';
 import type { ChannelAttachment } from '@truefoundry/trueforge-core/core';
 import { z } from 'zod';
-import { slackAttachments, SlackFileSchema, slackMessageFiles } from './files';
+import { slackAttachments, SlackFileSchema } from './files';
 import type { InboundMessage, InboundRespondReason } from './gate';
 
 /** Message subtypes that carry a new message; edits, deletions and channel notices are not conversation. */
@@ -24,7 +24,6 @@ const SlackEventCallbackSchema = z.looseObject({
     subtype: z.string().optional(),
     text: z.string().optional(),
     files: z.array(SlackFileSchema).optional(),
-    file: SlackFileSchema.optional(),
   }),
 });
 
@@ -111,7 +110,7 @@ export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefin
     threadRef: `slack:${event.channel}:${threadTs}`,
     sender,
     text: slackMrkdwnToMarkdown(event.text ?? ''),
-    files: slackAttachments(slackMessageFiles(event)),
+    files: slackAttachments(event.files),
   };
 }
 
