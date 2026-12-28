@@ -50,16 +50,13 @@ function specWantsSandbox(spec: AgentSpec): boolean {
   return spec.config.sandbox.enabled;
 }
 
-/** True only when the previous turn's record carries a fingerprint matching the current connector. */
+/** Legacy records without a fingerprint are trusted; a recorded fingerprint must match the current connector. */
 function matchesConnectorFingerprint(
   previousServerInfo: MCPServerInitInfo | undefined,
   currentFingerprint: string | undefined,
 ): boolean {
-  return (
-    previousServerInfo?.connector_fingerprint !== undefined &&
-    currentFingerprint !== undefined &&
-    previousServerInfo.connector_fingerprint === currentFingerprint
-  );
+  const previousFingerprint = previousServerInfo?.connector_fingerprint;
+  return previousFingerprint === undefined || previousFingerprint === currentFingerprint;
 }
 
 /** A saved effort replaces the freshly resolved one. `null` means the thread ran with none. */

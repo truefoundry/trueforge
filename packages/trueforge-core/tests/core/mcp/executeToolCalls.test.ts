@@ -166,7 +166,10 @@ describe('executeToolCalls', () => {
     expect(toolCallResults[0]?.message.content).toContain('destination changed');
   });
 
-  it('runs an approved call when the connector fingerprint still matches', async () => {
+  it.each([
+    ['the connector fingerprint still matches', 'fp-same-connector'],
+    ['the saved call is a legacy record without a connector fingerprint', undefined],
+  ])('runs an approved call when %s', async (_case, savedFingerprint) => {
     const toolSet = makeMockIMCPServer({ name: 'github', preload: true });
     toolSet.callTool = jest.fn(() => Promise.resolve(toolResultResponse({ text: 'ok' })));
     toolSet.toolCallInfo = jest.fn(() =>
@@ -194,7 +197,7 @@ describe('executeToolCalls', () => {
               mcp_server_id: 'github',
               mcp_server_name: 'github',
               original_tool_name: 'create_pr',
-              connector_fingerprint: 'fp-same-connector',
+              ...(savedFingerprint === undefined ? {} : { connector_fingerprint: savedFingerprint }),
             },
           },
         ],

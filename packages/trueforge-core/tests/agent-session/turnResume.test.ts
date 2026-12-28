@@ -821,7 +821,7 @@ describe('TurnResourceResolver MCP connector binding', () => {
     expect(toolSet?.getApprovalPolicies()).toEqual({});
   });
 
-  it('drops approval_policies and session_id for legacy snapshots without connector_fingerprint', async () => {
+  it('carries over approval_policies and session_id for legacy snapshots without connector_fingerprint', async () => {
     const previousTurn = makePreviousTurn({
       github: {
         id: 'github',
@@ -833,7 +833,7 @@ describe('TurnResourceResolver MCP connector binding', () => {
 
     const toolSet = await resolveGithubToolSet(URL_A, previousTurn);
 
-    expect(toolSet?.getApprovalPolicies()).toEqual({});
+    expect(toolSet?.getApprovalPolicies()).toEqual({ create_pr: { type: 'allow_session' } });
   });
 
   it('gives the same fingerprint for the same URL and a different one for a different URL', () => {
