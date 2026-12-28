@@ -11,11 +11,10 @@ type AttachmentReadStore = Pick<IObjectStore, 'headObject' | 'presignGet'>;
 
 /** Applies separately to uploads and to each resolver's downloads. */
 export const ATTACHMENT_TRANSFER_CONCURRENCY = 3;
-const MAX_RETAINED_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 /**
- * Reads attachments only from the tenant and session fixed at construction. Keeps downloaded bytes up to a
- * budget; attachments past it are downloaded on each use.
+ * Reads attachments only from the tenant and session fixed at construction. Keeps every downloaded
+ * attachment in memory for the resolver's lifetime (practically for a turn's lifetime).
  */
 export class SessionAttachmentResolver implements IAttachmentReader {
   readonly #objectStore: AttachmentReadStore;
@@ -23,7 +22,6 @@ export class SessionAttachmentResolver implements IAttachmentReader {
   readonly #sessionId: string;
   readonly #objects = new Map<string, Promise<ObjectStoreObject | undefined>>();
   readonly #downloadSlots = new Semaphore(ATTACHMENT_TRANSFER_CONCURRENCY);
-  #retainedBytes = 0;
 
   constructor(input: { objectStore: AttachmentReadStore; tenant_id: string; session_id: string }) {
     this.#objectStore = input.objectStore;
@@ -52,24 +50,17 @@ export class SessionAttachmentResolver implements IAttachmentReader {
   }
 
   async #load(attachmentId: string): Promise<ObjectStoreObject | undefined> {
-    let object: ObjectStoreObject | undefined;
     try {
-      ({ object } = await this.#objectStore.presignGet({ relative_path: this.#key(attachmentId), download: true }));
+      const { object } = await this.#objectStore.presignGet({
+        relative_path: this.#key(attachmentId),
+        download: true,
+      });
+      return object;
     } catch (error) {
-      // clears the old stored promise mapping cause it is not resolved
+      // Drop the rejected promise so a later call retries.
       this.#objects.delete(attachmentId);
       throw error;
     }
-    if (!object) {
-      return undefined;
-    }
-    if (object.body.byteLength > MAX_RETAINED_ATTACHMENT_BYTES - this.#retainedBytes) {
-      // The settled promise would otherwise keep the bytes in memory.
-      this.#objects.delete(attachmentId);
-    } else {
-      this.#retainedBytes += object.body.byteLength;
-    }
-    return object;
   }
 
   #key(attachmentId: string): string {
