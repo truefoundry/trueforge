@@ -7,7 +7,7 @@ import { Spinner } from './primitives/Spinner.js';
 
 export function FilePreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SourceCodeView = useSlot('SourceCodeView');
-  const Markdown = useSlot('Markdown');
+  const MarkupPreview = useSlot('MarkupPreview');
 
   if (view.status === 'loading') {
     return (
@@ -52,38 +52,8 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
     );
   }
 
-  if (view.status === 'svg') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and same-origin stay omitted so SVG cannot run with the chat origin.
-        sandbox=""
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
-  }
-
-  if (view.status === 'html') {
-    return (
-      <iframe
-        title={name}
-        // Scripts and forms run only after the page is opened. Popups stay off, and same-origin is omitted so the page cannot read the chat.
-        sandbox="allow-scripts allow-forms"
-        referrerPolicy="no-referrer"
-        srcDoc={view.text}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    );
-  }
-
-  if (view.status === 'markdown') {
-    return (
-      <div className="px-4 py-3">
-        <Markdown content={view.text} />
-      </div>
-    );
+  if (view.status === 'svg' || view.status === 'html' || view.status === 'markdown') {
+    return <MarkupPreview name={name} kind={view.status} text={view.text} />;
   }
 
   return <SourceCodeView code={view.text} language={view.language} />;
