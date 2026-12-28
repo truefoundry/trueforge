@@ -54,14 +54,31 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   toml: 'toml',
 };
 
+export type TableDelimiter = ',' | '\t';
+
+function tableDelimiter(extension: string): TableDelimiter | undefined {
+  if (extension === 'csv') return ',';
+  if (extension === 'tsv') return '\t';
+  return undefined;
+}
+
 const HTML_EXT = new Set(['html', 'htm']);
 const MARKDOWN_EXT = new Set(['md', 'markdown']);
+
+export type PreviewDocumentFormat = 'xlsx';
+
+function documentFormat(extension: string): PreviewDocumentFormat | undefined {
+  if (extension === 'xlsx') return 'xlsx';
+  return undefined;
+}
 
 export type ReadFilePreviewResult =
   | { status: 'text'; text: string; language?: string }
   | { status: 'markdown'; text: string }
   | { status: 'html'; text: string }
   | { status: 'svg'; text: string }
+  | { status: 'table'; text: string; delimiter: TableDelimiter }
+  | { status: 'document'; format: PreviewDocumentFormat; blob: Blob }
   | { status: 'media'; media: 'image' | 'pdf'; mimeType: string }
   | { status: 'unavailable'; message: string };
 
@@ -159,6 +176,10 @@ export async function readFilePreview(
   if (extension === 'pdf') {
     return { status: 'media', media: 'pdf', mimeType: 'application/pdf' };
   }
+  const format = documentFormat(extension);
+  if (format != null) {
+    return { status: 'document', format, blob };
+  }
 
   const text = await readBlobText(blob);
   if (looksBinary(text)) {
@@ -176,6 +197,9 @@ export async function readFilePreview(
   if (MARKDOWN_EXT.has(extension) || (extension.length === 0 && looksLikeMarkdown(text))) {
     return { status: 'markdown', text };
   }
+
+  const delimiter = tableDelimiter(extension);
+  if (delimiter != null) return { status: 'table', text, delimiter };
 
   const language = LANGUAGE_BY_EXT[extension];
   if (language == null) return { status: 'text', text };

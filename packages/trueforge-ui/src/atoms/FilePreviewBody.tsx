@@ -8,6 +8,8 @@ import { Spinner } from './primitives/Spinner.js';
 export function FilePreviewBody({ name, view }: { name: string; view: FilePreviewView }) {
   const SourceCodeView = useSlot('SourceCodeView');
   const MarkupPreview = useSlot('MarkupPreview');
+  const DelimitedTablePreview = useSlot('DelimitedTablePreview');
+  const SpreadsheetPreview = useSlot('SpreadsheetPreview');
 
   if (view.status === 'loading') {
     return (
@@ -54,6 +56,14 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
 
   if (view.status === 'svg' || view.status === 'html' || view.status === 'markdown') {
     return <MarkupPreview name={name} kind={view.status} text={view.text} />;
+  }
+
+  if (view.status === 'table') {
+    return <DelimitedTablePreview text={view.text} delimiter={view.delimiter} />;
+  }
+
+  if (view.status === 'document') {
+    return <SpreadsheetPreview blob={view.blob} />;
   }
 
   return <SourceCodeView code={view.text} language={view.language} />;
