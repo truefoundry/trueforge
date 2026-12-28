@@ -87,6 +87,7 @@ import {
   type InternalChildThreadDoneEvent,
   type InternalMCPAuthRequiredEvent,
   type InternalThreadDoneEvent,
+  type LLMContextMessage,
   type SubAgentCompletion,
   type ThreadContextAppend,
 } from './AgentThread.types';
@@ -1050,6 +1051,15 @@ export class AgentThread {
     this.iterations = 0;
   }
 
+  /** The model-visible context with attachment bytes loaded. Throws if an attachment cannot be read. */
+  materializeContext(): Promise<LLMContextMessage[]> {
+    const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
+    return materializeAttachments({
+      messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
+      resolver: this.attachmentResolver,
+    });
+  }
+
   private async transformToLLMRequest(tools: ChatCompletionTool[]): Promise<LLMCreateParamsStreaming> {
     let messages: ChatCompletionMessageParam[] = [];
 
@@ -1062,17 +1072,7 @@ export class AgentThread {
 
     // NOTE: all this code-golf is to remove `tool_info` before sending the message to Gateway
     // ApprovalDecisionMessage rows are persisted in context but must not be sent to the LLM.
-    const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
-    const materializedContext = await materializeAttachments({
-      messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
-      resolver: this.attachmentResolver,
-      onUnavailable: ({ attachment_id, error }) => {
-        this.logger.warn('Attachment could not be materialized for the model', {
-          attachment_id,
-          ...extractErrorLogFields(error),
-        });
-      },
-    });
+    const materializedContext = await this.materializeContext();
     const contextMessages = materializedContext.map(msg => toOpenAIChatMessage(msg));
 
     messages.push(...contextMessages);

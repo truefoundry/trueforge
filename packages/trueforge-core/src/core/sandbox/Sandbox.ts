@@ -908,7 +908,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       await this.execOnProvider({
         sandboxId,
         // --globoff keeps characters such as `#1` in file names literal.
-        command: `curl -fsSL --globoff --fail-early --create-dirs ${curlArgs}`,
+        command: `curl -fsSL --retry 1 --globoff --fail-early --create-dirs ${curlArgs}`,
         timeoutSeconds: ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,
       }),
     );

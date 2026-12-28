@@ -231,6 +231,8 @@ export class SessionHandle<
       });
 
       const new_context_appends = await collectContextAppends(orchestrator.send(input.input ?? []));
+      // An unreadable attachment must fail here, before the turn is persisted.
+      await Promise.all([...agentThreads.values()].map(thread => thread.materializeContext()));
 
       const turnId = input.turn_id;
       const now = new Date();

@@ -11,7 +11,6 @@ describe('materializeAttachments', () => {
         metadata: {},
       });
     });
-    const onUnavailable = jest.fn();
 
     const messages = await materializeAttachments({
       messages: [
@@ -36,7 +35,6 @@ describe('materializeAttachments', () => {
         },
       ],
       resolver: { getObject },
-      onUnavailable,
     });
 
     expect(messages).toEqual([
@@ -51,37 +49,5 @@ describe('materializeAttachments', () => {
         ],
       },
     ]);
-    expect(onUnavailable).not.toHaveBeenCalled();
-  });
-
-  it('replaces unavailable content with a stable placeholder', async () => {
-    const onUnavailable = jest.fn();
-
-    const messages = await materializeAttachments({
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'attachment',
-              attachment_id: 'missing',
-              name: 'missing.png',
-              mime_type: 'image/png',
-              size_bytes: 2,
-            },
-          ],
-        },
-      ],
-      resolver: { getObject: () => Promise.resolve(undefined) },
-      onUnavailable,
-    });
-
-    expect(messages).toEqual([
-      { role: 'user', content: [{ type: 'text', text: '[Attachment unavailable: missing.png]' }] },
-    ]);
-    expect(onUnavailable).toHaveBeenCalledWith({
-      attachment_id: 'missing',
-      error: expect.objectContaining({ message: 'Attachment object was not found' }),
-    });
   });
 });

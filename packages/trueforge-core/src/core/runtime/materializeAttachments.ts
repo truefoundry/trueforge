@@ -1,17 +1,13 @@
 import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
+import { AttachmentDownloadError } from '../errors';
 import type { AttachmentContentPart, LLMUserMessage } from '../llm/LLMTypes';
 import type { LLMContextMessage } from './AgentThread.types';
 
 type AttachmentObjectReader = Pick<IAttachmentReader, 'getObject'>;
 
-function unavailablePart(part: AttachmentContentPart): { type: 'text'; text: string } {
-  return { type: 'text', text: `[Attachment unavailable: ${part.name}]` };
-}
-
 async function materializePart(
   part: AttachmentContentPart,
   resolver: AttachmentObjectReader | undefined,
-  onUnavailable: (input: { attachment_id: string; error: unknown }) => void,
 ): Promise<Exclude<LLMUserMessage['content'], string>[number]> {
   try {
     if (resolver === undefined) {
@@ -30,15 +26,13 @@ async function materializePart(
     }
     throw new Error(`Unsupported inline attachment MIME type: ${part.mime_type}`);
   } catch (error) {
-    onUnavailable({ attachment_id: part.attachment_id, error });
-    return unavailablePart(part);
+    throw new AttachmentDownloadError(part.name, { cause: error });
   }
 }
 
 export async function materializeAttachments(input: {
   messages: readonly LLMContextMessage[];
   resolver: AttachmentObjectReader | undefined;
-  onUnavailable: (input: { attachment_id: string; error: unknown }) => void;
 }): Promise<LLMContextMessage[]> {
   return Promise.all(
     input.messages.map(async message => {
@@ -47,9 +41,7 @@ export async function materializeAttachments(input: {
       }
       const content = await Promise.all(
         message.content.map(part =>
-          part.type === 'attachment'
-            ? materializePart(part, input.resolver, input.onUnavailable)
-            : Promise.resolve(part),
+          part.type === 'attachment' ? materializePart(part, input.resolver) : Promise.resolve(part),
         ),
       );
       return { ...message, content };

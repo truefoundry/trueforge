@@ -88,7 +88,7 @@ export class AgentSandboxRequiredError extends AgentHarnessError {
 /** The message reaches the API caller, so download details stay in `cause`. */
 export class AttachmentDownloadError extends AgentHarnessError {
   constructor(filename: string, options: ErrorOptions) {
-    super('attachment_download_failed', `Failed to download attachment into the sandbox: ${filename}`, options);
+    super('attachment_download_failed', `Failed to download attachment: ${filename}`, options);
     this.name = 'AttachmentDownloadError';
   }
 }
