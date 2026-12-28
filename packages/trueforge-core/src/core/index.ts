@@ -249,7 +249,7 @@ export type {
 } from './observability/operationMetrics';
 
 // Errors / utils
-export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
+export { AgentHarnessError, InvalidFileInputError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
 export {
