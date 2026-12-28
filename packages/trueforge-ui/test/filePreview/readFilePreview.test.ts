@@ -204,6 +204,41 @@ describe('readFilePreview', () => {
     expect(languageForFileName('notes.txt')).toBeUndefined();
   });
 
+  it('maps extra source languages, including extensionless build files', async () => {
+    const cases: [string, string][] = [
+      ['change.diff', 'diff'],
+      ['change.patch', 'diff'],
+      ['app.ini', 'ini'],
+      ['api.proto', 'protobuf'],
+      ['main.tf', 'hcl'],
+      ['vars.hcl', 'hcl'],
+      ['model.r', 'r'],
+      ['init.lua', 'lua'],
+      ['App.vue', 'markup'],
+      ['App.svelte', 'markup'],
+      ['post.mdx', 'markdown'],
+    ];
+    for (const [name, language] of cases) {
+      await expect(readFilePreview(new Blob(['x']), source(name))).resolves.toEqual({
+        status: 'text',
+        text: 'x',
+        language,
+      });
+    }
+    await expect(
+      readFilePreview(new Blob(['FROM node']), source('Dockerfile', '/tmp/Dockerfile')),
+    ).resolves.toMatchObject({
+      language: 'docker',
+    });
+    await expect(readFilePreview(new Blob(['all:']), source('Makefile'))).resolves.toMatchObject({
+      language: 'makefile',
+    });
+    await expect(readFilePreview(new Blob(['x']), source('Readme', '/tmp/constructor'))).resolves.toEqual({
+      status: 'text',
+      text: 'x',
+    });
+  });
+
   it('maps media and document extensions for type labels', () => {
     expect(inlinePreviewKind(source('Metrics', '/tmp/metrics.html'))).toBe('html');
     expect(inlinePreviewKind(source('chart.png'))).toBe('image');

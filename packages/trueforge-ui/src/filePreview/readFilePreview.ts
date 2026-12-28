@@ -66,6 +66,25 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   sql: 'sql',
   graphql: 'graphql',
   toml: 'toml',
+  diff: 'diff',
+  patch: 'diff',
+  ini: 'ini',
+  proto: 'protobuf',
+  tf: 'hcl',
+  hcl: 'hcl',
+  r: 'r',
+  lua: 'lua',
+  // Prism has no Vue, Svelte or MDX grammar; their markup and prose highlight acceptably as these.
+  vue: 'markup',
+  svelte: 'markup',
+  mdx: 'markdown',
+  dockerfile: 'docker',
+};
+
+const LANGUAGE_BY_BASENAME: Record<string, string> = {
+  dockerfile: 'docker',
+  makefile: 'makefile',
+  gnumakefile: 'makefile',
 };
 
 export type TableDelimiter = ',' | '\t';
@@ -137,6 +156,17 @@ function readBlobText(blob: Blob): Promise<string> {
 
 export function languageForFileName(name: string): string | undefined {
   return LANGUAGE_BY_EXT[fileExtension(name)];
+}
+
+/** Extensionless build files such as `Dockerfile` and `Makefile` are matched by their basename. */
+function languageForSource({ name, path }: { name: string; path: string }): string | undefined {
+  const byExtension = LANGUAGE_BY_EXT[previewExtension({ name, path })];
+  if (byExtension != null) return byExtension;
+  for (const candidate of [path, name]) {
+    const basename = (candidate.split('/').pop() ?? candidate).toLowerCase();
+    if (Object.hasOwn(LANGUAGE_BY_BASENAME, basename)) return LANGUAGE_BY_BASENAME[basename];
+  }
+  return undefined;
 }
 
 /**
@@ -238,7 +268,7 @@ export async function readFilePreview(
   const delimiter = tableDelimiter(extension);
   if (delimiter != null) return { status: 'table', text, delimiter };
 
-  const language = LANGUAGE_BY_EXT[extension];
+  const language = languageForSource(source);
   if (language == null) return { status: 'text', text };
   return { status: 'text', text, language };
 }
