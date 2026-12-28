@@ -455,11 +455,19 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
       {pendingToggle != null ? (
         <ConfirmDialog
           title={TOGGLE_COPY[pendingToggle.status].title}
-          description={TOGGLE_COPY[pendingToggle.status].description}
+          description={
+            <>
+              {TOGGLE_COPY[pendingToggle.status].description}
+              {toggleError ? (
+                <span role="alert" className="mt-2 block text-failure-bg">
+                  {toggleError}
+                </span>
+              ) : null}
+            </>
+          }
           confirmLabel={TOGGLE_COPY[pendingToggle.status].confirmLabel}
           confirmVariant="primary"
           busy={toggleBusy}
-          error={toggleError}
           onCancel={handleToggleCancel}
           onConfirm={() => void handleTogglePause(pendingToggle)}
         />
