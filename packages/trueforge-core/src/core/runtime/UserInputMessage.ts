@@ -43,7 +43,7 @@ function isImageMime(mime: string): boolean {
   return mime.startsWith('image/');
 }
 
-function parseMimeFromFileData(fileData: string): string {
+export function parseMimeFromFileData(fileData: string): string {
   const match = /^data:([^;,]+)/.exec(fileData);
   if (!match?.[1]) {
     throw new InvalidFileInputError('File data URI is missing or has unparseable MIME type');
@@ -51,7 +51,7 @@ function parseMimeFromFileData(fileData: string): string {
   return match[1];
 }
 
-function extractBase64(dataUri: string): Buffer {
+export function extractBase64(dataUri: string): Buffer {
   const commaIndex = dataUri.indexOf(',');
   if (commaIndex === -1) {
     throw new InvalidFileInputError('File data URI has no base64 payload');

@@ -160,6 +160,36 @@ describe('turns', () => {
       );
     });
 
+    it.each([
+      ['unpadded base64', 'data:text/plain;base64,+/+/YQ'],
+      ['line-wrapped base64', 'data:text/plain;base64,+/+/\nYQ=='],
+      ['base64url', 'data:text/plain;base64,-_-_YQ=='],
+      ['a charset parameter', 'data:text/plain;charset=utf-8;base64,+/+/YQ=='],
+    ])('accepts %s inline and stored', async (_label, data) => {
+      const presignPut: IObjectStore['presignPut'] = jest.fn(() =>
+        Promise.resolve({ url: 'https://example.test/put', headers: {} }),
+      );
+      const input = {
+        messages: [{ type: 'user.message' as const, content: [{ type: 'file' as const, name: 'notes.txt', data }] }],
+        objectStore: objectStore({ presignPut }),
+        tenant_id: 'tenant-1',
+        session_id: 'session-1',
+      };
+
+      const inline = await prepareStoredAttachments({ ...input, inline_max_bytes: 4 });
+      expect(inline?.[0]?.content).toEqual([{ type: 'file', data_type: 'raw_bytes', name: 'notes.txt', data }]);
+      expect(presignPut).not.toHaveBeenCalled();
+
+      await prepareStoredAttachments({ ...input, inline_max_bytes: 3 });
+      expect(presignPut).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size_bytes: 4,
+          sha256_b64: createHash('sha256').update(Buffer.from('+/+/YQ==', 'base64')).digest('base64'),
+          content_type: 'text/plain',
+        }),
+      );
+    });
+
     it('reuses only metadata read through the session-scoped resolver', async () => {
       const headObject: IObjectStore['headObject'] = jest.fn(() =>
         Promise.resolve({

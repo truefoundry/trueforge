@@ -50,10 +50,12 @@ import type {
 import {
   AgentHarnessError,
   existingSandboxIdForProvider,
+  extractBase64,
   extractErrorLogFields,
   getOperationMetrics,
   McpConnectionError,
   newEventId,
+  parseMimeFromFileData,
   PromiseTimeoutError,
   rawSandboxId,
   redisKey,
@@ -83,7 +85,6 @@ import {
   type ArtifactResolvedUserMessage,
 } from '../artifacts/turnArtifacts';
 import { attachmentObjectKey } from '../attachments/attachmentPath';
-import { decodeFileDataUri } from '../attachments/dataUri';
 import { ATTACHMENT_TRANSFER_CONCURRENCY, SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
@@ -176,15 +177,17 @@ function storedFileFromMetadata(input: {
   };
 }
 
+interface DecodedFile {
+  part: RawFileContentPart;
+  body: Uint8Array;
+  mime_type: string;
+}
+
 async function uploadStoredFiles(input: {
   objectStore: IObjectStore;
   tenant_id: string;
   session_id: string;
-  files: readonly {
-    part: RawFileContentPart;
-    decoded: ReturnType<typeof decodeFileDataUri>;
-    attachment_id: string;
-  }[];
+  files: readonly (DecodedFile & { attachment_id: string })[];
 }): Promise<void> {
   let nextIndex = 0;
   let uploadFailed = false;
@@ -202,10 +205,10 @@ async function uploadStoredFiles(input: {
             session_id: input.session_id,
             attachment_id: file.attachment_id,
           }),
-          size_bytes: file.decoded.body.byteLength,
-          sha256_b64: createHash('sha256').update(file.decoded.body).digest('base64'),
-          file_content: file.decoded.body,
-          content_type: file.decoded.mime_type,
+          size_bytes: file.body.byteLength,
+          sha256_b64: createHash('sha256').update(file.body).digest('base64'),
+          file_content: file.body,
+          content_type: file.mime_type,
           name: file.part.name,
         });
       } catch (error) {
@@ -242,7 +245,7 @@ export async function prepareStoredAttachments(input: {
           tenant_id: input.tenant_id,
           session_id: input.session_id,
         });
-  const files: { part: RawFileContentPart; decoded: ReturnType<typeof decodeFileDataUri> }[] = [];
+  const files: DecodedFile[] = [];
   const reusedFiles = new Map<object, StoredFileContentPart>();
   for (const message of input.messages) {
     if (typeof message.content !== 'string') {
@@ -251,7 +254,7 @@ export async function prepareStoredAttachments(input: {
           continue;
         }
         if (part.data_type !== 'attachment_ref') {
-          files.push({ part, decoded: decodeFileDataUri(part.data) });
+          files.push({ part, body: extractBase64(part.data), mime_type: parseMimeFromFileData(part.data) });
         } else {
           if (resolver === undefined) {
             throw new HTTPException(404, { message: `Attachment not found: ${part.attachment_id}` });
@@ -267,7 +270,7 @@ export async function prepareStoredAttachments(input: {
       }
     }
   }
-  const totalFileBytes = files.reduce((total, file) => total + file.decoded.body.byteLength, 0);
+  const totalFileBytes = files.reduce((total, file) => total + file.body.byteLength, 0);
   const objectStore = input.objectStore;
   const shouldStoreFiles = objectStore !== undefined && totalFileBytes > input.inline_max_bytes;
   const storedFiles = new Map<RawFileContentPart, StoredFileContentPart>();
@@ -285,8 +288,8 @@ export async function prepareStoredAttachments(input: {
         data_type: 'attachment_ref',
         attachment_id: file.attachment_id,
         name: file.part.name,
-        mime_type: file.decoded.mime_type,
-        size_bytes: file.decoded.body.byteLength,
+        mime_type: file.mime_type,
+        size_bytes: file.body.byteLength,
       });
     }
   }

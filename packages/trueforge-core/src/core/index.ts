@@ -33,7 +33,12 @@ export type {
 } from './runtime/AgentThread.types';
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
-export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
+export {
+  extractBase64,
+  isAgentUserMessage,
+  isEmptyMessageContent,
+  parseMimeFromFileData,
+} from './runtime/UserInputMessage';
 export type { UserContentPart, UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts
@@ -243,7 +248,7 @@ export type {
 } from './observability/operationMetrics';
 
 // Errors / utils
-export { AgentHarnessError, InvalidFileInputError, McpConnectionError, McpDcrConfigurationError } from './errors';
+export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
 export {
