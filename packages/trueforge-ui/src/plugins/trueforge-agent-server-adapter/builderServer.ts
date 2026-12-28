@@ -21,42 +21,19 @@ export type CreateHarnessBuilderServerOptions = CreateTrueForgeClientOptions & {
   client?: TrueForge;
 };
 
-/** Well-known catalog entries key logos by `type` (same as configured provider resource name). */
-export function modelProviderLogosByName(
-  catalog: readonly TrueForgeApi.CatalogModelProvider[],
-): ReadonlyMap<string, string> {
-  const logos = new Map<string, string>();
-  for (const entry of catalog) {
-    if (entry.type === 'custom' || entry.type === 'truefoundry' || entry.logo === undefined) {
-      continue;
-    }
-    logos.set(entry.type, entry.logo);
-  }
-  return logos;
-}
-
 function toModelAutoRouting(autoRouting: TrueForgeApi.AutoRouting): ModelAutoRouting {
   return autoRouting.supported
     ? { supported: true, enabled: autoRouting.enabled, categories: [...autoRouting.categories] }
     : { supported: false, unsupportedReason: autoRouting.unsupportedReason };
 }
 
-/** Map harness model rows onto the UI picker shape (nested provider + properties + optional logo). */
-export function toModelSelection({
-  model,
-  logo,
-}: {
-  model: TrueForgeApi.AvailableModel;
-  logo?: string;
-}): ModelSelection {
+/** Map harness model rows onto the UI picker shape (nested provider + properties). */
+export function toModelSelection({ model }: { model: TrueForgeApi.AvailableModel }): ModelSelection {
   const { contextLength, maxOutputTokens, reasoningEfforts, autoRouting } = model.properties;
   return {
     id: model.modelId,
     name: model.name,
-    provider: {
-      name: model.provider.name,
-      ...(logo === undefined ? {} : { logo }),
-    },
+    provider: { name: model.provider.name },
     properties: {
       ...(contextLength === undefined ? {} : { contextLength }),
       ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
@@ -84,21 +61,7 @@ export function createHarnessBuilderServer(
 
   return {
     getCapabilities: () => client.server.getCapabilities(),
-    getModels: async () => {
-      // Catalog logos are optional UI enrichment — a catalog failure must not blank the picker.
-      const [modelsBody, catalogEntries] = await Promise.all([
-        client.models.list(),
-        client.catalogs.modelProviders.list().then(
-          body => body.data,
-          () => [],
-        ),
-      ]);
-      const logosByName = modelProviderLogosByName(catalogEntries);
-      return modelsBody.data.map(model => {
-        const logo = logosByName.get(model.provider.name);
-        return toModelSelection(logo === undefined ? { model } : { model, logo });
-      });
-    },
+    getModels: async () => (await client.models.list()).data.map(model => toModelSelection({ model })),
     // Skills require a configured sandbox provider; keep the picker empty when skill capability is off.
     // Catalog AvailableSkill.name is store identity (FQN in TFY). Picker `id` copies that
     // attach key; `name` is displayName so the draft can show a label without losing the wire key.

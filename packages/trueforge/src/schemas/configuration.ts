@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi';
-import { MAX_AUTO_CANDIDATE_MODELS, MIN_AUTO_CANDIDATE_MODELS, parseModelFqn } from '@truefoundry/trueforge-core/core';
+import { MAX_AUTO_CANDIDATE_MODELS, parseModelFqn } from '@truefoundry/trueforge-core/core';
 
 const WebSearchConfigurationSchema = z
   .object({
@@ -25,19 +25,17 @@ const AutoModelRoutingCandidateModelsBaseSchema = z
   .array(z.string().refine(name => parseModelFqn(name) !== undefined, 'Use the full model name, account/model.'))
   .max(MAX_AUTO_CANDIDATE_MODELS);
 
-const MIN_CANDIDATE_MODELS_MESSAGE = `Choose at least ${String(MIN_AUTO_CANDIDATE_MODELS)} models.`;
-
 /** Stored value: empty until an admin picks models. */
 const AutoModelRoutingCandidateModelsSchema = AutoModelRoutingCandidateModelsBaseSchema.describe(
-  `Full names (account/model) of ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${String(MAX_AUTO_CANDIDATE_MODELS)} models auto routing may pick from. Empty until models are chosen.`,
+  `Full names (account/model) of up to ${String(MAX_AUTO_CANDIDATE_MODELS)} models auto routing may pick from, covering every routing tier. Empty until models are chosen.`,
 );
 
 /** Updates must choose a valid list; the list cannot be cleared. */
-const AutoModelRoutingCandidateModelsPatchSchema = AutoModelRoutingCandidateModelsBaseSchema.refine(
-  names => new Set(names).size >= MIN_AUTO_CANDIDATE_MODELS,
-  MIN_CANDIDATE_MODELS_MESSAGE,
+const AutoModelRoutingCandidateModelsPatchSchema = AutoModelRoutingCandidateModelsBaseSchema.min(
+  1,
+  'Choose at least one model.',
 ).describe(
-  `Full names (account/model) of ${String(MIN_AUTO_CANDIDATE_MODELS)} to ${String(MAX_AUTO_CANDIDATE_MODELS)} models auto routing may pick from.`,
+  `Full names (account/model) of up to ${String(MAX_AUTO_CANDIDATE_MODELS)} models auto routing may pick from. Together they must cover every routing tier.`,
 );
 
 const AutoModelRoutingConfigurationSchema = z

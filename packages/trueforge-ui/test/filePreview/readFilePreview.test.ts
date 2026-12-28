@@ -99,7 +99,7 @@ describe('readFilePreview', () => {
     });
     await expect(readFilePreview(new Blob([new Uint8Array([0, 1, 2])]), source('data.txt'))).resolves.toEqual({
       status: 'unavailable',
-      message: "This file can't be previewed here. Download it to open it locally.",
+      message: 'No preview available',
     });
   });
 

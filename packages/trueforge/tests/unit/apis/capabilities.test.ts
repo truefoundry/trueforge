@@ -60,7 +60,7 @@ const AUTO_TENANT_OFF_REASON = 'Auto mode is turned off for this tenant - it can
 const AUTO_MODELS_RESTRICTED_REASON =
   'Auto mode has no usable models - models need to be added to the global list of candidate models in settings.';
 
-function routableModel({ name, canonical_model }: { name: string; canonical_model: string | null }): ModelInfo {
+function routableModel({ name, canonical_model }: { name: string; canonical_model: string | undefined }): ModelInfo {
   return {
     name,
     model_id: name,
@@ -240,6 +240,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -484,7 +485,7 @@ describe('capabilities routers', () => {
             models: [
               routableModel({ name: sol, canonical_model: 'openai/gpt-6-1-sol' }),
               routableModel({ name: haiku, canonical_model: 'anthropic/claude-haiku-5-5' }),
-              routableModel({ name: outsideClusters, canonical_model: null }),
+              routableModel({ name: outsideClusters, canonical_model: undefined }),
             ],
           }),
         }).request('/');
@@ -621,6 +622,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -642,6 +644,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -888,6 +891,7 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          channels: { enabled: false },
         },
       });
 
@@ -911,8 +915,29 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          channels: { enabled: false },
         },
       });
+    });
+  });
+
+  describe('channels', () => {
+    it('reflects CHANNELS_ENABLED', async () => {
+      disableOidcAuth();
+      const previous = configuration.CHANNELS_ENABLED;
+      try {
+        configuration.CHANNELS_ENABLED = true;
+        const enabledRes = await makeRouter().request('/');
+        expect(enabledRes.status).toBe(200);
+        expect(await enabledRes.json()).toHaveProperty('data.channels', { enabled: true });
+
+        configuration.CHANNELS_ENABLED = false;
+        const disabledRes = await makeRouter().request('/');
+        expect(disabledRes.status).toBe(200);
+        expect(await disabledRes.json()).toHaveProperty('data.channels', { enabled: false });
+      } finally {
+        configuration.CHANNELS_ENABLED = previous;
+      }
     });
   });
 });

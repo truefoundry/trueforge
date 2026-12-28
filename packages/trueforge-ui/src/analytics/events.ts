@@ -18,6 +18,8 @@ export const AnalyticsEvents = {
     AGENT_SELECTED: 'trueforge.composer.agent_selected',
     ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
     ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
+    CONNECTORS_SELECT_ALL: 'trueforge.composer.connectors_select_all',
+    SKILLS_SELECT_ALL: 'trueforge.composer.skills_select_all',
   },
 
   Session: {
@@ -85,6 +87,7 @@ export const AnalyticsEvents = {
     AGENT_EDITED: 'trueforge.library.agent_edited',
     AGENT_DETAILS_OPENED: 'trueforge.library.agent_details_opened',
     AGENT_SCHEDULES_OPENED: 'trueforge.library.agent_schedules_opened',
+    AGENT_CHANNEL_OPENED: 'trueforge.library.agent_channel_opened',
   },
   AgentDetails: {
     OPENED: 'trueforge.agent_details.opened',
@@ -105,6 +108,12 @@ export const AnalyticsEvents = {
     RUN_NOW: 'trueforge.schedule.run_now',
     OPENED_FROM_SESSION: 'trueforge.schedule.opened_from_session',
     RUN_SESSION_OPENED: 'trueforge.schedule.run_session_opened',
+  },
+  Channel: {
+    CREATED: 'trueforge.channel.created',
+    EDITED: 'trueforge.channel.edited',
+    TOGGLED: 'trueforge.channel.toggled',
+    DELETED: 'trueforge.channel.deleted',
   },
   Environment: {
     PAGE_OPENED: 'trueforge.environment.page_opened',

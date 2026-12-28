@@ -31,8 +31,6 @@ export type ConfiguredProviderGroup = {
 
 type ConfiguredModelProvidersProps = {
   groups: readonly ConfiguredProviderGroup[];
-  /** The model listing is still loading, so tiers and availability are unknown. */
-  modelsLoading: boolean;
   busy: boolean;
   /**
    * Standalone blocks removing a model Auto uses; TrueFoundry leaves the trash enabled so the confirmation dialog
@@ -50,7 +48,6 @@ type ConfiguredModelProvidersProps = {
  */
 const ConfiguredModelProviders = ({
   groups,
-  modelsLoading,
   busy,
   guardAutoRemoval,
   onRemoveModel,
@@ -117,15 +114,7 @@ const ConfiguredModelProviders = ({
                   ) : null;
 
                   if (auto != null) {
-                    return (
-                      <AutoModelRow
-                        key={row.key}
-                        row={row}
-                        auto={auto}
-                        modelsLoading={modelsLoading}
-                        trash={trash ?? <div />}
-                      />
-                    );
+                    return <AutoModelRow key={row.key} row={row} auto={auto} trash={trash ?? <div />} />;
                   }
                   return <PlainModelRow key={row.key} row={row} trash={trash} />;
                 })}

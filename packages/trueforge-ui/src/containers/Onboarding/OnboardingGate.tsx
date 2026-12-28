@@ -55,6 +55,7 @@ export function OnboardingGate() {
   const handleComplete = useCallback(() => {
     // The draft model picker and capability-gated chrome both depend on the provider that was just added.
     void queryClient.invalidateQueries({ queryKey: queryKeys.catalog.all() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.settings.modelProviders() });
     refreshCapabilities?.();
     // Onboarding can open over a Settings page; finish on the new chat instead.
     setSettingsOpen?.(false);

@@ -31,7 +31,9 @@ never returned.
       listModelProviders(): Promise<ModelProviderBase[]>;
       createModelProvider(req: CreateModelProviderRequest): Promise<ModelProviderBase>;
       updateModelProvider(req: UpdateModelProviderRequest): Promise<ModelProviderBase>;
+      replaceModelProviders?(req: { providers: CreateModelProviderRequest[] }): Promise<ModelProviderBase[]>;
       deleteModelProvider?(req: { id: string }): Promise<void>;
+      deleteModel?(req: { providerId: string; modelName: string }): Promise<void>;
     }
     ```
 
@@ -59,6 +61,11 @@ never returned.
     `{ type, name, baseUrl?, apiKey, models }`, and the update form is the same plus a required
     `id`. Updates are a **full replace** keyed by `id`, not a patch — send the complete
     `models` array, since omitted entries are dropped.
+
+    `replaceModelProviders` saves the complete provider list in one call, all or nothing: stored
+    providers left out are removed. The TrueFoundry Models page needs it to save a selection that
+    spans several accounts. `deleteModel` removes one model, and the provider too when it was the
+    last one. Without it, the UI removes a model by sending the remaining ones as an update.
 
     `ModelProviderCatalogEntry` is discovery-only —
     `{ type, name, models, supportedReasoningEfforts?, logo? }` — with no `id` and no key. Its

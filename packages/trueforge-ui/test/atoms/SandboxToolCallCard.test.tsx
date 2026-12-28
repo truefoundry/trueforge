@@ -13,7 +13,7 @@ vi.mock('@/atoms/MonacoEditorCore.js', () => ({
 }));
 
 describe('SandboxToolCallCard', () => {
-  it('uses intent as the title, reports running duration, and toggles expansion', () => {
+  it('uses intent as the title, shows no duration while running, and toggles expansion', () => {
     const onToggle = vi.fn();
     render(
       <SandboxToolCallCard
@@ -29,11 +29,30 @@ describe('SandboxToolCallCard', () => {
     );
 
     expect(screen.getByText('Install dependencies')).toBeInTheDocument();
-    expect(screen.getByText('3s')).toBeInTheDocument();
+    expect(screen.getByText('Running…')).toBeInTheDocument();
+    expect(screen.queryByText(/3s/)).not.toBeInTheDocument();
     expect(screen.queryByText('pnpm install')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand step' }));
     expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('shows only the finished duration, and shows nothing without one', () => {
+    const { rerender } = render(
+      <SandboxToolCallCard
+        name="run_command"
+        status="success"
+        expanded={false}
+        onToggle={() => {}}
+        durationText="3.2s"
+      />,
+    );
+    const duration = screen.getByText('3.2s');
+    expect(duration).toBeInTheDocument();
+    expect(duration).toHaveClass('font-normal', 'text-text-secondary/70');
+
+    rerender(<SandboxToolCallCard name="run_command" status="success" expanded={false} onToggle={() => {}} />);
+    expect(screen.queryByText('3.2s')).not.toBeInTheDocument();
   });
 
   it('renders terminal output, exit status, and controlled view-mode callbacks', () => {

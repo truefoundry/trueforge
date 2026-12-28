@@ -1,21 +1,21 @@
 /**
  * Shipped model catalog (model-catalog.yaml): the discovery list of provider
  * and model presets offered by GET /catalogs/model-providers for the UI to copy
- * into PUT /settings/model-providers bodies. Never consulted on writes and never
+ * into POST /settings/model-providers bodies. Never consulted on writes and never
  * read by the runtime.
  *
  * Default: YAML inlined into `modelCatalog.gen.ts` at build time. Optional
  * override: `MODEL_CATALOG_PATH` (file on disk).
  */
 import configuration from '../config';
-import { ModelCatalogFileSchema, type CatalogWellKnownModelProvider } from '../schemas/modelCatalog';
+import { ModelCatalogFileSchema, type PresetModelProvider } from '../schemas/modelCatalog';
 import { loadYamlAtPath, parseYamlString } from './loadYaml';
 import { shippedModelCatalogYaml } from './modelCatalog.gen';
 
 export class ModelCatalog {
-  private readonly providers: readonly CatalogWellKnownModelProvider[];
+  private readonly providers: readonly PresetModelProvider[];
 
-  constructor(providers: readonly CatalogWellKnownModelProvider[]) {
+  constructor(providers: readonly PresetModelProvider[]) {
     this.providers = providers;
   }
 
@@ -29,7 +29,7 @@ export class ModelCatalog {
     return new ModelCatalog(file.providers);
   }
 
-  list(): readonly CatalogWellKnownModelProvider[] {
+  list(): readonly PresetModelProvider[] {
     return this.providers;
   }
 }

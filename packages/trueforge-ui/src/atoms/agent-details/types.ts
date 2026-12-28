@@ -142,6 +142,7 @@ export type AgentDetailsTabsProps = {
   onTabChange: (tab: AgentDetailsTab) => void;
   showMetrics?: boolean;
   showSchedules?: boolean;
+  showChannels?: boolean;
   end?: ReactNode;
 };
 

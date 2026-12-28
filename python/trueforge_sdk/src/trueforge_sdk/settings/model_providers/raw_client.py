@@ -20,7 +20,7 @@ from ...errors.unauthorized_error import UnauthorizedError
 from ...types.delete_model_provider_response import DeleteModelProviderResponse
 from ...types.get_model_provider_response import GetModelProviderResponse
 from ...types.list_model_providers_response import ListModelProvidersResponse
-from ...types.model_provider_manifest import ModelProviderManifest
+from ...types.model_provider_manifest_input import ModelProviderManifestInput
 from ...types.request_error_response import RequestErrorResponse
 from pydantic import ValidationError
 
@@ -95,14 +95,14 @@ class RawModelProvidersClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     def create(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
+        self, *, manifest: ModelProviderManifestInput, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetModelProviderResponse]:
         """
         Creates a provider (models included). Fails if `name` is already taken. Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value required; redacted with no stored secret returns 400.
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : ModelProviderManifestInput
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -117,7 +117,7 @@ class RawModelProvidersClient:
             method="POST",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ModelProviderManifest, direction="write"
+                    object_=manifest, annotation=ModelProviderManifestInput, direction="write"
                 ),
             },
             headers={
@@ -179,29 +179,33 @@ class RawModelProvidersClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     def create_or_update(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
-    ) -> HttpResponse[GetModelProviderResponse]:
+        self,
+        *,
+        manifest: typing.Sequence[ModelProviderManifestInput],
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> HttpResponse[ListModelProvidersResponse]:
         """
-        Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : typing.Sequence[ModelProviderManifestInput]
+            The complete list of providers. Stored providers left out are removed.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
 
         Returns
         -------
-        HttpResponse[GetModelProviderResponse]
-            The saved provider
+        HttpResponse[ListModelProvidersResponse]
+            The saved providers
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/settings/model-providers",
             method="PUT",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ModelProviderManifest, direction="write"
+                    object_=manifest, annotation=typing.Sequence[ModelProviderManifestInput], direction="write"
                 ),
             },
             headers={
@@ -213,26 +217,15 @@ class RawModelProvidersClient:
         try:
             if 200 <= _response.status_code < 300:
                 _data = typing.cast(
-                    GetModelProviderResponse,
+                    ListModelProvidersResponse,
                     construct_type(
-                        type_=GetModelProviderResponse,  # type: ignore
+                        type_=ListModelProvidersResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )
                 return HttpResponse(response=_response, data=_data)
             if _response.status_code == 400:
                 raise BadRequestError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 409:
-                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -338,6 +331,74 @@ class RawModelProvidersClient:
             )
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
+    def delete_model(
+        self, *, name: str, model_name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> HttpResponse[DeleteModelProviderResponse]:
+        """
+        Removes one model from a provider. Removing the last model removes the provider too.
+
+        Parameters
+        ----------
+        name : str
+            Model provider name.
+
+        model_name : str
+            Name of the model within the provider.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        HttpResponse[DeleteModelProviderResponse]
+            Model removed.
+        """
+        _response = self._client_wrapper.httpx_client.request(
+            f"api/v1/settings/model-providers/{encode_path_param(name)}/models/{encode_path_param(model_name)}",
+            method="DELETE",
+            request_options=request_options,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    DeleteModelProviderResponse,
+                    construct_type(
+                        type_=DeleteModelProviderResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return HttpResponse(response=_response, data=_data)
+            if _response.status_code == 404:
+                raise NotFoundError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 424:
+                raise FailedDependencyError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
 
 class AsyncRawModelProvidersClient:
     def __init__(self, *, client_wrapper: AsyncClientWrapper):
@@ -406,14 +467,14 @@ class AsyncRawModelProvidersClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     async def create(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
+        self, *, manifest: ModelProviderManifestInput, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetModelProviderResponse]:
         """
         Creates a provider (models included). Fails if `name` is already taken. Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value required; redacted with no stored secret returns 400.
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : ModelProviderManifestInput
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -428,7 +489,7 @@ class AsyncRawModelProvidersClient:
             method="POST",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ModelProviderManifest, direction="write"
+                    object_=manifest, annotation=ModelProviderManifestInput, direction="write"
                 ),
             },
             headers={
@@ -490,29 +551,33 @@ class AsyncRawModelProvidersClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     async def create_or_update(
-        self, *, manifest: ModelProviderManifest, request_options: typing.Optional[RequestOptions] = None
-    ) -> AsyncHttpResponse[GetModelProviderResponse]:
+        self,
+        *,
+        manifest: typing.Sequence[ModelProviderManifestInput],
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> AsyncHttpResponse[ListModelProvidersResponse]:
         """
-        Create or replace a provider (models included). Well-known types use `type` as `name` (one each); `custom` is named by the caller. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none).
+        Saves the complete list of providers and their models, all or nothing. Providers left out are removed. `auth.api_key`: real value sets/rotates; redacted keeps existing (400 if none, or if `base_url` changed).
 
         Parameters
         ----------
-        manifest : ModelProviderManifest
+        manifest : typing.Sequence[ModelProviderManifestInput]
+            The complete list of providers. Stored providers left out are removed.
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
 
         Returns
         -------
-        AsyncHttpResponse[GetModelProviderResponse]
-            The saved provider
+        AsyncHttpResponse[ListModelProvidersResponse]
+            The saved providers
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/settings/model-providers",
             method="PUT",
             json={
                 "manifest": convert_and_respect_annotation_metadata(
-                    object_=manifest, annotation=ModelProviderManifest, direction="write"
+                    object_=manifest, annotation=typing.Sequence[ModelProviderManifestInput], direction="write"
                 ),
             },
             headers={
@@ -524,26 +589,15 @@ class AsyncRawModelProvidersClient:
         try:
             if 200 <= _response.status_code < 300:
                 _data = typing.cast(
-                    GetModelProviderResponse,
+                    ListModelProvidersResponse,
                     construct_type(
-                        type_=GetModelProviderResponse,  # type: ignore
+                        type_=ListModelProvidersResponse,  # type: ignore
                         object_=_response.json(),
                     ),
                 )
                 return AsyncHttpResponse(response=_response, data=_data)
             if _response.status_code == 400:
                 raise BadRequestError(
-                    headers=dict(_response.headers),
-                    body=typing.cast(
-                        RequestErrorResponse,
-                        construct_type(
-                            type_=RequestErrorResponse,  # type: ignore
-                            object_=_response.json(),
-                        ),
-                    ),
-                )
-            if _response.status_code == 409:
-                raise ConflictError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,
@@ -620,6 +674,74 @@ class AsyncRawModelProvidersClient:
                 )
             if _response.status_code == 409:
                 raise ConflictError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            if _response.status_code == 424:
+                raise FailedDependencyError(
+                    headers=dict(_response.headers),
+                    body=typing.cast(
+                        RequestErrorResponse,
+                        construct_type(
+                            type_=RequestErrorResponse,  # type: ignore
+                            object_=_response.json(),
+                        ),
+                    ),
+                )
+            _response_json = _response.json()
+        except JSONDecodeError:
+            raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response.text)
+        except ValidationError as e:
+            raise ParsingError(
+                status_code=_response.status_code, headers=dict(_response.headers), body=_response.json(), cause=e
+            )
+        raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
+
+    async def delete_model(
+        self, *, name: str, model_name: str, request_options: typing.Optional[RequestOptions] = None
+    ) -> AsyncHttpResponse[DeleteModelProviderResponse]:
+        """
+        Removes one model from a provider. Removing the last model removes the provider too.
+
+        Parameters
+        ----------
+        name : str
+            Model provider name.
+
+        model_name : str
+            Name of the model within the provider.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        AsyncHttpResponse[DeleteModelProviderResponse]
+            Model removed.
+        """
+        _response = await self._client_wrapper.httpx_client.request(
+            f"api/v1/settings/model-providers/{encode_path_param(name)}/models/{encode_path_param(model_name)}",
+            method="DELETE",
+            request_options=request_options,
+        )
+        try:
+            if 200 <= _response.status_code < 300:
+                _data = typing.cast(
+                    DeleteModelProviderResponse,
+                    construct_type(
+                        type_=DeleteModelProviderResponse,  # type: ignore
+                        object_=_response.json(),
+                    ),
+                )
+                return AsyncHttpResponse(response=_response, data=_data)
+            if _response.status_code == 404:
+                raise NotFoundError(
                     headers=dict(_response.headers),
                     body=typing.cast(
                         RequestErrorResponse,

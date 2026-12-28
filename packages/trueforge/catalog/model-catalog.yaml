@@ -1,6 +1,6 @@
 # Shipped model catalog: provider/model presets offered by
 # GET /api/v1/catalog/model-providers for the UI to copy into
-# PUT /api/v1/settings/model-providers bodies. Discovery-only — never executed against.
+# POST /api/v1/settings/model-providers bodies. Discovery-only — never executed against.
 providers:
   - type: openai
     logo: https://assets.production.truefoundry.com/openai.svg

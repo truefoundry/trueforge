@@ -3,8 +3,10 @@
 import type * as TrueForge from "../index.js";
 
 export interface CatalogTrueFoundryModelProvider {
-    /** Models available in this gateway account. */
-    models: TrueForge.TrueFoundryConfiguredModel[];
+    /** URL of the provider logo asset */
+    logo?: string;
+    /** Models this provider offers. */
+    models: TrueForge.CatalogModel[];
     name: TrueForge.TrueFoundryGatewayName;
     type: "truefoundry";
 }
