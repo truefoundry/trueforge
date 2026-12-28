@@ -110,7 +110,7 @@ interface StreamSequenceTrack {
 }
 
 /** Live cursor wins. A refresh falls back to the last stored event for the turn. */
-function cursorForTurn(snapshot: SessionSnapshot, turnId: string): TurnSubscribeCursor | undefined {
+export function cursorForTurn(snapshot: SessionSnapshot, turnId: string): TurnSubscribeCursor | undefined {
   const active = snapshot.activeStream;
   if (active?.turnId === turnId && active.subscribeCursor !== undefined) {
     return active.subscribeCursor;
@@ -162,7 +162,7 @@ function committedParentFields(
   return previousTurnIdRecordFields(running.previousTurnId);
 }
 
-function commitActiveStream(snapshot: SessionSnapshot): SessionSnapshot {
+export function commitActiveStream(snapshot: SessionSnapshot): SessionSnapshot {
   const active = snapshot.activeStream;
   const terminalState = active?.update.turnState;
   if (
@@ -221,6 +221,88 @@ function commitActiveStream(snapshot: SessionSnapshot): SessionSnapshot {
     runningTurn: undefined,
     ...(rootModelMessageIds.length > 0 ? { activeStream: undefined } : {}),
   });
+}
+
+/** Store a live stream update on the snapshot so projection paints it as the active turn. */
+export function applyStreamUpdateToSnapshot({
+  snapshot,
+  turnId,
+  update,
+  subscribeCursor,
+}: {
+  snapshot: SessionSnapshot;
+  turnId: string;
+  update: TurnStreamUpdate;
+  subscribeCursor: TurnSubscribeCursor | undefined;
+}): SessionSnapshot {
+  const turnState = update.turnState;
+  const segmentStatus = streamSegmentStatus({ turnState });
+  const runningTurn =
+    snapshot.runningTurn?.id === turnId && turnState != null
+      ? { ...snapshot.runningTurn, state: turnState }
+      : snapshot.runningTurn;
+  const custom = update.metadata?.custom;
+  const mcpServers = custom?.[MESSAGE_CUSTOM_KEY.MCP_SERVERS];
+  // Keep pending MCP auth only when this update still asks for it.
+  // After the user continues, later content/approval updates must clear
+  // it so the Connect/Continue prompt does not stick around.
+  const pendingMcpAuth: McpAuthRequiredEvent | undefined =
+    custom?.[MESSAGE_CUSTOM_KEY.PENDING_MCP_AUTH] === true && isMcpServerAuthInfoList(mcpServers)
+      ? {
+          type: EVENT_TYPE.MCP_AUTH_REQUIRED,
+          id: 'live-mcp-auth',
+          createdAt: new Date().toISOString(),
+          threadId: null,
+          mcpServers,
+        }
+      : undefined;
+  const updateSequenceNumber =
+    update.sequenceNumber ??
+    (snapshot.activeStream?.turnId === turnId ? snapshot.activeStream.lastSequenceNumber : undefined);
+  return replaceSessionSnapshot(snapshot, {
+    activeStream: {
+      turnId: turnId,
+      update,
+      segmentStatus,
+      ...(updateSequenceNumber != null ? { lastSequenceNumber: updateSequenceNumber } : {}),
+      ...(subscribeCursor != null ? { subscribeCursor } : {}),
+    },
+    pendingMcpAuth,
+    ...(runningTurn != null ? { runningTurn } : {}),
+    ...(turnState != null && turnState.status !== TURN_STATUS.PAUSED
+      ? {
+          requiredActions: {
+            approvals: new Map(),
+            toolResponses: new Map(),
+          },
+        }
+      : {}),
+  });
+}
+
+/** Keep the latest update, carrying forward a turn state the newer content-only update omitted. */
+export function coalesceStreamUpdate(pending: TurnStreamUpdate | null, update: TurnStreamUpdate): TurnStreamUpdate {
+  return update.turnState == null && pending?.turnState != null ? { ...update, turnState: pending.turnState } : update;
+}
+
+/** Keep each message's timestamp stable across re-projections. */
+export function cachedCreatedAt({
+  cache,
+  messageId,
+  fallback,
+  replace,
+}: {
+  cache: Map<string, Date>;
+  messageId: string;
+  fallback: Date;
+  replace: boolean;
+}): Date {
+  const existing = cache.get(messageId);
+  if (existing != null && (!replace || existing.getTime() === fallback.getTime())) {
+    return existing;
+  }
+  cache.set(messageId, fallback);
+  return fallback;
 }
 
 function buildCancelledTurnState({
@@ -587,15 +669,8 @@ export function useTrueForgeAgentMessages({
 
   const projectOptions = useMemo(
     () => ({
-      getCreatedAt: (messageId: string, fallback: Date, replace = false) => {
-        const cache = createdAtByMessageIdRef.current;
-        const existing = cache.get(messageId);
-        if (existing != null && (!replace || existing.getTime() === fallback.getTime())) {
-          return existing;
-        }
-        cache.set(messageId, fallback);
-        return fallback;
-      },
+      getCreatedAt: (messageId: string, fallback: Date, replace = false) =>
+        cachedCreatedAt({ cache: createdAtByMessageIdRef.current, messageId, fallback, replace }),
     }),
     [],
   );
@@ -671,7 +746,6 @@ export function useTrueForgeAgentMessages({
           }
           const update = pending;
           const turnState = update.turnState;
-          const segmentStatus = streamSegmentStatus({ turnState });
           if (turnState != null) {
             setIsRunning(turnState.status === TURN_STATUS.RUNNING);
           }
@@ -679,50 +753,9 @@ export function useTrueForgeAgentMessages({
             terminalErrorReported = true;
             onErrorRef.current?.(new Error(turnState.message));
           }
-          updateSnapshot(prev => {
-            const runningTurn =
-              prev.runningTurn?.id === turnIdRef.current && turnState != null
-                ? { ...prev.runningTurn, state: turnState }
-                : prev.runningTurn;
-            const custom = update.metadata?.custom;
-            const mcpServers = custom?.[MESSAGE_CUSTOM_KEY.MCP_SERVERS];
-            // Keep pending MCP auth only when this update still asks for it.
-            // After the user continues, later content/approval updates must clear
-            // it so the Connect/Continue prompt does not stick around.
-            const pendingMcpAuth: McpAuthRequiredEvent | undefined =
-              custom?.[MESSAGE_CUSTOM_KEY.PENDING_MCP_AUTH] === true && isMcpServerAuthInfoList(mcpServers)
-                ? {
-                    type: EVENT_TYPE.MCP_AUTH_REQUIRED,
-                    id: 'live-mcp-auth',
-                    createdAt: new Date().toISOString(),
-                    threadId: null,
-                    mcpServers,
-                  }
-                : undefined;
-            const updateSequenceNumber =
-              update.sequenceNumber ??
-              (prev.activeStream?.turnId === turnIdRef.current ? prev.activeStream.lastSequenceNumber : undefined);
-            const next = replaceSessionSnapshot(prev, {
-              activeStream: {
-                turnId: turnIdRef.current,
-                update,
-                segmentStatus,
-                ...(updateSequenceNumber != null ? { lastSequenceNumber: updateSequenceNumber } : {}),
-                ...(subscribeCursor != null ? { subscribeCursor } : {}),
-              },
-              pendingMcpAuth,
-              ...(runningTurn != null ? { runningTurn } : {}),
-              ...(turnState != null && turnState.status !== TURN_STATUS.PAUSED
-                ? {
-                    requiredActions: {
-                      approvals: new Map(),
-                      toolResponses: new Map(),
-                    },
-                  }
-                : {}),
-            });
-            return next;
-          });
+          updateSnapshot(prev =>
+            applyStreamUpdateToSnapshot({ snapshot: prev, turnId: turnIdRef.current, update, subscribeCursor }),
+          );
         };
 
         const applyStreamUpdate = (update: TurnStreamUpdate) => {
@@ -730,10 +763,7 @@ export function useTrueForgeAgentMessages({
             lastSequenceNumber = update.sequenceNumber;
             consecutiveFailures = 0;
           }
-          pendingStreamUpdate =
-            update.turnState == null && pendingStreamUpdate?.turnState != null
-              ? { ...update, turnState: pendingStreamUpdate.turnState }
-              : update;
+          pendingStreamUpdate = coalesceStreamUpdate(pendingStreamUpdate, update);
           streamUpdateRaf ??= requestAnimationFrame(flushPendingStreamUpdate);
         };
 
