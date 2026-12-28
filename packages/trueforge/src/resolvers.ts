@@ -1,6 +1,7 @@
-import type { IObjectStore } from '@truefoundry/trueforge-core/core';
+import { SUPPORTED_REASONING_EFFORTS, type IObjectStore } from '@truefoundry/trueforge-core/core';
 import type { Kysely, Transaction } from 'kysely';
 import type { Logger } from 'winston';
+import type { ListModelProviderCatalog } from './apis/catalog';
 import type { ResolveTurnExecutionStoresInput, TurnExecutionStores } from './apis/turns';
 import {
   type ResolveMcpServerStoreInput,
@@ -9,6 +10,7 @@ import {
   type ResolveTurnSkillsStoreInput,
 } from './app';
 import { resolveRequestContext, type RequestContext } from './auth/identity';
+import type { ModelCatalog } from './catalog/ModelCatalog';
 import configuration, { type ObjectStoreConfig } from './config';
 import type { AgentRecord, IAgentStore } from './db/agentStore';
 import { EmptyCapabilitiesStore } from './db/capabilitiesStore';
@@ -25,7 +27,9 @@ import type { IWebSearchProviderStore } from './db/webSearchProviderStore';
 import type { IOAuthTokenStore } from './mcp/auth/types';
 import type { MemoryProviderCache, TenantMemoryDeps } from './memory/providers';
 import { createS3ObjectStore } from './objectStore/S3ObjectStore';
+import { describeAutoRoutingSupport } from './runtime/autoModelRouting';
 import { parsePerServerMcpHeaders, X_TFG_MCP_HEADERS } from './runtime/perServerMcpHeaders';
+import type { CatalogModelProvider } from './schemas/modelCatalog';
 import { headerValue } from './truefoundry/gatewayMetadata';
 import { InlineMcpServerStore } from './truefoundry/InlineMcpServerStore';
 import { InlineModelProviderStore } from './truefoundry/InlineModelProviderStore';
@@ -97,6 +101,7 @@ export function buildResolveModelProviderStore<TTransaction>(options: {
     const { persistenceStore, client } = options;
     if (client) {
       const store = new TrueFoundryModelProviderStore<TTransaction>({
+        inner: persistenceStore,
         client,
         requestContext: input.rc,
         agent: input.runAsAgent,
@@ -108,6 +113,47 @@ export function buildResolveModelProviderStore<TTransaction>(options: {
       return store;
     }
     return persistenceStore;
+  };
+}
+
+/** Providers an admin can add: the gateway's in TrueFoundry mode, else the shipped catalog plus `custom`. */
+export function buildListModelProviderCatalog<TTransaction>(options: {
+  modelCatalog: ModelCatalog;
+  persistenceStore: IModelProviderStore<TTransaction>;
+  client: TrueFoundryServiceFoundryServerClient | undefined;
+  logger: Logger;
+}): ListModelProviderCatalog {
+  const { modelCatalog, persistenceStore, client, logger } = options;
+  if (client === undefined) {
+    const providers: CatalogModelProvider[] = [
+      ...modelCatalog.list().map(provider => ({
+        ...provider,
+        models: provider.models.map(model => ({
+          ...model,
+          properties: {
+            ...model.properties,
+            auto_routing: describeAutoRoutingSupport({
+              name: `${provider.type}/${model.name}`,
+              canonical_model: model.canonical_model,
+              cost: undefined,
+            }),
+          },
+        })),
+      })),
+      { type: 'custom', supported_reasoning_efforts: [...SUPPORTED_REASONING_EFFORTS] },
+    ];
+    return () => Promise.resolve(providers);
+  }
+  return c => {
+    const requestContext = resolveRequestContext(c);
+    const store = new TrueFoundryModelProviderStore<TTransaction>({
+      inner: persistenceStore,
+      client,
+      requestContext,
+      agent: undefined,
+      logger,
+    });
+    return store.listGatewayCatalog({ tenant_id: requestContext.tenant_id });
   };
 }
 

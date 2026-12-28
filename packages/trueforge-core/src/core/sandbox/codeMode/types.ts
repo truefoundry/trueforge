@@ -16,7 +16,8 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
     server: z.string().min(1),
     tool: z.string().min(1),
     arguments: z.record(z.string(), z.unknown()).optional(),
-    // Names the sandbox exec whose script made this call. Absent when approvals are off.
+    // Names the sandbox exec whose script made this call; a gated call needs it to find the
+    // thread that asks the user.
     sandbox_tool_call_id: z.string().min(1).optional(),
   }),
 ]);

@@ -6,10 +6,10 @@ import { useCanManageArtifact } from '../../hooks/useCanManageArtifact.js';
 import { Icon } from '../../icons/Icon.js';
 import type { Artifact } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
+import type { SessionOutputFile } from '../../utils/sessionSandboxOutputs.js';
 import { cn } from '../lib/cn.js';
 import { Skeleton } from '../primitives/Skeleton.js';
 import { LightTooltip } from '../primitives/Tooltip.js';
-import type { SandboxArtifact } from '../SandboxArtifactDownload.js';
 import { artifactPreviewKey } from './artifactDisplay.js';
 import { SessionArtifactListItem, SessionArtifactsListPanel } from './SessionArtifactsList.js';
 
@@ -17,8 +17,6 @@ export type SessionArtifactsCardProps = {
   artifacts: Artifact[];
   selectedKey: string | undefined;
   onOpen: (artifact: Artifact) => void;
-  /** Fired when the user scrolls a list via the overflow arrow. */
-  onShowMore?: () => void;
   /** True until the first list arrives, so the card shows placeholders instead of looking empty. */
   loading?: boolean;
   /** Lists a folder row's files inside the card; without it a folder row opens like a file. Expanding it also calls `onOpen`. */
@@ -29,7 +27,12 @@ export type SessionArtifactsCardProps = {
   /** When false, hides the hover share control for every row. Rows also need artifact manage access. Defaults to true. */
   shareEnabled?: boolean;
   /** Sandbox-generated files for this session (not yet required to be saved). */
-  outputFiles?: readonly SandboxArtifact[];
+  outputFiles?: readonly SessionOutputFile[];
+  selectedOutputPath?: string;
+  /** Opens the same preview pane as a saved artifact row. */
+  onOpenOutput?: (file: SessionOutputFile) => void;
+  /** Drawer: full-width column; panels grow with content instead of capping at half height. */
+  uncapped?: boolean;
   className?: string;
 };
 
@@ -49,7 +52,7 @@ function ArtifactRowsSkeleton() {
 /** Share stays hidden unless the viewer can manage this artifact; the session role does not decide it. */
 function ArtifactRowShare({ artifact }: { artifact: Artifact }) {
   const ShareArtifactDialog = useSlot('ShareArtifactDialog');
-  const canManage = useCanManageArtifact(artifact);
+  const { canManage } = useCanManageArtifact(artifact);
   if (!canManage) return null;
   const trigger = (
     <button
@@ -73,13 +76,15 @@ export function SessionArtifactsCard({
   artifacts,
   selectedKey,
   onOpen,
-  onShowMore,
   loading = false,
   renderFolderFiles,
   onToggleFolder,
   foldersWithOpenFile,
   shareEnabled = true,
   outputFiles = [],
+  selectedOutputPath,
+  onOpenOutput,
+  uncapped = false,
   className,
 }: SessionArtifactsCardProps) {
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(new Set());
@@ -138,20 +143,17 @@ export function SessionArtifactsCard({
   return (
     <div
       aria-label="Session artifacts"
-      className={cn(
-        'flex h-full min-h-0 w-72 flex-col gap-2 overflow-hidden',
-        className == null ? undefined : 'w-full',
-      )}
+      className={cn('flex h-full min-h-0 w-72 flex-col gap-2 overflow-hidden', className)}
     >
       {hasOutput ? (
-        <SessionArtifactsListPanel
-          title="Outputs"
-          className={className}
-          {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
-        >
+        <SessionArtifactsListPanel title="Outputs" {...(uncapped ? { className: 'max-h-none' } : {})}>
           {outputFiles.map((file, index) => (
             <li key={file.path}>
-              <SessionArtifactListItem name={file.name} />
+              <SessionArtifactListItem
+                name={file.name}
+                selected={file.path === selectedOutputPath}
+                {...(onOpenOutput != null ? { onClick: () => onOpenOutput(file) } : {})}
+              />
               {index < outputFiles.length - 1 ? <div role="separator" className="bg-border mx-1 h-px" /> : null}
             </li>
           ))}
@@ -159,8 +161,7 @@ export function SessionArtifactsCard({
       ) : null}
       <SessionArtifactsListPanel
         title="Saved artifacts"
-        className={className}
-        {...(onShowMore === undefined ? {} : { onScrollMore: onShowMore })}
+        {...(uncapped ? { className: 'max-h-none' } : {})}
         headerExtra={
           <>
             {loading ? <ArtifactRowsSkeleton /> : null}

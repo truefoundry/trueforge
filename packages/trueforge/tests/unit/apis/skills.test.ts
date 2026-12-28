@@ -5,7 +5,6 @@ import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '
 import { DecisionModelCatalog } from '../../../src/catalog/DecisionModelCatalog';
 import { McpCatalog } from '../../../src/catalog/McpCatalog';
 import { MemoryCatalog } from '../../../src/catalog/MemoryCatalog';
-import { ModelCatalog } from '../../../src/catalog/ModelCatalog';
 import { SandboxCatalog } from '../../../src/catalog/SandboxCatalog';
 import { SkillCatalog } from '../../../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../../../src/catalog/WebSearchCatalog';
@@ -82,7 +81,7 @@ describe('skills routers', () => {
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
     });
     catalogRouter = createCatalogRouter({
-      modelCatalog: ModelCatalog.load(),
+      listModelProviderCatalog: () => Promise.resolve([]),
       mcpCatalog: McpCatalog.load(),
       skillCatalog: SkillCatalog.load(),
       sandboxCatalog: SandboxCatalog.load(),

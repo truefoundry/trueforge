@@ -75,7 +75,7 @@ describe('CodeModeNatsTransport connect', () => {
 
     try {
       const { env } = await transport.start({
-        codeModeDispatcher: new CodeModeDispatcher({ toolSets: [], approvalsEnabled: false, logger }),
+        codeModeDispatcher: new CodeModeDispatcher({ toolSets: [], logger }),
         sandboxId: 'test-tenant.sandbox-1',
         requestTimeoutSeconds: 120,
       });

@@ -139,9 +139,10 @@ describe('channels router', () => {
       'created_by_subject',
       'id',
       'manifest',
+      'status',
       'updated_at',
     ]);
-    expect(data).toMatchObject({ agent_name: 'support' });
+    expect(data).toMatchObject({ agent_name: 'support', status: 'active' });
     expect(data.manifest).toEqual({
       type: 'slack',
       app_id: APP_ID,
@@ -149,10 +150,10 @@ describe('channels router', () => {
       signing_secret: toRedactedSecretValue(SIGNING_SECRET),
       bot_token: toRedactedSecretValue(BOT_TOKEN),
       continues_conversation: true,
-      status: 'active',
+      self_subscribe: false,
     });
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
-    expect(stored?.manifest).toEqual({ ...slackManifest(), continues_conversation: true, status: 'active' });
+    expect(stored?.manifest).toEqual({ ...slackManifest(), continues_conversation: true, self_subscribe: false });
   });
 
   it('rejects redacted secrets on create and unknown manifest fields', async () => {
@@ -169,6 +170,12 @@ describe('channels router', () => {
       manifest: slackManifest({ respond_to: ['mention'] }),
     });
     expect(unknownField.status).toBe(400);
+
+    const statusInManifest = await createChannel({
+      agent_name: 'support',
+      manifest: slackManifest({ status: 'paused' }),
+    });
+    expect(statusInManifest.status).toBe(400);
     expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
   });
 
@@ -223,20 +230,27 @@ describe('channels router', () => {
 
     const paused = await router.request(
       `/${data.id}`,
-      jsonInit({ method: 'PUT', body: { manifest: { ...data.manifest, status: 'paused' } } }),
+      jsonInit({ method: 'PUT', body: { status: 'paused', manifest: { ...data.manifest, self_subscribe: true } } }),
     );
 
     expect(paused.status).toBe(200);
     expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
     const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
-    expect(stored).toMatchObject({ agent_name: 'support', status: 'paused' });
+    expect(stored).toMatchObject({ agent_name: 'support', status: 'paused', manifest: { self_subscribe: true } });
     expect(stored?.manifest).toMatchObject({ signing_secret: SIGNING_SECRET, bot_token: BOT_TOKEN, team_id: TEAM_ID });
+
+    const withoutStatus = await router.request(
+      `/${data.id}`,
+      jsonInit({ method: 'PUT', body: { manifest: data.manifest } }),
+    );
+    expect(withoutStatus.status).toBe(400);
+    expect(await channelStore.getChannel({ tenant_id: TENANT, id: data.id })).toMatchObject({ status: 'paused' });
 
     const rotated = await router.request(
       `/${data.id}`,
       jsonInit({
         method: 'PUT',
-        body: { manifest: slackManifest({ bot_token: 'xoxb-test-rotated' }) },
+        body: { status: 'active', manifest: slackManifest({ bot_token: 'xoxb-test-rotated' }) },
       }),
     );
     expect(rotated.status).toBe(200);
@@ -248,7 +262,7 @@ describe('channels router', () => {
       `/${data.id}`,
       jsonInit({
         method: 'PUT',
-        body: { manifest: slackManifest({ bot_token: 'xoxb-test-revoked' }) },
+        body: { status: 'active', manifest: slackManifest({ bot_token: 'xoxb-test-revoked' }) },
       }),
     );
     expect(refused.status).toBe(400);
@@ -262,7 +276,7 @@ describe('channels router', () => {
 
     const moved = await router.request(
       `/${data.id}`,
-      jsonInit({ method: 'PUT', body: { agent_name: 'billing', manifest: slackManifest() } }),
+      jsonInit({ method: 'PUT', body: { agent_name: 'billing', status: 'active', manifest: slackManifest() } }),
     );
     expect(moved.status).toBe(400);
   });
@@ -309,7 +323,10 @@ describe('channels router', () => {
     expect(listed.status).toBe(200);
     expect(((await listed.json()) as { data: WireChannel[] }).data).toEqual([]);
     expect((await router.request(`/${data.id}`)).status).toBe(404);
-    const put = await router.request(`/${data.id}`, jsonInit({ method: 'PUT', body: { manifest: data.manifest } }));
+    const put = await router.request(
+      `/${data.id}`,
+      jsonInit({ method: 'PUT', body: { status: 'active', manifest: data.manifest } }),
+    );
     expect(put.status).toBe(404);
     expect((await router.request(`/${data.id}`, { method: 'DELETE' })).status).toBe(404);
     expect(await channelStore.getChannel({ tenant_id: TENANT, id: data.id })).toBeDefined();

@@ -13,12 +13,12 @@ import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/Fi
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useArtifactAllows } from '../hooks/useArtifactAllows.js';
 import { useCanManageArtifact } from '../hooks/useCanManageArtifact.js';
 import { Icon } from '../icons/Icon.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { filenameFromPath, triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { FilePreviewFolderBrowserContainer } from './FilePreviewFolderBrowserContainer.js';
-import { useSessionArtifactsVisible } from './SessionArtifactsContainer.js';
 import { useToasterOptional } from './ToasterContainer.js';
 
 const PREVIEW_WIDTH_KEY = 'trueforge.file-preview-width';
@@ -74,8 +74,8 @@ export function FilePreviewHost({
   const isMobile = useIsMobile();
   const toaster = useToasterOptional();
   const track = useTrackAnalytics();
-  const canManageArtifact = useCanManageArtifact(preview.target?.artifact);
-  const artifactsListOpen = useSessionArtifactsVisible();
+  const { canManage: canManageArtifact } = useCanManageArtifact(preview.target?.artifact);
+  const { allows: artifactAllows } = useArtifactAllows(preview.target?.artifact);
   const [reloadToken, setReloadToken] = useState(0);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
@@ -92,19 +92,35 @@ export function FilePreviewHost({
   const placement =
     preview.presentation === 'full' ? 'full' : fillContainer ? 'fill' : compact || isMobile ? 'overlay' : 'side';
 
+  // Side width comes from the row DOM. Remeasure when the chat artifacts sibling opens/closes — do not
+  // observe the whole row (our pane is inside it and would ResizeObserver-loop). No AUI dependency so
+  // session detail / artifacts pages can mount this host without a blank runtime.
   useLayoutEffect(() => {
     if (target == null || placement !== 'side') return;
     const row = document.querySelector('[data-slot="aui_file-preview-row"]');
-    const rowWidth = row?.getBoundingClientRect().width ?? 0;
-    if (rowWidth <= 0) return;
-    const reservedPx = sessionArtifactsReservedPx(row);
-    const next = clampPreviewWidth({
-      requested: widthPx ?? defaultPreviewWidth(rowWidth),
-      rowWidth,
-      reservedPx,
-    });
-    if (widthPx == null || Math.abs(next - widthPx) > 1) setWidthPx(next);
-  }, [artifactsListOpen, placement, target, widthPx]);
+    if (row == null) return;
+
+    const measure = () => {
+      const rowWidth = row.getBoundingClientRect().width;
+      if (rowWidth <= 0) return;
+      const reservedPx = sessionArtifactsReservedPx(row);
+      setWidthPx(prev => {
+        const next = clampPreviewWidth({
+          requested: prev ?? defaultPreviewWidth(rowWidth),
+          rowWidth,
+          reservedPx,
+        });
+        return prev != null && Math.abs(next - prev) <= 1 ? prev : next;
+      });
+    };
+
+    measure();
+    const artifactsCol = row.querySelector('[data-slot="aui_session-artifacts"]');
+    if (artifactsCol == null || typeof MutationObserver !== 'function') return;
+    const observer = new MutationObserver(measure);
+    observer.observe(artifactsCol, { attributes: true, attributeFilter: ['data-state'] });
+    return () => observer.disconnect();
+  }, [placement, target]);
 
   if (target == null) return null;
   const shareArtifact = target.artifact;
@@ -161,13 +177,15 @@ export function FilePreviewHost({
   // Chat side pane leaves the flex flow when full (`absolute`). Keep its width so chat/artifacts
   // do not expand, otherwise minimize clip-path ends on a layout that has already shifted (jitter).
   const reserveSideSlot = placement === 'full' && !fillContainer && !compact && !isMobile;
+  // Sandbox files have no artifact grants; an artifact's bytes need READ on that artifact.
+  const canDownload = shareArtifact == null || artifactAllows('READ');
   const panel = (
     <FilePreviewPanel
       name={folder == null || selectedPath == null ? target.name : filenameFromPath(selectedPath)}
       placement={placement}
       view={loaded.view}
       onClose={preview.close}
-      onDownload={handleDownload}
+      {...(canDownload ? { onDownload: handleDownload } : {})}
       onReload={reload}
       downloadBusy={downloadBusy}
       {...(shareControl === undefined ? {} : { shareControl })}

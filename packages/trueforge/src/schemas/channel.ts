@@ -25,7 +25,7 @@ const SlackChannelManifestSchema = z
       .describe(
         'After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it.',
       ),
-    status: ChannelStatusSchema.default('active'),
+    self_subscribe: z.boolean().default(false).describe('Subscribes to responses on threads started by the agent.'),
   })
   .strict();
 
@@ -38,6 +38,7 @@ export const ChannelSchema = z
   .object({
     id: z.string(),
     agent_name: NameSchema,
+    status: ChannelStatusSchema,
     manifest: ChannelManifestSchema,
     created_by_subject: SubjectSchema,
     created_at: z.iso.datetime().describe('ISO-8601 create time.'),
@@ -49,14 +50,16 @@ export const ChannelSchema = z
 export const CreateChannelRequestSchema = z
   .object({
     agent_name: NameSchema,
+    status: ChannelStatusSchema.default('active'),
     manifest: ChannelManifestSchema,
   })
   .strict()
   .openapi('CreateChannelRequest');
 
-/** The agent is fixed at create; only the manifest changes. */
+/** The agent is fixed at create; everything else is replaced. */
 export const UpdateChannelRequestSchema = z
   .object({
+    status: ChannelStatusSchema,
     manifest: ChannelManifestSchema,
   })
   .strict()

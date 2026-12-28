@@ -68,7 +68,7 @@ const names = ['a.png', 'b.html', 'c.csv', 'd.md', 'e.pdf', 'f.txt', 'g.png', 'h
 const artifacts = names.map((name, index) => artifact(`id-${String(index)}`, name));
 
 describe('SessionArtifactsCard', () => {
-  it('lists every saved artifact without type labels or a show-more control', () => {
+  it('lists every saved artifact without type labels', () => {
     render(<SessionArtifactsCard artifacts={artifacts} selectedKey={undefined} onOpen={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Saved artifacts' })).toBeInTheDocument();
@@ -78,7 +78,6 @@ describe('SessionArtifactsCard', () => {
     for (const label of ['Image', 'Html', 'Pdf', 'File']) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }
-    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
   });
 
   it('shows a folder icon, not a type label, for a folder artifact', () => {
@@ -173,8 +172,8 @@ describe('SessionArtifactsCard', () => {
         selectedKey={undefined}
         onOpen={vi.fn()}
         outputFiles={[
-          { name: 'report.csv', path: '/tmp/report.csv' },
-          { name: 'notes.txt', path: '/tmp/notes.txt' },
+          { name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' },
+          { name: 'notes.txt', path: '/tmp/notes.txt', turnId: 't1' },
         ]}
       />,
     );
@@ -185,9 +184,45 @@ describe('SessionArtifactsCard', () => {
     expect(screen.getByText('notes.txt')).toBeInTheDocument();
   });
 
+  it('opens an output file on row click', () => {
+    const onOpenOutput = vi.fn();
+    render(
+      <SessionArtifactsCard
+        artifacts={[]}
+        selectedKey={undefined}
+        onOpen={vi.fn()}
+        outputFiles={[{ name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' }]}
+        onOpenOutput={onOpenOutput}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'report.csv' }));
+    expect(onOpenOutput).toHaveBeenCalledWith({ name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' });
+  });
+
   it('does not show a scroll arrow when the list fits', () => {
     render(<SessionArtifactsCard artifacts={artifacts.slice(0, 3)} selectedKey={undefined} onOpen={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument();
+  });
+
+  it('collapses and expands accordion sections from the outside headers', () => {
+    render(
+      <SessionArtifactsCard
+        artifacts={artifacts.slice(0, 1)}
+        selectedKey={undefined}
+        onOpen={vi.fn()}
+        outputFiles={[{ name: 'report.csv', path: '/tmp/report.csv', turnId: 't1' }]}
+      />,
+    );
+
+    expect(screen.getByRole('region', { name: 'Outputs' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
+    expect(screen.queryByRole('region', { name: 'Outputs' })).not.toBeInTheDocument();
+    expect(screen.queryByText('report.csv')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Outputs' }));
+    expect(screen.getByRole('region', { name: 'Outputs' })).toBeInTheDocument();
+    expect(screen.getByText('report.csv')).toBeInTheDocument();
   });
 
   it('opens an artifact on row click and marks the selected one', () => {

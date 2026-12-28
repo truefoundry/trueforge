@@ -3,6 +3,6 @@
 import type * as TrueForge from "../index.js";
 
 export interface ConfiguredModelProvider {
-    manifest: TrueForge.ModelProviderManifest;
-    name: TrueForge.ResourceName;
+    manifest: TrueForge.ModelProviderManifestOutput;
+    name: TrueForge.TrueFoundryGatewayName;
 }

@@ -141,7 +141,7 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
           agent_name: input.agent_name,
           external_ref: channelExternalRef(input.manifest),
           manifest: json(input.manifest),
-          status: input.manifest.status,
+          status: input.status,
           created_by_subject: json(input.created_by_subject),
           created_at: now(),
           updated_at: now(),
@@ -169,7 +169,7 @@ export class PostgresChannelStore implements IChannelStore<Transaction<Database>
           type: input.manifest.type,
           external_ref: channelExternalRef(input.manifest),
           manifest: json(input.manifest),
-          status: input.manifest.status,
+          status: input.status,
           updated_at: now(),
         })
         .where('tenant_id', '=', input.tenant_id)

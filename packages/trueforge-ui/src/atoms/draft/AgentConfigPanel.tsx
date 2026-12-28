@@ -83,6 +83,7 @@ function McpServerChip({
         <Tooltip
           side="bottom"
           dismissOnClick={false}
+          interactive={false}
           triggerClassName="self-stretch"
           className="w-64 whitespace-normal p-3 text-left shadow-lg"
           content={
@@ -180,6 +181,7 @@ function SkillChip({
         <Tooltip
           side="bottom"
           dismissOnClick={false}
+          interactive={false}
           triggerClassName="self-stretch"
           className="w-64 whitespace-normal p-3 text-left shadow-lg"
           content={

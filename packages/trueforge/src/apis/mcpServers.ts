@@ -311,6 +311,7 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
 
         let dcrClientToSave: OAuthClientRecord | undefined;
         const urlChanged = existing !== undefined && existing.manifest.url !== manifest.url;
+        const leavingDcr = existing?.manifest.auth?.type === 'dcr' && manifest.auth?.type !== 'dcr';
         if (manifest.auth?.type === 'dcr') {
           const existingClient = existing
             ? await deps.resolveMcpServerStore(c).getClient({ id: existing.id }, transaction)
@@ -339,9 +340,12 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
         if (dcrClientToSave !== undefined) {
           // New DCR registration (create, missing client, or URL change): replace the shared client.
           await deps.resolveMcpServerStore(c).saveClient({ id: saved.id, record: dcrClientToSave }, transaction);
+        } else if (leavingDcr) {
+          await deps.resolveMcpServerStore(c).deleteClient({ id: saved.id }, transaction);
         }
-        if (urlChanged) {
-          // URL is the OAuth resource/audience — drop every user's tokens and in-flight authorizes.
+        if (urlChanged || leavingDcr) {
+          // URL is the OAuth resource/audience and leaving DCR revokes OAuth state — drop every user's
+          // tokens and in-flight authorizes so an auth-type toggle cannot carry tokens to a new URL.
           await deps.tokenStore.deleteTokensForServer({ id: saved.id }, transaction);
           await deps.tokenStore.deletePendingAuthorizationsForServer({ id: saved.id }, transaction);
         }

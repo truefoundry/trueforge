@@ -22,6 +22,7 @@ import {
 const runtimeState = vi.hoisted(() => ({ remoteId: 's1' as string | null, isRunning: false }));
 
 vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({}),
   useAuiState: (selector: (state: unknown) => unknown) =>
     selector({
       thread: { isRunning: runtimeState.isRunning, isLoading: false, messages: [] },

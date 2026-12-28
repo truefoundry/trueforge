@@ -1,8 +1,10 @@
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import {
   CHANNEL_FETCH_MESSAGES_TOOL_NAME,
+  CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
   CHANNEL_REACT_TOOL_NAME,
   CHANNEL_REPLY_TOOL_NAME,
+  CHANNEL_START_THREAD_TOOL_NAME,
   channelTools,
 } from '../../../../src/core/capabilities/builtins/ChannelTools';
 import type { IChannelAdapter } from '../../../../src/core/channels/ChannelAdapter';
@@ -25,8 +27,12 @@ function makeChannel() {
       before: 'cursor-1',
     }),
   );
-  const channel: IChannelAdapter = { reply, react, fetchMessages };
-  return { channel, reply, react, fetchMessages };
+  const listDestinations = jest.fn(() => Promise.resolve([{ id: 'C1', name: '#eng' }]));
+  const startThread = jest.fn((_input: Parameters<IChannelAdapter['startThread']>[0]) =>
+    Promise.resolve({ thread_ref: 'slack:C1:200.0' }),
+  );
+  const channel: IChannelAdapter = { reply, react, fetchMessages, listDestinations, startThread };
+  return { channel, reply, react, fetchMessages, startThread };
 }
 
 function toolSetFor(channel: IChannelAdapter) {
@@ -59,6 +65,8 @@ describe('channelTools', () => {
       CHANNEL_REPLY_TOOL_NAME,
       CHANNEL_REACT_TOOL_NAME,
       CHANNEL_FETCH_MESSAGES_TOOL_NAME,
+      CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
+      CHANNEL_START_THREAD_TOOL_NAME,
     ]);
     const builder = new InstructionBuilder('capabilities');
     capability.instructionBuilders?.[0]?.(builder);
@@ -87,5 +95,17 @@ describe('channelTools', () => {
       before: 'cursor-1',
     });
     expect(fetchMessages).toHaveBeenCalledWith({ thread_ref: THREAD_REF, before: 'cursor-0', limit: 30 });
+  });
+
+  it('lists destinations and starts a new thread, returning it', async () => {
+    const { channel, startThread } = makeChannel();
+    expect(await call(channel, CHANNEL_LIST_DESTINATIONS_TOOL_NAME, {})).toEqual({
+      destinations: [{ id: 'C1', name: '#eng' }],
+    });
+    expect(await call(channel, CHANNEL_START_THREAD_TOOL_NAME, { destination: 'C1', text: 'Daily summary' })).toEqual({
+      posted: true,
+      thread: 'slack:C1:200.0',
+    });
+    expect(startThread).toHaveBeenCalledWith({ destination: 'C1', markdown: 'Daily summary' });
   });
 });

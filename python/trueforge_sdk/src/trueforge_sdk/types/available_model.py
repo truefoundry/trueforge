@@ -6,13 +6,13 @@ import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 from .available_model_provider import AvailableModelProvider
-from .resolved_model_properties import ResolvedModelProperties
+from .model_properties_output import ModelPropertiesOutput
 
 
 class AvailableModel(UncheckedBaseModel):
     canonical_model: typing.Optional[str] = pydantic.Field(default=None)
     """
-    Provider-neutral model id; null when unknown.
+    Provider-neutral model id, e.g. "openai/gpt-5-4-mini".
     """
 
     model_id: str = pydantic.Field()
@@ -25,8 +25,13 @@ class AvailableModel(UncheckedBaseModel):
     Fully qualified name `provider_name/model_name`, e.g. "openai/gpt-5-6-sol". Unique within a tenant.
     """
 
-    properties: ResolvedModelProperties
+    properties: ModelPropertiesOutput
     provider: AvailableModelProvider
+    unavailable: typing.Optional[bool] = pydantic.Field(default=None)
+    """
+    TrueFoundry only: true when the gateway no longer offers this selected model; omitted otherwise.
+    """
+
     warning: typing.Optional[str] = pydantic.Field(default=None)
     """
     Set when reasoning effort or context length is not configured; may affect TrueForge performance.

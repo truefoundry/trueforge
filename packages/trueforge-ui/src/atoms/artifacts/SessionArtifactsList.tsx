@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { Icon } from '../../icons/Icon.js';
 import { cn } from '../lib/cn.js';
+import { Accordion, AccordionDetails, AccordionSummary } from '../primitives/Accordion.js';
 import { artifactType } from './artifactDisplay.js';
 
 export type SessionArtifactListItemProps = {
@@ -69,7 +70,7 @@ export type SessionArtifactsListPanelProps = {
 /** Half the column minus half of the parent `gap-2`, so two capped panels fit with the gap. */
 const PANEL_MAX_HEIGHT_CLASS = 'max-h-[calc(50%-0.25rem)]';
 
-/** Shared Output / Saved card: content-sized up to half the panel, then scrolls with a down arrow. */
+/** Accordion card: chevron + title in the bordered header; file list expands below. */
 export function SessionArtifactsListPanel({
   title,
   className,
@@ -77,6 +78,7 @@ export function SessionArtifactsListPanel({
   children,
   onScrollMore,
 }: SessionArtifactsListPanelProps) {
+  const [expanded, setExpanded] = useState(true);
   const listRef = useRef<HTMLUListElement>(null);
   const [canScrollDown, setCanScrollDown] = useState(false);
 
@@ -90,6 +92,11 @@ export function SessionArtifactsListPanel({
   }, []);
 
   useEffect(() => {
+    if (!expanded) {
+      setCanScrollDown(false);
+      return;
+    }
+
     const list = listRef.current;
     if (list == null) return;
 
@@ -118,7 +125,7 @@ export function SessionArtifactsListPanel({
       mutationObserver.disconnect();
       list.removeEventListener('scroll', updateScrollState);
     };
-  }, [updateScrollState]);
+  }, [expanded, updateScrollState]);
 
   const handleScrollMore = () => {
     const list = listRef.current;
@@ -128,29 +135,50 @@ export function SessionArtifactsListPanel({
   };
 
   return (
-    <section
-      aria-label={title}
+    <Accordion
+      expanded={expanded}
+      onChange={(_event, next) => setExpanded(next)}
       className={cn(
-        'relative flex min-h-0 shrink flex-col gap-1 overflow-hidden rounded-lg border border-border bg-card-bg p-2 shadow-sm',
+        'group flex min-h-0 shrink flex-col overflow-hidden rounded-xl border border-border bg-card-bg',
         PANEL_MAX_HEIGHT_CLASS,
         className,
       )}
     >
-      <h2 className="shrink-0 px-1 text-xs font-medium text-text-secondary">{title}</h2>
-      {headerExtra == null ? null : <div className="shrink-0">{headerExtra}</div>}
-      <ul ref={listRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', canScrollDown && 'pb-8')}>
-        {children}
-      </ul>
-      {canScrollDown ? (
-        <button
-          type="button"
-          aria-label={`Show more ${title}`}
-          onClick={handleScrollMore}
-          className="absolute bottom-2 left-1/2 z-10 flex size-6 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card-bg text-text-secondary shadow-sm hover:text-text-primary"
-        >
-          <Icon name="chevron-down" size={14} />
-        </button>
-      ) : null}
-    </section>
+      <AccordionSummary className="shrink-0 justify-start gap-2 px-3 py-1.5 text-text-primary">
+        <Icon
+          name="chevron-down"
+          size={14}
+          aria-hidden
+          className="shrink-0 -rotate-90 text-text-secondary transition-transform group-data-[expanded]:rotate-0"
+        />
+        <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
+      </AccordionSummary>
+      <AccordionDetails className="flex min-h-0 flex-1 flex-col overflow-hidden border-t border-border">
+        <div role="region" aria-label={title} className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 py-1.5">
+          {headerExtra == null ? null : <div className="shrink-0">{headerExtra}</div>}
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <ul ref={listRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto', canScrollDown && 'pb-8')}>
+              {children}
+            </ul>
+            {canScrollDown ? (
+              <>
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card-bg to-transparent"
+                />
+                <button
+                  type="button"
+                  aria-label={`Show more ${title}`}
+                  onClick={handleScrollMore}
+                  className="absolute bottom-1.5 left-1/2 z-10 flex size-6 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-card-bg text-text-secondary shadow-sm hover:text-text-primary"
+                >
+                  <Icon name="chevron-down" size={14} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </AccordionDetails>
+    </Accordion>
   );
 }

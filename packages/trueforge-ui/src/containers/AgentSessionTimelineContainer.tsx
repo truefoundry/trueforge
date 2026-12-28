@@ -6,9 +6,10 @@ import {
   convertTurnsToThreadMessages,
   isMcpServerAuthInfoList,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { VirtualListHandle } from '../atoms/primitives/VirtualList.js';
+import { StandaloneFilePreviewProvider } from '../filePreview/FilePreviewContext.js';
 import { useServer } from '../server/ServerContext.js';
 import type { AgentChatServer, SessionEventItem } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -18,7 +19,18 @@ import { createCachedListEventsBridge } from '../utils/cachedListEventsBridge.js
 import { getTurnInputSummary } from '../utils/sessionTimelineEvents.js';
 import { aggregateSessionTurnBand, buildSessionTurnViews, type SessionTurnView } from '../utils/sessionTurnViews.js';
 import { shouldVirtualizeTurns } from '../utils/virtualizeThreshold.js';
+import { FilePreviewHost } from './FilePreviewHost.js';
 import { isSessionTurnListItemVisible, SessionTurnList } from './SessionTurnList.js';
+
+/** Side preview for session detail; Thread's host is unmounted while this page is open. */
+function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-0 flex-1" data-slot="aui_file-preview-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      <FilePreviewHost />
+    </div>
+  );
+}
 
 type TurnCreatedEvent = Extract<SessionEventItem['event'], { type: 'turn.created' }>;
 type UserMessageInput = Extract<NonNullable<TurnCreatedEvent['input']>[number], { type: 'user.message' }>;
@@ -297,31 +309,39 @@ export function AgentSessionTimelineContainer({
   }
 
   return (
-    <div
-      className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
-      data-slot="agent-session-scroll"
-    >
-      <div className="sticky top-0 z-20 bg-card-bg" data-slot="agent-session-metrics-sticky">
-        <AgentSessionMetricsStrip metrics={sessionMetrics} />
-      </div>
-      <div className="border-b border-border">
-        <Suspense fallback={null}>
-          <AgentSessionEventTimeline turns={allTurnViews} segments={timelineSegments} onSelectTurn={handleSelectTurn} />
-        </Suspense>
-      </div>
-      <ThreadViewportShell
-        scrollable={false}
-        className="pb-4"
-        {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
-      >
-        <SessionTurnList
-          items={turnListItems}
-          virtualized={virtualizeTurns}
-          handleRef={turnListRef}
-          onSectionMount={handleSectionMount}
-        />
-      </ThreadViewportShell>
-    </div>
+    <StandaloneFilePreviewProvider>
+      <SessionDetailPreviewLayout>
+        <div
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+          data-slot="agent-session-scroll"
+        >
+          <div className="sticky top-0 z-20 bg-card-bg" data-slot="agent-session-metrics-sticky">
+            <AgentSessionMetricsStrip metrics={sessionMetrics} />
+          </div>
+          <div className="border-b border-border">
+            <Suspense fallback={null}>
+              <AgentSessionEventTimeline
+                turns={allTurnViews}
+                segments={timelineSegments}
+                onSelectTurn={handleSelectTurn}
+              />
+            </Suspense>
+          </div>
+          <ThreadViewportShell
+            scrollable={false}
+            className="pb-4"
+            {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
+          >
+            <SessionTurnList
+              items={turnListItems}
+              virtualized={virtualizeTurns}
+              handleRef={turnListRef}
+              onSectionMount={handleSectionMount}
+            />
+          </ThreadViewportShell>
+        </div>
+      </SessionDetailPreviewLayout>
+    </StandaloneFilePreviewProvider>
   );
 }
 

@@ -7,6 +7,7 @@ from ..core.pagination import AsyncPager, SyncPager
 from ..core.request_options import RequestOptions
 from ..types.channel import Channel
 from ..types.channel_manifest import ChannelManifest
+from ..types.channel_status import ChannelStatus
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
@@ -88,6 +89,7 @@ class ChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
+        status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
@@ -98,6 +100,8 @@ class ChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -125,7 +129,9 @@ class ChannelsClient:
             ),
         )
         """
-        _response = self._raw_client.create(agent_name=agent_name, manifest=manifest, request_options=request_options)
+        _response = self._raw_client.create(
+            agent_name=agent_name, manifest=manifest, status=status, request_options=request_options
+        )
         return _response.data
 
     def get(self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetChannelResponse:
@@ -161,10 +167,15 @@ class ChannelsClient:
         return _response.data
 
     def update(
-        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
+        self,
+        *,
+        channel_id: str,
+        manifest: ChannelManifest,
+        status: ChannelStatus,
+        request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -172,6 +183,8 @@ class ChannelsClient:
             Immutable channel identifier.
 
         manifest : ChannelManifest
+
+        status : ChannelStatus
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -183,7 +196,7 @@ class ChannelsClient:
 
         Examples
         --------
-        from trueforge_sdk import ChannelManifest, TrueForge
+        from trueforge_sdk import ChannelManifest, ChannelStatus, TrueForge
 
         client = TrueForge(
             token="YOUR_TOKEN",
@@ -197,9 +210,12 @@ class ChannelsClient:
                 signing_secret="signing_secret",
                 team_id="team_id",
             ),
+            status=ChannelStatus.ACTIVE,
         )
         """
-        _response = self._raw_client.update(channel_id=channel_id, manifest=manifest, request_options=request_options)
+        _response = self._raw_client.update(
+            channel_id=channel_id, manifest=manifest, status=status, request_options=request_options
+        )
         return _response.data
 
     def delete(
@@ -317,6 +333,7 @@ class AsyncChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
+        status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
@@ -327,6 +344,8 @@ class AsyncChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -363,7 +382,7 @@ class AsyncChannelsClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.create(
-            agent_name=agent_name, manifest=manifest, request_options=request_options
+            agent_name=agent_name, manifest=manifest, status=status, request_options=request_options
         )
         return _response.data
 
@@ -410,10 +429,15 @@ class AsyncChannelsClient:
         return _response.data
 
     async def update(
-        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
+        self,
+        *,
+        channel_id: str,
+        manifest: ChannelManifest,
+        status: ChannelStatus,
+        request_options: typing.Optional[RequestOptions] = None,
     ) -> GetChannelResponse:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -421,6 +445,8 @@ class AsyncChannelsClient:
             Immutable channel identifier.
 
         manifest : ChannelManifest
+
+        status : ChannelStatus
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -434,7 +460,7 @@ class AsyncChannelsClient:
         --------
         import asyncio
 
-        from trueforge_sdk import AsyncTrueForge, ChannelManifest
+        from trueforge_sdk import AsyncTrueForge, ChannelManifest, ChannelStatus
 
         client = AsyncTrueForge(
             token="YOUR_TOKEN",
@@ -451,13 +477,14 @@ class AsyncChannelsClient:
                     signing_secret="signing_secret",
                     team_id="team_id",
                 ),
+                status=ChannelStatus.ACTIVE,
             )
 
 
         asyncio.run(main())
         """
         _response = await self._raw_client.update(
-            channel_id=channel_id, manifest=manifest, request_options=request_options
+            channel_id=channel_id, manifest=manifest, status=status, request_options=request_options
         )
         return _response.data
 

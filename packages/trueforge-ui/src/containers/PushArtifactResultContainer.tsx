@@ -6,9 +6,11 @@ import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { artifactPreviewTarget } from '../atoms/artifacts/artifactDisplay.js';
 import { PushArtifactStatus } from '../atoms/artifacts/PushArtifactResult.js';
+import type { FilePreviewView } from '../atoms/FilePreviewPanel.js';
 import { useOptionalFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
-import { inlinePreviewKind } from '../filePreview/readFilePreview.js';
+import { fileTypeLabel } from '../filePreview/readFilePreview.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
+import { useArtifactAllows } from '../hooks/useArtifactAllows.js';
 import { useOptionalArtifactServer } from '../server/ServerContext.js';
 import type { Artifact } from '../server/types.js';
 import { useSlot } from '../theme/SlotsProvider.js';
@@ -16,6 +18,19 @@ import { getErrorMessage } from '../utils/getErrorMessage.js';
 import { triggerBrowserDownload } from '../utils/triggerBrowserDownload.js';
 import { usePushArtifactSandboxCoverage } from './PushArtifactSandboxCoverage.js';
 import { useToasterOptional } from './ToasterContainer.js';
+
+/** Only paint an inline card after the entry file loads (or is known to have no preview); until then the card shows a spinner. */
+function isLoadedPreviewView(view: FilePreviewView): boolean {
+  return (
+    view.status === 'unavailable' ||
+    view.status === 'error' ||
+    view.status === 'html' ||
+    view.status === 'svg' ||
+    view.status === 'text' ||
+    view.status === 'markdown' ||
+    view.status === 'media'
+  );
+}
 
 export type PushArtifactResultContainerProps = {
   toolCallId: string;
@@ -34,6 +49,7 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   const [artifact, setArtifact] = useState<Artifact | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const { allows: artifactAllows } = useArtifactAllows(artifact);
 
   // When ArtifactServer is missing or getArtifact failed, report unavailable so the
   // message can keep its sandbox_artifacts fence instead of hiding it behind a dead chip.
@@ -77,12 +93,11 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
     return artifactPreviewTarget({ artifact, artifactServer });
   }, [artifact, artifactServer]);
 
-  // Only image/html/pdf entry points get an inline thumbnail; everything else stays a chip.
-  const previewable =
-    artifact != null && inlinePreviewKind({ name: artifact.name, path: artifact.filesMetadata.entryPoint }) != null;
+  // Files and folders both thumbnail when the entry file loads (`artifactPreviewTarget.load` reads it).
+  const mayPreview = artifact != null && artifact.filesMetadata.entryPoint.length > 0;
 
-  // Skip the blob load when not previewable so chip-only artifacts do not fetch for a card we never show.
-  const loaded = useLoadedFilePreview(previewable ? target : null, 0);
+  const loaded = useLoadedFilePreview(mayPreview ? target : null, 0);
+  const previewView = mayPreview && isLoadedPreviewView(loaded.view) ? loaded.view : undefined;
 
   const handleOpen = useCallback(() => {
     if (preview == null || target == null || artifact == null) return;
@@ -125,18 +140,24 @@ export function PushArtifactResultContainer({ toolCallId, artifactId, name }: Pu
   }
 
   const enlarged = preview?.target?.turnId === target.turnId && preview.target.path === target.path;
-  // Same rule as ArtifactsTable: no folder download until there is an archive route.
-  const canDownload = !artifact.filesMetadata.isDir;
+  // Same rules as ArtifactsTable: no folder download until there is an archive route, and reading needs READ.
+  const canDownload = !artifact.filesMetadata.isDir && artifactAllows('READ');
+
+  // A single file with no preview has nothing in the panel beyond Download; a folder still needs it for its file list.
+  const staticFile =
+    !artifact.filesMetadata.isDir && (loaded.view.status === 'unavailable' || loaded.view.status === 'error');
+  const typeLabel = fileTypeLabel({ name: artifact.name, path: artifact.filesMetadata.entryPoint });
 
   return (
     <PushArtifactResult
       name={artifact.name}
       status={PushArtifactStatus.Ready}
       enlarged={enlarged}
-      onOpen={handleOpen}
+      {...(staticFile ? {} : { onOpen: handleOpen })}
       downloadBusy={downloadBusy}
       {...(canDownload ? { onDownload: handleDownload } : {})}
-      {...(previewable ? { previewView: loaded.view } : {})}
+      {...(previewView != null ? { previewView } : {})}
+      {...(typeLabel === undefined ? {} : { typeLabel })}
     />
   );
 }

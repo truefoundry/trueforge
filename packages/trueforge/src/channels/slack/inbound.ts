@@ -54,8 +54,6 @@ export interface SlackInboundEvent {
   sender: SlackSender;
   /** The text as Markdown; mentions stay as user ids. */
   text: string;
-  /** The agent's Slack user id (`U…`, not Slack's `bot_id`), which marks its own messages in a thread. */
-  botUserId: string | undefined;
 }
 
 /** Checks the request was signed with the channel's signing secret, without calling Slack. */
@@ -107,7 +105,6 @@ export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefin
     threadRef: `slack:${event.channel}:${threadTs}`,
     sender,
     text: slackMrkdwnToMarkdown(event.text ?? ''),
-    botUserId,
   };
 }
 

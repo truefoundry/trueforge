@@ -18,6 +18,8 @@ export const AnalyticsEvents = {
     AGENT_SELECTED: 'trueforge.composer.agent_selected',
     ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
     ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
+    CONNECTORS_SELECT_ALL: 'trueforge.composer.connectors_select_all',
+    SKILLS_SELECT_ALL: 'trueforge.composer.skills_select_all',
   },
 
   Session: {
@@ -60,6 +62,7 @@ export const AnalyticsEvents = {
     MEMORY_TENANT_TOGGLED: 'trueforge.settings.memory_tenant_toggled',
     AUTO_MODE_TENANT_TOGGLED: 'trueforge.settings.auto_mode_tenant_toggled',
     AUTO_MODE_CANDIDATE_MODELS_SAVED: 'trueforge.settings.auto_mode_candidate_models_saved',
+    TENANT_MODELS_SAVED: 'trueforge.settings.tenant_models_saved',
     MEMORY_PROVIDER_SAVED: 'trueforge.settings.memory_provider_saved',
     DECISION_MODEL_SAVED: 'trueforge.settings.decision_model_saved',
     DECISION_MODEL_DEFAULT_CHANGED: 'trueforge.settings.decision_model_default_changed',
@@ -84,6 +87,7 @@ export const AnalyticsEvents = {
     AGENT_EDITED: 'trueforge.library.agent_edited',
     AGENT_DETAILS_OPENED: 'trueforge.library.agent_details_opened',
     AGENT_SCHEDULES_OPENED: 'trueforge.library.agent_schedules_opened',
+    AGENT_CHANNEL_OPENED: 'trueforge.library.agent_channel_opened',
   },
   AgentDetails: {
     OPENED: 'trueforge.agent_details.opened',
@@ -105,6 +109,12 @@ export const AnalyticsEvents = {
     OPENED_FROM_SESSION: 'trueforge.schedule.opened_from_session',
     RUN_SESSION_OPENED: 'trueforge.schedule.run_session_opened',
   },
+  Channel: {
+    CREATED: 'trueforge.channel.created',
+    EDITED: 'trueforge.channel.edited',
+    TOGGLED: 'trueforge.channel.toggled',
+    DELETED: 'trueforge.channel.deleted',
+  },
   Environment: {
     PAGE_OPENED: 'trueforge.environment.page_opened',
     CREATED: 'trueforge.environment.created',
@@ -120,12 +130,12 @@ export const AnalyticsEvents = {
     CHAT_PREVIEW_OPENED: 'trueforge.artifact.chat_preview_opened',
     SAVE_REQUESTED: 'trueforge.artifact.save_requested',
     SESSION_CARD_FOLDER_TOGGLED: 'trueforge.artifact.session_card_folder_toggled',
+    SESSION_CARD_OUTPUT_PREVIEW_OPENED: 'trueforge.artifact.session_card_output_preview_opened',
     SESSION_CARD_PREVIEW_OPENED: 'trueforge.artifact.session_card_preview_opened',
-    SESSION_CARD_SHOW_MORE: 'trueforge.artifact.session_card_show_more',
     SESSION_CARD_TOGGLED: 'trueforge.artifact.session_card_toggled',
     SESSIONS_DRAWER_OPENED: 'trueforge.artifact.sessions_drawer_opened',
+    SESSIONS_DRAWER_OUTPUT_PREVIEW_OPENED: 'trueforge.artifact.sessions_drawer_output_preview_opened',
     SESSIONS_DRAWER_PREVIEW_OPENED: 'trueforge.artifact.sessions_drawer_preview_opened',
-    SESSIONS_DRAWER_SHOW_MORE: 'trueforge.artifact.sessions_drawer_show_more',
     SESSIONS_DRAWER_FOLDER_TOGGLED: 'trueforge.artifact.sessions_drawer_folder_toggled',
     SHARE_OPENED: 'trueforge.artifact.share_opened',
     SHARE_PERMISSION_CHANGED: 'trueforge.artifact.share_permission_changed',

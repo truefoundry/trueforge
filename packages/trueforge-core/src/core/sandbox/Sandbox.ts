@@ -42,7 +42,13 @@ import {
 import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
-import { ensureExecSuccess, shellEscape, type SandboxProvider } from './provider/Provider';
+import {
+  ensureExecSuccess,
+  shellEscape,
+  type ExecResult,
+  type SandboxExecParams,
+  type SandboxProvider,
+} from './provider/Provider';
 import { SandboxNotAvailableError, validateNoPathTraversal } from './SandboxErrors';
 import { formatSandboxId, rawSandboxId } from './sandboxRef';
 import { sandboxScripts } from './sandboxScripts.gen';
@@ -147,12 +153,7 @@ export interface SandboxOptions<TEnvironment = undefined> {
   fileDownloadEnabled?: boolean | undefined;
   /** Pre-resolved credential-store file content (null = clear / no git auth). */
   resolvedGitCredentialsContent?: string | null | undefined;
-  /**
-   * When false, a Code Mode call that needs approval is refused. When true, the call waits on a
-   * decision instead. Also used for timeout floors at construction.
-   */
-  codeModeApprovalsEnabled: boolean;
-  /** How long a gated Code Mode call waits for a decision before it fails. */
+  /** How long a gated Code Mode call waits for a decision before it fails. Sets timeout floors. */
   codeModeApprovalTimeoutMs: number;
   /** Used to derive the Code Mode NATS wait as request + connect. */
   mcpRequestTimeoutMs: number;
@@ -247,6 +248,29 @@ export function createSandboxLargeToolResponseGuidance(): string {
   return `For use cases where the Agent needs a subset of fields from the MCP response or needs deterministic processing, write code with the provided MCP client and use <${SANDBOX_MCP_REMINDER_TAG}>.`;
 }
 
+const CODE_MODE_APPROVAL_GUIDANCE = dedent`
+    A tool that needs approval waits on a person, so it is the one case where the Agent MUST
+    start the calls together instead of sequentially: the user then answers them in one sitting.
+    The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
+    the group small.
+
+       Code:  # Approval-gated calls: start them all, then await as a group.
+              results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
+
+    A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
+    raising, the tool never ran, and the rest of the script still works. The Agent MUST check
+    for it before using a result from an approval-gated call, and MUST report what the user
+    declined rather than retrying it or treating it as a broken tool. \`cause\` may be "user",
+    "expired", "run_ended", or "turn_ended"; scripts can ignore it and only check the type.
+
+       Code:  from mcp_client import call_tool, ToolCallDenied
+              result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})
+              if isinstance(result, ToolCallDenied):
+                  print(f"not done: {result.reason}")
+              else:
+                  print(result["b"])
+    `;
+
 export const SANDBOX_MCP_SERVER_ID = 'sandbox';
 type SandboxExecInput = z.infer<typeof sandboxExecSchema>;
 
@@ -266,18 +290,23 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private readonly environment: TEnvironment | undefined;
   private readonly existingSandboxId?: string | undefined;
   private existingSandboxInfo: SandboxInfo | undefined;
+  /**
+   * Raw id published by createSandbox's onAllocated before create finishes. stop() uses this when
+   * existingSandboxInfo is not set yet so in-flight init (venv, uploads) can still be killed.
+   */
+  private pendingSandboxInfo: SandboxInfo | undefined;
+  // Set by stop(): this handle is done, so nothing may start work on the sandbox afterwards.
+  private stopped = false;
   // Cached promise to prevent concurrent sub-agents from creating duplicate sandboxes.
   private sandboxCreationPromise?: Promise<SandboxInfo> | undefined;
   private sandboxInitPromise?: Promise<void> | undefined;
   private codeExecToolSets: readonly IToolSet[] = [];
   private readonly fileDownloadEnabled: boolean;
-  /** True when gated Code Mode calls wait for a decision instead of being refused. */
-  readonly codeModeApprovalsEnabled: boolean;
   /** How long a gated Code Mode call waits for a decision before it fails. */
   readonly codeModeApprovalTimeoutMs: number;
   private readonly requestTimeoutSeconds: number;
-  /** Undefined leaves the provider default alone. */
-  private readonly execTimeoutSeconds: number | undefined;
+  /** Floor over the provider default, so an exec outlives the approval wait it may contain. */
+  private readonly execTimeoutSeconds: number;
   private readonly skillMounter?: ISkillMounter | undefined;
   private cachedSkillsSection?: string | undefined;
   private readonly logger: Logger;
@@ -285,7 +314,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
   /**
-   * Present once Code Mode is configured with approvals on. Sandbox owns construction/close;
+   * Present once Code Mode is configured. Sandbox owns construction/close;
    * the orchestrator holds the same reference to drain, settle, and cancel.
    */
   codeModeApprovalBroker: CodeModeApprovalBroker | undefined = undefined;
@@ -312,20 +341,16 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.existingSandboxId = options.existingSandboxId;
     this.skillMounter = options.skillMounter;
     this.fileDownloadEnabled = options.fileDownloadEnabled ?? false;
-    this.codeModeApprovalsEnabled = options.codeModeApprovalsEnabled;
     this.codeModeApprovalTimeoutMs = options.codeModeApprovalTimeoutMs;
     const mcpBoundTimeoutMs = options.mcpRequestTimeoutMs + options.mcpConnectTimeoutMs;
     // A gated call is answered on the same request it was made on, so the wait covers the whole
     // decision window and then the call the allow replays.
-    const approvalBoundMs = this.codeModeApprovalsEnabled ? this.codeModeApprovalTimeoutMs : 0;
     this.requestTimeoutSeconds =
-      Math.ceil((mcpBoundTimeoutMs + approvalBoundMs) / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
+      Math.ceil((mcpBoundTimeoutMs + this.codeModeApprovalTimeoutMs) / 1000) + NATS_REQUEST_TIMEOUT_BUFFER_SECONDS;
     // The exec has to outlive the bridge request it contains, which already covers the whole
     // decision window and the MCP call an allow replays. Raising it is a floor, never a cut: an
     // operator who configured a longer provider timeout keeps it.
-    this.execTimeoutSeconds = this.codeModeApprovalsEnabled
-      ? Math.max(options.provider.defaultExecTimeoutSeconds, this.requestTimeoutSeconds)
-      : undefined;
+    this.execTimeoutSeconds = Math.max(options.provider.defaultExecTimeoutSeconds, this.requestTimeoutSeconds);
     this.logger = options.logger.child({ module: 'Sandbox' });
     this.resolvedGitCredentialsContent = options.resolvedGitCredentialsContent ?? null;
 
@@ -362,7 +387,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.codeModeDispatcher !== undefined;
   }
 
-  /** Mounts Code Mode for this turn. Creates the approval broker when approvals are enabled. */
+  /** Mounts Code Mode for this turn, together with the approval broker gated calls wait on. */
   configureCodeMode(servers: readonly IToolSet[]): void {
     if (!servers.length) {
       return;
@@ -371,12 +396,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       throw new Error('Code Mode is already configured for this Sandbox');
     }
     this.codeExecToolSets = servers;
-    this.codeModeApprovalBroker = this.codeModeApprovalsEnabled
-      ? new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs })
-      : undefined;
+    this.codeModeApprovalBroker = new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs });
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
-      approvalsEnabled: this.codeModeApprovalsEnabled,
       logger: this.logger,
     });
     this.codeModeTransport = this.provider.createCodeModeTransport();
@@ -561,39 +583,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         mcp-client call-tool {server} {tool} '{"param":"value"}' > data && cat data # Never do this. Call tool without Code Mode.
         `;
 
-    builder.addSection(
-      SANDBOX_MCP_REMINDER_TAG,
-      [usage, this.renderCodeModeApprovalGuidance(), antiPatterns].filter(part => part !== '').join('\n\n'),
-    );
-  }
-
-  /** Empty while approvals are off: a gated tool is refused outright, so there is nothing to wait on. */
-  private renderCodeModeApprovalGuidance(): string {
-    if (!this.codeModeApprovalsEnabled) {
-      return '';
-    }
-    return dedent`
-        A tool that needs approval waits on a person, so it is the one case where the Agent MUST
-        start the calls together instead of sequentially: the user then answers them in one sitting.
-        The Agent MUST NOT await one approval-gated call before starting the next, and MUST keep
-        the group small.
-
-           Code:  # Approval-gated calls: start them all, then await as a group.
-                  results = await asyncio.gather(*[call_tool("{server}", "{tool_a}", body=b) for b in bodies])
-
-        A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
-        raising, the tool never ran, and the rest of the script still works. The Agent MUST check
-        for it before using a result from an approval-gated call, and MUST report what the user
-        declined rather than retrying it or treating it as a broken tool. \`cause\` may be "user",
-        "expired", "run_ended", or "turn_ended"; scripts can ignore it and only check the type.
-
-           Code:  from mcp_client import call_tool, ToolCallDenied
-                  result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})
-                  if isinstance(result, ToolCallDenied):
-                      print(f"not done: {result.reason}")
-                  else:
-                      print(result["b"])
-        `;
+    builder.addSection(SANDBOX_MCP_REMINDER_TAG, [usage, CODE_MODE_APPROVAL_GUIDANCE, antiPatterns].join('\n\n'));
   }
 
   private get requiredSandboxInfo(): SandboxInfo {
@@ -605,6 +595,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
 
   private clearExistingSandbox(): void {
     this.existingSandboxInfo = undefined;
+    this.pendingSandboxInfo = undefined;
     this.sandboxCreationPromise = undefined;
     this.sandboxInitPromise = undefined;
     this.mcpClientInstall = undefined;
@@ -614,21 +605,40 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     sandboxInfo: SandboxInfo;
     sandboxCreated: SandboxInfo | undefined;
   }> {
+    this.assertNotStopped();
     if (this.existingSandboxInfo) {
       return { sandboxInfo: this.existingSandboxInfo, sandboxCreated: undefined };
     }
     // Provider returns a raw id; persist the fancy `v1:type:raw` session id.
+    // onAllocated publishes the id before create finishes setup so stop() can reach in-flight init.
     this.sandboxCreationPromise ??= this.provider
-      .createSandbox(this.environment)
+      .createSandbox(this.environment, {
+        onAllocated: (rawId: string) => {
+          this.pendingSandboxInfo = {
+            sandbox_id: formatSandboxId({ providerType: this.provider.type, rawId }),
+          };
+          if (this.stopped) {
+            void this.provider.stop?.(rawId);
+          }
+        },
+      })
       .then(({ sandboxId }) => ({
         sandbox_id: formatSandboxId({ providerType: this.provider.type, rawId: sandboxId }),
       }))
       .catch((e: unknown) => {
         this.sandboxCreationPromise = undefined;
+        this.pendingSandboxInfo = undefined;
         throw e;
       });
 
     const sandboxInfo = await this.sandboxCreationPromise;
+    this.pendingSandboxInfo = undefined;
+    if (this.stopped) {
+      // stop() ran before this sandbox's id was known, or only marked pending; stop again here so
+      // a cancel does not leave a sandbox that finished create after the first stop attempt.
+      await this.stopCreatedSandbox(sandboxInfo);
+      this.assertNotStopped();
+    }
     // Concurrent callers may both await the same creation promise; only the first
     // should report sandboxCreated. Read through a method so TS does not keep the
     // pre-await "undefined" narrowing on the field.
@@ -638,6 +648,50 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     }
     this.existingSandboxInfo = sandboxInfo;
     return { sandboxInfo, sandboxCreated: sandboxInfo };
+  }
+
+  private assertNotStopped(): void {
+    if (this.stopped) {
+      throw new Error('Sandbox was stopped when the turn ended');
+    }
+  }
+
+  /**
+   * Provider calls after readiness must see stop() too: ensureSandboxCreated alone is not enough
+   * when stop lands between init and exec/upload. If stop won the race during the call, stop the
+   * backend again (resolver single-flight may have already finished the first stop) and refuse.
+   */
+  private async execOnProvider(params: SandboxExecParams): Promise<ExecResult> {
+    this.assertNotStopped();
+    let result: ExecResult;
+    try {
+      result = await this.provider.exec(params);
+    } finally {
+      await this.restopIfStopped(params.sandboxId);
+    }
+    this.assertNotStopped();
+    return result;
+  }
+
+  private async uploadOnProvider(params: { sandboxId: string; remotePath: string; content: Buffer }): Promise<void> {
+    this.assertNotStopped();
+    try {
+      await this.provider.uploadFile(params);
+    } finally {
+      await this.restopIfStopped(params.sandboxId);
+    }
+    this.assertNotStopped();
+  }
+
+  private async restopIfStopped(sandboxId: string): Promise<void> {
+    if (!this.stopped) {
+      return;
+    }
+    try {
+      await this.provider.stop?.(sandboxId);
+    } catch (e) {
+      this.logger.warn('Could not re-stop the sandbox after work raced a stop', extractErrorLogFields(e));
+    }
   }
 
   private peekExistingSandboxInfo(): SandboxInfo | undefined {
@@ -723,6 +777,8 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         },
       });
     }
+    // stop() may have landed after create/init; do not start Code Mode or exec on a stopped handle.
+    this.assertNotStopped();
     const sandboxCreatedFlag = Boolean(sandboxCreated);
     const rawId = this.providerSandboxId(sandboxInfo.sandbox_id);
     const codeModeEnv = await this.ensureCodeModeStarted(rawId);
@@ -740,7 +796,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     const env = { ...mcpClientEnv, ...gitAuthEnv };
 
     try {
-      const result = await this.provider.exec({
+      const result = await this.execOnProvider({
         sandboxId: rawId,
         command: input.command,
         cwd: input.cwd,
@@ -777,7 +833,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
           ? buildGitCredentialHelperEnv(this.provider.getGitCredentialsPath(recreatedRawId))
           : {}),
       };
-      const retryResult = await this.provider.exec({
+      const retryResult = await this.execOnProvider({
         sandboxId: recreatedRawId,
         command: input.command,
         cwd: input.cwd,
@@ -808,10 +864,11 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     content: Buffer;
   }): Promise<{ filePath: string; sandboxCreated: SandboxInfo | undefined }> {
     const { sandboxCreated, sandboxInfo } = await this.ensureReadySandbox();
+    this.assertNotStopped();
     const fileName = params.fileName.replace(/^\/+/, '');
     const targetDir = params.targetDir.replace(/\/+$/, '');
     const filePath = `${targetDir}/${fileName}`;
-    await this.provider.uploadFile({
+    await this.uploadOnProvider({
       sandboxId: this.providerSandboxId(sandboxInfo.sandbox_id),
       remotePath: filePath,
       content: params.content,
@@ -937,6 +994,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     timeoutSeconds: number;
   }): Promise<ArtifactTransferRun<T>> {
     const { sandboxInfo, sandboxCreated } = await this.ensureReadySandbox();
+    this.assertNotStopped();
     const created = sandboxCreated !== undefined;
     try {
       const result = await this.execArtifactTransferScript({
@@ -964,9 +1022,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     };
     const requestFile = input.requestFile?.(paths);
     if (requestFile !== undefined) {
-      await this.provider.uploadFile({ sandboxId, ...requestFile });
+      await this.uploadOnProvider({ sandboxId, ...requestFile });
     }
-    const run = await this.provider.exec({
+    const run = await this.execOnProvider({
       sandboxId,
       command: input.command(paths),
       env: input.env?.(paths),
@@ -1006,7 +1064,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   private async writeGitCredentials(): Promise<void> {
     const sandboxId = this.providerSandboxId(this.requiredSandboxInfo.sandbox_id);
     const credentialsPath = this.provider.getGitCredentialsPath(sandboxId);
-    const result = await this.provider.exec({
+    const result = await this.execOnProvider({
       sandboxId,
       command: buildSyncGitCredentialsCommand(this.resolvedGitCredentialsContent, credentialsPath),
     });
@@ -1041,9 +1099,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         dirs.push(shellEscape(binDir));
       }
     }
-    ensureExecSuccess(await this.provider.exec({ sandboxId, command: `mkdir -p ${dirs.join(' ')}` }));
+    ensureExecSuccess(await this.execOnProvider({ sandboxId, command: `mkdir -p ${dirs.join(' ')}` }));
 
-    await this.provider.uploadFile({
+    await this.uploadOnProvider({
       sandboxId,
       remotePath: this.provider.getArtifactTransferPath(sandboxId),
       content: Buffer.from(sandboxScripts.artifactTransfer, 'utf-8'),
@@ -1051,7 +1109,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
 
     const initSteps: string[] = [];
     if (install !== undefined) {
-      await this.provider.uploadFile({
+      await this.uploadOnProvider({
         sandboxId,
         remotePath: install.remotePath,
         content: Buffer.from(install.content, 'utf-8'),
@@ -1075,7 +1133,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     });
     if (skillInit) {
       for (const upload of skillInit.uploads) {
-        await this.provider.uploadFile({
+        await this.uploadOnProvider({
           sandboxId,
           remotePath: upload.remotePath,
           content: upload.content,
@@ -1086,7 +1144,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
 
     if (initSteps.length > 0) {
       ensureExecSuccess(
-        await this.provider.exec({
+        await this.execOnProvider({
           sandboxId,
           command: initSteps.join(' && '),
           env: skillInit?.env,
@@ -1130,6 +1188,30 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
         reportable_error: { error: e, extra: { sandboxId } },
       });
       return undefined;
+    }
+  }
+
+  /**
+   * Stops the sandbox itself, killing anything it is still running. Unlike close(), which
+   * only releases this process's Code Mode handle, this reaches the backend. Calls made on
+   * this handle afterwards are refused, so a stop that lands before a command starts still
+   * holds. A sandbox still being created is stopped by its creator once it exists. A later
+   * turn builds a new handle and resumes the sandbox normally.
+   */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    const info = this.existingSandboxInfo ?? this.pendingSandboxInfo;
+    if (info === undefined) {
+      return;
+    }
+    await this.provider.stop?.(this.providerSandboxId(info.sandbox_id));
+  }
+
+  private async stopCreatedSandbox(sandboxInfo: SandboxInfo): Promise<void> {
+    try {
+      await this.provider.stop?.(this.providerSandboxId(sandboxInfo.sandbox_id));
+    } catch (e) {
+      this.logger.warn('Could not stop a sandbox created during a stop', extractErrorLogFields(e));
     }
   }
 

@@ -16,7 +16,7 @@ export type AutoModelRoutingChange = NonNullable<UpdateTenantConfigurationReques
 
 export type UseAutoModelRouting = {
   /** False when the host exposes no configuration port; callers render nothing. Other fields are meaningful only when true. */
-  available: boolean;
+  configurationAvailable: boolean;
   /** The saved switch and candidate list, undefined until the configuration loads. */
   routing: TenantAutoModelRouting | undefined;
   /** The saved enabled value, following an in-flight toggle optimistically; undefined until loaded. */
@@ -25,7 +25,7 @@ export type UseAutoModelRouting = {
   switchedOn: boolean;
   /** The switch was flipped on without a valid saved list, so the list is being built before it saves. */
   turningOn: boolean;
-  /** The configuration is still loading (only meaningful while `available`). */
+  /** The configuration is still loading (only meaningful while `configurationAvailable`). */
   loading: boolean;
   /** A save is in flight. */
   saving: boolean;
@@ -65,6 +65,8 @@ export function useAutoModelRouting(): UseAutoModelRouting {
 
   const saveMutation = useMutation(
     {
+      // Serialize with allowlist saves so concurrent PATCHes cannot overwrite each other.
+      scope: { id: 'tenant-configuration' },
       mutationFn: (change: AutoModelRoutingChange) =>
         configuration == null
           ? Promise.reject(new Error('Configuration server is not configured.'))
@@ -125,7 +127,7 @@ export function useAutoModelRouting(): UseAutoModelRouting {
   };
 
   return {
-    available: configuration != null,
+    configurationAvailable: configuration != null,
     routing,
     enabled,
     switchedOn,

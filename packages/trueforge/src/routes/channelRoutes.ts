@@ -140,7 +140,7 @@ export const updateChannelRoute = createRoute({
   tags: [OpenApiTag.CHANNELS],
   summary: 'Update a channel',
   description:
-    'Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and ' +
+    'Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and ' +
     'changed credentials are checked again.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'update',

@@ -19,6 +19,7 @@ from ..errors.not_found_error import NotFoundError
 from ..errors.unauthorized_error import UnauthorizedError
 from ..types.channel import Channel
 from ..types.channel_manifest import ChannelManifest
+from ..types.channel_status import ChannelStatus
 from ..types.delete_channel_response import DeleteChannelResponse
 from ..types.get_channel_response import GetChannelResponse
 from ..types.list_channels_response import ListChannelsResponse
@@ -132,6 +133,7 @@ class RawChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
+        status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
@@ -142,6 +144,8 @@ class RawChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -159,6 +163,7 @@ class RawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
+                "status": status,
             },
             headers={
                 "content-type": "application/json",
@@ -306,10 +311,15 @@ class RawChannelsClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     def update(
-        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
+        self,
+        *,
+        channel_id: str,
+        manifest: ChannelManifest,
+        status: ChannelStatus,
+        request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[GetChannelResponse]:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -317,6 +327,8 @@ class RawChannelsClient:
             Immutable channel identifier.
 
         manifest : ChannelManifest
+
+        status : ChannelStatus
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -333,6 +345,7 @@ class RawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
+                "status": status,
             },
             headers={
                 "content-type": "application/json",
@@ -585,6 +598,7 @@ class AsyncRawChannelsClient:
         *,
         agent_name: ResourceName,
         manifest: ChannelManifest,
+        status: typing.Optional[ChannelStatus] = OMIT,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
@@ -595,6 +609,8 @@ class AsyncRawChannelsClient:
         agent_name : ResourceName
 
         manifest : ChannelManifest
+
+        status : typing.Optional[ChannelStatus]
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -612,6 +628,7 @@ class AsyncRawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
+                "status": status,
             },
             headers={
                 "content-type": "application/json",
@@ -759,10 +776,15 @@ class AsyncRawChannelsClient:
         raise ApiError(status_code=_response.status_code, headers=dict(_response.headers), body=_response_json)
 
     async def update(
-        self, *, channel_id: str, manifest: ChannelManifest, request_options: typing.Optional[RequestOptions] = None
+        self,
+        *,
+        channel_id: str,
+        manifest: ChannelManifest,
+        status: ChannelStatus,
+        request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        Replace the manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
+        Replace the status and manifest; the agent is fixed at create. A redacted secret keeps the stored value, and changed credentials are checked again.
 
         Parameters
         ----------
@@ -770,6 +792,8 @@ class AsyncRawChannelsClient:
             Immutable channel identifier.
 
         manifest : ChannelManifest
+
+        status : ChannelStatus
 
         request_options : typing.Optional[RequestOptions]
             Request-specific configuration.
@@ -786,6 +810,7 @@ class AsyncRawChannelsClient:
                 "manifest": convert_and_respect_annotation_metadata(
                     object_=manifest, annotation=ChannelManifest, direction="write"
                 ),
+                "status": status,
             },
             headers={
                 "content-type": "application/json",

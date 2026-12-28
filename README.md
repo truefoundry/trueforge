@@ -114,3 +114,5 @@ To report a security vulnerability, submit it through our [Vulnerability Disclos
 ## License
 
 TrueForge is released under the [MIT License](LICENSE).
+
+<!-- comment -->

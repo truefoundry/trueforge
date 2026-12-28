@@ -11,7 +11,6 @@ function makeSandbox(options: {
   mcpRequestTimeoutMs: number;
   mcpConnectTimeoutMs: number;
   transport?: CodeModeTransport;
-  codeModeApprovalsEnabled?: boolean;
   codeModeApprovalTimeoutMs?: number;
   providerExecTimeoutSeconds?: number;
 }): {
@@ -53,7 +52,6 @@ function makeSandbox(options: {
   return {
     sandbox: new Sandbox({
       provider,
-      codeModeApprovalsEnabled: options.codeModeApprovalsEnabled ?? false,
       codeModeApprovalTimeoutMs: options.codeModeApprovalTimeoutMs ?? 60_000,
       mcpRequestTimeoutMs: options.mcpRequestTimeoutMs,
       mcpConnectTimeoutMs: options.mcpConnectTimeoutMs,
@@ -107,8 +105,8 @@ describe('Code Mode timeouts', () => {
 
     const call = await execAgentCommand(sandbox, execCalls);
 
-    expect(capturedTimeoutSeconds).toBe(150);
-    expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBe('150');
+    expect(capturedTimeoutSeconds).toBe(210);
+    expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBe('210');
     expect(call.env?.['TFY_CM_SANDBOX_TOOL_CALL_ID']).toBe('call_test_exec');
     expect(call.env?.['PATH']).toBeUndefined();
     expect(call.env?.['PYTHONPATH']).toBe('/opt/tfy/mcp-client');
@@ -117,7 +115,7 @@ describe('Code Mode timeouts', () => {
     expect(init?.command).not.toContain('/opt/tfy/mcp-client/bin/mcp-client');
   });
 
-  it('leaves the exec timeout to the provider default', async () => {
+  it('leaves the bridge wait out of an exec that has no Code Mode configured', async () => {
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
@@ -126,14 +124,12 @@ describe('Code Mode timeouts', () => {
     const call = await execAgentCommand(sandbox, execCalls);
 
     expect(call.env?.['TFY_CM_REQUEST_TIMEOUT_SECONDS']).toBeUndefined();
-    expect(call.timeoutSeconds).toBeUndefined();
   });
 
-  it('gives an approval-capable exec longer than the bridge request it waits on', async () => {
+  it('gives an exec longer than the bridge request it waits on', async () => {
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
-      codeModeApprovalsEnabled: true,
       codeModeApprovalTimeoutMs: 90_000,
       providerExecTimeoutSeconds: 60,
     });
@@ -147,7 +143,6 @@ describe('Code Mode timeouts', () => {
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
-      codeModeApprovalsEnabled: true,
       codeModeApprovalTimeoutMs: 90_000,
       providerExecTimeoutSeconds: 600,
     });
@@ -161,7 +156,6 @@ describe('Code Mode timeouts', () => {
     const { sandbox, execCalls } = makeSandbox({
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
-      codeModeApprovalsEnabled: true,
       codeModeApprovalTimeoutMs: 300_000,
       providerExecTimeoutSeconds: 60,
     });
@@ -171,7 +165,7 @@ describe('Code Mode timeouts', () => {
     expect(call.timeoutSeconds).toBe(450);
   });
 
-  it('creates the approval broker when Code Mode is configured with approvals on', async () => {
+  it('creates the approval broker when Code Mode is configured', async () => {
     const transport: CodeModeTransport = {
       getClientInstall: () => ({
         content: '#!/usr/bin/env python3\n',
@@ -184,7 +178,6 @@ describe('Code Mode timeouts', () => {
       mcpRequestTimeoutMs: 90_000,
       mcpConnectTimeoutMs: 30_000,
       transport,
-      codeModeApprovalsEnabled: true,
       codeModeApprovalTimeoutMs: 60_000,
     });
 
