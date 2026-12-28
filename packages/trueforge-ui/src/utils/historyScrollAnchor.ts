@@ -3,7 +3,6 @@ const THREAD_CONTENT_SELECTOR = '[data-slot="aui_thread-content"]';
 const VIRTUAL_LIST_SELECTOR = '[data-slot="virtual-list"]';
 /** Keep correcting while prepended virtual rows replace their estimated heights. */
 const HOLD_MS = 800;
-const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Spacebar']);
 
 export type HistoryScrollAnchor = {
   messageId: string;
@@ -70,25 +69,21 @@ export function restoreHistoryScrollAnchor({
   viewport,
   anchor,
   fallback,
-  allowFallback = true,
 }: {
   viewport: HTMLElement;
   anchor: HistoryScrollAnchor | null;
   fallback: HistoryScrollFallback;
-  allowFallback?: boolean;
-}): boolean {
+}): void {
   if (anchor != null) {
     const element = findRootMessageElement(viewport, anchor.messageId);
     if (element != null) {
       const delta = messageOffsetPx(viewport, element) - anchor.offsetPx;
       if (delta !== 0) scrollViewportTo(viewport, viewport.scrollTop + delta);
-      return true;
+      return;
     }
   }
-  if (!allowFallback) return false;
   const delta = viewport.scrollHeight - fallback.prevScrollHeight;
   if (delta > 0) scrollViewportTo(viewport, fallback.prevScrollTop + delta);
-  return false;
 }
 
 function observeAnchorLayout({
@@ -157,9 +152,7 @@ export function holdHistoryScrollAnchor({
     stopped = true;
     viewport.removeEventListener('wheel', stop);
     viewport.removeEventListener('touchmove', stop);
-    viewport.removeEventListener('pointerdown', stop);
     viewport.removeEventListener('scroll', onScroll);
-    window.removeEventListener('keydown', onKeyDown);
     disconnect();
     window.clearTimeout(timeoutId);
     if (frameId !== 0) window.cancelAnimationFrame(frameId);
@@ -168,12 +161,9 @@ export function holdHistoryScrollAnchor({
   const onScroll = () => {
     if (stopped) return;
     // Programmatic restore also fires scroll; only a moved viewport means the
-    // user took over with the keyboard, scrollbar, or another scroller.
+    // user took over with the keyboard, scrollbar, or another scroller. Keydown and
+    // pointerdown are not used: typing in the composer or clicking does not scroll.
     if (Math.abs(viewport.scrollTop - expectedScrollTop) > 1) stop();
-  };
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (SCROLL_KEYS.has(event.key)) stop();
   };
 
   const tick = () => {
@@ -187,9 +177,7 @@ export function holdHistoryScrollAnchor({
   apply();
   viewport.addEventListener('wheel', stop, { passive: true });
   viewport.addEventListener('touchmove', stop, { passive: true });
-  viewport.addEventListener('pointerdown', stop, { passive: true });
   viewport.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('keydown', onKeyDown);
   disconnect = observeAnchorLayout({ viewport, anchor, onChange: apply });
   timeoutId = window.setTimeout(stop, HOLD_MS);
   frameId = window.requestAnimationFrame(tick);
