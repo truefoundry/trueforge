@@ -1,8 +1,24 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
+import { withPreviewLinkHandler } from '@/filePreview/htmlPreviewLinks.js';
+
+beforeAll(() => {
+  // jsdom has no native <dialog> support, so the confirm dialog's open state is stubbed.
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close() {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('FilePreviewPanel', () => {
   it('renders html in a sandboxed frame and closes from the header', () => {
@@ -20,12 +36,104 @@ describe('FilePreviewPanel', () => {
     const frame = screen.getByTitle('dashboard.html');
     expect(frame.tagName).toBe('IFRAME');
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms');
-    expect(frame.getAttribute('sandbox')).not.toContain('allow-popups');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin');
-    expect(frame).toHaveAttribute('srcdoc', '<h1>Dashboard</h1>');
+    expect(frame).toHaveAttribute('srcdoc', withPreviewLinkHandler('<h1>Dashboard</h1>'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('asks before opening a web link clicked in an html preview', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(
+      <FilePreviewPanel
+        name="report.html"
+        placement="side"
+        view={{ status: 'html', text: '<a href="https://example.com/docs">Docs</a>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('report.html');
+    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
+
+    // The message arrives outside React, so act() applies the dialog state before the assertions.
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { previewLink: 'https://example.com/docs' }, source: frame.contentWindow }),
+      );
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Open external link' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open link' }));
+    expect(open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer');
+  });
+
+  it('keeps the first preview link when another message arrives during confirm', () => {
+    render(
+      <FilePreviewPanel
+        name="report.html"
+        placement="side"
+        view={{ status: 'html', text: '<a href="https://example.com/docs">Docs</a>' }}
+        onClose={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('report.html');
+    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { previewLink: 'https://example.com/docs' }, source: frame.contentWindow }),
+      );
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { previewLink: 'https://evil.example/phish' },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+
+    expect(screen.getByTestId('aui-external-url-confirm-url')).toHaveTextContent('https://example.com/docs');
+    expect(screen.queryByText('https://evil.example/phish')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { previewLink: 'https://evil.example/phish' },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('dismisses the link confirm on Escape without closing the preview', () => {
+    const onClose = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="report.html"
+        placement="side"
+        view={{ status: 'html', text: '<a href="https://example.com/docs">Docs</a>' }}
+        onClose={onClose}
+        onDownload={vi.fn()}
+      />,
+    );
+    const frame = screen.getByTitle('report.html');
+    if (!(frame instanceof HTMLIFrameElement)) throw new Error('Expected the html preview frame');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { previewLink: 'https://example.com/docs' }, source: frame.contentWindow }),
+      );
+    });
+
+    const dialog = screen.getByRole('dialog', { name: 'Open external link' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('complementary', { name: 'Preview of report.html' })).toBeInTheDocument();
   });
 
   it('renders svg in a script-free sandboxed frame without an object url', () => {
@@ -211,6 +319,26 @@ describe('FilePreviewPanel', () => {
     expect(onExitFullPage).toHaveBeenCalledTimes(2);
   });
 
+  it('still leaves full page on Escape when the preview is inside a dialog', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const onExitFullPage = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="dashboard.html"
+        placement="full"
+        view={{ status: 'text', text: 'hello' }}
+        onClose={vi.fn()}
+        onExitFullPage={onExitFullPage}
+        fullPagePortalTarget={host}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('complementary', { name: 'Preview of dashboard.html' }), { key: 'Escape' });
+    expect(onExitFullPage).toHaveBeenCalledOnce();
+    host.remove();
+  });
+
   it('shows the folder files beside a hint, with no download or reload until a file is open', () => {
     render(
       <FilePreviewPanel
@@ -247,7 +375,7 @@ describe('FilePreviewPanel', () => {
     const tree = screen.getByText('file tree');
     const frame = screen.getByTitle('Site/index.html');
     expect(tree).toBeVisible();
-    expect(frame).toHaveAttribute('srcdoc', '<h1>Home</h1>');
+    expect(frame.getAttribute('srcdoc')).toContain('<h1>Home</h1>');
     expect(tree.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('Select a file to preview')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download Site/index.html' })).toBeInTheDocument();

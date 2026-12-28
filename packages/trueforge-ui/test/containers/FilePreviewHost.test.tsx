@@ -5,6 +5,7 @@ import { trueForgeExtras } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ThreadContainer } from '@/containers/ThreadContainer.js';
+import { withPreviewLinkHandler } from '@/filePreview/htmlPreviewLinks.js';
 
 const artifactMessage = {
   role: 'assistant',
@@ -136,7 +137,7 @@ describe('sandbox file preview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' }));
     const panel = await screen.findByRole('complementary', { name: 'Preview of Metrics redesign' });
     await waitFor(() => {
-      expect(within(panel).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', html);
+      expect(within(panel).getByTitle('Metrics redesign')).toHaveAttribute('srcdoc', withPreviewLinkHandler(html));
     });
     expect(screen.getByRole('button', { name: 'Enlarge preview of Metrics redesign' })).toHaveAttribute(
       'aria-pressed',
