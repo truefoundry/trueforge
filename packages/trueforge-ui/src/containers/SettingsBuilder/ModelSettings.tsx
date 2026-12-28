@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { Button } from '@/atoms/primitives/Button.js';
-import ConfirmDeleteDialog from '@/atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '@/atoms/primitives/ConfirmDialog.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import AutoModelRoutingBanner from '@/containers/SettingsBuilder/AutoModelRoutingBanner.js';
 import AutoTurnOnBar from '@/containers/SettingsBuilder/AutoTurnOnBar.js';
@@ -560,7 +560,7 @@ const ModelSettings = () => {
             {decisionModelServer ? <DecisionModelSetting server={decisionModelServer} /> : null}
 
             {pendingRemoval ? (
-              <ConfirmDeleteDialog
+              <ConfirmDialog
                 title={
                   pendingRemoval.kind === 'model' && !removesLastModel(pendingRemoval)
                     ? 'Remove model?'

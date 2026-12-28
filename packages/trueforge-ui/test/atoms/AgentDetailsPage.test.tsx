@@ -743,6 +743,53 @@ describe('AgentDetailsPage', () => {
     expect(await screen.findByText('90000ms, $1.25')).toBeInTheDocument();
   });
 
+  it('refreshes the session once the streamed turn finishes', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z';
+    const created: SessionEventItem = {
+      turnId: 'turn-1',
+      event: { type: 'turn.created', id: 'e1', turnId: 'turn-1', input: [], createdAt },
+    };
+    let finished = false;
+    const getSession = vi.fn(async (): Promise<Session> => ({
+      id: 'sess-1',
+      isMutable: false,
+      createdAt,
+      updatedAt: finished ? '2026-01-03T00:00:00.000Z' : '2026-01-02T00:00:00.000Z',
+      lastTurnDetails: { id: 'turn-1', state: { status: finished ? 'done' : 'running' } },
+    }));
+    const doneEvent = {
+      type: 'turn.done' as const,
+      id: 'e3',
+      state: { status: 'done' as const, completedAt: createdAt },
+      createdAt,
+    };
+    const listSessionEvents = vi.fn(async () => ({
+      data: finished ? [{ turnId: 'turn-1', event: doneEvent }, created] : [created],
+    }));
+    const { listSessions } = renderPage({
+      getSession,
+      listSessionEvents,
+      overrides: {
+        AgentSessionTimelineContainer: ({ sessionId, events, liveStream }) => (
+          <button type="button" onClick={() => liveStream?.onDone(sessionId)}>
+            {`events=${events.length}`}
+          </button>
+        ),
+      },
+    });
+    await screen.findByText('release-notes-writer');
+    fireEvent.click(screen.getByRole('tab', { name: 'Sessions' }));
+    fireEvent.click(await screen.findByText('Release notes draft'));
+
+    const timeline = await screen.findByText('events=1');
+    const listCalls = vi.mocked(listSessions).mock.calls.length;
+    finished = true;
+    fireEvent.click(timeline);
+
+    expect(await screen.findByText('events=2')).toBeInTheDocument();
+    await waitFor(() => expect(vi.mocked(listSessions).mock.calls.length).toBeGreaterThan(listCalls));
+  });
+
   it('shows the shared unavailable state without the optional server', () => {
     renderPage({ withSessions: false });
     expect(screen.getByRole('heading', { name: 'Agent details unavailable' })).toBeInTheDocument();

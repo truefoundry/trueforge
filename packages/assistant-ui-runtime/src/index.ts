@@ -33,6 +33,8 @@ export { createDraftSessionBridge } from './draft/draftSessionBridge.js';
 export type { DraftSessionBridge } from './draft/draftSessionBridge.js';
 export { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
 export type { SubAgentArtifact, SubAgentCustomMetadata } from './foldPeerThreads.js';
+export { followRunningTurn } from './followRunningTurn.js';
+export type { SessionFollowResult } from './followRunningTurn.js';
 export {
   useTrueForgeAdoptAgentSpec,
   useTrueForgeAgentSpec,
