@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
+import { useToasterOptional } from '../../containers/ToasterContainer.js';
 import { useResourcePermissions } from '../../hooks/useResourcePermissions.js';
 import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
@@ -54,21 +55,19 @@ const ALREADY_CONNECTED = 'You can add only one Slack channel to an agent right 
 
 const TOGGLE_COPY: Record<
   ChannelStatus,
-  { nextStatus: ChannelStatus; title: string; description: string; confirmLabel: string; errorFallback: string }
+  { nextStatus: ChannelStatus; title: string; description: string; confirmLabel: string }
 > = {
   active: {
     nextStatus: 'paused',
     title: 'Pause chat channel?',
     description: 'The bot will stop receiving messages from this channel until you resume it.',
     confirmLabel: 'Pause channel',
-    errorFallback: 'Could not pause the chat channel.',
   },
   paused: {
     nextStatus: 'active',
     title: 'Resume chat channel?',
     description: 'The bot will start receiving and responding to messages from this channel again.',
     confirmLabel: 'Resume channel',
-    errorFallback: 'Could not resume the chat channel.',
   },
 };
 
@@ -132,6 +131,7 @@ function initialDrawerState(): DrawerState {
 export function ChannelsPage({ agentId }: ChannelsPageProps) {
   const channelServer = useChannelServer();
   const queryClient = useServerQueryClient();
+  const toaster = useToasterOptional();
   const track = useTrackAnalytics();
   const ChannelStatusBadge = useSlot('ChannelStatusBadge');
   const ChannelFormDrawer = useSlot('ChannelFormDrawer');
@@ -143,7 +143,6 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [pendingToggle, setPendingToggle] = useState<Channel | null>(null);
-  const [toggleError, setToggleError] = useState<string | null>(null);
   const [toggleBusy, setToggleBusy] = useState(false);
   const didConsumeIsNewRef = useRef(false);
 
@@ -214,21 +213,18 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
 
   const handleToggleRequest = (channel: Channel) => {
     if (!canManage) return;
-    setToggleError(null);
     setPendingToggle(channel);
   };
 
   const handleToggleCancel = () => {
     if (toggleBusy) return;
     setPendingToggle(null);
-    setToggleError(null);
   };
 
   const handleTogglePause = async (channel: Channel) => {
     if (!canManage) return;
-    const { nextStatus, errorFallback } = TOGGLE_COPY[channel.status];
+    const { nextStatus } = TOGGLE_COPY[channel.status];
     setToggleBusy(true);
-    setToggleError(null);
     try {
       await channelServer.updateChannel({
         id: channel.id,
@@ -243,7 +239,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
       });
       setPendingToggle(null);
     } catch (caught) {
-      setToggleError(getErrorMessage(caught, errorFallback));
+      toaster?.showError(caught);
     } finally {
       setToggleBusy(false);
     }
@@ -455,16 +451,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
       {pendingToggle != null ? (
         <ConfirmDialog
           title={TOGGLE_COPY[pendingToggle.status].title}
-          description={
-            <>
-              {TOGGLE_COPY[pendingToggle.status].description}
-              {toggleError ? (
-                <span role="alert" className="mt-2 block text-failure-bg">
-                  {toggleError}
-                </span>
-              ) : null}
-            </>
-          }
+          description={TOGGLE_COPY[pendingToggle.status].description}
           confirmLabel={TOGGLE_COPY[pendingToggle.status].confirmLabel}
           confirmVariant="primary"
           busy={toggleBusy}
