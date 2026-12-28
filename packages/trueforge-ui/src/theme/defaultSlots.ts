@@ -94,6 +94,7 @@ import { InstructionsMarkdownEditor } from '../atoms/draft/InstructionsMarkdownE
 import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPage.js';
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
 import { DelimitedTablePreview } from '../atoms/filePreview/DelimitedTablePreview.js';
+import { JsonPreview } from '../atoms/filePreview/JsonPreview.js';
 import { MarkupPreview } from '../atoms/filePreview/MarkupPreview.js';
 import { SourceCodeView } from '../atoms/filePreview/SourceCodeView.js';
 import { SpreadsheetPreview } from '../atoms/filePreview/SpreadsheetPreview.js';
@@ -272,6 +273,7 @@ export const defaultSlots = {
   FilePreviewBody,
   DelimitedTablePreview,
   TablePreview,
+  JsonPreview,
   MarkupPreview,
   SourceCodeView,
   SpreadsheetPreview,

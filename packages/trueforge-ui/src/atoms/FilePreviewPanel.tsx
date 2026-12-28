@@ -59,6 +59,7 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'html':
     case 'svg':
     case 'table':
+    case 'json':
     case 'text':
     case 'markdown':
     case 'document':
@@ -83,6 +84,7 @@ function copyableText(view: FilePreviewView): string | null {
     case 'html':
     case 'svg':
     case 'table':
+    case 'json':
       return view.text;
     case 'loading':
     case 'error':
