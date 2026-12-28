@@ -59,6 +59,12 @@ concurrency:
 
 permissions: {}
 
+env:
+  # version-release writes this subject; back-merge-main matches on it to tell
+  # the changesets `changeset version` consumed from the ones a revert dropped.
+  # Shared so the two cannot drift apart.
+  VERSION_COMMIT_PREFIX: 'Version Packages for truefoundry release v'
+
 jobs:
   version-release:
     name: Version packages for the release
@@ -165,7 +171,7 @@ jobs:
             git status --porcelain
             exit 1
           fi
-          git commit -m "Version Packages for truefoundry release v${TFY_CHART_VERSION}"
+          git commit -m "${VERSION_COMMIT_PREFIX}${TFY_CHART_VERSION}"
           git push origin "HEAD:${RELEASE_BRANCH}"
           SHA="$(git rev-parse HEAD)"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
@@ -627,14 +633,18 @@ jobs:
           git fetch --no-tags origin main
           git fetch --no-tags origin "$RELEASE_SHA"
 
-          # Consumed = reached this release line at some point, absent on the
-          # release branch now, still on main. The branch-cut tree alone is not
-          # enough: a cherry-pick adds its changeset after the cut, so
-          # `changeset version` consumes a file the cut never had and the drain
-          # would leave it on main to be released twice. Union the cut with
-          # every changeset the release range touched. After `changeset pre
-          # exit` that covers both the files deleted outright and the ones that
-          # passed through .changeset/pre/.
+          # Consumed = `changeset version` took it on this release line, it is
+          # still gone there, and main still has it. Asking instead what the
+          # branch cut had gets it wrong both ways: a cherry-pick adds its
+          # changeset after the cut, so the file consumed on the release branch
+          # is one the cut never saw and the drain leaves it on main to be
+          # released twice; and a cherry-pick reverted before `changeset
+          # version` ran also disappears, but was never released, so draining
+          # it would ship that change later with no note. Only the version
+          # commits mark real consumption.
+          # --no-renames makes the pre-mode move out of .changeset/ a delete:
+          # in pre mode `changeset version` renames each changeset into
+          # .changeset/pre/ and only deletes it at `changeset pre exit`.
           # Only top-level .changeset/*.md counts: .changeset/pre/ contents are
           # release-branch-only state and must not be listed.
           base="$(git merge-base origin/main "$RELEASE_SHA")"
@@ -642,12 +652,12 @@ jobs:
             awk '/^\.changeset\/[^\/]+\.md$/ && $0 != ".changeset/README.md"' | sort -u
           }
           plan="$(mktemp -d)"
-          git ls-tree --name-only -r "$base" .changeset/ | changesets > "$plan/at-cut"
-          git log --format= --name-only "$base..$RELEASE_SHA" -- .changeset/ | changesets > "$plan/touched"
+          git log --no-renames --diff-filter=D --name-only --format= \
+            --grep="^${VERSION_COMMIT_PREFIX}" "$base..$RELEASE_SHA" -- .changeset/ \
+            | changesets > "$plan/versioned"
           git ls-tree --name-only -r "$RELEASE_SHA" .changeset/ | changesets > "$plan/on-release"
           git ls-tree --name-only -r origin/main .changeset/ | changesets > "$plan/on-main"
-          sort -u "$plan/at-cut" "$plan/touched" > "$plan/ever"
-          consumed="$(comm -23 "$plan/ever" "$plan/on-release" | comm -12 - "$plan/on-main")"
+          consumed="$(comm -23 "$plan/versioned" "$plan/on-release" | comm -12 - "$plan/on-main")"
           changelogs="$(git ls-tree --name-only -r "$RELEASE_SHA" packages/ | grep '/CHANGELOG\.md$' || true)"
 
           : > "$CONSUMED_FILE"
