@@ -9,6 +9,7 @@ import { AnalyticsEvents } from '../../analytics/events.js';
 import { withSessionProps } from '../../analytics/sessionProps.js';
 import { useToasterOptional } from '../../containers/ToasterContainer.js';
 import { useResourcePermissions } from '../../hooks/useResourcePermissions.js';
+import type { SessionLiveStream } from '../../hooks/useSessionLiveStream.js';
 import { useSessionShareSearch } from '../../hooks/useSessionShareSearch.js';
 import { Icon } from '../../icons/Icon.js';
 import { buildSessionResumeHref } from '../../routing/paths.js';
@@ -25,12 +26,13 @@ import {
 } from '../../server/ServerContext.js';
 import {
   invalidateOutdatedSessionDetails,
+  invalidateSessionLists,
   isLastTurnRunning,
   removeSessionQueries,
   sessionDetailQuery,
 } from '../../server/sessionQueries.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
-import type { ListResult, SessionEventItem, SessionListEntry } from '../../server/types.js';
+import { TURN_STATUS, type ListResult, type SessionEventItem, type SessionListEntry } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { drainListPages } from '../../utils/drainListPages.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
@@ -197,6 +199,33 @@ export function AgentSessions({
   // Ready on fresh data, or when the current request has failed so retained events can still drive auto-preview.
   // Stay false while a versioned refetch is in flight — that is when retained must not lock the drawer early.
   const eventsReady = eventsQuery.data != null || (eventsQuery.isError && !eventsQuery.isFetching);
+
+  const [liveRestartKey, setLiveRestartKey] = useState(0);
+  const handleStreamSettled = useCallback(
+    (sessionId: string) => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(sessionId) }),
+        queryClient.invalidateQueries({ queryKey: [...queryKeys.sessions.all(), 'events', sessionId] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(sessionId) }),
+        invalidateSessionLists(queryClient),
+      ]);
+    },
+    [queryClient],
+  );
+  const lastTurn = detailSession?.lastTurnDetails;
+  const liveTurnId =
+    lastTurn?.state.status === TURN_STATUS.RUNNING || lastTurn?.state.status === TURN_STATUS.PAUSED
+      ? lastTurn.id
+      : undefined;
+  const liveStream = useMemo<SessionLiveStream | undefined>(
+    () =>
+      liveTurnId === undefined
+        ? undefined
+        : { turnId: liveTurnId, restartKey: liveRestartKey, onSettled: handleStreamSettled },
+    [handleStreamSettled, liveRestartKey, liveTurnId],
+  );
+  // When the user reloads, a stream that stopped early may attach again.
+  const reattachLiveStream = useCallback(() => setLiveRestartKey(key => key + 1), []);
   // An error only blocks the panel when nothing is cached; a failed background refetch keeps the last view.
   const detailLoadError = !hasSelection
     ? null
@@ -245,8 +274,8 @@ export function AgentSessions({
   useEffect(() => {
     if (refreshKeyRef.current === refreshKey) return;
     refreshKeyRef.current = refreshKey;
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() });
-  }, [queryClient, refreshKey]);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() }).then(reattachLiveStream);
+  }, [queryClient, reattachLiveStream, refreshKey]);
 
   const artifactsSupported =
     selectedSessionId != null && isArtifactsChromeEnabled({ artifacts: artifactServer, capabilities });
@@ -291,7 +320,8 @@ export function AgentSessions({
       }),
       queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
     ]);
-  }, [agentId, queryClient, selectedSessionId, track]);
+    reattachLiveStream();
+  }, [agentId, queryClient, reattachLiveStream, selectedSessionId, track]);
 
   const isLoading = listQuery.isFetching || isDetailReloading;
   useEffect(() => {
@@ -456,6 +486,7 @@ export function AgentSessions({
             <AgentSessionTimelineContainer
               sessionId={selectedSessionId}
               events={detailEvents}
+              {...(liveStream === undefined ? {} : { liveStream })}
               sessionMetrics={detailSession?.metrics}
               {...(detailOnly ? { contentMaxWidth: '60rem' } : {})}
             />
