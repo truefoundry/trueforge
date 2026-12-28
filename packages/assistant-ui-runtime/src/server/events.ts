@@ -22,6 +22,7 @@ export const EVENT_TYPE = {
   MODEL_MESSAGE: 'model.message',
   MODEL_MESSAGE_DELTA: 'model.message.delta',
   SANDBOX_CREATED: 'sandbox.created',
+  EXEC_APPROVAL: 'exec.approval',
   THREAD_CREATED: 'thread.created',
   THREAD_DONE: 'thread.done',
   THREAD_SWITCH_MODEL: 'thread.switch_model',
@@ -246,6 +247,22 @@ export interface SandboxCreatedEvent {
   threadId: string | null;
 }
 
+export interface ExecApprovalDecision {
+  confidence: number;
+}
+
+export interface ExecApprovalEvent {
+  type: typeof EVENT_TYPE.EXEC_APPROVAL;
+  id: string;
+  createdAt: string;
+  threadId: string;
+  toolCallId: string;
+  sourceEventId: string;
+  outcome: 'run' | 'review';
+  reason: string | null;
+  decision: ExecApprovalDecision | null;
+}
+
 export interface McpInitializeEvent {
   type: typeof EVENT_TYPE.MCP_INITIALIZE;
   id: string;
@@ -345,6 +362,7 @@ export type TurnEvent =
   | McpAuthRequiredEvent
   | McpInitializeEvent
   | SandboxCreatedEvent
+  | ExecApprovalEvent
   | ToolApprovalRequiredEvent
   | ToolResponseRequiredEvent
   | TurnInboundEvent;

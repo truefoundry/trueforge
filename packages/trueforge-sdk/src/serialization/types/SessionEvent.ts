@@ -3,6 +3,7 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
+import { ExecApprovalEvent } from "./ExecApprovalEvent.js";
 import { McpAuthRequiredEvent } from "./McpAuthRequiredEvent.js";
 import { McpInitializeEvent } from "./McpInitializeEvent.js";
 import { ModelMessageEvent } from "./ModelMessageEvent.js";
@@ -25,6 +26,7 @@ import { UserToolResponseEvent } from "./UserToolResponseEvent.js";
 
 export const SessionEvent: core.serialization.Schema<serializers.SessionEvent.Raw, TrueForge.SessionEvent> =
     core.serialization.undiscriminatedUnion([
+        ExecApprovalEvent,
         McpAuthRequiredEvent,
         McpInitializeEvent,
         ModelMessageEvent,
@@ -48,6 +50,7 @@ export const SessionEvent: core.serialization.Schema<serializers.SessionEvent.Ra
 
 export declare namespace SessionEvent {
     export type Raw =
+        | ExecApprovalEvent.Raw
         | McpAuthRequiredEvent.Raw
         | McpInitializeEvent.Raw
         | ModelMessageEvent.Raw

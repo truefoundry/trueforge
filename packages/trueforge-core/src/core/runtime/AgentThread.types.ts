@@ -9,6 +9,7 @@ import {
   type AgentParent,
   type ApprovalDecisionMessage,
   type BaseMCPAuthRequiredEvent,
+  type ExecApprovalEvent,
   type MCPInitializeEvent,
   type MCPServerAuthInfo,
   type MCPServerInitInfo,
@@ -185,6 +186,7 @@ export type AgentThreadEvent =
   | InternalCapabilityStateEvent
   | MCPInitializeEvent
   | SandboxCreatedEvent
+  | ExecApprovalEvent
   | ToolApprovalRequiredEvent
   | ToolResponseRequiredEvent
   | InternalApprovalPolicyApplyEvent

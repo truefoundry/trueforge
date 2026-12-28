@@ -190,6 +190,8 @@ export type {
   DecisionModelChoiceProbability,
   DecisionModelType,
   DefinedSkill,
+  ExecApprovalDecision,
+  ExecApprovalEvent,
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,

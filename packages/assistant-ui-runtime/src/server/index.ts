@@ -219,6 +219,8 @@ export type {
   DecisionModelChoice,
   DecisionModelChoiceProbability,
   DeltaEvents,
+  ExecApprovalDecision,
+  ExecApprovalEvent,
   McpAuthRequiredEvent,
   McpInitializeEvent,
   McpServerAuthInfo,

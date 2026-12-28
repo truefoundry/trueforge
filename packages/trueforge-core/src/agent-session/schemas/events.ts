@@ -8,6 +8,7 @@ import { z } from '@hono/zod-openapi';
 import type { WithRegisteredPassthrough } from '../../core/events/PassthroughEvents';
 import {
   EventIdSchema,
+  ExecApprovalEventSchema,
   EventType as HarnessEventType,
   MCPAuthRequiredEventSchema,
   MCPInitializeEventSchema,
@@ -99,6 +100,7 @@ export const SessionEventSchema = z
     MCPAuthRequiredEventSchema,
     MCPInitializeEventSchema,
     SandboxCreatedEventSchema,
+    ExecApprovalEventSchema,
     ToolApprovalRequiredEventSchema,
     ToolResponseRequiredEventSchema,
     UserToolApprovalEventSchema,

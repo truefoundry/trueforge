@@ -3,6 +3,7 @@
 import type * as TrueForge from "../index.js";
 
 export type TurnStreamingEvent =
+    | TrueForge.ExecApprovalEvent
     | TrueForge.McpAuthRequiredEvent
     | TrueForge.McpInitializeEvent
     | TrueForge.ModelMessageEvent

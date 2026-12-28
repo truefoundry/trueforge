@@ -121,6 +121,9 @@ if typing.TYPE_CHECKING:
     from .delete_schedule_response import DeleteScheduleResponse
     from .delete_skill_response import DeleteSkillResponse
     from .dynamic_sub_agents_config import DynamicSubAgentsConfig
+    from .exec_approval_decision import ExecApprovalDecision
+    from .exec_approval_event import ExecApprovalEvent
+    from .exec_approval_event_outcome import ExecApprovalEventOutcome
     from .extended_chunk_delta_tool_call import ExtendedChunkDeltaToolCall
     from .file_content import FileContent
     from .finish_reason import FinishReason
@@ -511,6 +514,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DeleteScheduleResponse": ".delete_schedule_response",
     "DeleteSkillResponse": ".delete_skill_response",
     "DynamicSubAgentsConfig": ".dynamic_sub_agents_config",
+    "ExecApprovalDecision": ".exec_approval_decision",
+    "ExecApprovalEvent": ".exec_approval_event",
+    "ExecApprovalEventOutcome": ".exec_approval_event_outcome",
     "ExtendedChunkDeltaToolCall": ".extended_chunk_delta_tool_call",
     "FileContent": ".file_content",
     "FinishReason": ".finish_reason",
@@ -925,6 +931,9 @@ __all__ = [
     "DeleteScheduleResponse",
     "DeleteSkillResponse",
     "DynamicSubAgentsConfig",
+    "ExecApprovalDecision",
+    "ExecApprovalEvent",
+    "ExecApprovalEventOutcome",
     "ExtendedChunkDeltaToolCall",
     "FileContent",
     "FinishReason",

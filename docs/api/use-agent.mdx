@@ -1809,6 +1809,33 @@ One or more tool calls need [human approval](/create-agent/overview#what’s-in-
 }
 ```
 
+#### `exec.approval`
+
+A pending shell command was classified before it ran. Emitted for both `run` and `review`. A later [`tool.approval_required`](#tool-approval-required) is the card the user answers when `outcome` is `review`.
+
+| Field             | Description                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `thread_id`       | Thread that owns the pending exec call.                                                              |
+| `tool_call_id`    | Exec tool call that was classified.                                                                  |
+| `source_event_id` | Event id of the `model.message` that requested the exec call.                                        |
+| `outcome`         | `run` if the command proceeded, `review` if it was sent for approval.                                 |
+| `reason`          | Why the command was sent for review. Null when it ran.                                               |
+| `decision`        | `{ confidence }` from the decision model. Null when the model gave no usable answer. Extra fields can be added here later. |
+
+```json wrap
+{
+  "type": "exec.approval",
+  "id": "01jc...",
+  "thread_id": "main",
+  "created_at": "2026-06-24T10:01:10Z",
+  "tool_call_id": "call-exec-01",
+  "source_event_id": "msg-b2",
+  "outcome": "review",
+  "reason": "command is not clearly safe",
+  "decision": { "confidence": 0.1 }
+}
+```
+
 #### `tool.response_required`
 
 A client-side tool (e.g. [`ask_user_question`](/create-agent/overview#what’s-in-an-agent)) needs a result from your app. Same shape as `tool.approval_required`; the turn waits for a `user.tool_response` for each call.

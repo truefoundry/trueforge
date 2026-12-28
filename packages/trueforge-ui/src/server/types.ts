@@ -85,6 +85,8 @@ export type {
   DecisionModelType,
   DefinedSkill,
   DirectoryUser,
+  ExecApprovalDecision,
+  ExecApprovalEvent,
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,

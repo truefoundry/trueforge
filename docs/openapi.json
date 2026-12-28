@@ -2550,6 +2550,85 @@
         },
         "type": "object"
       },
+      "ExecApprovalDecision": {
+        "description": "Decision-model metadata for one classified exec.",
+        "properties": {
+          "confidence": {
+            "description": "How likely the decision model thinks the pending command is safe.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "confidence"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "ExecApprovalEvent": {
+        "properties": {
+          "created_at": {
+            "description": "ISO 8601 event timestamp.",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ExecApprovalDecision"
+          },
+          "id": {
+            "description": "Unique identifier for the event (monotonic ULID).",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "Whether the command ran or was sent for approval.",
+            "enum": [
+              "run",
+              "review"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the command was sent for review. Null when it ran.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_event_id": {
+            "description": "Event id of the model.message that requested the exec call.",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "Thread that owns the pending exec call.",
+            "type": "string"
+          },
+          "tool_call_id": {
+            "description": "Exec tool call that was classified.",
+            "type": "string"
+          },
+          "type": {
+            "description": "A pending shell command was classified before it ran.",
+            "enum": [
+              "exec.approval"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "created_at",
+          "thread_id",
+          "tool_call_id",
+          "source_event_id",
+          "outcome",
+          "reason",
+          "decision"
+        ],
+        "type": "object"
+      },
       "ExecuteScheduleRunRequest": {
         "additionalProperties": false,
         "properties": {
@@ -6182,6 +6261,7 @@
       "SessionEvent": {
         "discriminator": {
           "mapping": {
+            "exec.approval": "#/components/schemas/ExecApprovalEvent",
             "mcp.auth_required": "#/components/schemas/MCPAuthRequiredEvent",
             "mcp.initialize": "#/components/schemas/MCPInitializeEvent",
             "model.message": "#/components/schemas/ModelMessageEvent",
@@ -6243,6 +6323,9 @@
           },
           {
             "$ref": "#/components/schemas/SandboxCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ExecApprovalEvent"
           },
           {
             "$ref": "#/components/schemas/ToolApprovalRequiredEvent"
@@ -8092,6 +8175,7 @@
       "TurnStreamingEvent": {
         "discriminator": {
           "mapping": {
+            "exec.approval": "#/components/schemas/ExecApprovalEvent",
             "mcp.auth_required": "#/components/schemas/MCPAuthRequiredEvent",
             "mcp.initialize": "#/components/schemas/MCPInitializeEvent",
             "model.message": "#/components/schemas/ModelMessageEvent",
@@ -8148,6 +8232,9 @@
           },
           {
             "$ref": "#/components/schemas/SandboxCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ExecApprovalEvent"
           },
           {
             "$ref": "#/components/schemas/ToolApprovalRequiredEvent"

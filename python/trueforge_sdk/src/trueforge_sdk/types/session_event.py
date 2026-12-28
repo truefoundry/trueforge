@@ -2,6 +2,7 @@
 
 import typing
 
+from .exec_approval_event import ExecApprovalEvent
 from .mcp_auth_required_event import McpAuthRequiredEvent
 from .mcp_initialize_event import McpInitializeEvent
 from .model_message_event import ModelMessageEvent
@@ -23,6 +24,7 @@ from .user_tool_approval_policy_event import UserToolApprovalPolicyEvent
 from .user_tool_response_event import UserToolResponseEvent
 
 SessionEvent = typing.Union[
+    ExecApprovalEvent,
     McpAuthRequiredEvent,
     McpInitializeEvent,
     ModelMessageEvent,

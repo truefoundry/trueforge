@@ -192,8 +192,19 @@ describe('orchestration: exec session allow', () => {
 
     const paused = await driveUntilPauseOrDone(iterator);
     expect(paused.kind).toBe('paused');
+    const modelMessage = paused.events.find(event => event.type === EventType.MODEL_MESSAGE);
+    expect(modelMessage).toBeDefined();
     expect(paused.events).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({
+          type: EventType.EXEC_APPROVAL,
+          thread_id: ROOT_ID,
+          tool_call_id: FIRST_EXEC_CALL_ID,
+          source_event_id: modelMessage?.id,
+          outcome: 'review',
+          reason: 'command is not clearly safe',
+          decision: { confidence: 0.1 },
+        }),
         expect.objectContaining({
           type: EventType.TOOL_APPROVAL_REQUIRED,
           thread_id: ROOT_ID,
@@ -222,6 +233,7 @@ describe('orchestration: exec session allow', () => {
     expect(sandbox.getApprovalPolicies()).toEqual({ [SANDBOX_EXEC_TOOL_NAME]: { type: 'allow_session' } });
     // Second exec would have been reviewed too, but the session allow skips the classifier.
     expect(classifierCreate).toHaveBeenCalledTimes(1);
+    expect(resumed.events.some(event => event.type === EventType.EXEC_APPROVAL)).toBe(false);
     expect(resumed.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

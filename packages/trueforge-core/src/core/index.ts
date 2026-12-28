@@ -163,6 +163,8 @@ export {
   CompactionTriggerSchema,
   EventIdSchema,
   EventType,
+  ExecApprovalDecisionSchema,
+  ExecApprovalEventSchema,
   MCPAuthRequiredEventSchema,
   MCPInitializeEventSchema,
   ModelMessageDeltaEventSchema,
@@ -185,6 +187,8 @@ export {
 export type {
   AgentOutputEvent,
   CompactionTrigger,
+  ExecApprovalDecision,
+  ExecApprovalEvent,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
   MCPServerInitInfo,
