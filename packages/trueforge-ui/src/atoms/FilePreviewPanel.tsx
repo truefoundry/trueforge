@@ -59,12 +59,12 @@ function ownsScroll(view: FilePreviewView): boolean {
     case 'html':
     case 'svg':
     case 'text':
+    case 'markdown':
       return true;
     case 'media':
       return view.media === 'pdf';
     case 'loading':
     case 'error':
-    case 'markdown':
     case 'unavailable':
       return false;
     default: {

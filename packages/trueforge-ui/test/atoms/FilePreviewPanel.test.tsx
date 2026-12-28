@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FilePreviewPanel } from '@/atoms/FilePreviewPanel.js';
@@ -31,6 +31,36 @@ describe('FilePreviewPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close preview' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('closes on Escape from inside the panel', () => {
+    const onClose = vi.fn();
+    render(
+      <FilePreviewPanel
+        name="page.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Hi</h1>' }}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Raw' }), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('offers Preview and Raw for html in the header', () => {
+    render(
+      <FilePreviewPanel
+        name="page.html"
+        placement="side"
+        view={{ status: 'html', text: '<h1>Hi</h1>' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: 'Preview' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Raw' })).toBeInTheDocument();
   });
 
   it('shows source files in a read-only editor with folding', () => {
