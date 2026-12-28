@@ -361,7 +361,7 @@ export {
 
 // Channels
 export type { ChannelAttachment, ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
-export type { ChannelDownloadedFile, IChannelAdapter } from './channels/ChannelAdapter';
+export type { ChannelDownload, ChannelDownloadedFile, IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

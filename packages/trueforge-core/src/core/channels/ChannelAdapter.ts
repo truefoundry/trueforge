@@ -8,6 +8,9 @@ export interface ChannelDownloadedFile {
   content: Buffer;
 }
 
+/** One requested file: downloaded, or why it could not be. */
+export type ChannelDownload = ChannelDownloadedFile | { id: string; error: string };
+
 /** Acts in the agent's chat channel, such as its Slack app. A new platform adds an implementation, not new tools. */
 export interface IChannelAdapter {
   reply(input: { thread_ref: string; markdown: string }): Promise<void>;
@@ -20,6 +23,9 @@ export interface IChannelAdapter {
   listDestinations(): Promise<ChannelDestination[]>;
   /** Starts a new thread with the message. */
   startThread(input: { destination: string; markdown: string }): Promise<{ thread_ref: string }>;
-  /** Downloads the named files from a followed thread. The ids come from the turn or fetch_messages. */
-  downloadAttachments(input: { thread_ref: string; file_ids: string[] }): Promise<ChannelDownloadedFile[]>;
+  /**
+   * Downloads files from a followed thread at the same time, giving each as soon as it arrives. The ids come from the
+   * turn or fetch_messages.
+   */
+  downloadAttachments(input: { thread_ref: string; file_ids: string[] }): AsyncIterable<ChannelDownload>;
 }

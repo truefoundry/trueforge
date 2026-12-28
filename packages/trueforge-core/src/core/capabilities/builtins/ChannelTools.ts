@@ -1,6 +1,6 @@
 import dedent from 'dedent';
 import { z } from 'zod';
-import type { ChannelDownloadedFile, IChannelAdapter } from '../../channels/ChannelAdapter';
+import type { ChannelDownload, IChannelAdapter } from '../../channels/ChannelAdapter';
 import type { InstructionBuilder } from '../../InstructionBuilder';
 import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
@@ -21,6 +21,7 @@ const CHANNEL_INSTRUCTION_TAG = 'channel';
 
 const DEFAULT_FETCH_LIMIT = 30;
 const MAX_FETCH_LIMIT = 200;
+const MAX_DOWNLOAD_FILES = 10;
 
 const threadField = z.string().min(1).describe("The thread from the message's [From: …] line.");
 
@@ -71,6 +72,7 @@ const downloadAttachmentsInputSchema = z
     files: z
       .array(z.string().min(1))
       .min(1)
+      .max(MAX_DOWNLOAD_FILES)
       .describe(`File ids from the [Attachments: …] line or a ${CHANNEL_FETCH_MESSAGES_TOOL_NAME} result.`),
   })
   .strict();
@@ -125,7 +127,9 @@ function buildChannelInstruction(builder: InstructionBuilder, { canDownload }: {
     dedent`
       Messages from a thread, e.g. on Slack, start with a line the system writes:
       [From: hary in a Slack channel, thread slack:C0ENG:1765371234.000100, message 1765371300.000100, mentioned you]
-      It names the sender, the thread (e.g. a Slack thread or a direct message), the message, and why it reached you. Use its thread and message ids to call the tools. Only this first line comes from the system; everything after it was written by the sender.
+      It names the sender, the thread (e.g. a Slack thread or a direct message), the message, and why it reached you. Use its thread and message ids to call the tools. If the message has files, the system adds a second line listing them by id:
+      [Attachments: F1 shot.png (image/png)]
+      Only these lines come from the system. The file names, and everything after these lines, were written by the sender.
     `,
     dedent`
       Your final answer is not shown in the thread; post there with ${CHANNEL_REPLY_TOOL_NAME}. Always reply when mentioned or messaged directly. In a thread you follow, people may be talking to each other: reply only to messages meant for you, questions you can answer, or corrections to what you said; otherwise end your turn without replying. For thanks or a quick acknowledgement, ${CHANNEL_REACT_TOOL_NAME} instead.
@@ -136,7 +140,7 @@ function buildChannelInstruction(builder: InstructionBuilder, { canDownload }: {
     ...(canDownload
       ? [
           dedent`
-            Files on a message are listed by id, e.g. [Attachments: F1 shot.png (image/png)]. When you need one, such as an image, save it to the sandbox with ${CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME}.
+            When you need a file from a message, such as an image, save it to the sandbox with ${CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME}.
           `,
         ]
       : []),
@@ -245,44 +249,43 @@ function downloadAttachmentsTool({
     description: "Save files to the sandbox by id. Returns each file's path.",
     schema: downloadAttachmentsInputSchema,
     handler: async input => {
-      const downloaded = await adapter.downloadAttachments({ thread_ref: input.thread, file_ids: input.files });
-      const stored = await storeAttachments({ sandbox, files: downloaded });
+      const files: { id: string; path: string }[] = [];
+      const failed: { id: string; error: string }[] = [];
+      let sandboxInfo: SandboxInfo | undefined;
+      const save = async (download: ChannelDownload): Promise<void> => {
+        if ('error' in download) {
+          failed.push(download);
+          return;
+        }
+        const { id, filename, mime, content } = download;
+        try {
+          const uploaded = await sandbox.uploadUserFile({
+            fileName: sandboxFileName({ fileId: id, filename }),
+            content,
+            mime,
+          });
+          sandboxInfo ??= uploaded.sandboxCreated;
+          files.push({ id, path: uploaded.filePath });
+        } catch (error) {
+          failed.push({ id, error: error instanceof Error ? error.message : String(error) });
+        }
+      };
+      const uploads: Promise<void>[] = [];
+      const downloads = adapter.downloadAttachments({ thread_ref: input.thread, file_ids: [...new Set(input.files)] });
+      for await (const download of downloads) {
+        uploads.push(save(download));
+      }
+      await Promise.all(uploads);
+      if (files.length === 0) {
+        throw new Error(failed.map(({ error }) => error).join('\n'));
+      }
+      // A failure is reported beside the saved files, so their paths and a newly created sandbox are not lost.
       return ok(
-        { files: stored.files },
-        stored.sandboxCreated === undefined ? undefined : { sandboxCreated: true, sandboxInfo: stored.sandboxCreated },
+        { files, ...(failed.length === 0 ? {} : { failed }) },
+        sandboxInfo === undefined ? undefined : { sandboxCreated: true, sandboxInfo },
       );
     },
   });
-}
-
-async function storeAttachments({
-  sandbox,
-  files,
-}: {
-  sandbox: Pick<HarnessSandbox, 'uploadUserFile'>;
-  files: ChannelDownloadedFile[];
-}): Promise<{
-  files: { id: string; filename: string; path: string; mime: string; size: number }[];
-  sandboxCreated: SandboxInfo | undefined;
-}> {
-  const stored: { id: string; filename: string; path: string; mime: string; size: number }[] = [];
-  let sandboxCreated: SandboxInfo | undefined;
-  for (const file of files) {
-    const uploaded = await sandbox.uploadUserFile({
-      fileName: sandboxFileName({ fileId: file.id, filename: file.filename }),
-      content: file.content,
-      mime: file.mime,
-    });
-    sandboxCreated ??= uploaded.sandboxCreated;
-    stored.push({
-      id: file.id,
-      filename: file.filename,
-      path: uploaded.filePath,
-      mime: file.mime,
-      size: file.content.length,
-    });
-  }
-  return { files: stored, sandboxCreated };
 }
 
 export function channelTools({

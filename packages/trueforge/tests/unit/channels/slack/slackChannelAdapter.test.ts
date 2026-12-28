@@ -1,3 +1,9 @@
+// File downloads use ssrfFetch, which calls undici; forward it to the stubbed global fetch.
+jest.mock('undici', () => {
+  const actual = jest.requireActual<typeof import('undici')>('undici');
+  return { ...actual, fetch: (input: string, init?: RequestInit) => globalThis.fetch(input, init) };
+});
+
 import { WebClient, type WebAPICallResult } from '@slack/web-api';
 import { createLogger } from 'winston';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../../src/auth/identity';
@@ -102,6 +108,14 @@ function adapter({
   });
 }
 
+async function downloads(slack: SlackChannelAdapter<unknown>, input: { thread_ref: string; file_ids: string[] }) {
+  const results = [];
+  for await (const result of slack.downloadAttachments(input)) {
+    results.push(result);
+  }
+  return results;
+}
+
 const ORIGINAL_FETCH = globalThis.fetch;
 
 afterEach(() => {
@@ -156,9 +170,7 @@ describe('SlackChannelAdapter', () => {
       slack.react({ thread_ref: otherThread, message_id: '1765371300.000100', emoji: 'eyes' }),
     ).rejects.toThrow('does not follow');
     await expect(slack.fetchMessages({ thread_ref: otherThread, limit: 10 })).rejects.toThrow('does not follow');
-    await expect(slack.downloadAttachments({ thread_ref: otherThread, file_ids: ['F1'] })).rejects.toThrow(
-      'does not follow',
-    );
+    await expect(downloads(slack, { thread_ref: otherThread, file_ids: ['F1'] })).rejects.toThrow('does not follow');
     expect(calls).toEqual([]);
   });
 
@@ -370,8 +382,13 @@ describe('SlackChannelAdapter', () => {
       }),
     });
 
-    expect(await adapter().downloadAttachments({ thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
-      { id: 'F1', filename: 'shot.png', mime: 'image/png', content: Buffer.from('png-bytes') },
+    expect(await downloads(adapter(), { thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      {
+        id: 'F1',
+        filename: 'shot.png',
+        mime: 'image/png',
+        content: Buffer.from('png-bytes'),
+      },
     ]);
     expect(calls.map(call => call.method)).toEqual(['files.info', 'files.fetch']);
   });
@@ -391,9 +408,118 @@ describe('SlackChannelAdapter', () => {
       }),
     });
 
-    expect(await adapter().downloadAttachments({ thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
-      { id: 'F1', filename: 'shot.png', mime: 'image/png', content: Buffer.from('png-bytes') },
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      {
+        id: 'F1',
+        filename: 'shot.png',
+        mime: 'image/png',
+        content: Buffer.from('png-bytes'),
+      },
     ]);
+  });
+
+  it('refuses a file in the channel when Slack does not say which thread it is in', async () => {
+    const calls = fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          url_private: 'https://files.slack.com/files-pri/T0-F1/shot.png',
+          channels: ['C0ENG'],
+        },
+      }),
+    });
+    expect(await downloads(adapter(), { thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Slack file F1 is not in this thread.' },
+    ]);
+    expect(calls.map(call => call.method)).toEqual(['files.info']);
+  });
+
+  it('downloads files at the same time, giving each as soon as it arrives', async () => {
+    fakeSlackApi({
+      'files.info': params => {
+        const id = params.get('file') ?? '';
+        return {
+          ok: true,
+          file: { id, name: id, url_private: `https://files.slack.com/${id}`, ims: ['D0DM'] },
+        };
+      },
+    });
+    let finishFirst = () => {};
+    const first = new Promise<void>(resolve => {
+      finishFirst = resolve;
+    });
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      if (String(input).endsWith('/F1')) {
+        await first;
+      } else {
+        // F1 can finish only once F2 is requested, so downloading in turn would hang.
+        setImmediate(finishFirst);
+      }
+      return new Response('bytes');
+    });
+    const results = await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1', 'F2'] });
+    expect(results.map(result => result.id)).toEqual(['F2', 'F1']);
+  });
+
+  it('does not download from an internal host, directly or through a redirect', async () => {
+    const internal = 'https://169.254.169.254/latest/meta-data';
+    const remoteFile = (url_private: string) => ({
+      'files.info': () => ({ ok: true, file: { id: 'F1', name: 'doc', url_private, ims: ['D0DM'] } }),
+    });
+
+    const calls = fakeSlackApi(remoteFile(internal));
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Outbound URL blocked for host "169.254.169.254"' },
+    ]);
+    expect(calls.map(call => call.method)).toEqual(['files.info']);
+
+    fakeSlackApi(remoteFile('https://files.example.com/doc'));
+    const fetched = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response(null, { status: 302, headers: { location: internal } })));
+    fetched.mockClear();
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Outbound URL blocked for host "169.254.169.254"' },
+    ]);
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['https://files.example.com/doc']);
+  });
+
+  it('stops downloading at the size limit when Slack reports no size', async () => {
+    fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'big.bin',
+          url_private: 'https://files.slack.com/files-pri/T0-F1/big.bin',
+          ims: ['D0DM'],
+        },
+      }),
+    });
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const cancel = jest.fn();
+    // Never ends by itself, and carries no content-length.
+    const body = new ReadableStream<Uint8Array>({
+      pull: controller => {
+        sent += 1;
+        if (sent > 100) {
+          controller.error(new Error('read far past the limit'));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+      cancel,
+    });
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body));
+
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Slack file big.bin is too large (max 20971520 bytes).' },
+    ]);
+    expect(cancel).toHaveBeenCalled();
+    expect(sent).toBeLessThan(25);
   });
 
   it('fails when the named file is not in the thread', async () => {
@@ -411,8 +537,8 @@ describe('SlackChannelAdapter', () => {
         },
       }),
     });
-    await expect(adapter().downloadAttachments({ thread_ref: THREAD_REF, file_ids: ['F1'] })).rejects.toThrow(
-      'Slack file F1 is not in this thread.',
-    );
+    expect(await downloads(adapter(), { thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Slack file F1 is not in this thread.' },
+    ]);
   });
 });

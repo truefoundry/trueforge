@@ -1,6 +1,6 @@
 import { fetchSlackFile } from '@chat-adapter/slack/api';
 import { ErrorCode, WebClient, type FilesInfoResponse, type WebAPICallError } from '@slack/web-api';
-import type { ChannelDownloadedFile } from '@truefoundry/trueforge-core/core';
+import { ssrfFetch, type ChannelDownloadedFile } from '@truefoundry/trueforge-core/core';
 import type { ChannelManifest } from '../../schemas/channel';
 
 // Calls to Slack with the bot token. Reading what a Slack message says, without calling Slack, belongs in `inbound.ts`.
@@ -125,19 +125,19 @@ function slackFileInThread({
   threadTs: string;
 }): boolean {
   const shares = [...(file.shares?.public?.[channel] ?? []), ...(file.shares?.private?.[channel] ?? [])];
-  const listed = [file.channels, file.groups, file.ims].some(ids => ids?.includes(channel));
-  if (!listed && shares.length === 0) {
-    return false;
+  // A DM outside a Slack thread is one conversation, so being in that DM is enough.
+  if (threadTs === '') {
+    return shares.length > 0 || [file.channels, file.groups, file.ims].some(ids => ids?.includes(channel));
   }
-  // A DM outside a Slack thread is one conversation, so a share in that DM is enough.
-  if (threadTs === '' || shares.length === 0) {
-    return true;
-  }
+  // Only a share names the thread; without one the file could be from another thread in the channel.
   return shares.some(share => share.ts === threadTs || share.thread_ts === threadTs);
 }
 
-/** The SDK does not download files. `fetchSlackFile` sends the token only to Slack's own hosts. */
-async function downloadSlackFile({
+/**
+ * The SDK does not download files. `fetchSlackFile` sends the token only to Slack's own hosts. A remote file's URL is
+ * chosen by the integration that shared it, so `ssrfFetch` keeps it and its redirects off internal hosts.
+ */
+async function readSlackFile({
   botToken,
   fileId,
   file,
@@ -151,56 +151,55 @@ async function downloadSlackFile({
   if (url === undefined) {
     throw new Error(`Slack file ${fileId} has no download URL.`);
   }
-  const tooLarge = (bytes: number) =>
-    new Error(
-      `Slack file ${filename} is too large (${String(bytes)} bytes, max ${String(SLACK_ATTACHMENT_MAX_BYTES)}).`,
-    );
-  const size = file.size ?? 0;
-  if (size > SLACK_ATTACHMENT_MAX_BYTES) {
-    throw tooLarge(size);
+  const tooLarge = `Slack file ${filename} is too large (max ${String(SLACK_ATTACHMENT_MAX_BYTES)} bytes).`;
+  if (file.size !== undefined && file.size > SLACK_ATTACHMENT_MAX_BYTES) {
+    throw new Error(tooLarge);
   }
   const response = await fetchSlackFile({
     token: botToken,
     url,
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(SLACK_FILE_DOWNLOAD_TIMEOUT_MS) }),
+    fetch: (input, init) => ssrfFetch(input, { ...init, signal: AbortSignal.timeout(SLACK_FILE_DOWNLOAD_TIMEOUT_MS) }),
   });
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > SLACK_ATTACHMENT_MAX_BYTES) {
-    throw tooLarge(declared);
+  // Counted while reading: the reported size can be missing or wrong. Throwing stops the download.
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  const body: AsyncIterable<Uint8Array> | Uint8Array[] = response.body ?? [];
+  for await (const chunk of body) {
+    received += chunk.length;
+    if (received > SLACK_ATTACHMENT_MAX_BYTES) {
+      throw new Error(tooLarge);
+    }
+    chunks.push(chunk);
   }
-  const content = Buffer.from(await response.arrayBuffer());
-  if (content.length > SLACK_ATTACHMENT_MAX_BYTES) {
-    throw tooLarge(content.length);
-  }
-  return { id: fileId, filename, mime: file.mimetype ?? 'application/octet-stream', content };
+  return {
+    id: fileId,
+    filename,
+    mime: file.mimetype ?? 'application/octet-stream',
+    content: Buffer.concat(chunks),
+  };
 }
 
-/** Downloads Slack files by id with the bot token. Needs the `files:read` scope. */
-export async function downloadSlackFiles({
+/** Downloads a Slack file by id with the bot token. Needs the `files:read` scope. */
+export async function downloadSlackFile({
   botToken,
-  fileIds,
+  fileId,
   channel,
   threadTs,
 }: {
   botToken: string;
-  fileIds: string[];
+  fileId: string;
   channel: string;
   threadTs: string;
-}): Promise<ChannelDownloadedFile[]> {
-  const client = slackWebClient(botToken);
-  const downloaded: ChannelDownloadedFile[] = [];
-  for (const fileId of new Set(fileIds)) {
-    const { file } = await client.files.info({ file: fileId });
-    if (file === undefined) {
-      throw new Error(`Slack did not return file ${fileId}.`);
-    }
-    if (file.mode === 'tombstone') {
-      throw new Error(`Slack file ${fileId} was deleted.`);
-    }
-    if (!slackFileInThread({ file, channel, threadTs })) {
-      throw new Error(`Slack file ${fileId} is not in this thread.`);
-    }
-    downloaded.push(await downloadSlackFile({ botToken, fileId, file }));
+}): Promise<ChannelDownloadedFile> {
+  const { file } = await slackWebClient(botToken).files.info({ file: fileId });
+  if (file === undefined) {
+    throw new Error(`Slack did not return file ${fileId}.`);
   }
-  return downloaded;
+  if (file.mode === 'tombstone') {
+    throw new Error(`Slack file ${fileId} was deleted.`);
+  }
+  if (!slackFileInThread({ file, channel, threadTs })) {
+    throw new Error(`Slack file ${fileId} is not in this thread.`);
+  }
+  return readSlackFile({ botToken, fileId, file });
 }

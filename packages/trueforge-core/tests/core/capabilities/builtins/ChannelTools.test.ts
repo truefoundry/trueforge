@@ -8,7 +8,7 @@ import {
   CHANNEL_START_THREAD_TOOL_NAME,
   channelTools,
 } from '../../../../src/core/capabilities/builtins/ChannelTools';
-import type { IChannelAdapter } from '../../../../src/core/channels/ChannelAdapter';
+import type { ChannelDownload, IChannelAdapter } from '../../../../src/core/channels/ChannelAdapter';
 import { isCallToolResponseResult } from '../../../../src/core/mcp/IMCPServer';
 import type { HarnessSandbox } from '../../../../src/core/sandbox/Sandbox';
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
@@ -47,9 +47,13 @@ function makeChannel() {
   const startThread = jest.fn((_input: Parameters<IChannelAdapter['startThread']>[0]) =>
     Promise.resolve({ thread_ref: 'slack:C1:200.0' }),
   );
-  const downloadAttachments = jest.fn((_input: Parameters<IChannelAdapter['downloadAttachments']>[0]) =>
-    Promise.resolve([{ id: 'F1', filename: 'shot.png', mime: 'image/png', content: Buffer.from('png') }]),
-  );
+  const downloadAttachments = jest.fn(async function* ({
+    file_ids,
+  }: Parameters<IChannelAdapter['downloadAttachments']>[0]): AsyncIterable<ChannelDownload> {
+    for (const id of file_ids) {
+      yield { id, filename: 'shot.png', mime: 'image/png', content: Buffer.from('png') };
+    }
+  });
   const channel: IChannelAdapter = {
     reply,
     react,
@@ -170,7 +174,7 @@ describe('channelTools', () => {
     expect(
       await call(channel, CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME, { thread: THREAD_REF, files: ['F1'] }, sandbox),
     ).toEqual({
-      files: [{ id: 'F1', filename: 'shot.png', path: '/tmp/uploads/F1-shot.png', mime: 'image/png', size: 3 }],
+      files: [{ id: 'F1', path: '/tmp/uploads/F1-shot.png' }],
     });
     expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1'] });
     expect(uploadUserFile).toHaveBeenCalledWith({
@@ -178,6 +182,58 @@ describe('channelTools', () => {
       content: Buffer.from('png'),
       mime: 'image/png',
     });
+  });
+
+  it('uploads files while others download, reporting one that fails beside the saved ones', async () => {
+    const { channel, downloadAttachments } = makeChannel();
+    const { sandbox, uploadUserFile } = makeSandbox();
+    let finishFirstUpload = () => {};
+    const firstUpload = new Promise<void>(resolve => {
+      finishFirstUpload = resolve;
+    });
+    downloadAttachments.mockImplementation(async function* () {
+      const file = { filename: 'a.txt', mime: 'text/plain', content: Buffer.from('a') };
+      yield { id: 'F1', ...file };
+      yield { id: 'F2', error: 'F2 was deleted.' };
+      // Reached only if F1's unfinished upload does not block the remaining downloads.
+      finishFirstUpload();
+      yield { id: 'F3', ...file };
+    });
+    uploadUserFile.mockImplementation(async ({ fileName }) => {
+      if (fileName === 'F1-a.txt') {
+        await firstUpload;
+      }
+      return { filePath: `/tmp/uploads/${fileName}` };
+    });
+
+    expect(
+      await call(
+        channel,
+        CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
+        { thread: THREAD_REF, files: ['F1', 'F2', 'F1', 'F3'] },
+        sandbox,
+      ),
+    ).toEqual({
+      files: expect.arrayContaining([
+        { id: 'F1', path: '/tmp/uploads/F1-a.txt' },
+        { id: 'F3', path: '/tmp/uploads/F3-a.txt' },
+      ]),
+      failed: [{ id: 'F2', error: 'F2 was deleted.' }],
+    });
+    expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1', 'F2', 'F3'] });
+    expect(uploadUserFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('downloads nothing when asked for more than ten files', async () => {
+    const { channel, downloadAttachments } = makeChannel();
+    const files = Array.from({ length: 11 }, (_, index) => `F${String(index)}`);
+    await call(
+      channel,
+      CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
+      { thread: THREAD_REF, files },
+      makeSandbox().sandbox,
+    ).catch(() => undefined);
+    expect(downloadAttachments).not.toHaveBeenCalled();
   });
 
   it('lists destinations and starts a new thread, returning it', async () => {

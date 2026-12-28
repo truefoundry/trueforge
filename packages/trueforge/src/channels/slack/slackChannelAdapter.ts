@@ -3,13 +3,13 @@ import type { WebClient } from '@slack/web-api';
 import {
   extractErrorLogFields,
   type ChannelDestination,
-  type ChannelDownloadedFile,
+  type ChannelDownload,
   type ChannelMessagesPage,
   type IChannelAdapter,
 } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import type { ChannelRecord, IChannelStore } from '../../db/channelStore';
-import { downloadSlackFiles, slackBotUserId, slackUserName, slackWebClient } from './api';
+import { downloadSlackFile, slackBotUserId, slackUserName, slackWebClient } from './api';
 import { slackAttachments, slackSender, type SlackFile } from './inbound';
 
 /** Messages per Slack request; a thread is read to its end to return its newest messages. */
@@ -179,15 +179,27 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     return { thread_ref };
   }
 
-  async downloadAttachments({
+  async *downloadAttachments({
     thread_ref,
     file_ids,
   }: {
     thread_ref: string;
     file_ids: string[];
-  }): Promise<ChannelDownloadedFile[]> {
+  }): AsyncIterable<ChannelDownload> {
     const { channel, threadTs } = await this.#followedThread(thread_ref);
-    return downloadSlackFiles({ botToken: this.#botToken, fileIds: file_ids, channel, threadTs });
+    const download = async (fileId: string): Promise<ChannelDownload> => {
+      try {
+        return await downloadSlackFile({ botToken: this.#botToken, fileId, channel, threadTs });
+      } catch (error) {
+        return { id: fileId, error: error instanceof Error ? error.message : String(error) };
+      }
+    };
+    const pending = new Map(file_ids.map(fileId => [fileId, download(fileId)]));
+    while (pending.size > 0) {
+      const finished = await Promise.race(pending.values());
+      pending.delete(finished.id);
+      yield finished;
+    }
   }
 
   async #followedThread(threadRef: string): Promise<{ channel: string; threadTs: string }> {
