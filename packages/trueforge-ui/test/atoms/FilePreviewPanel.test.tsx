@@ -48,6 +48,33 @@ describe('FilePreviewPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
   });
 
+  it('plays audio and video with native controls from the object url', () => {
+    const { rerender } = render(
+      <FilePreviewPanel
+        name="clip.mp3"
+        placement="side"
+        view={{ status: 'media', media: 'audio', objectUrl: 'blob:clip' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const audio = screen.getByLabelText('clip.mp3');
+    expect(audio.tagName).toBe('AUDIO');
+    expect(audio).toHaveAttribute('src', 'blob:clip');
+    expect(audio).toHaveAttribute('controls');
+
+    rerender(
+      <FilePreviewPanel
+        name="demo.mp4"
+        placement="side"
+        view={{ status: 'media', media: 'video', objectUrl: 'blob:demo' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const video = screen.getByLabelText('demo.mp4');
+    expect(video.tagName).toBe('VIDEO');
+    expect(video).toHaveAttribute('src', 'blob:demo');
+  });
+
   it('renders mermaid files through the diagram slot', async () => {
     render(
       <FilePreviewPanel

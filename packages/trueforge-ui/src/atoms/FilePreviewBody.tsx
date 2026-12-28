@@ -79,6 +79,20 @@ export function FilePreviewBody({ name, view }: { name: string; view: FilePrevie
         </div>
       );
     }
+    if (view.media === 'audio') {
+      return (
+        <div className="flex h-full items-center justify-center p-6">
+          <audio controls src={view.objectUrl} aria-label={name} className="w-full max-w-xl" />
+        </div>
+      );
+    }
+    if (view.media === 'video') {
+      return (
+        <div className="flex h-full items-center justify-center p-4">
+          <video controls src={view.objectUrl} aria-label={name} className="max-h-full max-w-full" />
+        </div>
+      );
+    }
     return (
       <iframe
         title={name}
