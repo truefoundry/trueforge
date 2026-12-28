@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@/atoms/primitives/DropdownMenu.js';
 import { DropdownSubmenu } from '@/atoms/primitives/DropdownSubmenu.js';
@@ -259,5 +259,50 @@ describe('DropdownMenu', () => {
     screen.getByRole('textbox', { name: 'Search skills' }).focus();
 
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  describe('viewport fit', () => {
+    const originalInnerHeight = window.innerHeight;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight });
+    });
+
+    function renderMenuNearBottom({ triggerTop, menuHeight }: { triggerTop: number; menuHeight: number }) {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(menuHeight);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, triggerTop, 28, 28));
+      render(
+        <DropdownMenu trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Share</DropdownMenuItem>
+          <DropdownMenuItem>Download</DropdownMenuItem>
+        </DropdownMenu>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+      return screen.getByRole('menu');
+    }
+
+    it('opens below the trigger when the menu fits', () => {
+      const menu = renderMenuNearBottom({ triggerTop: 100, menuHeight: 160 });
+
+      expect(menu.style.top).toBe('132px');
+      expect(menu.style.transform).not.toContain('translateY');
+      expect(menu.style.maxHeight).toBe('');
+    });
+
+    it('opens above the trigger when the menu would run past the bottom of the viewport', () => {
+      const menu = renderMenuNearBottom({ triggerTop: 500, menuHeight: 160 });
+
+      expect(menu.style.top).toBe('496px');
+      expect(menu.style.transform).toContain('translateY(-100%)');
+    });
+
+    it('caps the menu height when neither side has enough room', () => {
+      const menu = renderMenuNearBottom({ triggerTop: 300, menuHeight: 900 });
+
+      expect(menu.style.maxHeight).not.toBe('');
+      expect(menu.style.overflowY).toBe('auto');
+    });
   });
 });

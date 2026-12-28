@@ -23,6 +23,44 @@ export type DropdownMenuProps = {
   closeOnFocusOutside?: boolean;
 };
 
+const VIEWPORT_PAD_PX = 8;
+const TRIGGER_GAP_PX = 4;
+
+type MenuPlacement = { top: number; left: number; side: 'top' | 'bottom'; maxHeight: number | undefined };
+
+/**
+ * When the trigger sits near the bottom of the viewport (the last row of a table), a menu that always opens
+ * below the trigger runs off screen and hides its last items. We open on the side with more room when the
+ * preferred side is too short, and cap the height when neither side fits.
+ */
+function resolvePlacement({
+  trigger,
+  menuHeight,
+  side,
+  align,
+  viewportHeight,
+}: {
+  trigger: DOMRect;
+  menuHeight: number;
+  side: 'top' | 'bottom';
+  align: 'start' | 'end';
+  viewportHeight: number;
+}): MenuPlacement {
+  const spaceBelow = viewportHeight - trigger.bottom - TRIGGER_GAP_PX - VIEWPORT_PAD_PX;
+  const spaceAbove = trigger.top - TRIGGER_GAP_PX - VIEWPORT_PAD_PX;
+  const preferredSpace = side === 'bottom' ? spaceBelow : spaceAbove;
+  const otherSpace = side === 'bottom' ? spaceAbove : spaceBelow;
+  const flip = menuHeight > preferredSpace && otherSpace > preferredSpace;
+  const resolvedSide = flip ? (side === 'bottom' ? 'top' : 'bottom') : side;
+  const available = Math.max(0, resolvedSide === 'bottom' ? spaceBelow : spaceAbove);
+  return {
+    top: resolvedSide === 'top' ? trigger.top - TRIGGER_GAP_PX : trigger.bottom + TRIGGER_GAP_PX,
+    left: align === 'end' ? trigger.right : trigger.left,
+    side: resolvedSide,
+    maxHeight: menuHeight > available ? available : undefined,
+  };
+}
+
 // Returns true if the click was on the menu surface, not its contents or scrollbar.
 export function isSurfaceClick(event: React.MouseEvent<HTMLElement>): boolean {
   return event.target === event.currentTarget;
@@ -73,11 +111,13 @@ export function DropdownMenu({
     },
     [controlledOpen, onOpenChange],
   );
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<MenuPlacement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const focusedOpenRef = useRef(false);
   const menuId = useId();
+
+  const menuMounted = open && pos != null;
 
   useLayoutEffect(() => {
     if (!open) {
@@ -88,11 +128,25 @@ export function DropdownMenu({
     const update = () => {
       const el = containerRef.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
-      setPos({
-        top: side === 'top' ? rect.top - 4 : rect.bottom + 4,
-        left: align === 'end' ? rect.right : rect.left,
+      // The menu is not mounted on the first pass, so its height is 0 and we place it on the preferred side.
+      // Once it mounts, `menuMounted` re-runs this effect and we re-place it with the measured height.
+      const menuHeight = menuRef.current?.scrollHeight ?? 0;
+      const next = resolvePlacement({
+        trigger: el.getBoundingClientRect(),
+        menuHeight,
+        side,
+        align,
+        viewportHeight: window.innerHeight,
       });
+      setPos(prev =>
+        prev != null &&
+        prev.top === next.top &&
+        prev.left === next.left &&
+        prev.side === next.side &&
+        prev.maxHeight === next.maxHeight
+          ? prev
+          : next,
+      );
     };
 
     update();
@@ -102,7 +156,7 @@ export function DropdownMenu({
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
     };
-  }, [open, align, side]);
+  }, [open, align, side, menuMounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -236,8 +290,10 @@ export function DropdownMenu({
             style={{
               top: pos.top,
               left: pos.left,
+              maxHeight: pos.maxHeight,
+              overflowY: pos.maxHeight == null ? undefined : 'auto',
               transform:
-                [align === 'end' ? 'translateX(-100%)' : null, side === 'top' ? 'translateY(-100%)' : null]
+                [align === 'end' ? 'translateX(-100%)' : null, pos.side === 'top' ? 'translateY(-100%)' : null]
                   .filter(value => value !== null)
                   .join(' ') || undefined,
             }}
