@@ -443,7 +443,6 @@ export function AgentSessions({
             canResume={canResume}
             canShare={canResume}
             artifactsSupported={showArtifactsControl}
-            artifactCount={artifactCount}
             onOpenArtifacts={handleOpenArtifacts}
             onReload={handleReloadSessionDetail}
             isReloading={isDetailReloading}

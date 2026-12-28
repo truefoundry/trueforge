@@ -5,10 +5,12 @@
 import { z } from '@hono/zod-openapi';
 import { uniqueTypes } from './common';
 import {
-  ConfiguredModelSchema,
+  CatalogModelSchema,
   ModelProviderTypeSchema,
+  PresetModelSchema,
   ReasoningEffortSchema,
   refineUniqueModels,
+  TrueFoundryGatewayNameSchema,
 } from './modelProvider';
 
 /**
@@ -21,15 +23,16 @@ export const CatalogWellKnownModelProviderTypeSchema = ModelProviderTypeSchema.e
   'truefoundry',
 ]).openapi('CatalogWellKnownModelProviderType');
 
-/** Same shape as a configured model; named for the catalog view it appears in. */
-export const CatalogModelSchema = ConfiguredModelSchema.openapi('CatalogModel');
+const logoField = { logo: z.url().optional().describe('URL of the provider logo asset') };
 
-export const CatalogWellKnownModelProviderSchema = z
-  .object({
-    type: CatalogWellKnownModelProviderTypeSchema,
-    logo: z.url().optional().describe('URL of the provider logo asset'),
-    models: z.array(CatalogModelSchema).describe('Preset models'),
-  })
+/** What every catalog provider that lists models has in common. */
+const CatalogModelProviderBaseSchema = z
+  .object({ ...logoField, models: z.array(CatalogModelSchema).describe('Models this provider offers.') })
+  .strict();
+
+export const CatalogWellKnownModelProviderSchema = CatalogModelProviderBaseSchema.extend({
+  type: CatalogWellKnownModelProviderTypeSchema,
+})
   .strict()
   .openapi('CatalogWellKnownModelProvider');
 
@@ -43,13 +46,29 @@ export const CatalogCustomModelProviderSchema = z
   .strict()
   .openapi('CatalogCustomModelProvider');
 
+export const CatalogTrueFoundryModelProviderSchema = CatalogModelProviderBaseSchema.extend({
+  type: z.literal('truefoundry'),
+  name: TrueFoundryGatewayNameSchema,
+})
+  .strict()
+  .openapi('CatalogTrueFoundryModelProvider');
+
 export const CatalogModelProviderSchema = z
-  .union([CatalogWellKnownModelProviderSchema, CatalogCustomModelProviderSchema])
+  .union([CatalogWellKnownModelProviderSchema, CatalogCustomModelProviderSchema, CatalogTrueFoundryModelProviderSchema])
   .openapi('CatalogModelProvider');
+
+/** A provider in the shipped file, before the API adds Auto routing support to its models. */
+const PresetModelProviderSchema = z
+  .object({
+    ...logoField,
+    type: CatalogWellKnownModelProviderTypeSchema,
+    models: z.array(PresetModelSchema),
+  })
+  .strict();
 
 export const ModelCatalogFileSchema = z
   .object({
-    providers: z.array(CatalogWellKnownModelProviderSchema),
+    providers: z.array(PresetModelProviderSchema),
   })
   .strict()
   .superRefine((file, ctx) => {
@@ -65,6 +84,6 @@ export const GetModelProviderCatalogResponseSchema = z
   })
   .openapi('GetModelProviderCatalogResponse');
 
-export type CatalogWellKnownModelProvider = z.infer<typeof CatalogWellKnownModelProviderSchema>;
+export type PresetModelProvider = z.infer<typeof PresetModelProviderSchema>;
+export type CatalogTrueFoundryModelProvider = z.infer<typeof CatalogTrueFoundryModelProviderSchema>;
 export type CatalogModelProvider = z.infer<typeof CatalogModelProviderSchema>;
-export type ModelCatalogFile = z.infer<typeof ModelCatalogFileSchema>;

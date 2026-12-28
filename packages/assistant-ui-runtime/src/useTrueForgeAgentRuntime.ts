@@ -225,6 +225,7 @@ function useTrueForgeAgentRuntimeImpl(
       isSpecLoading: draftSpec.isSpecLoading,
       isSpecSyncing: draftSpec.isSpecSyncing,
       specError: draftSpec.specError,
+      specLoadFailed: draftSpec.specLoadFailed,
       updateAgentSpec: draftSpec.updateAgentSpec,
       flushAgentSpec: draftSpec.flushAgentSpec,
       adoptAgentSpec: draftSpec.adoptAgentSpec,

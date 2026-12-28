@@ -54,7 +54,7 @@ export function SessionArtifactsDrawer({
     <SideDrawer
       open={open}
       onOpenChange={onOpenChange}
-      title="Artifacts"
+      title="Outputs"
       size="2xl"
       anchor="right"
       bodyClassName="overflow-hidden"

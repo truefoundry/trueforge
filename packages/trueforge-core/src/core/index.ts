@@ -7,7 +7,6 @@
 export {
   AUTO_MODEL,
   MAX_AUTO_CANDIDATE_MODELS,
-  MIN_AUTO_CANDIDATE_MODELS,
   ModelDefinitionSchema,
   ModelParamsSchema,
   ModelSchema,
@@ -301,6 +300,7 @@ export type {
 export { absolutizeRelativeExecEnv } from './sandbox/provider/execEnv';
 export { ensureExecSuccess, shellEscape } from './sandbox/provider/Provider';
 export type {
+  CreateSandboxOptions,
   ExecErrorResult,
   ExecResult,
   ExecSuccessResult,
@@ -349,16 +349,17 @@ export type { MemoryFact, ScopedMemory } from './memory/ScopedMemory';
 export { ArtifactFilesMetadataSchema, type ArtifactFilesMetadata } from './artifacts/artifactFilesMetadata';
 export { ArtifactNameSchema, MAX_ARTIFACT_NAME_LENGTH } from './artifacts/artifactName';
 export { artifactFilesPrefix, isSafeRelativePath } from './artifacts/artifactPath';
-export type {
-  ArtifactFile,
-  ArtifactPushLimits,
-  IArtifactsProvider,
-  IObjectStore,
-  ObjectStoreEntry,
+export {
+  OBJECT_STORE_ERROR,
+  type ArtifactFile,
+  type ArtifactPushLimits,
+  type IArtifactsProvider,
+  type IObjectStore,
+  type ObjectStoreEntry,
 } from './artifacts/ArtifactsProvider';
 
 // Channels
-export type { ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
 export type { IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources

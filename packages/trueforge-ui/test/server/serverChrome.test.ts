@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveRoutesConfig } from '@/routing/paths.js';
 import {
   isArtifactsChromeEnabled,
+  isChannelsChromeEnabled,
   isEnvironmentsChromeEnabled,
   isMetricsChromeEnabled,
   isSchedulesChromeEnabled,
@@ -16,6 +17,7 @@ import {
   createMockAgentSessionsServer,
   createMockArtifactServer,
   createMockCatalog,
+  createMockChannelServer,
   createMockSandboxEnvironmentServer,
   createMockScheduleServer,
 } from './mockServer.js';
@@ -94,11 +96,17 @@ describe('serverChrome', () => {
     expect(isSettingsChromeEnabled({ catalog, capabilities: { settings: legacy } })).toBe(true);
   });
 
-  it('gates sessions / schedules / environments / metrics on port presence', () => {
+  it('gates sessions / schedules / channels / environments / metrics on port presence', () => {
     expect(isSessionsChromeEnabled({ sessions: null })).toBe(false);
     expect(isSessionsChromeEnabled({ sessions })).toBe(true);
     expect(isSchedulesChromeEnabled({ schedules: null })).toBe(false);
     expect(isSchedulesChromeEnabled({ schedules })).toBe(true);
+    const channels = createMockChannelServer();
+    expect(isChannelsChromeEnabled({ channels: null, capabilities: { channels: { enabled: true } } })).toBe(false);
+    expect(isChannelsChromeEnabled({ channels, capabilities: { channels: { enabled: true } } })).toBe(true);
+    expect(isChannelsChromeEnabled({ channels, capabilities: { channels: { enabled: false } } })).toBe(false);
+    expect(isChannelsChromeEnabled({ channels, capabilities: {} })).toBe(false);
+    expect(isChannelsChromeEnabled({ channels, capabilities: null })).toBe(false);
     expect(isEnvironmentsChromeEnabled({ sandboxEnvironments: null, capabilities: null })).toBe(false);
     expect(
       isEnvironmentsChromeEnabled({

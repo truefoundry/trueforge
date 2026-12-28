@@ -5,19 +5,20 @@ import type * as TrueForge from "../../../../../../index.js";
 /**
  * @example
  *     {
- *         manifest: {
- *             auth: {
- *                 apiKey: "api_key"
- *             },
- *             models: [{
- *                     modelId: "model_id",
- *                     name: "name",
- *                     properties: {}
- *                 }],
- *             type: "alibaba"
- *         }
+ *         manifest: [{
+ *                 auth: {
+ *                     apiKey: "api_key"
+ *                 },
+ *                 models: [{
+ *                         modelId: "model_id",
+ *                         name: "name",
+ *                         properties: {}
+ *                     }],
+ *                 type: "alibaba"
+ *             }]
  *     }
  */
 export interface UpdateModelProviderRequest {
-    manifest: TrueForge.ModelProviderManifest;
+    /** The complete list of providers. Stored providers left out are removed. */
+    manifest: TrueForge.ModelProviderManifestInput[];
 }

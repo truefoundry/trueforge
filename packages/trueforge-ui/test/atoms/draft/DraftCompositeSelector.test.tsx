@@ -20,8 +20,10 @@ import type {
   SandboxEnvironmentServer,
   SkillCatalogServer,
 } from '@/server/types.js';
+import { RuntimeHarness } from '../../containers/RuntimeHarness.js';
 import {
   createMockAgentUIServer,
+  createMockArtifactServer,
   createMockCatalog,
   createMockSandboxEnvironmentServer,
   tenantSessionSharing,
@@ -82,6 +84,7 @@ function renderSelector({
   catalog = settingsCatalog,
   compact = false,
   environmentServer,
+  artifactsEnabled,
   track,
 }: {
   onAttach?: () => void;
@@ -91,11 +94,13 @@ function renderSelector({
   catalog?: CatalogServer | null;
   compact?: boolean;
   environmentServer?: SandboxEnvironmentServer;
+  artifactsEnabled?: boolean;
   track?: TrackAnalytics;
 } = {}) {
   const server = createMockAgentUIServer({
     ...(catalog === null ? {} : { catalog }),
     ...(environmentServer ? { sandboxEnvironments: environmentServer } : {}),
+    ...(artifactsEnabled === undefined ? {} : { artifacts: createMockArtifactServer() }),
     getCapabilities:
       getCapabilities ??
       (async () => ({
@@ -104,6 +109,7 @@ function renderSelector({
           skill: { enabled: true },
           autoModelRouting: { status: 'not_supported' },
           sessionSharing: tenantSessionSharing,
+          ...(artifactsEnabled === undefined ? {} : { artifacts: { status: 'enabled' as const } }),
         },
       })),
     getModels: async () => [],
@@ -116,11 +122,26 @@ function renderSelector({
       ]),
   });
   const selector = (
-    <ServerProvider server={server}>
-      <DraftCatalogProvider>
-        <DraftCompositeSelector onAttach={onAttach} />
-      </DraftCatalogProvider>
-    </ServerProvider>
+    <RuntimeHarness messages={[]}>
+      <ServerProvider
+        server={server}
+        {...(artifactsEnabled === undefined
+          ? {}
+          : {
+              capabilities: {
+                sandbox: { enabled: true, environments: { enabled: true } },
+                skill: { enabled: true },
+                autoModelRouting: { status: 'not_supported' as const },
+                sessionSharing: tenantSessionSharing,
+                artifacts: { status: 'enabled' as const },
+              },
+            })}
+      >
+        <DraftCatalogProvider>
+          <DraftCompositeSelector onAttach={onAttach} />
+        </DraftCatalogProvider>
+      </ServerProvider>
+    </RuntimeHarness>
   );
   const laidOut = compact ? <CompactLayoutProvider>{selector}</CompactLayoutProvider> : selector;
   return render(track ? <AnalyticsProvider track={track}>{laidOut}</AnalyticsProvider> : laidOut);
@@ -172,11 +193,13 @@ describe('DraftCompositeSelector', () => {
 
     agentSpec = { ...agentSpec, model: { type: 'fixed', name: '  ' } };
     view.rerender(
-      <ServerProvider server={createMockAgentUIServer()}>
-        <DraftCatalogProvider>
-          <DraftCompositeSelector />
-        </DraftCatalogProvider>
-      </ServerProvider>,
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={createMockAgentUIServer()}>
+          <DraftCatalogProvider>
+            <DraftCompositeSelector />
+          </DraftCatalogProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
     );
     expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument();
   });
@@ -235,6 +258,116 @@ describe('DraftCompositeSelector', () => {
 
     expect(screen.getByRole('menuitemcheckbox', { name: /GitHub/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitemcheckbox', { name: /Slack/ })).not.toBeInTheDocument();
+  });
+
+  it('selects every visible connector with Select all and flushes once', async () => {
+    const track = vi.fn();
+    renderSelector({ track });
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(selectAll);
+
+    expect(screen.getByRole('menuitemcheckbox', { name: /GitHub/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.CONNECTORS_SELECT_ALL, { selected: true, count: 2 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(updateAgentSpec).toHaveBeenCalledOnce();
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+      ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
+  it('deselects only the connectors matching the search', async () => {
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+      ],
+    };
+    renderSelector();
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    fireEvent.change(screen.getByPlaceholderText('Search connectors...'), { target: { value: 'git' } });
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [{ id: 'slack', name: 'Slack' }],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
+  it('deselects a selected connector that needs to reconnect', async () => {
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'notion', name: 'Notion' },
+      ],
+    };
+    const expired = Object.assign({ id: 'notion', name: 'Notion', authenticated: false }, { auth: { type: 'dcr' } });
+    renderSelector({
+      getMcp: async () => [{ id: 'slack', name: 'Slack', authenticated: true }, expired],
+    });
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Select all connectors' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+  });
+
+  it('selects connectors that still need to connect when selecting all', async () => {
+    const unconnected = Object.assign(
+      { id: 'notion', name: 'Notion', authenticated: false },
+      { auth: { type: 'dcr' } },
+    );
+    renderSelector({
+      getMcp: async () => [{ id: 'github', name: 'GitHub', authenticated: true }, unconnected],
+    });
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    await screen.findByRole('menuitemcheckbox', { name: /GitHub/ });
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Notion/ })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Notion/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all connectors' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+        { id: 'notion', name: 'Notion' },
+      ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
   });
 
   it('lists selected connectors under a Selected heading', async () => {
@@ -373,6 +506,96 @@ describe('DraftCompositeSelector', () => {
 
     expect(setSettingsOpen).toHaveBeenCalledWith(true, 'connectors');
     expect(screen.queryByRole('menuitem', { name: /Connectors/ })).not.toBeInTheDocument();
+  });
+
+  it('selects and clears every visible skill with Select all', async () => {
+    const track = vi.fn();
+    renderSelector({
+      track,
+      getSkills: async () => [
+        { id: 'research', name: 'Research' },
+        { id: 'writer', name: 'Writer' },
+      ],
+    });
+    openAddMenu();
+    openSubmenu(/Skills/);
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(selectAll);
+
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute('aria-checked', 'true');
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SKILLS_SELECT_ALL, { selected: true, count: 2 });
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+  });
+
+  it('clears mounted skills with Select all when skills are disabled', async () => {
+    agentSpec = { ...agentSpec, skills: [{ id: 'research', name: 'Research' }] };
+    renderSelector({
+      getCapabilities: async () => ({
+        data: {
+          sandbox: { enabled: true, environments: { enabled: true } },
+          skill: { enabled: false, reason: 'Skills are off' },
+          autoModelRouting: { status: 'not_supported' },
+          sessionSharing: tenantSessionSharing,
+        },
+      }),
+      getSkills: async () => [
+        { id: 'research', name: 'Research' },
+        { id: 'writer', name: 'Writer' },
+      ],
+    });
+    openAddMenu();
+    openSubmenu(/Skills/);
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(selectAll);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(screen.getByRole('menuitemcheckbox', { name: /Research/ })).toHaveAttribute('aria-checked', 'false');
+    // Nothing can be added while skills are disabled, so the control goes away once the last one is cleared.
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Select all skills' })).not.toBeInTheDocument();
+    expect(updateAgentSpec).toHaveBeenCalledWith({ mcpServers: [{ id: 'slack', name: 'Slack' }], skills: [] });
+  });
+
+  it('hides skills Select all until capabilities load so it cannot clear mounts', async () => {
+    agentSpec = { ...agentSpec, skills: [{ id: 'research', name: 'Research' }] };
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    renderSelector({
+      getCapabilities: async () => {
+        await gate;
+        return {
+          data: {
+            sandbox: { enabled: true, environments: { enabled: true } },
+            skill: { enabled: true },
+            autoModelRouting: { status: 'not_supported' },
+            sessionSharing: tenantSessionSharing,
+          },
+        };
+      },
+      getSkills: async () => [
+        { id: 'research', name: 'Research' },
+        { id: 'writer', name: 'Writer' },
+      ],
+    });
+    openAddMenu();
+    openSubmenu(/Skills/);
+    await screen.findByRole('menuitemcheckbox', { name: /Writer/ });
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Select all skills' })).not.toBeInTheDocument();
+
+    release();
+    const selectAll = await screen.findByRole('menuitemcheckbox', { name: 'Select all skills' });
+    expect(selectAll).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(selectAll);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Select all skills' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('opens settings from the empty skills state', async () => {
@@ -975,5 +1198,22 @@ describe('DraftCompositeSelector', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Add Files or photos/ }));
     expect(onAttach).toHaveBeenCalledOnce();
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.ADD_MENU_ITEM_SELECTED, { item: 'attach' });
+  });
+
+  it('hides Add artifact when the chat has Artifacts turned off', () => {
+    agentSpec = { ...agentSpec, config: { artifacts: { enabled: false }, sandbox: { enabled: true } } };
+    renderSelector({ onAttach: vi.fn(), artifactsEnabled: true });
+
+    openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Add Files or photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Add artifact' })).not.toBeInTheDocument();
+  });
+
+  it('shows Add artifact when the chat has Artifacts turned on', () => {
+    agentSpec = { ...agentSpec, config: { artifacts: { enabled: true }, sandbox: { enabled: true } } };
+    renderSelector({ onAttach: vi.fn(), artifactsEnabled: true });
+
+    openAddMenu();
+    expect(screen.getByRole('menuitem', { name: 'Add artifact' })).toBeInTheDocument();
   });
 });

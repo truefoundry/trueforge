@@ -17,6 +17,7 @@ import {
   persistedWebSearchEnabled,
   recoverMemoryAfterCapabilityAvailable,
   recoverWebSearchAfterCapabilityAvailable,
+  withCapabilitiesMemory,
   withCapabilitiesSandbox,
   withCapabilitiesWebSearch,
 } from '../../server/draftSpecPreferences.js';
@@ -271,20 +272,14 @@ export function reconcileDraftMemory({
   previousMemoryEnabled?: boolean | null | undefined;
   explicitOff?: boolean;
 }): Partial<AgentSpec> {
-  const spec = recoverMemoryAfterCapabilityAvailable({
+  const recovered = recoverMemoryAfterCapabilityAvailable({
     spec: agentSpec,
     previousMemoryEnabled,
     memoryEnabled,
     explicitOff,
   });
-  if (memoryEnabled === false && spec.config?.memory?.enabled === true) {
-    const { memory: _memory, ...config } = spec.config;
-    return { config };
-  }
-  if (memoryEnabled === true && spec.config?.memory === undefined) {
-    return { config: { ...spec.config, memory: { enabled: true } } };
-  }
-  return spec === agentSpec ? {} : { config: spec.config };
+  const nextSpec = withCapabilitiesMemory({ spec: recovered, memoryEnabled });
+  return nextSpec === agentSpec ? {} : { config: nextSpec.config };
 }
 
 /**
@@ -382,22 +377,15 @@ export function DraftSpecPreferenceBridge() {
   useEffect(() => {
     const previousMemoryEnabled = prevMemoryEnabledRef.current;
     prevMemoryEnabledRef.current = memoryEnabled;
-    // New Agent drafts only: New Chat does not use the agent memory setting.
-    if (
-      !isMutableDraft ||
-      preferenceKind !== 'agent' ||
-      editsStoredSpec ||
-      !canReconcileLiveSpec ||
-      agentSpec == null ||
-      updateAgentSpec == null
-    ) {
+    // Apply to New Chat and New Agent drafts, never to a stored spec.
+    if (!isMutableDraft || editsStoredSpec || !canReconcileLiveSpec || agentSpec == null || updateAgentSpec == null) {
       return;
     }
     const update = reconcileDraftMemory({
       agentSpec,
       memoryEnabled,
       previousMemoryEnabled,
-      explicitOff: persistedMemoryEnabled() === false,
+      explicitOff: preferenceKind === 'agent' && persistedMemoryEnabled() === false,
     });
     if (Object.keys(update).length > 0) {
       updateAgentSpec(update);

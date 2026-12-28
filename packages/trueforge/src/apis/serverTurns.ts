@@ -5,6 +5,7 @@ import type { Logger } from 'winston';
 import type { ResolveTurnSkillsStoreInput } from '../app';
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import { EmptyCapabilitiesStore } from '../db/capabilitiesStore';
+import type { IChannelStore } from '../db/channelStore';
 import type { IConfigurationStore } from '../db/configurationStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
@@ -37,6 +38,7 @@ export interface ServerTurnExecutionDeps<TTransaction> {
   sessionStore: Pick<ISessionStore<TTransaction>, 'getTurn' | 'listTurnEvents'>;
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   configurationStore: IConfigurationStore;
+  channelStore: IChannelStore<TTransaction>;
   /** Cancels a previous turn running on another replica. Unset in standalone. */
   redis?: RedisClient | undefined;
 }
@@ -68,7 +70,7 @@ export function serverTurnExecutionDeps<TTransaction>({
     skillStore: deps.resolveTurnSkillsStore({}),
     capabilitiesStore: new EmptyCapabilitiesStore(),
     memory: undefined,
-    channelAdapter: undefined,
+    channelStore: deps.channelStore,
     logger: deps.logger,
     sessionStore: deps.sessionStore,
     redis: deps.redis,

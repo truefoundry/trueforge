@@ -352,6 +352,27 @@ export function withoutMemoryPreference(spec: AgentSpec): AgentSpec {
   return { ...spec, config: restConfig };
 }
 
+/**
+ * Align `config.memory` with host capability. Available fills true only when absent, so an explicit
+ * toggle is kept. Unavailable drops an enabled value, which the server would reject.
+ */
+export function withCapabilitiesMemory({
+  spec,
+  memoryEnabled,
+}: {
+  spec: AgentSpec;
+  memoryEnabled: boolean | null | undefined;
+}): AgentSpec {
+  if (memoryEnabled === false && spec.config?.memory?.enabled === true) {
+    const { memory: _memory, ...config } = spec.config;
+    return { ...spec, config };
+  }
+  if (memoryEnabled === true && spec.config?.memory === undefined) {
+    return { ...spec, config: { ...spec.config, memory: { enabled: true } } };
+  }
+  return spec;
+}
+
 /** Memory is an agent setting, so only New Agent preferences store it. */
 export function persistedMemoryEnabled(): boolean | undefined {
   const stored = readDraftSpecPreferences('agent');

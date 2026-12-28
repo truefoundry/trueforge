@@ -12,6 +12,7 @@ import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { useArtifactServer } from '../../server/ServerContext.js';
 import type { Artifact } from '../../server/types.js';
+import { createdByLabel } from '../../utils/createdBySubject.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { CatalogSearchField } from '../draft/DraftCatalogRow.js';
 import { cn } from '../lib/cn.js';
@@ -169,7 +170,7 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{artifact.name}</span>
                     <span className="text-text-secondary truncate text-xs">
-                      You · {formatRelativeTime(artifact.updatedAt)}
+                      {createdByLabel(artifact.createdBySubject)} · {formatRelativeTime(artifact.updatedAt)}
                     </span>
                   </span>
                   <Icon

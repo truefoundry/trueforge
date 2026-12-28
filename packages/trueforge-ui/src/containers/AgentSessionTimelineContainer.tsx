@@ -6,7 +6,7 @@ import {
   convertTurnsToThreadMessages,
   isMcpServerAuthInfoList,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
 import { AssistantMessageBubble, type AssistantMessageBubbleProps } from '../atoms/AssistantMessageBubble.js';
 import { Markdown, type MarkdownProps } from '../atoms/Markdown.js';
@@ -14,6 +14,7 @@ import { MessageActionBar } from '../atoms/MessageActionBar.js';
 import { ToolApprovalBar, type ToolApprovalBarProps } from '../atoms/ToolApprovalBar.js';
 import { ToolCallCard, type ToolCallCardProps } from '../atoms/ToolCallCard.js';
 import type { UserMessageActionBarProps } from '../atoms/UserMessageActionBar.js';
+import { StandaloneFilePreviewProvider } from '../filePreview/FilePreviewContext.js';
 import { useServer } from '../server/ServerContext.js';
 import type { AgentChatServer, SessionEventItem } from '../server/types.js';
 import type { SlotOverrides } from '../theme/SlotsProvider.js';
@@ -24,6 +25,7 @@ import { createCachedListEventsBridge } from '../utils/cachedListEventsBridge.js
 import { getTurnInputSummary } from '../utils/sessionTimelineEvents.js';
 import { aggregateSessionTurnBand, buildSessionTurnViews, type SessionTurnView } from '../utils/sessionTurnViews.js';
 import { AssistantMessageContainer } from './AssistantMessageContainer.js';
+import { FilePreviewHost } from './FilePreviewHost.js';
 import { ReadOnlySessionTurnRuntime } from './ReadOnlySessionTurnRuntime.js';
 import { UserMessageContainer } from './UserMessageContainer.js';
 
@@ -35,6 +37,16 @@ function ReadOnlyMarkdown(props: MarkdownProps) {
       onDownloadArtifact={undefined}
       sandboxDownloadReadOnlyTooltip="Download File is not available in read-only mode"
     />
+  );
+}
+
+/** Side preview for session detail; Thread's host is unmounted while this page is open. */
+function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex min-h-0 flex-1" data-slot="aui_file-preview-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      <FilePreviewHost />
+    </div>
   );
 }
 
@@ -329,39 +341,47 @@ export function AgentSessionTimelineContainer({
   }
 
   return (
-    <div
-      className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
-      data-slot="agent-session-scroll"
-    >
-      <div className="sticky top-0 z-20 bg-card-bg" data-slot="agent-session-metrics-sticky">
-        <AgentSessionMetricsStrip metrics={sessionMetrics} />
-      </div>
-      <div className="border-b border-border">
-        <Suspense fallback={null}>
-          <AgentSessionEventTimeline turns={allTurnViews} segments={timelineSegments} onSelectTurn={handleSelectTurn} />
-        </Suspense>
-      </div>
-      <ThreadViewportShell
-        scrollable={false}
-        className="pb-4"
-        {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
-      >
-        <div className="flex flex-col gap-4">
-          {renderableTurnViews.map(turn => (
-            <SessionTurnSection
-              key={turn.turnId}
-              turn={aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn}
-              messages={messagesForTurn(messages, turn)}
-              AgentSessionTurnHeader={AgentSessionTurnHeader}
-              onMount={node => {
-                if (node == null) sectionRefs.current.delete(turn.turnNumber - 1);
-                else sectionRefs.current.set(turn.turnNumber - 1, node);
-              }}
-            />
-          ))}
+    <StandaloneFilePreviewProvider>
+      <SessionDetailPreviewLayout>
+        <div
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+          data-slot="agent-session-scroll"
+        >
+          <div className="sticky top-0 z-20 bg-card-bg" data-slot="agent-session-metrics-sticky">
+            <AgentSessionMetricsStrip metrics={sessionMetrics} />
+          </div>
+          <div className="border-b border-border">
+            <Suspense fallback={null}>
+              <AgentSessionEventTimeline
+                turns={allTurnViews}
+                segments={timelineSegments}
+                onSelectTurn={handleSelectTurn}
+              />
+            </Suspense>
+          </div>
+          <ThreadViewportShell
+            scrollable={false}
+            className="pb-4"
+            {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
+          >
+            <div className="flex flex-col gap-4">
+              {renderableTurnViews.map(turn => (
+                <SessionTurnSection
+                  key={turn.turnId}
+                  turn={aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn}
+                  messages={messagesForTurn(messages, turn)}
+                  AgentSessionTurnHeader={AgentSessionTurnHeader}
+                  onMount={node => {
+                    if (node == null) sectionRefs.current.delete(turn.turnNumber - 1);
+                    else sectionRefs.current.set(turn.turnNumber - 1, node);
+                  }}
+                />
+              ))}
+            </div>
+          </ThreadViewportShell>
         </div>
-      </ThreadViewportShell>
-    </div>
+      </SessionDetailPreviewLayout>
+    </StandaloneFilePreviewProvider>
   );
 }
 

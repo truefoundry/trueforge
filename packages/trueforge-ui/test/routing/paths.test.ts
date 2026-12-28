@@ -265,6 +265,14 @@ describe('sanitizeSearchForPlace', () => {
       '?theme=dark&agentId=agent-1&tab=schedules&status=paused&q=digest&isNew=true&scheduleId=s1',
     );
   });
+
+  it('keeps the channel create flag on an agent Chat Channels tab', () => {
+    const search = '?theme=dark&agentId=agent-1&tab=channels&channelIsNew=true&isNew=true';
+    expect(sanitizeSearchForPlace({ type: 'libraryAgent', agentId: 'agent-1' }, search)).toBe(
+      '?theme=dark&agentId=agent-1&tab=channels&channelIsNew=true',
+    );
+    expect(sanitizeSearchForPlace({ type: 'library' }, search)).toBe('?theme=dark');
+  });
 });
 
 describe('matchPath', () => {

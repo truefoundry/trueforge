@@ -44,8 +44,8 @@ const MANAGE_OPTION: ShareRoleOption = {
 };
 
 // Listed most to least access, matching the share menu design.
-const ARTIFACT_ROLE_OPTIONS: readonly ShareRoleOption[] = [MANAGE_OPTION, EDIT_OPTION, VIEW_OPTION];
-const ARTIFACT_TENANT_ROLE_OPTIONS: readonly ShareRoleOption[] = [EDIT_OPTION, VIEW_OPTION];
+const ARTIFACT_ROLE_OPTIONS: readonly ShareRoleOption[] = [VIEW_OPTION, EDIT_OPTION, MANAGE_OPTION];
+const ARTIFACT_TENANT_ROLE_OPTIONS: readonly ShareRoleOption[] = [VIEW_OPTION, EDIT_OPTION];
 
 function isArtifactAccessRole(value: string): value is ArtifactAccessRole {
   return value === 'artifact-viewer' || value === 'artifact-editor' || value === 'artifact-manager';

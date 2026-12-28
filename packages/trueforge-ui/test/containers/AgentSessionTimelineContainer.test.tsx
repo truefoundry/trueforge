@@ -325,7 +325,7 @@ describe('AgentSessionTimelineContainer', () => {
     });
   });
 
-  it('disables sandbox artifact downloads in session turns', async () => {
+  it('shows sandbox files as chips in session detail without download', async () => {
     const artifactEvents: SessionEventItem[] = [
       {
         turnId: 'turn-1',
@@ -371,6 +371,7 @@ describe('AgentSessionTimelineContainer', () => {
 
     expect(await screen.findByTestId('aui-sandbox-artifacts')).toBeInTheDocument();
     expect(screen.getByText('report.txt')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enlarge preview of report.txt' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Download /)).not.toBeInTheDocument();
     expect(screen.queryAllByRole('link')).toHaveLength(0);
 

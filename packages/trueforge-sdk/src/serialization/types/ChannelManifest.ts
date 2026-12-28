@@ -3,7 +3,6 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ChannelStatus } from "./ChannelStatus.js";
 
 export const ChannelManifest: core.serialization.ObjectSchema<
     serializers.ChannelManifest.Raw,
@@ -15,8 +14,8 @@ export const ChannelManifest: core.serialization.ObjectSchema<
         "continues_conversation",
         core.serialization.boolean().optional(),
     ),
+    selfSubscribe: core.serialization.property("self_subscribe", core.serialization.boolean().optional()),
     signingSecret: core.serialization.property("signing_secret", core.serialization.string()),
-    status: ChannelStatus.optional(),
     teamId: core.serialization.property("team_id", core.serialization.string()),
     type: core.serialization.stringLiteral("slack"),
 });
@@ -26,8 +25,8 @@ export declare namespace ChannelManifest {
         app_id: string;
         bot_token: string;
         continues_conversation?: boolean | null;
+        self_subscribe?: boolean | null;
         signing_secret: string;
-        status?: ChannelStatus.Raw | null;
         team_id: string;
         type: "slack";
     }

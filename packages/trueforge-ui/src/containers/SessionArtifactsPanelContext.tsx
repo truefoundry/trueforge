@@ -1,10 +1,12 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
 type SessionArtifactsPanelValue = {
   open: boolean;
   setOpen: (open: boolean) => void;
+  /** Saved `push_artifact` ids already handled for this session; outlives the thread view so returning mid-run does not reopen a closed panel. */
+  seenSavedToolCallIdsFor: (sessionId: string | null) => Set<string>;
 };
 
 const SessionArtifactsPanelContext = createContext<SessionArtifactsPanelValue | null>(null);
@@ -18,7 +20,15 @@ export function SessionArtifactsPanelProvider({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const value = useMemo(() => ({ open, setOpen }), [open]);
+  const seenRef = useRef<{ sessionId: string | null; ids: Set<string> }>({ sessionId: null, ids: new Set() });
+  const seenSavedToolCallIdsFor = useCallback((sessionId: string | null) => {
+    const seen = seenRef.current;
+    // A new chat gets its remote id mid-run (null to id), which keeps the ids it already handled.
+    if (seen.sessionId != null && seen.sessionId !== sessionId) seenRef.current = { sessionId, ids: new Set() };
+    else seen.sessionId = sessionId;
+    return seenRef.current.ids;
+  }, []);
+  const value = useMemo(() => ({ open, setOpen, seenSavedToolCallIdsFor }), [open, seenSavedToolCallIdsFor]);
   return <SessionArtifactsPanelContext.Provider value={value}>{children}</SessionArtifactsPanelContext.Provider>;
 }
 

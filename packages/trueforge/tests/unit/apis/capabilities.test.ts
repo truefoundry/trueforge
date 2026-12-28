@@ -60,7 +60,7 @@ const AUTO_TENANT_OFF_REASON = 'Auto mode is turned off for this tenant - it can
 const AUTO_MODELS_RESTRICTED_REASON =
   'Auto mode has no usable models - models need to be added to the global list of candidate models in settings.';
 
-function routableModel({ name, canonical_model }: { name: string; canonical_model: string | null }): ModelInfo {
+function routableModel({ name, canonical_model }: { name: string; canonical_model: string | undefined }): ModelInfo {
   return {
     name,
     model_id: name,
@@ -187,7 +187,6 @@ describe('capabilities routers', () => {
         web_search: { enabled: tenantWebSearchEnabled },
         memory: { enabled: tenantMemoryEnabled },
         auto_model_routing: { enabled: tenantAutoEnabled, candidate_models: tenantAutoCandidateModels },
-        models: { names: [] },
       },
       updated_at: '2026-01-01T00:00:00.000Z',
     };
@@ -241,6 +240,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -485,7 +485,7 @@ describe('capabilities routers', () => {
             models: [
               routableModel({ name: sol, canonical_model: 'openai/gpt-6-1-sol' }),
               routableModel({ name: haiku, canonical_model: 'anthropic/claude-haiku-5-5' }),
-              routableModel({ name: outsideClusters, canonical_model: null }),
+              routableModel({ name: outsideClusters, canonical_model: undefined }),
             ],
           }),
         }).request('/');
@@ -573,7 +573,8 @@ describe('capabilities routers', () => {
         data: {
           auto_model_routing: { status: 'disabled' },
           settings: {
-            model_providers: { enabled: false, manage_providers: false },
+            // Selecting models is tenant-owned, so a tenant-admin keeps it even while the platform owns the catalog.
+            model_providers: { enabled: true, manage_providers: true },
             auto_model_routing: { enabled: true, manage_providers: true },
             web_search: { enabled: true, manage_providers: false },
           },
@@ -621,6 +622,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -642,6 +644,7 @@ describe('capabilities routers', () => {
         auto_model_routing: { status: 'not_supported' },
         artifacts: { status: 'not_supported' },
         session_sharing: { granularity: 'tenant' },
+        channels: { enabled: false },
       },
     });
   });
@@ -888,6 +891,7 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          channels: { enabled: false },
         },
       });
 
@@ -911,8 +915,29 @@ describe('capabilities routers', () => {
           auto_model_routing: { status: 'not_supported' },
           artifacts: { status: 'not_supported' },
           session_sharing: { granularity: 'tenant' },
+          channels: { enabled: false },
         },
       });
+    });
+  });
+
+  describe('channels', () => {
+    it('reflects CHANNELS_ENABLED', async () => {
+      disableOidcAuth();
+      const previous = configuration.CHANNELS_ENABLED;
+      try {
+        configuration.CHANNELS_ENABLED = true;
+        const enabledRes = await makeRouter().request('/');
+        expect(enabledRes.status).toBe(200);
+        expect(await enabledRes.json()).toHaveProperty('data.channels', { enabled: true });
+
+        configuration.CHANNELS_ENABLED = false;
+        const disabledRes = await makeRouter().request('/');
+        expect(disabledRes.status).toBe(200);
+        expect(await disabledRes.json()).toHaveProperty('data.channels', { enabled: false });
+      } finally {
+        configuration.CHANNELS_ENABLED = previous;
+      }
     });
   });
 });

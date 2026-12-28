@@ -15,13 +15,13 @@ import {
 } from '../auth/identity';
 import {
   loadScheduleDispatchItem,
+  prepareScheduleRun,
   ScheduleAgentNotFoundError,
   ScheduleNotFoundError,
   scheduleRunFailureReason,
   ScheduleRunNotFoundError,
-  startScheduleRun,
 } from '../controller/scheduleDispatch';
-import type { IAgentStore } from '../db/agentStore';
+import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import {
   manualRunName,
   ScheduleNameConflictError,
@@ -72,28 +72,21 @@ export interface SchedulesRouterDeps<TTransaction> extends ScheduleTurnExecution
  * Prepare and start a schedule run using Context-based store resolvers. Caller must set
  * `request_context` (typically via requestContextFromCreatedBySubject) before calling.
  */
-export async function startScheduleRunOnRequest<TTransaction>(params: {
+export async function startScheduleRunOnRequest<TTransaction>({
+  c,
+  item,
+  agent,
+  deps,
+}: {
   c: Context;
   item: ScheduleDispatchItem;
+  agent: AgentRecord;
   deps: ScheduleTurnExecutionDeps<TTransaction>;
 }): Promise<void> {
-  const { c, item, deps } = params;
-  const prepared = await startScheduleRun({
-    item,
-    sessions: deps.sessions,
-    agentStore: deps.agentStore,
-    scheduleStore: deps.scheduleStore,
-  });
-  if (prepared === undefined) {
-    return;
+  const turn = await prepareScheduleRun({ item, agent, sessions: deps.sessions, scheduleStore: deps.scheduleStore });
+  if (turn !== undefined) {
+    await startTurnInProcess({ ...turn, deps: serverTurnExecutionDeps({ c, agent, deps }) });
   }
-  await startTurnInProcess({
-    session: prepared.session,
-    input: prepared.input,
-    previous_turn_id: prepared.previous_turn_id,
-    userRef: prepared.userRef,
-    deps: serverTurnExecutionDeps({ c, agent: prepared.agent, deps }),
-  });
 }
 
 function toWireSchedule(record: ScheduleRecord): Schedule {
@@ -173,7 +166,14 @@ export function createScheduleExecutionRouter<TTransaction>(deps: ScheduleTurnEx
         }),
       );
       updateLogContext({ tenant_id: item.schedule.tenant_id });
-      await startScheduleRunOnRequest({ c, item, deps });
+      const agent = await deps.agentStore.getAgent({
+        tenant_id: item.schedule.tenant_id,
+        name: item.schedule.agent_name,
+      });
+      if (agent === undefined) {
+        throw new ScheduleAgentNotFoundError(item.schedule.agent_name);
+      }
+      await startScheduleRunOnRequest({ c, item, agent, deps });
     } catch (error) {
       if (
         error instanceof ScheduleRunNotFoundError ||
@@ -315,7 +315,7 @@ export function createSchedulesRouter<TTransaction>(deps: SchedulesRouterDeps<TT
     }
 
     try {
-      await startScheduleRunOnRequest({ c, item: { run, schedule }, deps });
+      await startScheduleRunOnRequest({ c, item: { run, schedule }, agent, deps });
     } catch (error) {
       await deps.scheduleStore.updateRun({
         tenant_id: requestContext.tenant_id,
@@ -324,13 +324,6 @@ export function createSchedulesRouter<TTransaction>(deps: SchedulesRouterDeps<TT
         reason: scheduleRunFailureReason(error),
       });
 
-      if (
-        error instanceof ScheduleRunNotFoundError ||
-        error instanceof ScheduleNotFoundError ||
-        error instanceof ScheduleAgentNotFoundError
-      ) {
-        return c.json({ error: { message: error.message } }, 404);
-      }
       const turnError = getTurnExecutionError(error);
       if (turnError) {
         throw new HTTPException(turnError.status, { message: turnError.message, cause: error });

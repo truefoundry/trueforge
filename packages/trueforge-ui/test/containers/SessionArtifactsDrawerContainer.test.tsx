@@ -444,7 +444,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     renderDrawer({ listSessionArtifacts, onOpenChange });
 
     const preview = await screen.findByRole('complementary', { name: 'Preview of report.html' });
-    expect(screen.getByRole('dialog', { name: 'Artifacts' })).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: 'Outputs' })).toHaveAttribute('open');
 
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     preview.dispatchEvent(escape);
@@ -453,7 +453,7 @@ describe('SessionArtifactsDrawerContainer', () => {
     await waitFor(() => {
       expect(screen.getByText('Select an artifact to preview')).toBeInTheDocument();
     });
-    expect(screen.getByRole('dialog', { name: 'Artifacts' })).toHaveAttribute('open');
+    expect(screen.getByRole('dialog', { name: 'Outputs' })).toHaveAttribute('open');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

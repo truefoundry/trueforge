@@ -19,6 +19,7 @@ import {
   selectAgentDraftSpecPreferences,
   selectChatDraftSpecPreferences,
   webSearchPreferenceToStore,
+  withCapabilitiesMemory,
   withCapabilitiesSandbox,
   withCapabilitiesWebSearch,
   withoutWebSearchPreference,
@@ -705,6 +706,39 @@ describe('webSearchPreferenceToStore', () => {
       model: { type: 'fixed' as const, name: 'model' },
       config: { webSearch: { enabled: true } },
     });
+  });
+});
+
+describe('withCapabilitiesMemory', () => {
+  const model = { type: 'fixed' as const, name: 'model' };
+
+  it('fills true when the field is absent and memory is available', () => {
+    expect(withCapabilitiesMemory({ spec: { model }, memoryEnabled: true })).toEqual({
+      model,
+      config: { memory: { enabled: true } },
+    });
+  });
+
+  it('keeps an explicit off when memory is available', () => {
+    const spec = { model, config: { memory: { enabled: false } } };
+
+    expect(withCapabilitiesMemory({ spec, memoryEnabled: true })).toBe(spec);
+  });
+
+  it('drops an enabled value when memory is unavailable', () => {
+    const spec = { model, config: { memory: { enabled: true }, webSearch: { enabled: true } } };
+
+    expect(withCapabilitiesMemory({ spec, memoryEnabled: false })).toEqual({
+      model,
+      config: { webSearch: { enabled: true } },
+    });
+  });
+
+  it('does not change the spec while capabilities are still loading', () => {
+    const spec = { model };
+
+    expect(withCapabilitiesMemory({ spec, memoryEnabled: undefined })).toBe(spec);
+    expect(withCapabilitiesMemory({ spec, memoryEnabled: null })).toBe(spec);
   });
 });
 
