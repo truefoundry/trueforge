@@ -9,43 +9,68 @@ function isNearBottom(el: HTMLElement): boolean {
 }
 
 /** Keeps a scroll container pinned to the bottom as its content grows, unless the user scrolled away. */
-export function useStickyBottomScroll({ enabled, content }: { enabled: boolean; content: unknown }) {
+export function useStickyBottomScroll({
+  enabled,
+  follow: autoFollow,
+  content,
+}: {
+  enabled: boolean;
+  follow: boolean;
+  content: unknown;
+}) {
   const [el, scrollRef] = useState<HTMLDivElement | null>(null);
+  const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(false);
   const lastTopRef = useRef(0);
 
+  const updatePinned = useCallback((next: boolean) => {
+    pinnedRef.current = next;
+    setPinned(next);
+  }, []);
+
   const onScroll = useCallback(() => {
-    if (el == null) return;
+    if (el == null || !enabled) return;
     // When content grows between our scroll and this event, the gap widens without the user
     // moving, so we only unpin once the position actually moves up.
-    if (isNearBottom(el)) pinnedRef.current = true;
-    else if (el.scrollTop < lastTopRef.current) pinnedRef.current = false;
+    if (isNearBottom(el)) updatePinned(true);
+    else if (!autoFollow || el.scrollTop < lastTopRef.current) updatePinned(false);
     lastTopRef.current = el.scrollTop;
-  }, [el]);
+  }, [autoFollow, el, enabled, updatePinned]);
 
-  const follow = useCallback(() => {
-    if (el == null || !pinnedRef.current) return;
+  const scrollToBottom = useCallback(() => {
+    if (el == null) return;
+    updatePinned(true);
     el.scrollTop = el.scrollHeight;
     lastTopRef.current = el.scrollTop;
-  }, [el]);
+  }, [el, updatePinned]);
+
+  const sync = useCallback(() => {
+    if (el == null) return;
+    if (autoFollow) {
+      if (pinnedRef.current) scrollToBottom();
+    } else {
+      updatePinned(isNearBottom(el));
+    }
+  }, [autoFollow, el, scrollToBottom, updatePinned]);
 
   useLayoutEffect(() => {
     if (el == null || !enabled) return;
-    pinnedRef.current = isNearBottom(el);
+    updatePinned(isNearBottom(el));
     lastTopRef.current = el.scrollTop;
-  }, [el, enabled]);
+  }, [el, enabled, updatePinned]);
 
   useLayoutEffect(() => {
-    if (enabled) follow();
-  }, [content, enabled, follow]);
+    if (enabled) sync();
+  }, [content, enabled, sync]);
 
   // When streamed text finishes rendering after this commit, the resize keeps the view pinned.
   useEffect(() => {
     if (el == null || !enabled || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(follow);
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
     for (const child of Array.from(el.children)) observer.observe(child);
     return () => observer.disconnect();
-  }, [el, enabled, follow]);
+  }, [el, enabled, sync]);
 
-  return { scrollRef, onScroll };
+  return { scrollRef, onScroll, showScrollToBottom: enabled && el != null && !pinned, scrollToBottom };
 }

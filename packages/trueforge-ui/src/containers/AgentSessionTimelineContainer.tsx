@@ -271,6 +271,7 @@ export function AgentSessionTimelineContainer({
   const AgentSessionMetricsStrip = useSlot('AgentSessionMetricsStrip');
   const MessageListSkeleton = useSlot('MessageListSkeleton');
   const ThreadViewportShell = useSlot('ThreadViewportShell');
+  const ScrollToBottomButton = useSlot('ScrollToBottomButton');
 
   const sectionRefs = useRef(new Map<number, HTMLElement>());
 
@@ -288,7 +289,11 @@ export function AgentSessionTimelineContainer({
   });
   const liveBand =
     liveTurn == null ? undefined : allTurnViews.find(turn => turn.turnId === liveTurn.turnId)?.turnNumber;
-  const { scrollRef, onScroll } = useStickyBottomScroll({ enabled: liveTurn?.streaming === true, content: messages });
+  const { scrollRef, onScroll, showScrollToBottom, scrollToBottom } = useStickyBottomScroll({
+    enabled: liveTurn != null || allTurnViews.at(-1)?.done == null,
+    follow: liveTurn?.streaming === true,
+    content: messages,
+  });
   // While a turn stays paused with no new events, refresh nowMs so pause wall time grows.
   const hasOpenPause = useMemo(() => sessionHasOpenPause(allTurnViews), [allTurnViews]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -379,6 +384,11 @@ export function AgentSessionTimelineContainer({
             </div>
           </ThreadViewportShell>
         </div>
+        {showScrollToBottom ? (
+          <div className="relative flex h-0 shrink-0 flex-col">
+            <ScrollToBottomButton onClick={scrollToBottom} />
+          </div>
+        ) : null}
       </SessionDetailPreviewLayout>
     </StandaloneFilePreviewProvider>
   );

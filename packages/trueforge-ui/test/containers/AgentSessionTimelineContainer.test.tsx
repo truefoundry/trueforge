@@ -366,6 +366,10 @@ describe('AgentSessionTimelineContainer', () => {
     expect(scrollEl.scrollTop).toBe(0);
     expect(timelineTurns.at(-1)).toBe(initialTurns);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll to bottom' }));
+    expect(scrollEl.scrollTop).toBe(1000);
+    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).not.toBeInTheDocument();
+
     push({ type: 'turn.done', id: 'd-live', state: { status: 'done', completedAt: createdAt }, createdAt });
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'));
     expect(screen.queryByText('Turn is still in running, all events might not be visible')).not.toBeInTheDocument();
