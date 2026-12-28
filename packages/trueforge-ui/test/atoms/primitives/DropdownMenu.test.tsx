@@ -271,10 +271,11 @@ describe('DropdownMenu', () => {
 
     function renderMenuNearBottom({ triggerTop, menuHeight }: { triggerTop: number; menuHeight: number }) {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mockRect(this: HTMLElement) {
-        return this.getAttribute('role') === 'menu'
-          ? new DOMRect(0, 0, 176, menuHeight)
-          : new DOMRect(900, triggerTop, 28, 28);
+      // The menu's bounding rect is deliberately wrong (as when the entrance scale animation runs): only
+      // `offsetHeight` carries the layout height.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, triggerTop, 28, 28));
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function mockHeight(this: HTMLElement) {
+        return this.getAttribute('role') === 'menu' ? menuHeight : 0;
       });
       render(
         <DropdownMenu trigger={<button>Actions</button>}>
@@ -334,10 +335,9 @@ describe('DropdownMenu', () => {
       );
       let menuHeight = 40;
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function mockRect(this: HTMLElement) {
-        return this.getAttribute('role') === 'menu'
-          ? new DOMRect(0, 0, 176, menuHeight)
-          : new DOMRect(900, 500, 28, 28);
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 500, 28, 28));
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function mockHeight(this: HTMLElement) {
+        return this.getAttribute('role') === 'menu' ? menuHeight : 0;
       });
       render(
         <DropdownMenu trigger={<button>Actions</button>}>

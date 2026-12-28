@@ -59,9 +59,12 @@ function resolvePlacement({
   };
 }
 
-/** Some menus set their own `max-h-*` and scroll, so we read the rendered height, not `scrollHeight`. */
+/**
+ * Some menus set their own `max-h-*` and scroll, so `scrollHeight` overstates them. `getBoundingClientRect` would
+ * include the entrance scale animation, so we read the layout height with `offsetHeight`, which ignores transforms.
+ */
 function measureMenuHeight(menu: HTMLElement | null): number {
-  return menu?.getBoundingClientRect().height ?? 0;
+  return menu?.offsetHeight ?? 0;
 }
 
 // Returns true if the click was on the menu surface, not its contents or scrollbar.
