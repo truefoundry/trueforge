@@ -48,8 +48,8 @@ describe('FilePreviewPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'age' })).toBeInTheDocument();
   });
 
-  it('renders json through its own view', async () => {
-    render(
+  it('renders json, notebooks and documents through their own views', async () => {
+    const { rerender } = render(
       <FilePreviewPanel
         name="data.json"
         placement="side"
@@ -58,6 +58,19 @@ describe('FilePreviewPanel', () => {
       />,
     );
     expect(screen.getByRole('button', { name: 'Formatted' })).toBeInTheDocument();
+
+    rerender(
+      <FilePreviewPanel
+        name="a.ipynb"
+        placement="side"
+        view={{
+          status: 'notebook',
+          text: JSON.stringify({ nbformat: 4, cells: [{ cell_type: 'raw', source: 'hello' }] }),
+        }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('hello')).toBeInTheDocument();
   });
 
   it('puts the view switch in the header, not in the content', async () => {
