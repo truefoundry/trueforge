@@ -183,6 +183,7 @@ export {
 } from './events/schema';
 export type {
   AgentOutputEvent,
+  ArtifactContentPart,
   CompactionTrigger,
   FileContentPart,
   MCPAuthRequiredEvent,
