@@ -37,10 +37,7 @@ export const OBJECT_STORE_ERROR = 'Object store error';
 // TODO: make this generic enough for a local file system store.
 /** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {
-  /**
-   * PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. Uploads first when
-   * `file_content` is set.
-   */
+  /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. Upload file directly if `file_content` is set */
   presignPut(input: ObjectStorePutInput): Promise<{ url: string; headers: Record<string, string> }>;
   /** Short-lived GET URL for the file. `object` is set only when `download` is true and the file exists. */
   presignGet(input: ObjectStoreGetInput): Promise<{ url: string; object: ObjectStoreObject | undefined }>;

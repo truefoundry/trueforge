@@ -1,5 +1,5 @@
 import { FileDownloadError } from '../errors';
-import type { FileRefContentPart, IFileReader, StoredFile } from '../files/fileRef';
+import type { FileRefContentPart, IFileReader, StoredFile } from '../files/fileRefSchema';
 import type { LLMUserMessage } from '../llm/LLMTypes';
 import type { LLMContextMessage } from './AgentThread.types';
 

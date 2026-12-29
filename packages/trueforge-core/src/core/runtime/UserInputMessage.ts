@@ -13,7 +13,7 @@ import {
   type UserContentPart,
   type UserMessage,
 } from '../events/schema';
-import type { FileRefContentPart, IFileReader, StoredFile } from '../files/fileRef';
+import type { FileRefContentPart, IFileReader, StoredFile } from '../files/fileRefSchema';
 import type { LLMUserMessage } from '../llm/LLMTypes';
 import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
 import type { AgentSendInput } from './AgentThread.types';

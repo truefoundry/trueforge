@@ -7,7 +7,7 @@
 // TODO(agent): At this point, we can write the types from scratch. No point in keeping the old OpenAI baggage.
 import { z } from '@hono/zod-openapi';
 import type { ChatCompletionChunk } from 'openai/resources/chat';
-import { FileRefContentPartSchema } from '../files/fileRef';
+import { FileRefContentPartSchema } from '../files/fileRefSchema';
 import {
   ChatCompletionAssistantMessageParamSchema,
   ChatCompletionChunkDeltaSchema,

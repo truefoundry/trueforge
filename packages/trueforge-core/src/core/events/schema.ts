@@ -1,7 +1,7 @@
 // Harness wire-format event schemas (OpenAPI-decorated Zod).
 import { z } from '@hono/zod-openapi';
 import { monotonicFactory } from 'ulid';
-import { FileRefContentPartSchema } from '../files/fileRef';
+import { FileRefContentPartSchema } from '../files/fileRefSchema';
 import {
   CompletionUsageSchema,
   EnrichedAssistantMessageSchema,

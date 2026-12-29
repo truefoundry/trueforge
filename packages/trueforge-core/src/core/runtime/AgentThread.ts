@@ -42,7 +42,7 @@ import {
   type UserToolResponseEvent,
   type UserToolResponseMessage,
 } from '../events/schema';
-import type { IFileReader } from '../files/fileRef';
+import type { IFileReader } from '../files/fileRefSchema';
 import { InstructionBuilder, ROOT_AGENT_IDENTITY } from '../InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {

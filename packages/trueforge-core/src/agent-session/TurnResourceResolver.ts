@@ -4,7 +4,7 @@ import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
-import type { IFileReader } from '../core/files/fileRef';
+import type { IFileReader } from '../core/files/fileRefSchema';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';

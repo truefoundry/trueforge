@@ -913,7 +913,6 @@ function parseDataUriMime(data: string): string {
 }
 
 function fileContentToAttachment(file: FileContent, attachmentId: string): CompleteAttachment {
-  console.log({ file });
   const mimeType = parseDataUriMime(file.data);
   if (mimeType.startsWith('image/')) {
     return {

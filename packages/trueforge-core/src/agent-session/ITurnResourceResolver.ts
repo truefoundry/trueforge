@@ -2,7 +2,7 @@ import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
-import type { IFileReader } from '../core/files/fileRef';
+import type { IFileReader } from '../core/files/fileRefSchema';
 import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';

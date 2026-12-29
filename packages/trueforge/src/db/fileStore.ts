@@ -1,6 +1,6 @@
 import type { z } from '@hono/zod-openapi';
 import type { LegacyTurnInputItem, Subject } from '@truefoundry/trueforge-core/agent-session';
-import { FileRefContentPartSchema } from '@truefoundry/trueforge-core/core/files/fileRef';
+import { FileRefContentPartSchema } from '@truefoundry/trueforge-core/core/files/fileRefSchema';
 
 export const FileMetadataSchema = FileRefContentPartSchema.pick({ name: true, mime_type: true, size_bytes: true });
 export type FileMetadata = z.infer<typeof FileMetadataSchema>;

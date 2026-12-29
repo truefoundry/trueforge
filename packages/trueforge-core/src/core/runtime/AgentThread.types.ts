@@ -31,7 +31,7 @@ import {
   type UserToolApprovalPolicyEvent,
   type UserToolResponseEvent,
 } from '../events/schema';
-import type { IFileReader } from '../files/fileRef';
+import type { IFileReader } from '../files/fileRefSchema';
 import type { InternalEnrichedAssistantMessage, LLMToolMessage, LLMUserMessage } from '../llm/LLMTypes';
 import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import type { HarnessSandbox } from '../sandbox/Sandbox';

@@ -369,7 +369,7 @@ export {
 } from './artifacts/ArtifactsProvider';
 
 // Files
-export type { FileRefContentPart, IFileReader, StoredFile } from './files/fileRef';
+export type { FileRefContentPart, IFileReader, StoredFile } from './files/fileRefSchema';
 
 // Channels
 export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
