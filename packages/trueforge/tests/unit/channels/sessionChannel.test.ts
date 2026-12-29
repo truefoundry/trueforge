@@ -1,3 +1,4 @@
+import { WebClient } from '@slack/web-api';
 import { AgentSpecSchema, Sessions } from '@truefoundry/trueforge-core/agent-session';
 import { createLogger } from 'winston';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
@@ -12,20 +13,21 @@ const TENANT_ID = STANDALONE_REQUEST_CONTEXT.tenant_id;
 const FOLLOWED_THREAD = 'slack:C0ENG:1765371234.000100';
 const NEW_THREAD_TS = '1765371500.000100';
 
-/** Stands in for the Slack Web API; records each call's method and form parameters. */
+/** Stands in for the Slack Web API; records each call's method and parameters. */
 function fakeSlackApi() {
   const calls: { method: string; params: URLSearchParams }[] = [];
-  jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-    const method = new URL(input instanceof Request ? input.url : input).pathname.split('/').pop() ?? '';
-    const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
+  jest.spyOn(WebClient.prototype, 'apiCall').mockImplementation((method, options = {}) => {
+    const params = new URLSearchParams(
+      Object.entries(options).map(([key, value]): [string, string] => [key, String(value)]),
+    );
     calls.push({ method, params });
-    const body =
-      method === 'chat.postMessage'
-        ? { ok: true, channel: params.get('channel'), ts: NEW_THREAD_TS }
-        : method === 'users.conversations'
-          ? { ok: true, channels: [{ id: 'C0ENG', name: 'eng' }], response_metadata: { next_cursor: '' } }
-          : { ok: false, error: 'unknown_method' };
-    return Promise.resolve(Response.json(body));
+    if (method === 'chat.postMessage') {
+      return Promise.resolve({ ok: true, channel: params.get('channel'), ts: NEW_THREAD_TS });
+    }
+    if (method === 'users.conversations') {
+      return Promise.resolve({ ok: true, channels: [{ id: 'C0ENG', name: 'eng' }] });
+    }
+    return Promise.reject(new Error(`Unexpected Slack method ${method}`));
   });
   return calls;
 }

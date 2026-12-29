@@ -75,6 +75,7 @@
     "@opentelemetry/sdk-metrics": "3.1.2",
     "@prometheus-io/client": "^0.16.1",
     "@sentry/node": "^11.23.0",
+    "@slack/web-api": "^7.19.0",
     "@truefoundry/trueforge-core": "workspace:*",
     "@truefoundry/trueforge-sdk": "workspace:*",
     "async-mutex": "^0.5.0",

@@ -380,7 +380,7 @@ export function AgentSessionTimelineContainer({
   }
 
   return (
-    <StandaloneFilePreviewProvider>
+    <StandaloneFilePreviewProvider scopeKey={sessionId}>
       <SessionDetailPreviewLayout>
         <div
           ref={handleScrollPaneMount}

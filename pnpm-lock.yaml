@@ -217,6 +217,9 @@ importers:
       '@sentry/node':
         specifier: ^11.23.0
         version: 11.25.0(rollup@4.62.2)(webpack@5.109.2(@swc/core@1.16.2)(esbuild@0.28.2)(lightningcss@1.32.0)(postcss@8.5.35))
+      '@slack/web-api':
+        specifier: ^7.19.0
+        version: 7.19.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       '@truefoundry/trueforge-core':
         specifier: workspace:*
         version: link:../trueforge-core
