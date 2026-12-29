@@ -22,7 +22,6 @@ export const EVENT_TYPE = {
   MODEL_MESSAGE: 'model.message',
   MODEL_MESSAGE_DELTA: 'model.message.delta',
   SANDBOX_CREATED: 'sandbox.created',
-  EXEC_APPROVAL: 'exec.approval',
   THREAD_CREATED: 'thread.created',
   THREAD_DONE: 'thread.done',
   THREAD_SWITCH_MODEL: 'thread.switch_model',
@@ -80,14 +79,32 @@ export interface ToolCallRef {
   sourceEventId: string;
 }
 
-/**
- * A ref points at a tool call in an earlier `model.message`. A Code Mode script's call has no
- * such message, so the harness mints the call and sends it whole.
- */
-export type PendingApprovalToolCall = ToolCallRef | ToolCall;
+export interface ExecApprovalDecision {
+  confidence: number;
+}
 
-export function isPendingApprovalToolCallRef(toolCall: PendingApprovalToolCall): toolCall is ToolCallRef {
+/** Exec review keeps the model-message ref and adds the classifier score. */
+export interface ExecApprovalToolCallRef {
+  id: string;
+  sourceEventId: string;
+  decision: ExecApprovalDecision | null;
+}
+
+/**
+ * A ref points at a tool call in an earlier `model.message`. An exec review is the same ref
+ * plus `decision`. A Code Mode script's call has no such message, so the harness mints the
+ * call and sends it whole.
+ */
+export type PendingApprovalToolCall = ExecApprovalToolCallRef | ToolCallRef | ToolCall;
+
+export function isPendingApprovalToolCallRef(
+  toolCall: PendingApprovalToolCall,
+): toolCall is ExecApprovalToolCallRef | ToolCallRef {
   return 'sourceEventId' in toolCall;
+}
+
+export function isExecApprovalToolCallRef(toolCall: PendingApprovalToolCall): toolCall is ExecApprovalToolCallRef {
+  return 'sourceEventId' in toolCall && 'decision' in toolCall;
 }
 
 export interface ChunkDeltaToolCall {
@@ -247,22 +264,6 @@ export interface SandboxCreatedEvent {
   threadId: string | null;
 }
 
-export interface ExecApprovalDecision {
-  confidence: number;
-}
-
-export interface ExecApprovalEvent {
-  type: typeof EVENT_TYPE.EXEC_APPROVAL;
-  id: string;
-  createdAt: string;
-  threadId: string;
-  toolCallId: string;
-  sourceEventId: string;
-  outcome: 'run' | 'review';
-  reason: string | null;
-  decision: ExecApprovalDecision | null;
-}
-
 export interface McpInitializeEvent {
   type: typeof EVENT_TYPE.MCP_INITIALIZE;
   id: string;
@@ -362,7 +363,6 @@ export type TurnEvent =
   | McpAuthRequiredEvent
   | McpInitializeEvent
   | SandboxCreatedEvent
-  | ExecApprovalEvent
   | ToolApprovalRequiredEvent
   | ToolResponseRequiredEvent
   | TurnInboundEvent;

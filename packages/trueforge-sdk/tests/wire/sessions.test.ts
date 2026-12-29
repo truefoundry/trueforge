@@ -735,14 +735,10 @@ describe("SessionsClient", () => {
                 {
                     event: {
                         created_at: "created_at",
-                        decision: null,
                         id: "id",
-                        outcome: "run",
-                        reason: null,
-                        source_event_id: "source_event_id",
-                        thread_id: "thread_id",
-                        tool_call_id: "tool_call_id",
-                        type: "exec.approval",
+                        thread_id: null,
+                        mcp_servers: [{ auth_url: "auth_url", id: "id", name: "name" }],
+                        type: "mcp.auth_required",
                     },
                     turn_id: "turn_id",
                 },
@@ -763,14 +759,16 @@ describe("SessionsClient", () => {
                 {
                     event: {
                         createdAt: "created_at",
-                        decision: null,
                         id: "id",
-                        outcome: "run",
-                        reason: null,
-                        sourceEventId: "source_event_id",
-                        threadId: "thread_id",
-                        toolCallId: "tool_call_id",
-                        type: "exec.approval",
+                        threadId: null,
+                        mcpServers: [
+                            {
+                                authUrl: "auth_url",
+                                id: "id",
+                                name: "name",
+                            },
+                        ],
+                        type: "mcp.auth_required",
                     },
                     turnId: "turn_id",
                 },
@@ -1147,7 +1145,7 @@ describe("SessionsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
         const rawRequestBody = { input: [{ content: "content", type: "user.message" }], stream: true };
         const rawResponseBody =
-            'event: \ndata: {"created_at":"created_at","decision":{"confidence":1.1},"id":"id","outcome":"run","reason":"reason","source_event_id":"source_event_id","thread_id":"thread_id","tool_call_id":"tool_call_id","type":"exec.approval"}\n\n';
+            'event: \ndata: {"created_at":"created_at","id":"id","thread_id":"thread_id","mcp_servers":[{"auth_url":"auth_url","id":"id","name":"name"}],"type":"mcp.auth_required"}\n\n';
 
         server
             .mockEndpoint()
@@ -1173,16 +1171,16 @@ describe("SessionsClient", () => {
         expect(events).toEqual([
             {
                 createdAt: "created_at",
-                decision: {
-                    confidence: 1.1,
-                },
                 id: "id",
-                outcome: "run",
-                reason: "reason",
-                sourceEventId: "source_event_id",
                 threadId: "thread_id",
-                toolCallId: "tool_call_id",
-                type: "exec.approval",
+                mcpServers: [
+                    {
+                        authUrl: "auth_url",
+                        id: "id",
+                        name: "name",
+                    },
+                ],
+                type: "mcp.auth_required",
             },
         ]);
     });
@@ -1849,14 +1847,10 @@ describe("SessionsClient", () => {
             data: [
                 {
                     created_at: "created_at",
-                    decision: { confidence: 1.1 },
                     id: "id",
-                    outcome: "run",
-                    reason: "reason",
-                    source_event_id: "source_event_id",
                     thread_id: "thread_id",
-                    tool_call_id: "tool_call_id",
-                    type: "exec.approval",
+                    mcp_servers: [{ auth_url: "auth_url", id: "id", name: "name" }],
+                    type: "mcp.auth_required",
                 },
             ],
             pagination: { limit: 1, next_page_token: "next_page_token", previous_page_token: "previous_page_token" },
@@ -1874,16 +1868,16 @@ describe("SessionsClient", () => {
             data: [
                 {
                     createdAt: "created_at",
-                    decision: {
-                        confidence: 1.1,
-                    },
                     id: "id",
-                    outcome: "run",
-                    reason: "reason",
-                    sourceEventId: "source_event_id",
                     threadId: "thread_id",
-                    toolCallId: "tool_call_id",
-                    type: "exec.approval",
+                    mcpServers: [
+                        {
+                            authUrl: "auth_url",
+                            id: "id",
+                            name: "name",
+                        },
+                    ],
+                    type: "mcp.auth_required",
                 },
             ],
             pagination: {
@@ -2169,7 +2163,7 @@ describe("SessionsClient", () => {
         const client = new TrueForge({ maxRetries: 0, token: "test", baseUrl: server.baseUrl });
 
         const rawResponseBody =
-            'event: \ndata: {"created_at":"created_at","decision":{"confidence":1.1},"id":"id","outcome":"run","reason":"reason","source_event_id":"source_event_id","thread_id":"thread_id","tool_call_id":"tool_call_id","type":"exec.approval"}\n\n';
+            'event: \ndata: {"created_at":"created_at","id":"id","thread_id":"thread_id","mcp_servers":[{"auth_url":"auth_url","id":"id","name":"name"}],"type":"mcp.auth_required"}\n\n';
 
         server
             .mockEndpoint()
@@ -2187,16 +2181,16 @@ describe("SessionsClient", () => {
         expect(events).toEqual([
             {
                 createdAt: "created_at",
-                decision: {
-                    confidence: 1.1,
-                },
                 id: "id",
-                outcome: "run",
-                reason: "reason",
-                sourceEventId: "source_event_id",
                 threadId: "thread_id",
-                toolCallId: "tool_call_id",
-                type: "exec.approval",
+                mcpServers: [
+                    {
+                        authUrl: "auth_url",
+                        id: "id",
+                        name: "name",
+                    },
+                ],
+                type: "mcp.auth_required",
             },
         ]);
     });

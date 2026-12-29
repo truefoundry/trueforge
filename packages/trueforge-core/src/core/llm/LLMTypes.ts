@@ -7,6 +7,7 @@
 // TODO(agent): At this point, we can write the types from scratch. No point in keeping the old OpenAI baggage.
 import { z } from '@hono/zod-openapi';
 import type { ChatCompletionChunk } from 'openai/resources/chat';
+import { ExecApprovalDecisionSchema } from '../execApproval/decisionSchema';
 import {
   ChatCompletionAssistantMessageParamSchema,
   ChatCompletionChunkDeltaSchema,
@@ -49,6 +50,8 @@ export const InternalToolCallInfoSchema = z.object({
   is_client_side: z.boolean().optional().describe('Whether the client must supply the tool result.'),
   // Runtime + wire: deviation from origin/main OpenAPI (which omitted this field) is accepted.
   is_thread_creation: z.boolean().optional().describe('Whether this tool call creates a subagent thread.'),
+  // Present on a classified exec so the approval card can carry the score after a rebuild.
+  decision: ExecApprovalDecisionSchema.nullable().optional(),
 });
 
 export const TrueFoundrySystemToolInfoSchema = z

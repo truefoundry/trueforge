@@ -2,7 +2,8 @@
 
 import typing
 
+from .exec_approval_tool_call_ref import ExecApprovalToolCallRef
 from .tool_call import ToolCall
 from .tool_call_ref import ToolCallRef
 
-PendingApprovalToolCall = typing.Union[ToolCallRef, ToolCall]
+PendingApprovalToolCall = typing.Union[ExecApprovalToolCallRef, ToolCallRef, ToolCall]

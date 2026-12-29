@@ -14,7 +14,6 @@ import {
   TurnUserEventSchema,
 } from '@truefoundry/trueforge-core/agent-session';
 import {
-  ExecApprovalEventSchema,
   MCPAuthRequiredEventSchema,
   MCPInitializeEventSchema,
   ModelMessageDeltaEventSchema,
@@ -64,7 +63,6 @@ export const TurnStreamingEventSchema = z
     MCPAuthRequiredEventSchema,
     MCPInitializeEventSchema,
     SandboxCreatedEventSchema,
-    ExecApprovalEventSchema,
     ToolApprovalRequiredEventSchema,
     ToolResponseRequiredEventSchema,
     UserToolApprovalEventSchema,

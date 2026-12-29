@@ -9,7 +9,7 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 
 class ExecApprovalDecision(UncheckedBaseModel):
     """
-    Decision-model metadata for one classified exec.
+    Classifier score for one exec.
     """
 
     confidence: float = pydantic.Field()

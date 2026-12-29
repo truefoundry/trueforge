@@ -2,4 +2,4 @@
 
 import type * as TrueForge from "../index.js";
 
-export type PendingApprovalToolCall = TrueForge.ToolCallRef | TrueForge.ToolCall;
+export type PendingApprovalToolCall = TrueForge.ExecApprovalToolCallRef | TrueForge.ToolCallRef | TrueForge.ToolCall;

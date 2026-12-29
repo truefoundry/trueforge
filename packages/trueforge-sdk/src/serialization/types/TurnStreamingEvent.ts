@@ -3,7 +3,6 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ExecApprovalEvent } from "./ExecApprovalEvent.js";
 import { McpAuthRequiredEvent } from "./McpAuthRequiredEvent.js";
 import { McpInitializeEvent } from "./McpInitializeEvent.js";
 import { ModelMessageDeltaEvent } from "./ModelMessageDeltaEvent.js";
@@ -29,7 +28,6 @@ export const TurnStreamingEvent: core.serialization.Schema<
     serializers.TurnStreamingEvent.Raw,
     TrueForge.TurnStreamingEvent
 > = core.serialization.undiscriminatedUnion([
-    ExecApprovalEvent,
     McpAuthRequiredEvent,
     McpInitializeEvent,
     ModelMessageEvent,
@@ -54,7 +52,6 @@ export const TurnStreamingEvent: core.serialization.Schema<
 
 export declare namespace TurnStreamingEvent {
     export type Raw =
-        | ExecApprovalEvent.Raw
         | McpAuthRequiredEvent.Raw
         | McpInitializeEvent.Raw
         | ModelMessageEvent.Raw

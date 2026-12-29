@@ -220,7 +220,7 @@ export type {
   DecisionModelChoiceProbability,
   DeltaEvents,
   ExecApprovalDecision,
-  ExecApprovalEvent,
+  ExecApprovalToolCallRef,
   McpAuthRequiredEvent,
   McpInitializeEvent,
   McpServerAuthInfo,
@@ -260,7 +260,13 @@ export type {
 } from './events.js';
 
 export { sessionListStartTimestamp } from '../sessionListStartTimestamp.js';
-export { EVENT_TYPE, SYSTEM_TOOL_NAME, TOOL_INFO_TYPE, isPendingApprovalToolCallRef } from './events.js';
+export {
+  EVENT_TYPE,
+  SYSTEM_TOOL_NAME,
+  TOOL_INFO_TYPE,
+  isExecApprovalToolCallRef,
+  isPendingApprovalToolCallRef,
+} from './events.js';
 export { isEventDelta, isSystemToolInfoType, mergeEventDelta } from './eventUtils.js';
 export {
   APPROVAL_DECISION_STATUS,

@@ -22,13 +22,13 @@ import {
   type AgentInfo,
   type AgentOutputEvent,
   type AgentParent,
-  type ExecApprovalEvent,
   type MCPInitializeEvent,
   type MCPServerInitInfo,
   type ModelMessageDeltaEvent,
   type ModelMessageEvent,
   type ModelMessageUsage,
   type ModelSnapshot,
+  type PendingApprovalToolCall,
   type SandboxCreatedEvent,
   type ThreadContextCompactionFinishedEvent,
   type ThreadContextCompactionStartedEvent,
@@ -43,6 +43,7 @@ import {
   type UserToolResponseEvent,
   type UserToolResponseMessage,
 } from '../events/schema';
+import type { ExecApprovalDecision } from '../execApproval/decisionSchema';
 import type { ExecApprovalGate, ExecVerdict } from '../execApproval/ExecApprovalGate';
 import { InstructionBuilder, ROOT_AGENT_IDENTITY } from '../InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../llm/ILLM';
@@ -348,6 +349,25 @@ function getPendingApprovalToolCalls(context: ContextMessage[]): InternalEnriche
   return (assistant?.tool_calls ?? []).filter(
     tc => openToolCallIds.has(tc.id) && tc.tool_info.is_approval_required === true && !approvalDecisions.has(tc.id),
   );
+}
+
+function execApprovalDecision(verdict: ExecVerdict): ExecApprovalDecision | null {
+  return verdict.decision === null ? null : { confidence: verdict.decision.probability };
+}
+
+/** MCP approvals stay a plain ref. A classified exec adds the nested decision. */
+function pendingApprovalToolCall({
+  toolCall,
+  sourceEventId,
+}: {
+  toolCall: InternalEnrichedToolCall;
+  sourceEventId: string;
+}): PendingApprovalToolCall {
+  const ref = { id: toolCall.id, source_event_id: sourceEventId };
+  if (!isSandboxExecToolCall(toolCall.tool_info) || toolCall.tool_info.decision === undefined) {
+    return ref;
+  }
+  return { ...ref, decision: toolCall.tool_info.decision };
 }
 
 function getPendingClientSideToolCalls(context: ContextMessage[]): InternalEnrichedToolCall[] {
@@ -1394,19 +1414,19 @@ export class AgentThread {
    */
   private async withExecApprovals(
     assistantMessage: InternalEnrichedAssistantMessage,
-  ): Promise<{ message: InternalEnrichedAssistantMessage; verdicts: Map<string, ExecVerdict> }> {
+  ): Promise<InternalEnrichedAssistantMessage> {
     const gate = this.execApprovalGate;
     const toolCalls = assistantMessage.tool_calls;
     if (gate === undefined || toolCalls === undefined) {
-      return { message: assistantMessage, verdicts: new Map() };
+      return assistantMessage;
     }
     const execCalls = toolCalls.filter(toolCall => isSandboxExecToolCall(toolCall.tool_info));
     if (execCalls.length === 0) {
-      return { message: assistantMessage, verdicts: new Map() };
+      return assistantMessage;
     }
     // A remembered exec allow covers every later shell command on this sandbox.
     if (this.sandbox?.hasApplicableApprovalPolicy(SANDBOX_EXEC_TOOL_NAME) === true) {
-      return { message: assistantMessage, verdicts: new Map() };
+      return assistantMessage;
     }
     const verdicts = await gate.classify({
       toolCalls: execCalls,
@@ -1414,37 +1434,19 @@ export class AgentThread {
       threadId: this.threadId,
     });
     return {
-      message: {
-        ...assistantMessage,
-        tool_calls: toolCalls.map(toolCall =>
-          verdicts.get(toolCall.id)?.outcome === 'review'
-            ? { ...toolCall, tool_info: { ...toolCall.tool_info, is_approval_required: true } }
-            : toolCall,
-        ),
-      },
-      verdicts,
+      ...assistantMessage,
+      tool_calls: toolCalls.map(toolCall => {
+        const verdict = verdicts.get(toolCall.id);
+        if (verdict === undefined) {
+          return toolCall;
+        }
+        const decision = execApprovalDecision(verdict);
+        if (verdict.outcome === 'review') {
+          return { ...toolCall, tool_info: { ...toolCall.tool_info, is_approval_required: true, decision } };
+        }
+        return { ...toolCall, tool_info: { ...toolCall.tool_info, decision } };
+      }),
     };
-  }
-
-  /** One durable record per classified exec, so the score can be read back from the session later. */
-  private execApprovalEvents({
-    verdicts,
-    sourceEventId,
-  }: {
-    verdicts: Map<string, ExecVerdict>;
-    sourceEventId: string;
-  }): ExecApprovalEvent[] {
-    return [...verdicts.entries()].map(([toolCallId, verdict]) => ({
-      type: EventType.EXEC_APPROVAL,
-      id: newEventId(),
-      created_at: new Date().toISOString(),
-      thread_id: this.threadId,
-      tool_call_id: toolCallId,
-      source_event_id: sourceEventId,
-      outcome: verdict.outcome,
-      reason: verdict.outcome === 'review' ? verdict.reason : null,
-      decision: verdict.decision === null ? null : { confidence: verdict.decision.probability },
-    }));
   }
 
   private async *stepLLMCall(
@@ -1563,7 +1565,7 @@ export class AgentThread {
       usage: result.value.usage,
       toolMapping,
     });
-    const { message: assistantMessage, verdicts: execVerdicts } = await this.withExecApprovals(
+    const assistantMessage = await this.withExecApprovals(
       await enrichAssistantMessage({
         assistantMessage: result.value.output,
         toolMapping,
@@ -1619,13 +1621,6 @@ export class AgentThread {
         usage: result.value.usage,
         completion,
       });
-    }
-    // Persist after the model.message so source_event_id already names a stored call.
-    for (const event of this.execApprovalEvents({
-      verdicts: execVerdicts,
-      sourceEventId: modelMessageEventId,
-    })) {
-      yield event;
     }
     this.iterations++;
 
@@ -1790,7 +1785,9 @@ export class AgentThread {
         id: newEventId(),
         created_at: new Date().toISOString(),
         thread_id: this.threadId,
-        tool_calls: pendingApprovalToolCalls.map(({ id }) => ({ id, source_event_id: modelMessageEventId })),
+        tool_calls: pendingApprovalToolCalls.map(toolCall =>
+          pendingApprovalToolCall({ toolCall, sourceEventId: modelMessageEventId }),
+        ),
       };
       yield event;
     }

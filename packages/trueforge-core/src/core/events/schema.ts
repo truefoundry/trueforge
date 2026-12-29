@@ -1,6 +1,7 @@
 // Harness wire-format event schemas (OpenAPI-decorated Zod).
 import { z } from '@hono/zod-openapi';
 import { monotonicFactory } from 'ulid';
+import { ExecApprovalDecisionSchema } from '../execApproval/decisionSchema';
 import {
   CompletionUsageSchema,
   EnrichedAssistantMessageSchema,
@@ -38,7 +39,6 @@ export const EventType = {
   MODEL_MESSAGE: 'model.message',
   MODEL_MESSAGE_DELTA: 'model.message.delta',
   SANDBOX_CREATED: 'sandbox.created',
-  EXEC_APPROVAL: 'exec.approval',
   THREAD_CREATED: 'thread.created',
   THREAD_DONE: 'thread.done',
   THREAD_SWITCH_MODEL: 'thread.switch_model',
@@ -500,35 +500,25 @@ export const ToolCallRefSchema = z
   })
   .openapi('ToolCallRef');
 
-/** Decision-model metadata for one classified `exec`. Extra fields can land here later. */
-export const ExecApprovalDecisionSchema = z
-  .object({
-    confidence: z.number().min(0).max(1).describe('How likely the decision model thinks the pending command is safe.'),
-  })
-  .describe('Decision-model metadata for one classified exec.')
-  .openapi('ExecApprovalDecision');
+export type { ExecApprovalDecision } from '../execApproval/decisionSchema';
+export { ExecApprovalDecisionSchema };
 
-export const ExecApprovalEventSchema = z
-  .object({
-    type: z.literal(EventType.EXEC_APPROVAL).describe('A pending shell command was classified before it ran.'),
-    id: EventIdSchema,
-    created_at: z.string().describe('ISO 8601 event timestamp.'),
-    thread_id: z.string().describe('Thread that owns the pending exec call.'),
-    tool_call_id: z.string().describe('Exec tool call that was classified.'),
-    source_event_id: z.string().describe('Event id of the model.message that requested the exec call.'),
-    outcome: z.enum(['run', 'review']).describe('Whether the command ran or was sent for approval.'),
-    reason: z.string().nullable().describe('Why the command was sent for review. Null when it ran.'),
-    decision: ExecApprovalDecisionSchema.nullable(),
-  })
-  .openapi('ExecApprovalEvent');
+/** Exec review keeps the model-message ref and adds the classifier score. */
+export const ExecApprovalToolCallRefSchema = ToolCallRefSchema.extend({
+  decision: ExecApprovalDecisionSchema.nullable(),
+})
+  .describe('A pending exec that needs approval, with the classifier score.')
+  .openapi('ExecApprovalToolCallRef');
 
 /**
- * A ref points at a tool call in an earlier `model.message`. A full tool call carries its own
- * name, arguments and server because the harness minted it and no model message names it.
+ * A ref points at a tool call in an earlier `model.message`. An exec review is the same ref
+ * plus `decision`. A full tool call carries its own name, arguments and server because the
+ * harness minted it and no model message names it.
  * No shared literal discriminator exists, so this cannot be a discriminated union.
+ * Exec refs come first so a payload with `decision` is not parsed as a plain ref.
  */
 export const PendingApprovalToolCallSchema = z
-  .union([ToolCallRefSchema, EnrichedToolCallSchema])
+  .union([ExecApprovalToolCallRefSchema, ToolCallRefSchema, EnrichedToolCallSchema])
   .openapi('PendingApprovalToolCall');
 
 export const ToolApprovalRequiredEventSchema = z
@@ -581,7 +571,6 @@ export const AgentOutputEventSchema = z.discriminatedUnion('type', [
   MCPAuthRequiredEventSchema,
   MCPInitializeEventSchema,
   SandboxCreatedEventSchema,
-  ExecApprovalEventSchema,
   ToolApprovalRequiredEventSchema,
   ToolResponseRequiredEventSchema,
 ]);
@@ -621,8 +610,7 @@ export type MCPAuthRequiredEvent = z.infer<typeof MCPAuthRequiredEventSchema>;
 export type MCPServerInitInfo = z.infer<typeof MCPServerInitInfoSchema>;
 export type MCPInitializeEvent = z.infer<typeof MCPInitializeEventSchema>;
 export type SandboxCreatedEvent = z.infer<typeof SandboxCreatedEventSchema>;
-export type ExecApprovalDecision = z.infer<typeof ExecApprovalDecisionSchema>;
-export type ExecApprovalEvent = z.infer<typeof ExecApprovalEventSchema>;
+export type ExecApprovalToolCallRef = z.infer<typeof ExecApprovalToolCallRefSchema>;
 export type PendingApprovalToolCall = z.infer<typeof PendingApprovalToolCallSchema>;
 export type ToolApprovalRequiredEvent = z.infer<typeof ToolApprovalRequiredEventSchema>;
 export type ToolResponseRequiredEvent = z.infer<typeof ToolResponseRequiredEventSchema>;

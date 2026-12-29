@@ -239,38 +239,33 @@ interface ToolApprovalRequiredEvent {
   id: string;
   createdAt: string;
   threadId: string;
-  toolCalls: ToolCallRef[];
+  toolCalls: PendingApprovalToolCall[];
 }
 
 interface ToolCallRef {
   id: string;
   sourceEventId: string;
 }
-```
 
-`tool.response_required` has the identical shape and asks the user to supply a result rather
-than approve one. A `ToolCallRef` needs both the tool call's `id` and `sourceEventId` — the `id`
-of the event that emitted the call — so the UI can attach the prompt to the right card.
-
-```ts
 interface ExecApprovalDecision {
   confidence: number;
 }
 
-interface ExecApprovalEvent {
-  type: "exec.approval";
+interface ExecApprovalToolCallRef {
   id: string;
-  createdAt: string;
-  threadId: string;
-  toolCallId: string;
   sourceEventId: string;
-  outcome: "run" | "review";
-  reason: string | null;
   decision: ExecApprovalDecision | null;
 }
+
+type PendingApprovalToolCall = ExecApprovalToolCallRef | ToolCallRef | ToolCall;
 ```
 
-`exec.approval` records the classifier score for a pending shell command. The transcript can ignore it. When `outcome` is `review`, `tool.approval_required` still carries the card.
+An MCP call is a `ToolCallRef`. A classified `exec` is that same ref plus `decision`. A Code Mode
+call is the full `ToolCall`, because the harness minted it and no model message names it.
+
+`tool.response_required` uses `ToolCallRef` and asks the user to supply a result rather
+than approve one. A `ToolCallRef` needs both the tool call's `id` and `sourceEventId` — the `id`
+of the event that emitted the call — so the UI can attach the prompt to the right card.
 
 ```ts
 interface McpAuthRequiredEvent {
@@ -410,7 +405,7 @@ reports MCP server startup.
 
 | Union | Contains | Where it appears |
 | --- | --- | --- |
-| `TurnEvent` | `model.message`, `tool.response`, `thread.created`, `thread.done`, `thread.context_compaction_started`, `thread.context_compaction_finished`, `mcp.auth_required`, `mcp.initialize`, `sandbox.created`, `exec.approval`, `tool.approval_required`, `tool.response_required`, and the [user events](#user-events) | Inside the unions below |
+| `TurnEvent` | `model.message`, `tool.response`, `thread.created`, `thread.done`, `thread.context_compaction_started`, `thread.context_compaction_finished`, `mcp.auth_required`, `mcp.initialize`, `sandbox.created`, `tool.approval_required`, `tool.response_required`, and the [user events](#user-events) | Inside the unions below |
 | `PersistedTurnEvent` | `TurnEvent` plus `turn.created`, `turn.update`, `turn.done` | `listTurnEvents`, `listEvents` |
 | `TurnStreamingEvent` | `PersistedTurnEvent` plus `model.message.delta` | `createTurn`, `subscribeToTurn` |
 | `ActionRequiredEvent` | the three pause events | Requests that pause a turn |

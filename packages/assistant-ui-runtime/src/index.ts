@@ -191,7 +191,7 @@ export type {
   DecisionModelType,
   DefinedSkill,
   ExecApprovalDecision,
-  ExecApprovalEvent,
+  ExecApprovalToolCallRef,
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,
