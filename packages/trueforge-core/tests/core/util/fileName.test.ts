@@ -32,7 +32,7 @@ describe('toSafeFileName', () => {
     ['Screenshot at 6.50\u202fPM.png', 'Screenshot at 6.50 PM.png'],
     ['Q3: report?.pdf', 'Q3_ report_.pdf'],
     ['../../etc/passwd', '.._.._etc_passwd'],
-    [`${'é'.repeat(200)}.png`, `${'é'.repeat(56)}.png`],
+    [`${'é'.repeat(200)}.png`, `${'é'.repeat(46)}.png`],
     ['..', 'file'],
     ['', 'file'],
   ])('turns %j into %j', (name, expected) => {
@@ -41,7 +41,11 @@ describe('toSafeFileName', () => {
   });
 
   it('keeps the prefix when shortening, within the length limit', () => {
-    expect(toSafeFileName(`${'a'.repeat(251)}.png`, { prefix: 'F1-' })).toBe(`F1-${'a'.repeat(56)}.png`);
+    expect(toSafeFileName(`${'a'.repeat(251)}.png`, { prefix: 'F1-' })).toBe(`F1-${'a'.repeat(46)}.png`);
+    const ulidPrefix = '01arz3ndektsv4rrffq69g5fav-';
+    expect(toSafeFileName(`${'😀'.repeat(59)}.png`, { prefix: ulidPrefix })).toBe(
+      `${ulidPrefix}${'😀'.repeat(46)}.png`,
+    );
     expect(toSafeFileName('..', { prefix: 'F1-' })).toBe('F1-file');
   });
 });

@@ -1,7 +1,7 @@
 /** Longest file name most filesystems accept, in UTF-8 bytes. */
 const MAX_FILE_NAME_BYTES = 255;
-/** At most 4 bytes each, so a name cut to this many characters always fits. */
-const SHORTENED_NAME_CHARACTERS = 60;
+/** At most 4 bytes each, so a name cut to this many characters leaves at least 55 bytes for a prefix. */
+const SHORTENED_NAME_CHARACTERS = 50;
 
 /** Control characters, bidi embeddings/overrides/isolates, path separators, and characters Windows forbids in file names. */
 // eslint-disable-next-line no-control-regex -- rejecting control characters is the intent
