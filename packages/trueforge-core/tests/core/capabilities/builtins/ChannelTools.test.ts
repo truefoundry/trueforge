@@ -119,7 +119,7 @@ describe('channelTools', () => {
       CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
       CHANNEL_START_THREAD_TOOL_NAME,
     ]);
-    expect(instruction).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
+    expect(instruction).toContain(`the Agent posts there with ${CHANNEL_REPLY_TOOL_NAME}`);
     expect(instruction).toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
   });
 
@@ -127,7 +127,7 @@ describe('channelTools', () => {
     const { tools, instruction } = await listedToolsAndInstruction();
     expect(tools).not.toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
     expect(instruction).not.toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
-    expect(instruction).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
+    expect(instruction).toContain(`the Agent posts there with ${CHANNEL_REPLY_TOOL_NAME}`);
   });
 
   it('replies in and reacts on the thread and message the model names', async () => {
