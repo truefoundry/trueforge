@@ -73,7 +73,6 @@ export function FilePreviewTabs({ items, activeKey, onSelect, onClose }: FilePre
     if (typeof ResizeObserver !== 'function') return;
     const observer = new ResizeObserver(measure);
     if (rootRef.current != null) observer.observe(rootRef.current);
-    if (listRef.current != null) observer.observe(listRef.current);
     return () => observer.disconnect();
   }, [measure]);
 

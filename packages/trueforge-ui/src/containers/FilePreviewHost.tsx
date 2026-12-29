@@ -10,7 +10,6 @@ import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { LightTooltip } from '../atoms/primitives/Tooltip.js';
 import {
-  filePreviewKey,
   useFilePreview,
   type FilePreviewTab,
   type SandboxFilePreviewTarget,
@@ -92,7 +91,7 @@ export function FilePreviewHost({
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
   const target = preview.target;
-  const targetKey = target == null ? null : filePreviewKey(target);
+  const targetKey = preview.activeTab?.key ?? null;
   const picked = preview.activeTab?.pickedPath ?? null;
   const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);

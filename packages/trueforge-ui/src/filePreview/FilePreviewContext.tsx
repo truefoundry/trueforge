@@ -42,7 +42,7 @@ export type FilePreviewTab = {
 };
 
 /** Identity of an opened file, so opening it again returns to its tab instead of adding one. */
-export function filePreviewKey({ turnId, path }: Pick<SandboxFilePreviewTarget, 'turnId' | 'path'>): string {
+function filePreviewKey({ turnId, path }: Pick<SandboxFilePreviewTarget, 'turnId' | 'path'>): string {
   return `${turnId}:${path}`;
 }
 
@@ -133,7 +133,7 @@ function useFilePreviewStore(): FilePreviewContextValue {
 }
 
 /** Preview state without assistant-ui. Session detail uses this while Thread (and its host) is unmounted. */
-export function StandaloneFilePreviewProvider({ scopeKey, children }: { scopeKey: string; children: ReactNode }) {
+export function StandaloneFilePreviewProvider({ scopeKey, children }: { scopeKey?: string; children: ReactNode }) {
   const value = useFilePreviewStore();
   // When the viewed session changes while this stays mounted, its tabs would otherwise list another session's files.
   const previousScopeKey = useRef(scopeKey);
