@@ -42,7 +42,12 @@ type StatisticSection = {
 };
 
 function formatExactDurationTooltip(durationMs: number): string {
-  const totalSeconds = Math.round(Math.max(0, durationMs) / 1_000);
+  const safeMs = Math.max(0, durationMs);
+  if (safeMs > 0 && Math.round(safeMs) < 1_000) {
+    const ms = Math.max(1, Math.round(safeMs));
+    return `${ms} ${ms === 1 ? 'millisecond' : 'milliseconds'}`;
+  }
+  const totalSeconds = Math.round(safeMs / 1_000);
   const hours = Math.floor(totalSeconds / 3_600);
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   const seconds = totalSeconds % 60;
@@ -57,10 +62,14 @@ function formatExactDurationTooltip(durationMs: number): string {
 
 function formatStatisticDuration(durationMs: number): string {
   const safeMs = Math.max(0, durationMs);
-  if (safeMs < 60_000) {
-    return `${Math.round(safeMs / 1_000)}s`;
+  if (safeMs > 0 && Math.round(safeMs) < 1_000) {
+    return `${Math.max(1, Math.round(safeMs))}ms`;
   }
-  return formatDurationMs(safeMs);
+  const totalSeconds = Math.round(safeMs / 1_000);
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`;
+  }
+  return formatDurationMs(totalSeconds * 1_000);
 }
 
 function formatStatisticValue({ meter, isDuration }: { meter: AgentMetricMeter | undefined; isDuration: boolean }): {
