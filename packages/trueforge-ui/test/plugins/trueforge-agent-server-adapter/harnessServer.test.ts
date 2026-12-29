@@ -460,6 +460,43 @@ describe('createHarnessChatServer', () => {
     assert.equal(events[0]?.event.id, eventId);
   });
 
+  it('closes an open turn subscription when abortSignal fires', async () => {
+    let requestSignal: AbortSignal | undefined;
+    const fetchOpen: typeof fetch = async (_input, init) => {
+      const signal = init?.signal ?? undefined;
+      requestSignal = signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"type":"model.message.delta","id":"evt_1","thread_id":"main","content":"hi"}\n\n',
+            ),
+          );
+          signal?.addEventListener('abort', () => controller.error(signal.reason));
+        },
+      });
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+    };
+    const server = createHarnessChatServer({ fetch: fetchOpen });
+    assert.ok(server.subscribeToTurn);
+    const controller = new AbortController();
+
+    await assert.rejects(
+      async () => {
+        for await (const event of server.subscribeToTurn?.({
+          sessionId: 'ses_1',
+          turnId: 'trn_1',
+          abortSignal: controller.signal,
+        }) ?? []) {
+          assert.equal(event.event.id, 'evt_1');
+          controller.abort();
+        }
+      },
+      { name: 'AbortError' },
+    );
+    assert.equal(requestSignal?.aborted, true);
+  });
+
   it('subscribes to a turn and forwards afterSequenceNumber', async () => {
     const server = createHarnessChatServer({ fetch: fetchMock });
     assert.ok(server.subscribeToTurn);

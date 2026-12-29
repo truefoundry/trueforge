@@ -40,6 +40,7 @@ import { channelTypeIcon } from './channelTypeIcon.js';
 export type ChannelsPageProps = {
   /** Agent details embed — list is scoped to this agent. */
   agentId: string;
+  agentName?: string;
 };
 
 type DrawerState = { kind: 'closed' } | { kind: 'create' } | { kind: 'edit'; channel: Channel };
@@ -128,7 +129,7 @@ function initialDrawerState(): DrawerState {
   return readChannelShareSearch(window.location.search).isNew ? { kind: 'create' } : { kind: 'closed' };
 }
 
-export function ChannelsPage({ agentId }: ChannelsPageProps) {
+export function ChannelsPage({ agentId, agentName }: ChannelsPageProps) {
   const channelServer = useChannelServer();
   const queryClient = useServerQueryClient();
   const toaster = useToasterOptional();
@@ -426,6 +427,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
           open
           mode="create"
           agentId={agentId}
+          agentName={agentName}
           onOpenChange={open => {
             if (!open) setDrawer({ kind: 'closed' });
           }}
@@ -439,6 +441,7 @@ export function ChannelsPage({ agentId }: ChannelsPageProps) {
           open
           mode="edit"
           agentId={agentId}
+          agentName={agentName}
           channel={drawer.channel}
           onOpenChange={open => {
             if (!open) setDrawer({ kind: 'closed' });
