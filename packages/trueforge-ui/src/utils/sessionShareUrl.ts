@@ -28,7 +28,7 @@ export type SessionShareSearch = {
   tab: LibraryAgentTab | null;
   view: SessionShareView | null;
   timeRange: SessionTimeRange | null;
-  /** True when the sessions list is limited to the current subject. */
+  /** True when the sessions list is limited to the current subject; defaults to true when unset. */
   createdByMe: boolean;
 };
 
@@ -38,7 +38,7 @@ export type SessionShareWrite = {
   tab?: LibraryAgentTab | null;
   view?: SessionShareView | null;
   timeRange?: SessionTimeRange | null;
-  /** `false` or `null` removes the param so the list stays unscoped. */
+  /** `false` stores the All sessions choice; `true` or `null` removes the param so the default applies. */
   createdByMe?: boolean | null;
 };
 
@@ -116,7 +116,7 @@ export function readSessionShareSearch(search: string): SessionShareSearch {
         : timeWindowMs != null
           ? { startTs: now - timeWindowMs, endTs: now, timeWindowMs }
           : null,
-    createdByMe: params.get(CREATED_BY_ME_QUERY) === 'true',
+    createdByMe: params.get(CREATED_BY_ME_QUERY) !== 'false',
   };
 }
 
@@ -150,8 +150,8 @@ export function writeSessionShareSearch(params: URLSearchParams, next: SessionSh
       params.delete(SESSION_TIME_WINDOW_QUERY);
     }
   }
-  if (next.createdByMe === true) params.set(CREATED_BY_ME_QUERY, 'true');
-  else if (next.createdByMe === false || next.createdByMe === null) params.delete(CREATED_BY_ME_QUERY);
+  if (next.createdByMe === false) params.set(CREATED_BY_ME_QUERY, 'false');
+  else if (next.createdByMe === true || next.createdByMe === null) params.delete(CREATED_BY_ME_QUERY);
 }
 
 /** Search that opens the global Sessions browser (clears agent/session selection). */
