@@ -35,7 +35,7 @@ import {
 } from '../atoms/lib/threadListMeta.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { BottomSheet } from '../atoms/primitives/BottomSheet.js';
-import ConfirmDeleteDialog from '../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../atoms/primitives/ConfirmDialog.js';
 import { Tooltip } from '../atoms/primitives/Tooltip.js';
 import { RenameSessionModal } from '../atoms/RenameSessionModal.js';
 import { useResourcePermissions } from '../hooks/useResourcePermissions.js';
@@ -380,7 +380,7 @@ function ThreadListItemRow({
         }
       />
       {deleteOpen ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Delete chat"
           description={`“${displayTitle}” will be permanently deleted. This cannot be undone.`}
           confirmLabel="Delete"

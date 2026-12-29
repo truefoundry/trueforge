@@ -7,7 +7,7 @@ import { AnalyticsEvents } from '@/analytics/events.js';
 import { Button } from '@/atoms/primitives/Button.js';
 import SearchInput from '@/atoms/primitives/SearchInput.js';
 import { Icon } from '@/icons/Icon.js';
-import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../../atoms/primitives/ConfirmDialog.js';
 import { useCatalogServer } from '../../server/ServerContext.js';
 import type { RegistrySkill, SkillBase, SkillCatalogEntry, SkillConfigBase } from '../../server/types.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
@@ -273,7 +273,7 @@ const SkillSettings = () => {
       </div>
 
       {pendingRemoval ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Remove skill?"
           description={`“${pendingRemoval.name}” will no longer be available to your agents.`}
           busy={busy}

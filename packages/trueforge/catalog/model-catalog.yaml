@@ -193,6 +193,18 @@ providers:
             - high
             - xhigh
             - max
+      - model_id: gpt-6.3-astra
+        name: gpt-6-3-astra
+        canonical_model: openai/gpt-6-3-astra
+        properties:
+          context_length: 1050000
+          max_output_tokens: 128000
+          reasoning_efforts:
+            - low
+            - medium
+            - high
+            - xhigh
+            - max
   - type: anthropic
     logo: https://assets.production.truefoundry.com/anthropic.svg
     models:
@@ -309,6 +321,18 @@ providers:
             - high
             - xhigh
             - max
+      - model_id: claude-opus-5-6
+        name: claude-opus-5-6
+        canonical_model: anthropic/claude-opus-5-6
+        properties:
+          context_length: 1000000
+          max_output_tokens: 128000
+          reasoning_efforts:
+            - low
+            - medium
+            - high
+            - xhigh
+            - max
       - model_id: claude-sonnet-4-6
         name: claude-sonnet-4-6
         canonical_model: anthropic/claude-sonnet-4-6
@@ -335,6 +359,18 @@ providers:
       - model_id: claude-sonnet-5-5
         name: claude-sonnet-5-5
         canonical_model: anthropic/claude-sonnet-5-5
+        properties:
+          context_length: 1000000
+          max_output_tokens: 128000
+          reasoning_efforts:
+            - low
+            - medium
+            - high
+            - xhigh
+            - max
+      - model_id: claude-sonnet-5-6
+        name: claude-sonnet-5-6
+        canonical_model: anthropic/claude-sonnet-5-6
         properties:
           context_length: 1000000
           max_output_tokens: 128000
@@ -448,6 +484,17 @@ providers:
       - model_id: gemini-4-hydrogen
         name: gemini-4-hydrogen
         canonical_model: google/gemini-4-hydrogen
+        properties:
+          context_length: 1048576
+          max_output_tokens: 65536
+          reasoning_efforts:
+            - low
+            - medium
+            - high
+            - xhigh
+      - model_id: gemini-4-neon
+        name: gemini-4-neon
+        canonical_model: google/gemini-4-neon
         properties:
           context_length: 1048576
           max_output_tokens: 65536
@@ -666,6 +713,16 @@ providers:
         canonical_model: zai/glm-5-3-prime
         properties:
           context_length: 1000000
+          max_output_tokens: 131072
+          reasoning_efforts:
+            - low
+            - high
+            - max
+      - model_id: glm-5.4
+        name: glm-5-4
+        canonical_model: zai/glm-5-4
+        properties:
+          context_length: 1048576
           max_output_tokens: 131072
           reasoning_efforts:
             - low
