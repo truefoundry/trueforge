@@ -170,4 +170,18 @@ describe('useSessionLiveStream', () => {
     expect(result.current.liveTurn).toBeUndefined();
     expect(stream.requests).toHaveLength(0);
   });
+
+  it('reloads without retrying when the turn finished before the subscribe', async () => {
+    const gone = Object.assign(new Error('stream gone'), { statusCode: 412 });
+    const subscribeToTurn = vi.fn<Subscribe>(async function* () {
+      yield* [];
+      throw gone;
+    });
+    const onDone = vi.fn();
+    const { result } = renderLive(createMockAgentUIServer({ subscribeToTurn }), { refreshKey: 0, onDone });
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'));
+    expect(subscribeToTurn).toHaveBeenCalledTimes(1);
+    expect(result.current.liveTurn).toBeUndefined();
+  });
 });

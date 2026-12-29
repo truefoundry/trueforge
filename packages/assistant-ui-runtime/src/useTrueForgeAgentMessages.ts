@@ -14,7 +14,7 @@ import type {
   UserToolResponseInputEvent,
 } from './server/index.js';
 import { EVENT_TYPE, TURN_CANCELLATION_REASON, TURN_STATUS } from './server/index.js';
-import type { AgentChatServer } from './server/types.js';
+import type { AgentChatServer, TurnStatus } from './server/types.js';
 
 import { collectPendingApprovals, collectPendingToolResponses } from './collectPending.js';
 import { ROOT_THREAD_ID } from './constants.js';
@@ -1060,7 +1060,7 @@ export function useTrueForgeAgentMessages({
    * flight — a reload would cancel a send that has not reached the gateway yet.
    */
   const syncLatestTurn = useCallback(
-    async (turnId: string) => {
+    async (turnId: string, status: TurnStatus) => {
       const activeSessionId = sessionIdRef.current ?? lazilyCreatedSessionIdRef.current;
       if (activeSessionId == null || isMain === false) {
         return;
@@ -1072,10 +1072,17 @@ export function useTrueForgeAgentMessages({
         return;
       }
       const current = snapshotRef.current;
-      if (current.runningTurn != null || current.pendingUser != null) {
+      if (current.pendingUser != null) {
         return;
       }
-      if (current.turns.some(turn => turn.id === turnId) || missedTurnIdsRef.current.has(turnId)) {
+      // Same turn id with a different status means it moved on without this client
+      // (approved in another tab, or its stream dropped), so it is reloaded too.
+      const shownTurn =
+        current.runningTurn?.id === turnId ? current.runningTurn : current.turns.find(turn => turn.id === turnId);
+      if (shownTurn != null ? shownTurn.state.status === status : current.runningTurn != null) {
+        return;
+      }
+      if (shownTurn == null && missedTurnIdsRef.current.has(turnId)) {
         return;
       }
 

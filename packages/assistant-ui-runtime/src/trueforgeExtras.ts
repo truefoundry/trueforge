@@ -7,7 +7,7 @@ import type { McpAuthRequiredEvent, ModelMessageEvent } from './server/index.js'
 
 import type { PendingApproval, PendingToolResponse } from './collectPending.js';
 import type { AgentSpecUpdate } from './draft/agentSpec.js';
-import type { AgentSpec } from './server/types.js';
+import type { AgentSpec, TurnStatus } from './server/types.js';
 import type { RespondToToolApprovalOptions } from './toolApproval.js';
 import type { RespondToToolResponseOptions } from './toolResponse.js';
 
@@ -42,8 +42,8 @@ export interface TrueForgeRuntimeExtras {
   cancel: () => Promise<void>;
   resetFromTurn: (turnId: string) => Promise<void>;
   reload: () => void;
-  /** Loads a turn this client did not start. No-op while a send, load, or live turn is in flight. */
-  syncLatestTurn: (turnId: string) => Promise<void>;
+  /** Loads a turn this client did not start, or one whose status moved on. No-op while a send, load, or live stream is in flight. */
+  syncLatestTurn: (turnId: string, status: TurnStatus) => Promise<void>;
   hasOlderHistory: boolean;
   isLoadingOlderHistory: boolean;
   loadOlderHistory: () => Promise<void>;

@@ -3,7 +3,13 @@ import type { ThreadMessage } from '@assistant-ui/core';
 import { projectSessionMessages, type ConvertTurnsResult } from './convertTurnMessages.js';
 import type { AgentChatServer } from './server/types.js';
 import { replaceSessionSnapshot, STREAM_SEGMENT_STATUS, streamSegmentStatus } from './sessionSnapshot.js';
-import { delayReconnect, isAbortError, STREAM_RECONNECT_MAX_ATTEMPTS, throwIfAborted } from './streamReconnect.js';
+import {
+  delayReconnect,
+  isAbortError,
+  isTurnStreamGoneError,
+  STREAM_RECONNECT_MAX_ATTEMPTS,
+  throwIfAborted,
+} from './streamReconnect.js';
 import { resumeTurnStream } from './streamTurn.js';
 import { createSubscribeReplayProgress, type TurnStreamUpdate } from './turnStreamUpdate.js';
 import {
@@ -17,7 +23,8 @@ import {
 /** A subscription that stayed open this long before closing was healthy, so its retry budget resets. */
 const HEALTHY_SUBSCRIPTION_MS = 10_000;
 
-export type SessionFollowResult = 'done' | 'ended' | 'aborted';
+/** `gone`: the turn's stream no longer exists, which happens when the turn finished before the subscribe. */
+export type SessionFollowResult = 'done' | 'ended' | 'aborted' | 'gone';
 
 function scheduleFrame(callback: () => void): () => void {
   if (typeof requestAnimationFrame === 'function') {
@@ -34,7 +41,8 @@ function scheduleFrame(callback: () => void): () => void {
 
 /**
  * Streams a loaded session's running turn through `onMessages` until it finishes or `abortSignal` fires.
- * Resolves `ended` when the stream stops before the turn finishes; rejects once retries run out.
+ * Resolves `ended` when the stream stops before the turn finishes, `gone` when the server no longer has
+ * the turn's stream; rejects once retries run out.
  */
 export async function followRunningTurn({
   server,
@@ -125,6 +133,10 @@ export async function followRunningTurn({
           return 'aborted';
         }
         flush();
+        // A turn that finished between the events fetch and this subscribe has no stream left, so retrying only delays the reload.
+        if (isTurnStreamGoneError(error)) {
+          return 'gone';
+        }
         // When the server times out a long-lived subscription, reconnect instead of spending the retry budget.
         if (Date.now() - openedAt >= HEALTHY_SUBSCRIPTION_MS) {
           consecutiveFailures = 0;

@@ -75,7 +75,7 @@ describe('usePollOpenSessionTurns', () => {
       await Promise.resolve();
     });
     expect(getSession).toHaveBeenCalledWith({ sessionId: 'sess-1' });
-    expect(syncLatestTurn).toHaveBeenCalledWith('turn-2');
+    expect(syncLatestTurn).toHaveBeenCalledWith('turn-2', 'done');
 
     await act(async () => {
       vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS);
@@ -97,7 +97,7 @@ describe('usePollOpenSessionTurns', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(syncLatestTurn).toHaveBeenCalledWith('turn-2');
+    expect(syncLatestTurn).toHaveBeenCalledWith('turn-2', 'done');
   });
 
   it('does not poll a new chat that has no session yet', () => {
@@ -111,24 +111,25 @@ describe('usePollOpenSessionTurns', () => {
     expect(getSession).not.toHaveBeenCalled();
   });
 
-  it('does not poll while the turn is running or paused', () => {
+  it('does not poll while a live stream is running the turn', () => {
     useThreadIsRunning.mockReturnValue(true);
-    const { unmount } = renderHook(() => usePollOpenSessionTurns());
-    act(() => {
-      vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS);
-    });
-    expect(getSession).not.toHaveBeenCalled();
-    unmount();
-
-    useThreadIsRunning.mockReturnValue(false);
-    useAuiState.mockImplementation((selector: (state: unknown) => unknown) =>
-      selector(threadState({ status: 'requires-action' })),
-    );
     renderHook(() => usePollOpenSessionTurns());
     act(() => {
       vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS);
     });
     expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps polling a paused turn so an approval made elsewhere is noticed', async () => {
+    useAuiState.mockImplementation((selector: (state: unknown) => unknown) =>
+      selector(threadState({ status: 'requires-action' })),
+    );
+    renderHook(() => usePollOpenSessionTurns());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(syncLatestTurn).toHaveBeenCalledWith('turn-2', 'done');
   });
 
   it('does not poll while the tab is hidden', () => {

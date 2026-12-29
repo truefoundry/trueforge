@@ -8,6 +8,11 @@ export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
 
+/** The server answers 412 when a turn's event stream no longer exists, so retrying the subscribe cannot succeed. */
+export function isTurnStreamGoneError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && Reflect.get(error, 'statusCode') === 412;
+}
+
 export function createAbortError(): Error {
   const error = new Error('Aborted');
   error.name = 'AbortError';

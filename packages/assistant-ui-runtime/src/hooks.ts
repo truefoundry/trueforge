@@ -4,7 +4,7 @@ import { useAui, useAuiState } from '@assistant-ui/store';
 import { useMemo } from 'react';
 
 import { MESSAGE_CUSTOM_KEY } from './messageCustomMetadata.js';
-import type { ModelMessageEvent } from './server/index.js';
+import type { ModelMessageEvent, TurnStatus } from './server/index.js';
 import type { RespondToToolApprovalOptions } from './toolApproval.js';
 import type { RespondToToolResponseOptions } from './toolResponse.js';
 import {
@@ -126,7 +126,7 @@ export const useTrueForgeReload = () => {
  * Loads a turn this client did not start, such as a Slack reply.
  * Undefined when the current thread is not backed by the TrueForge runtime.
  */
-export const useTrueForgeSyncLatestTurn = (): ((turnId: string) => Promise<void>) | undefined =>
+export const useTrueForgeSyncLatestTurn = (): ((turnId: string, status: TurnStatus) => Promise<void>) | undefined =>
   useTrueForgeRuntimeExtras()?.syncLatestTurn;
 
 /** Older history pagination state plus a load-more action for scroll-up. */

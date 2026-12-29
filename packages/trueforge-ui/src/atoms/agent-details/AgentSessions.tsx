@@ -162,6 +162,7 @@ export function AgentSessions({
     queryClient,
   );
   const detailSession = hasSelection ? detailQuery.data : undefined;
+  const canStreamLiveTurn = chatServer.subscribeToTurn != null;
   const eventsQuery = useQuery(
     {
       queryKey: queryKeys.sessions.events({
@@ -181,8 +182,10 @@ export function AgentSessions({
       enabled: detailSession != null,
       // A running turn appends events without bumping `updatedAt`, so that timeline must not be reused.
       staleTime: isLastTurnRunning(detailSession) ? 0 : Infinity,
-      // A running turn appends events without moving `updatedAt`, and this view has no live stream.
-      refetchInterval: isLastTurnRunning(detailSession) ? OPEN_SESSION_TURN_POLL_MS : false,
+      // When a turn runs and the server can stream, the live stream already follows it and reloads
+      // events on finish; polling here would hand it new events and restart it every tick.
+      refetchInterval: isLastTurnRunning(detailSession) && !canStreamLiveTurn ? OPEN_SESSION_TURN_POLL_MS : false,
+      refetchOnWindowFocus: !(isLastTurnRunning(detailSession) && canStreamLiveTurn),
     },
     queryClient,
   );

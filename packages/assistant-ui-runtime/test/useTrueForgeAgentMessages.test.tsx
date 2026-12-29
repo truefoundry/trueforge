@@ -2753,7 +2753,7 @@ describe('useTrueForgeAgentMessages', () => {
 
       vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello', 'from slack']));
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
 
       expect(userTexts(result.current.messages)).toEqual(['hello', 'from slack']);
@@ -2767,7 +2767,7 @@ describe('useTrueForgeAgentMessages', () => {
       vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithRunningTurn('turn-2', 'from slack'));
       vi.mocked(resumeTurnStream).mockReturnValue(singleUpdateStream());
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'running');
       });
 
       await waitFor(() => expect(resumeTurnStream).toHaveBeenCalled());
@@ -2803,7 +2803,7 @@ describe('useTrueForgeAgentMessages', () => {
       rerender({ sessionId: 'session-new' });
       vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello there', 'from slack']));
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
 
       expect(loadSessionSnapshot).toHaveBeenCalledWith(mockServer, 'session-new');
@@ -2817,7 +2817,7 @@ describe('useTrueForgeAgentMessages', () => {
       vi.mocked(loadSessionSnapshot).mockClear();
 
       await act(async () => {
-        await result.current.syncLatestTurn('turn-1');
+        await result.current.syncLatestTurn('turn-1', 'done');
       });
 
       expect(loadSessionSnapshot).not.toHaveBeenCalled();
@@ -2840,10 +2840,54 @@ describe('useTrueForgeAgentMessages', () => {
       vi.mocked(loadSessionSnapshot).mockClear();
 
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
 
       expect(loadSessionSnapshot).not.toHaveBeenCalled();
+    });
+
+    it('reloads a paused turn that was resolved elsewhere', async () => {
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(
+        replaceSessionSnapshot(snapshotWithUserTurn('hello'), {
+          runningTurn: {
+            id: 'turn-paused',
+            sessionId: 'session-1',
+            input: [{ type: 'user.message', content: 'hello' }],
+            state: { status: 'paused' },
+            createdAt: new Date().toISOString(),
+          },
+        }),
+      );
+      const { result } = renderHook(() => useTrueForgeAgentMessages({ server: mockServer, sessionId: 'session-1' }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      vi.mocked(loadSessionSnapshot).mockClear();
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello']));
+
+      await act(async () => {
+        await result.current.syncLatestTurn('turn-paused', 'paused');
+      });
+      expect(loadSessionSnapshot).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await result.current.syncLatestTurn('turn-paused', 'done');
+      });
+      expect(loadSessionSnapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it('reloads a shown turn whose stream is gone and which has since finished', async () => {
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithRunningTurn('turn-2', 'from slack'));
+      // A stream that ended without a terminal state, as after a dropped connection.
+      vi.mocked(resumeTurnStream).mockReturnValue((async function* () {})());
+      const { result } = renderHook(() => useTrueForgeAgentMessages({ server: mockServer, sessionId: 'session-1' }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      vi.mocked(loadSessionSnapshot).mockClear();
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello', 'from slack']));
+
+      await act(async () => {
+        await result.current.syncLatestTurn('turn-2', 'done');
+      });
+
+      expect(loadSessionSnapshot).toHaveBeenCalledTimes(1);
     });
 
     it('does not reload while a send is in progress', async () => {
@@ -2868,7 +2912,7 @@ describe('useTrueForgeAgentMessages', () => {
       vi.mocked(loadSessionSnapshot).mockClear();
 
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
       expect(loadSessionSnapshot).not.toHaveBeenCalled();
 
@@ -2893,7 +2937,7 @@ describe('useTrueForgeAgentMessages', () => {
       );
       let sync: Promise<void> | undefined;
       act(() => {
-        sync = result.current.syncLatestTurn('turn-2');
+        sync = result.current.syncLatestTurn('turn-2', 'done');
       });
       await waitFor(() => expect(loadSessionSnapshot).toHaveBeenCalledTimes(1));
 
@@ -2919,7 +2963,7 @@ describe('useTrueForgeAgentMessages', () => {
 
       vi.mocked(loadSessionSnapshot).mockRejectedValue(new Error('offline'));
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
 
       expect(onError).not.toHaveBeenCalled();
@@ -2934,10 +2978,10 @@ describe('useTrueForgeAgentMessages', () => {
       vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello']));
 
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
       await act(async () => {
-        await result.current.syncLatestTurn('turn-2');
+        await result.current.syncLatestTurn('turn-2', 'done');
       });
 
       expect(loadSessionSnapshot).toHaveBeenCalledTimes(1);

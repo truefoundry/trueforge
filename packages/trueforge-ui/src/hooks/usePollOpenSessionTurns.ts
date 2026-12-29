@@ -13,19 +13,11 @@ import { useSessionListStatusPoll } from './useSessionListStatusPoll.js';
 /** How often an open, idle chat checks for a turn it did not start. */
 export const OPEN_SESSION_TURN_POLL_MS = 10_000;
 
-function lastAssistantRequiresAction(messages: readonly { role: string; status?: { type: string } }[]): boolean {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message == null || message.role !== 'assistant') continue;
-    return message.status?.type === 'requires-action';
-  }
-  return false;
-}
-
 /**
- * While this chat is open and its last turn has finished, notice turns started
- * elsewhere (a Slack reply, another tab) and load them. Paused and running turns
- * are already owned by the live stream, so those do not poll.
+ * While this chat is open and no live stream is attached, notice turns started
+ * elsewhere (a Slack reply, another tab) and turns whose status moved on without
+ * this client (approved elsewhere, dropped stream), and load them. A turn the live
+ * stream is following does not poll. A paused turn does, since nothing streams it.
  */
 export function usePollOpenSessionTurns(): void {
   const server = useOptionalServer();
@@ -34,16 +26,9 @@ export function usePollOpenSessionTurns(): void {
   const sessionId = useAuiState(state => state.threadListItem.remoteId);
   const isLoading = useAuiState(state => state.thread.isLoading);
   const isRunning = useThreadIsRunning();
-  const paused = useAuiState(state => lastAssistantRequiresAction(state.thread.messages));
 
   const enabled =
-    server != null &&
-    syncLatestTurn != null &&
-    sessionId != null &&
-    sessionId.length > 0 &&
-    !isLoading &&
-    !isRunning &&
-    !paused;
+    server != null && syncLatestTurn != null && sessionId != null && sessionId.length > 0 && !isLoading && !isRunning;
 
   useSessionListStatusPoll({
     intervalMs: enabled ? OPEN_SESSION_TURN_POLL_MS : null,
@@ -53,9 +38,9 @@ export function usePollOpenSessionTurns(): void {
         // `fresh` bypasses the 30s session-detail cache, which would otherwise
         // keep reporting the turn this chat already shows.
         const session = await fetchSessionDetail({ queryClient, server, sessionId, fresh: true });
-        const turnId = session.lastTurnDetails?.id;
-        if (turnId == null) return;
-        await syncLatestTurn(turnId);
+        const lastTurn = session.lastTurnDetails;
+        if (lastTurn == null) return;
+        await syncLatestTurn(lastTurn.id, lastTurn.state.status);
       } catch {
         // Keep the transcript on screen; the next tick tries again.
       }

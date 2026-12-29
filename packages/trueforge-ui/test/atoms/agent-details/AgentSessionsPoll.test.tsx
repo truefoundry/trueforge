@@ -133,4 +133,56 @@ describe('AgentSessions turn polling', () => {
     expect(screen.getByRole('button', { name: 'Reload session' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reload session' }).querySelector('.animate-spin')).toBeNull();
   });
+  describe.each([
+    { name: 'a server that can stream', stream: true, refetches: false },
+    { name: 'a server that cannot stream', stream: false, refetches: true },
+  ])('running turn on $name', ({ stream, refetches }) => {
+    it(`${refetches ? 'polls' : 'does not poll'} events while the turn runs`, async () => {
+      // The query cache outlives a test, so each case needs its own session id.
+      const runningRow: SessionListEntry = { ...row, id: `sess-running-${stream}`, title: 'Running thread' };
+      const running: Session = {
+        ...session({ updatedAt: '2026-01-02T00:00:00.000Z', turnId: 'turn-1' }),
+        id: runningRow.id,
+        lastTurnDetails: { id: 'turn-1', state: { status: 'running' } },
+      };
+      const listSessionEvents = vi.fn(async () => ({ data: turnEvents('turn-1', 'first message', null) }));
+
+      render(
+        <MemoryRouter>
+          <SlotsProvider overrides={{ AgentSessionTimelineContainer: () => <div>timeline</div> }}>
+            <ServerProvider
+              server={createMockAgentUIServer({
+                getSession: async () => running,
+                ...(stream ? {} : { subscribeToTurn: undefined }),
+                sessions: {
+                  getAgent: async () => {
+                    throw new Error('unused');
+                  },
+                  getCodeSnippets: async () => [],
+                  listSessions: async () => ({ data: [runningRow] }),
+                  listSessionEvents,
+                },
+              })}
+            >
+              <ShellModeProvider>
+                <AgentSessions agentId="agent-1" />
+              </ShellModeProvider>
+            </ServerProvider>
+          </SlotsProvider>
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(await screen.findByText('Running thread'));
+      await screen.findByText('timeline');
+      const afterOpen = listSessionEvents.mock.calls.length;
+
+      await act(async () => {
+        vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS * 2);
+        await Promise.resolve();
+      });
+
+      if (refetches) await waitFor(() => expect(listSessionEvents.mock.calls.length).toBeGreaterThan(afterOpen));
+      else expect(listSessionEvents.mock.calls.length).toBe(afterOpen);
+    });
+  });
 });
