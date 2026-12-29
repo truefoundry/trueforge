@@ -234,7 +234,7 @@ export async function executeToolCalls({
     }
 
     if (isAuthRequired(response)) {
-      if (response.modelMessage === undefined) {
+      if (response.askUser) {
         authRequirementInfo.push(response.authRequired);
       }
       // Must still emit a tool result so every tool_call in the assistant message has a
@@ -243,10 +243,7 @@ export async function executeToolCalls({
         message: {
           role: 'tool',
           tool_call_id: toolCall.id,
-          content:
-            response.modelMessage === undefined
-              ? 'Waiting for user to authenticate. Please try again 1 time.'
-              : JSON.stringify({ error: response.modelMessage }),
+          content: response.modelMessage,
         },
         failure: true,
         info: toolInfo,

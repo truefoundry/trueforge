@@ -198,6 +198,8 @@ describe('CodeModeDispatcher', () => {
     const server = makeMockIMCPServer({ name: 'github', preload: true });
     jest.mocked(server.listTools).mockResolvedValue({
       authRequired: { servers: [{ id: 'github', name: 'github', auth_url: 'https://example.com/oauth' }] },
+      modelMessage: 'sign in',
+      askUser: true,
     } satisfies ListToolsResponse);
 
     const dispatcher = makeDispatcher([server]);

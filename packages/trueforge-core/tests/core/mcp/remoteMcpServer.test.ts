@@ -546,11 +546,11 @@ describe('RemoteMCP + ToolSet', () => {
     });
 
     const listRes = await server.listTools();
-    expect(listRes).toEqual({ authRequired });
+    expect(listRes).toMatchObject({ authRequired, askUser: true });
 
     // callTool surfaces auth-required before the annotation-based allow/approval checks.
     const callRes = await server.callTool({ name: 'read_thing', arguments: {} });
-    expect(callRes).toEqual({ authRequired });
+    expect(callRes).toMatchObject({ authRequired, askUser: true });
 
     // The resolver signalled auth before any network use.
     expect(state.connectCalls).toBe(0);
@@ -575,7 +575,7 @@ describe('RemoteMCP + ToolSet', () => {
 
     // Already connected, but auth is re-checked: the revocation must surface instead of a tool result.
     const callRes = await server.callTool({ name: 'read_thing', arguments: {} });
-    expect(callRes).toEqual({ authRequired });
+    expect(callRes).toMatchObject({ authRequired, askUser: true });
     expect(state.callToolCalls).toBe(0);
   });
 
@@ -588,7 +588,7 @@ describe('RemoteMCP + ToolSet', () => {
       headers: () => Promise.resolve({ headers: {}, onUnauthorized: () => Promise.resolve(authRequired) }),
     });
 
-    await expect(server.listTools()).resolves.toEqual({ authRequired });
+    await expect(server.listTools()).resolves.toMatchObject({ authRequired, askUser: true });
   });
 
   it('drops the rejected connection when a call gets a 401 with consent, so the next call reconnects', async () => {
@@ -602,7 +602,10 @@ describe('RemoteMCP + ToolSet', () => {
 
     await server.listTools();
     state.queueCallToolError(Object.assign(new Error('HTTP 401'), { code: 401 }));
-    await expect(server.callTool({ name: 'read_thing', arguments: {} })).resolves.toEqual({ authRequired });
+    await expect(server.callTool({ name: 'read_thing', arguments: {} })).resolves.toMatchObject({
+      authRequired,
+      askUser: true,
+    });
     await server.callTool({ name: 'read_thing', arguments: {} });
 
     expect(state.connectCalls).toBe(2);

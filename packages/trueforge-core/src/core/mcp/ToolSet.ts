@@ -12,9 +12,12 @@ import {
   type IToolSet,
   type ListToolsResponse,
   type ToolCallContext,
+  type ToolSetAuthRequiredResponse,
   type ToolSource,
 } from './IMCPServer';
 import { ToolSelectorPolicy, type ToolSelectorConfig } from './ToolSelectorPolicy';
+
+const DEFAULT_MCP_AUTH_REQUIRED_MESSAGE = 'Waiting for user to authenticate. Please try again 1 time.';
 
 /** How to answer an approval request without asking anyone. `reason` is shown to the agent. */
 export interface ApprovalAutoResponse {
@@ -100,7 +103,7 @@ export class ToolSet implements IToolSet {
   async listTools(): Promise<ListToolsResponse> {
     const response = await this.source.listTools();
     if (isAuthRequired(response)) {
-      return this.withModelMessage(response);
+      return this.toAuthRequired(response);
     }
 
     const tools = response.result.tools;
@@ -123,7 +126,7 @@ export class ToolSet implements IToolSet {
     // (which would otherwise see missing annotations and wrongly 403).
     const listResponse = await this.source.listTools();
     if (isAuthRequired(listResponse)) {
-      return this.withModelMessage(listResponse);
+      return this.toAuthRequired(listResponse);
     }
     const annotations = findAnnotations(listResponse.result.tools, params.name);
 
@@ -144,7 +147,7 @@ export class ToolSet implements IToolSet {
 
     const response = await this.source.callTool(params, context);
     if (isAuthRequired(response)) {
-      return this.withModelMessage(response);
+      return this.toAuthRequired(response);
     }
     // Approval, client-side and sub-agent responses carry no connection record to relay.
     if (!isCallToolResponseResult(response)) {
@@ -202,8 +205,11 @@ export class ToolSet implements IToolSet {
     return { status: 'ask' };
   }
 
-  private withModelMessage(response: AuthRequiredResponse): AuthRequiredResponse {
-    return { ...response, modelMessage: this.mcpAuthRequiredMessage };
+  private toAuthRequired({ authRequired }: AuthRequiredResponse): ToolSetAuthRequiredResponse {
+    if (this.mcpAuthRequiredMessage === undefined) {
+      return { authRequired, modelMessage: DEFAULT_MCP_AUTH_REQUIRED_MESSAGE, askUser: true };
+    }
+    return { authRequired, modelMessage: JSON.stringify({ error: this.mcpAuthRequiredMessage }), askUser: false };
   }
 
   // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the

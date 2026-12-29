@@ -80,6 +80,8 @@ function makeAuthCapability() {
         authRequired: {
           servers: [{ id: 'oauth-server', name: 'oauth-server', auth_url: 'https://auth.example' }],
         },
+        modelMessage: 'sign in',
+        askUser: true,
       });
     }
     return Promise.resolve({ result: { tools: [] }, newConnectionInfo: undefined });
