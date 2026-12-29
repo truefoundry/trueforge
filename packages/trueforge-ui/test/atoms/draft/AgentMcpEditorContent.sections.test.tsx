@@ -231,4 +231,72 @@ describe('AgentMcpEditorContent tool sections', () => {
     expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
   });
+
+  it('keeps a collapsed section collapsed only on the server where it was collapsed', () => {
+    const editor = (activeConnectorId: string) => (
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[
+            { id: 'linear', name: 'Linear', authenticated: true },
+            { id: 'github', name: 'GitHub', authenticated: true },
+          ]}
+          query=""
+          activeConnectorId={activeConnectorId}
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>
+    );
+    const { rerender } = render(editor('linear'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Read-only Actions' }));
+    rerender(editor('github'));
+
+    expect(screen.getByRole('button', { name: 'Read-only Actions' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+
+    rerender(editor('linear'));
+
+    expect(screen.getByRole('button', { name: 'Read-only Actions' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not change collapse state from a header click during a tool search', () => {
+    render(
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[{ id: 'linear', name: 'Linear', authenticated: true }]}
+          query=""
+          activeConnectorId="linear"
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+    const search = screen.getByPlaceholderText('Search Tools');
+
+    fireEvent.change(search, { target: { value: 'list' } });
+    const readOnlyHeader = screen.getByRole('button', { name: 'Read-only Actions' });
+    expect(readOnlyHeader).toBeDisabled();
+    fireEvent.click(readOnlyHeader);
+    fireEvent.change(search, { target: { value: '' } });
+
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+  });
 });

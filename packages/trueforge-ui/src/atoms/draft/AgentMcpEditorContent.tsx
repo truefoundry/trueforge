@@ -267,9 +267,8 @@ export function AgentMcpEditorContent({
 }: AgentMcpEditorContentProps) {
   const [toolQuery, setToolQuery] = useState('');
   const [collapsedMountIds, setCollapsedMountIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [collapsedToolSectionIds, setCollapsedToolSectionIds] = useState<ReadonlySet<McpToolSectionId>>(
-    () => new Set(),
-  );
+  // Keys include the server so that collapsing a section on one server leaves it open on the others.
+  const [collapsedToolSectionKeys, setCollapsedToolSectionKeys] = useState<ReadonlySet<string>>(() => new Set());
   // Freeze open-time selected MCPs at the top; live picks must not reshuffle the list.
   const [openSelectedKeys] = useState(() => {
     const keys = new Set<string>();
@@ -344,11 +343,14 @@ export function AgentMcpEditorContent({
     onSelectConnector(match?.id ?? mount.id);
   };
 
+  const toolSectionKey = (sectionId: McpToolSectionId) => `${activeConnectorId}:${sectionId}`;
+
   const handleToggleToolSection = (sectionId: McpToolSectionId) => {
-    setCollapsedToolSectionIds(prev => {
+    const key = toolSectionKey(sectionId);
+    setCollapsedToolSectionKeys(prev => {
       const next = new Set(prev);
-      if (next.has(sectionId)) next.delete(sectionId);
-      else next.add(sectionId);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
@@ -654,7 +656,9 @@ export function AgentMcpEditorContent({
                           ? MCP_TOOL_SECTION_APPROVAL_ALL_LABELS[sectionId]
                           : undefined;
                       const sectionExpanded =
-                        !showSectionHeader || normalizedToolQuery !== '' || !collapsedToolSectionIds.has(sectionId);
+                        !showSectionHeader ||
+                        normalizedToolQuery !== '' ||
+                        !collapsedToolSectionKeys.has(toolSectionKey(sectionId));
                       return (
                         <div key={sectionId} className="mb-3">
                           {showSectionHeader ? (
@@ -662,7 +666,9 @@ export function AgentMcpEditorContent({
                               <button
                                 type="button"
                                 aria-expanded={sectionExpanded}
-                                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md text-left"
+                                // While searching, matches stay visible, so a click would only change hidden state.
+                                disabled={normalizedToolQuery !== ''}
+                                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md text-left disabled:cursor-default"
                                 onClick={() => handleToggleToolSection(sectionId)}
                               >
                                 <Icon
