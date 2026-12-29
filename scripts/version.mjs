@@ -1,10 +1,12 @@
 /**
  * Root `pnpm version` entry for changesets/action.
  *
- * `changeset version` only patches package.json (+ CHANGELOG). Fern also bakes the
- * SDK version into generated TS/Python, so if `@truefoundry/trueforge-sdk` actually
- * moved, mirror that version into `python/trueforge_sdk/pyproject.toml`, re-run
- * `pnpm sdk:generate`, and stage that output.
+ * `changeset version` only patches package.json (+ CHANGELOG). Generation bakes two
+ * versions the bump would otherwise leave stale: Fern stamps the SDK version into
+ * generated TS/Python, and `info.version` in both openapi.json copies is the
+ * `@truefoundry/trueforge` version. So when either package moved, mirror the SDK
+ * version into `python/trueforge_sdk/pyproject.toml`, re-run `pnpm sdk:generate`, and
+ * stage that output.
  *
  * Versioning is skipped when there is nothing to version, which is what a
  * re-dispatch of an already-versioned release branch looks like.
@@ -17,7 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { readPreState } from './prepare-release.mjs';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sdkPackageJsonPath = path.join(rootDir, 'packages/trueforge-sdk/package.json');
+const sdkPackageJson = 'packages/trueforge-sdk/package.json';
+const serverPackageJson = 'packages/trueforge/package.json';
 const pythonPyprojectPath = path.join(rootDir, 'python/trueforge_sdk/pyproject.toml');
 
 function run(command, args) {
@@ -40,26 +43,27 @@ function run(command, args) {
   });
 }
 
-async function readSdkVersion() {
+/** @param {string} relativePath package.json to read, relative to the repo root. */
+async function readPackageVersion(relativePath) {
   let raw;
   try {
-    raw = await readFile(sdkPackageJsonPath, 'utf8');
+    raw = await readFile(path.join(rootDir, relativePath), 'utf8');
   } catch (error) {
-    throw new Error('Failed to read packages/trueforge-sdk/package.json', { cause: error });
+    throw new Error(`Failed to read ${relativePath}`, { cause: error });
   }
 
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error('Failed to parse packages/trueforge-sdk/package.json', { cause: error });
+    throw new Error(`Failed to parse ${relativePath}`, { cause: error });
   }
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error('packages/trueforge-sdk/package.json must be a JSON object');
+    throw new Error(`${relativePath} must be a JSON object`);
   }
   if (!('version' in parsed) || typeof parsed.version !== 'string' || parsed.version.length === 0) {
-    throw new Error('packages/trueforge-sdk/package.json is missing a non-empty string version');
+    throw new Error(`${relativePath} is missing a non-empty string version`);
   }
   return parsed.version;
 }
@@ -73,11 +77,13 @@ async function setPythonSdkVersion(version) {
     throw new Error('Failed to read python/trueforge_sdk/pyproject.toml', { cause: error });
   }
 
-  const next = toml.replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`);
-  if (next === toml) {
+  // Match on the field, not on the content changing: a server-only bump reaches here with
+  // Python already at `version`, and that is a no-op, not a malformed file.
+  const field = /^version\s*=\s*"[^"]+"/m;
+  if (!field.test(toml)) {
     throw new Error('python/trueforge_sdk/pyproject.toml is missing version = "…"');
   }
-  await writeFile(pythonPyprojectPath, next, 'utf8');
+  await writeFile(pythonPyprojectPath, toml.replace(field, `version = "${version}"`), 'utf8');
   console.log(`Python SDK version → ${version}`);
 }
 
@@ -89,7 +95,8 @@ function readPoetryVersion(toml) {
   return match[1];
 }
 
-const before = await readSdkVersion();
+const before = await readPackageVersion(sdkPackageJson);
+const serverBefore = await readPackageVersion(serverPackageJson);
 let pythonToml;
 try {
   pythonToml = await readFile(pythonPyprojectPath, 'utf8');
@@ -108,15 +115,22 @@ if (pending.length === 0 && (preState === null || preState.mode !== 'exit')) {
 } else {
   await run('pnpm', ['changeset', 'version']);
 }
-const after = await readSdkVersion();
+const after = await readPackageVersion(sdkPackageJson);
+const serverAfter = await readPackageVersion(serverPackageJson);
 
-if (before === after && pythonBefore === after) {
-  console.log(`SDK version unchanged (${before}); skipping sdk:generate`);
+const sdkMoved = before !== after;
+const pythonDiverged = pythonBefore !== after;
+const serverMoved = serverBefore !== serverAfter;
+
+if (!sdkMoved && !pythonDiverged && !serverMoved) {
+  console.log(`SDK (${after}) and server (${serverAfter}) versions unchanged; skipping sdk:generate`);
 } else {
-  if (before !== after) {
+  if (sdkMoved) {
     console.log(`SDK version ${before} → ${after}; regenerating SDK so Fern rebakes version literals`);
-  } else {
+  } else if (pythonDiverged) {
     console.log(`Python SDK ${pythonBefore} diverged from TS ${after}; syncing and regenerating`);
+  } else {
+    console.log(`Server version ${serverBefore} → ${serverAfter}; regenerating so openapi.json info.version matches`);
   }
   await setPythonSdkVersion(after);
   await run('pnpm', ['sdk:generate']);
