@@ -28,7 +28,7 @@ export type SessionShareSearch = {
   tab: LibraryAgentTab | null;
   view: SessionShareView | null;
   timeRange: SessionTimeRange | null;
-  /** True when the sessions list is limited to the current subject; defaults to true when unset. */
+  /** True when the sessions list is limited to the current subject. */
   createdByMe: boolean;
 };
 
@@ -165,7 +165,6 @@ export function sessionsBrowserOpenSearch(
     agentId: null,
     sessionId: null,
     tab: null,
-    createdByMe: null,
     timeRange: share.timeRange ?? defaultSessionTimeRange(),
   });
   const next = params.toString();

@@ -366,7 +366,6 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
     replaceSessionShareSearch({
       sessionId: run.sessionId,
       view: 'sessions',
-      createdByMe: null,
       ...(pinnedRange == null ? {} : { timeRange: pinnedRange }),
     });
     shell.setSessionsOpen(true);

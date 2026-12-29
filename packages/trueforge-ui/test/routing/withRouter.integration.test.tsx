@@ -345,25 +345,6 @@ describe('withRouter end to end', () => {
     });
   });
 
-  it('drops a leftover All sessions filter when opening Sessions without a router', async () => {
-    window.history.replaceState(null, '', '/?createdByMe=false');
-    render(
-      <TrueForgeUI
-        server={createMockAgentUIServer({ sessions: createMockAgentSessionsServer() })}
-        agentConfig={{ mode: 'AgentLibraryWithComposer' }}
-        layout={() => <SessionsBrowserButton />}
-      />,
-    );
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Sessions' }));
-
-    await waitFor(() => {
-      const params = new URL(window.location.href).searchParams;
-      expect(params.get('view')).toBe('sessions');
-      expect(params.get('createdByMe')).toBeNull();
-    });
-  });
-
   it('shows a desktop-only notice for restricted routes on mobile without redirecting', async () => {
     await withMobileViewport(async () => {
       for (const path of ['/sessions', '/schedules', '/build-agent', '/sessions/share/session-2'] as const) {

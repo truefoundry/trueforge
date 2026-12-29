@@ -7,7 +7,6 @@ import {
   libraryAgentTabFromSearch,
   readSessionShareSearch,
   SESSION_TIME_BUFFER_MS,
-  sessionsBrowserOpenSearch,
   sessionTimeRangeFromCreatedAt,
   writeSessionShareSearch,
 } from '@/utils/sessionShareUrl.js';
@@ -70,13 +69,6 @@ describe('sessionShareUrl', () => {
     writeSessionShareSearch(params, { createdByMe: false });
     writeSessionShareSearch(params, { createdByMe: null });
     assert.equal(params.get('createdByMe'), null);
-  });
-
-  it('opens the sessions browser on the default scope', () => {
-    const params = new URLSearchParams(sessionsBrowserOpenSearch('?theme=dark&createdByMe=false'));
-    assert.equal(params.get('view'), 'sessions');
-    assert.equal(params.get('createdByMe'), null);
-    assert.equal(params.get('theme'), 'dark');
   });
 
   it('writes and clears share params without dropping host query keys', () => {

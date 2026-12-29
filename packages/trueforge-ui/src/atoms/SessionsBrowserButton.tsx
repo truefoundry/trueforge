@@ -67,7 +67,6 @@ export function SessionsBrowserButton({ className, compact = false }: SessionsBr
             view: 'sessions',
             agentId: null,
             sessionId: null,
-            createdByMe: null,
             timeRange: share.timeRange ?? defaultSessionTimeRange(),
           });
         }
