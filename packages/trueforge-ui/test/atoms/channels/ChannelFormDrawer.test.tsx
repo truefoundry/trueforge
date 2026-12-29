@@ -133,9 +133,9 @@ describe('ChannelFormDrawer', () => {
     );
     fireEvent.mouseLeave(screen.getByRole('button', { name: 'About Keep replying in threads' }));
 
-    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Listen to threads the agent starts' }));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'About Can follow up on threads' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent(
-      'After the agent posts in Slack, users can reply in the thread, and the agent can read the thread and keep answering with context.',
+      'Example: from your session, you ask the agent to post the release notes in #releases. With this on, the agent follows that thread, so anyone can reply and the agent picks it up, with no @mention needed. It answers questions and corrections aimed at it. Requires "Keep replying in threads".',
     );
   });
 
@@ -155,6 +155,25 @@ describe('ChannelFormDrawer', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('display_information:')));
   });
 
+  it('says unmentioned replies are ignored when Keep replying in threads is off', () => {
+    renderDrawer({ mode: 'create' });
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Can follow up on threads' }));
+    expect(
+      screen.getByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep replying in threads' }));
+    expect(
+      screen.queryByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('creates a channel from the form', async () => {
     const createChannel = vi.fn(async req => ({
       ...existing,
@@ -168,15 +187,19 @@ describe('ChannelFormDrawer', () => {
     fireEvent.change(screen.getByLabelText('Signing secret'), { target: { value: 'signing' } });
     fireEvent.change(screen.getByLabelText('Bot token'), { target: { value: 'xoxb-token' } });
     expect(
-      screen.queryByText(
-        'Replies in those threads can reach the agent without an @mention, including replies from anyone who can see the Slack channel. Each reply continues the session that started the thread, so that session’s history is available to the agent and all users in the channel. Turning this off later does not detach threads that were already started.',
-      ),
+      screen.queryByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('switch', { name: 'Listen to threads the agent starts' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Can follow up on threads' }));
+    expect(
+      screen.getByText('Anyone who can see the channel can reply and start a conversation with the agent.'),
+    ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Replies in those threads can reach the agent without an @mention, including replies from anyone who can see the Slack channel. Each reply continues the session that started the thread, so that session’s history is available to the agent and all users in the channel. Turning this off later does not detach threads that were already started.',
+        'The agent continues the session that posted, so its replies may include details from that session.',
       ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Turning this off later doesn’t affect threads that were already started.'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -240,6 +263,21 @@ describe('ChannelFormDrawer', () => {
         }),
       );
     });
+  });
+
+  it('shows the mention-only note for a saved follow-up channel while Keep replying in threads is off', () => {
+    const subscribed: Channel = {
+      ...existing,
+      manifest: { ...existing.manifest, continuesConversation: false, selfSubscribe: true },
+    };
+    renderDrawer({ mode: 'edit', channel: subscribed });
+
+    expect(screen.getByRole('switch', { name: 'Can follow up on threads' })).toBeEnabled();
+    expect(
+      screen.getByText(
+        'Replies without an @mention are ignored while "Keep replying in threads" is off. Anyone who can see the channel can still @mention the agent in these threads.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('rotates a secret when the edit field is filled', async () => {
