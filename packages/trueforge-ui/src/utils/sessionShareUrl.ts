@@ -165,6 +165,7 @@ export function sessionsBrowserOpenSearch(
     agentId: null,
     sessionId: null,
     tab: null,
+    createdByMe: null,
     timeRange: share.timeRange ?? defaultSessionTimeRange(),
   });
   const next = params.toString();
