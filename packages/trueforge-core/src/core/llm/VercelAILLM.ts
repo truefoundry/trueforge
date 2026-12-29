@@ -409,10 +409,46 @@ function openaiProviderOptions({
   };
 }
 
+function isJsonObject(value: JSONValue | undefined): value is JSONObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isClaudeModel(model: string): boolean {
+  return model.toLowerCase().includes('claude');
+}
+
+function anthropicThinkingOptions(rawBody: unknown): JSONValue {
+  const thinking = readBodyField({ rawBody, key: 'thinking' });
+  if (isJsonObject(thinking)) {
+    if (thinking['type'] === 'disabled') {
+      return thinking;
+    }
+    return {
+      blockBinding: { prefixMismatchBehavior: 'drop_block' },
+      ...thinking,
+    };
+  }
+  return { blockBinding: { prefixMismatchBehavior: 'drop_block' } };
+}
+
+function trueFoundryClaudeThinking(rawBody: unknown): JSONValue {
+  const thinking = readBodyField({ rawBody, key: 'thinking' });
+  if (isJsonObject(thinking)) {
+    if (thinking['type'] === 'disabled') {
+      return thinking;
+    }
+    return {
+      block_binding: { prefix_mismatch_behavior: 'drop_block' },
+      ...thinking,
+    };
+  }
+  return { block_binding: { prefix_mismatch_behavior: 'drop_block' } };
+}
+
 /**
- * Forwards but never pins `thinking` and `effort`: both replace the adapter's per-model resolution
- * and no single value fits every model. This is the caller's only route to disabling thinking, or to
- * the `display: 'summarized'` that makes Claude 5 return reasoning text instead of an empty block.
+ * Forwards `thinking` and `effort` without pinning `thinking.type`: per-model resolution stays
+ * with the adapter, while `blockBinding.prefixMismatchBehavior: 'drop_block'` lets Anthropic drop
+ * mismatched replayed thinking blocks instead of failing the turn.
  *
  * Prompt caching defaults on: Anthropic bills a write once, then cheaper reads on stable prefixes
  * (system / tools / early messages). Callers can override via `cache_control` in the request body.
@@ -423,13 +459,13 @@ function openaiProviderOptions({
 function anthropicProviderOptions(rawBody: unknown): JSONObject | undefined {
   const cacheControl = readBodyField({ rawBody, key: 'cache_control' }) ?? { type: 'ephemeral' };
   const disableParallelToolUse = readBodyField({ rawBody, key: 'disable_parallel_tool_use' });
-  const thinking = readBodyField({ rawBody, key: 'thinking' });
+  const thinking = anthropicThinkingOptions(rawBody);
   const effort = readBodyField({ rawBody, key: 'effort' });
   const opts: JSONObject = {
     cacheControl,
     toolStreaming: true,
+    thinking,
     ...(disableParallelToolUse !== undefined ? { disableParallelToolUse } : {}),
-    ...(thinking !== undefined ? { thinking } : {}),
     ...(effort !== undefined ? { effort } : {}),
   };
   return opts;
@@ -585,7 +621,14 @@ export function buildProviderOptions({
     // Prompt caching defaults on for the TFY gateway. Callers can override.
     const cache_control = readBodyField({ rawBody, key: 'cache_control' }) ?? { type: 'ephemeral' };
     const compatible = compatibleProviderOptions({ strictJsonSchema, reasoningEffort, rawBody }) ?? {};
-    return { truefoundry: { ...compatible, cache_control } };
+    const thinking = isClaudeModel(config.model.id) ? trueFoundryClaudeThinking(rawBody) : undefined;
+    return {
+      truefoundry: {
+        ...compatible,
+        cache_control,
+        ...(thinking !== undefined ? { thinking } : {}),
+      },
+    };
   } else {
     // The remaining providers all share the compatible adapter, which reads its options from a key
     // matching the `name` it was built with — the provider type itself.
