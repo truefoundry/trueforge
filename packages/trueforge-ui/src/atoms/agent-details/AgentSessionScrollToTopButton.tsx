@@ -3,6 +3,7 @@
 import type { ComponentProps } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
+import { auiButtonClass } from '../lib/buttonClasses.js';
 import { cn } from '../lib/cn.js';
 
 export type AgentSessionScrollToTopButtonProps = Omit<ComponentProps<'button'>, 'children' | 'aria-label'>;
@@ -13,14 +14,17 @@ export function AgentSessionScrollToTopButton({ className, ...props }: AgentSess
       type="button"
       aria-label="Scroll to top"
       title="Scroll to top"
-      className={cn(
-        // Light gray so the control stays quiet over session replay; hover darkens it slightly.
-        'absolute right-4 bottom-4 z-20 inline-flex size-8 items-center justify-center rounded-full text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary',
-        className,
-      )}
+      className={auiButtonClass({
+        variant: 'ghost',
+        size: 'icon',
+        className: cn(
+          'absolute right-4 bottom-4 z-20 h-5 w-5 rounded-full bg-black text-white shadow-xs hover:bg-black/80 [&_svg]:size-2.5',
+          className,
+        ),
+      })}
       {...props}
     >
-      <Icon name="arrow-up" size="1.25rem" />
+      <Icon name="arrow-up" />
     </button>
   );
 }

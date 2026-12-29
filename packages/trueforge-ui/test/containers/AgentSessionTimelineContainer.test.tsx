@@ -218,7 +218,7 @@ describe('AgentSessionTimelineContainer', () => {
     Object.defineProperty(scrollEl, 'scrollTop', { configurable: true, writable: true, value: 160 });
     fireEvent.scroll(scrollEl);
     const scrollToTop = await screen.findByRole('button', { name: 'Scroll to top' });
-    expect(scrollToTop).toHaveClass('text-text-secondary', 'bottom-4', 'right-4');
+    expect(scrollToTop).toHaveClass('bg-black', 'bottom-4', 'right-4');
 
     const scrollTo = vi.fn();
     scrollEl.scrollTo = scrollTo;
