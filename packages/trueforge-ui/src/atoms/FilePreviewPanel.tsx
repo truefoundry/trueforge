@@ -42,7 +42,7 @@ export type FilePreviewPanelProps = {
   /** Host-owned share control (e.g. anchored ShareArtifactDialog trigger). */
   shareControl?: ReactNode;
   downloadBusy?: boolean;
-  /** Set when several files are open; the tab strip then takes the place of the file name in the header. */
+  /** Set when several files are open; shown in a row above the header. */
   tabs?: FilePreviewTabsProps;
   /** Folder artifacts show `browser` beside the preview; maximized with a file open, the list is hidden. */
   folder?: { browser: ReactNode; fileOpen: boolean };
@@ -376,19 +376,18 @@ export function FilePreviewPanel({
           </div>
         </div>
       ) : null}
-      <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border py-0 pl-3 pr-2.5">
-        {tabs == null ? (
-          <>
-            <Icon
-              name={previewing ? artifactType({ name, isDir: false }).icon : 'folder'}
-              size={16}
-              className="shrink-0 text-text-secondary"
-            />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
-          </>
-        ) : (
+      {tabs == null ? null : (
+        <div className="flex h-9 shrink-0 items-center border-b border-border px-2">
           <FilePreviewTabs {...tabs} onClose={handleCloseTab} />
-        )}
+        </div>
+      )}
+      <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border py-0 pl-3 pr-2.5">
+        <Icon
+          name={previewing ? artifactType({ name, isDir: false }).icon : 'folder'}
+          size={16}
+          className="shrink-0 text-text-secondary"
+        />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">
             <Button.Ghost
