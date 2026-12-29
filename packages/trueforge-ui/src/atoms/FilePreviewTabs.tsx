@@ -25,8 +25,9 @@ export function FilePreviewTabs({ items, activeKey, onSelect, onClose }: FilePre
 
   // A newly opened file is appended at the end, which can be outside the scrolled strip.
   useLayoutEffect(() => {
-    const active = listRef.current?.querySelector('[aria-selected="true"]');
-    active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // Scroll the whole tab, not only its label, so the close button is not left clipped.
+    const activeTab = listRef.current?.querySelector('[aria-selected="true"]')?.parentElement;
+    activeTab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [activeKey]);
 
   return (
