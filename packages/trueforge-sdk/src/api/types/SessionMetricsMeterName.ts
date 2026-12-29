@@ -9,6 +9,7 @@ export const SessionMetricsMeterName = {
     MinTurnsPerSession: "min_turns_per_session",
     MaxTurnsPerSession: "max_turns_per_session",
     MedianTurnsPerSession: "median_turns_per_session",
+    TotalSessionDurationMs: "total_session_duration_ms",
     MinSessionDurationMs: "min_session_duration_ms",
     MaxSessionDurationMs: "max_session_duration_ms",
     MedianSessionDurationMs: "median_session_duration_ms",
