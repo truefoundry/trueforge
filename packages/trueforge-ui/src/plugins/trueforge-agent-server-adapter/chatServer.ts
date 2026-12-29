@@ -302,25 +302,43 @@ export function createHarnessChatServer(
       afterSequenceNumber,
       fromEventId,
       afterEventId,
+      abortSignal,
     }: {
       sessionId: string;
       turnId: string;
       afterSequenceNumber?: number;
       fromEventId?: string;
       afterEventId?: string;
+      abortSignal?: AbortSignal;
     }) {
-      const stream = await client.sessions.subscribeToTurn(sessionId, turnId, {
-        ...(afterSequenceNumber === undefined ? {} : { afterSequenceNumber }),
-        ...(fromEventId === undefined ? {} : { fromEventId }),
-        ...(afterEventId === undefined ? {} : { afterEventId }),
-      });
-      for await (const item of stream.withMetadata()) {
-        const event = toUiStreamingEvent(item.data);
-        if (event === undefined) {
-          continue;
+      try {
+        const stream = await client.sessions.subscribeToTurn(
+          sessionId,
+          turnId,
+          {
+            ...(afterSequenceNumber === undefined ? {} : { afterSequenceNumber }),
+            ...(fromEventId === undefined ? {} : { fromEventId }),
+            ...(afterEventId === undefined ? {} : { afterEventId }),
+          },
+          abortSignal === undefined ? undefined : { abortSignal },
+        );
+        for await (const item of stream.withMetadata()) {
+          const event = toUiStreamingEvent(item.data);
+          if (event === undefined) {
+            continue;
+          }
+          const sequenceNumber = sequenceNumberFromSseId(item.id);
+          yield sequenceNumber === undefined ? { event } : { sequenceNumber, event };
         }
-        const sequenceNumber = sequenceNumberFromSseId(item.id);
-        yield sequenceNumber === undefined ? { event } : { sequenceNumber, event };
+      } catch (error) {
+        // When the caller detaches, the SDK may wrap the abort in its own error type,
+        // so we rethrow an AbortError that stream consumers already treat as a clean stop.
+        if (abortSignal?.aborted) {
+          const abortError = new Error('Turn subscription aborted', { cause: error });
+          abortError.name = 'AbortError';
+          throw abortError;
+        }
+        throw error;
       }
     },
 

@@ -17,6 +17,7 @@ import {
   useOptionalAgentSessionsServer,
   useOptionalChannelServer,
   useOptionalScheduleServer,
+  useServerCapabilities,
 } from '../server/ServerContext.js';
 import { libraryAgentId, useShellMode } from '../server/ShellModeContext.js';
 import type { AgentLibraryEntry, AgentSpec, Channel, Schedule, Subject } from '../server/types.js';
@@ -688,6 +689,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   const sessionsServer = useOptionalAgentSessionsServer();
   const scheduleServer = useOptionalScheduleServer();
   const channelServer = useOptionalChannelServer();
+  const capabilities = useServerCapabilities();
   const SlottedAgentLibraryRow = useSlot('AgentLibraryRow');
   const track = useTrackAnalytics();
   const [query, setQuery] = useState(() => readLibraryShareSearch(window.location.search).agentName ?? '');
@@ -698,7 +700,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
   const canMutate = shell.isComposerEnabled === true;
   const agentsListEpoch = shell.agentsListEpoch;
   const showSchedulesColumn = isSchedulesChromeEnabled({ schedules: scheduleServer });
-  const showChannelsColumn = isChannelsChromeEnabled({ channels: channelServer });
+  const showChannelsColumn = isChannelsChromeEnabled({ channels: channelServer, capabilities });
   const canOpenAgentDetails = isSessionsChromeEnabled({ sessions: sessionsServer });
   const canOpenAgentSchedules = showSchedulesColumn && canOpenAgentDetails;
   const canOpenAgentChannels = showChannelsColumn && canOpenAgentDetails;
@@ -792,7 +794,7 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
         channelServer == null
           ? Promise.reject(new Error('Channels server is not configured.'))
           : channelServer.listChannels({ agentIds: channelAgentIds, limit: 25 }),
-      enabled: open && channelServer != null && channelAgentIds.length > 0,
+      enabled: open && showChannelsColumn && channelAgentIds.length > 0,
       select: page => summarizeChannelsByAgent(page.data),
     },
     queryClient,

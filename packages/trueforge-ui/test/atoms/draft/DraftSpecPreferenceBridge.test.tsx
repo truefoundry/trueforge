@@ -229,13 +229,30 @@ describe('DraftSpecPreferenceBridge memory', () => {
     await expectMemoryUntouched();
   });
 
-  it('leaves a New Chat draft without memory', async () => {
+  it('turns memory on for a New Chat draft once memory is available', async () => {
     agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
     draftSessionId = undefined;
 
     renderBridge({ memory: { enabled: true } });
 
-    await expectMemoryUntouched();
+    await waitFor(() => {
+      expect(updateAgentSpec).toHaveBeenCalledWith({ config: { memory: { enabled: true } } });
+    });
+  });
+
+  it('ignores a remembered New Agent memory off on a New Chat draft', async () => {
+    writeDraftSpecPreferences('agent', {
+      model: { type: 'fixed' as const, name: 'model' },
+      config: { memory: { enabled: false } },
+    });
+    agentSpec = { model: { type: 'fixed' as const, name: 'model' } };
+    draftSessionId = undefined;
+
+    renderBridge({ memory: { enabled: true } });
+
+    await waitFor(() => {
+      expect(updateAgentSpec).toHaveBeenCalledWith({ config: { memory: { enabled: true } } });
+    });
   });
 
   it('leaves a saved agent memory setting alone', async () => {

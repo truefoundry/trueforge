@@ -28,7 +28,7 @@ import { formatRelativeTime } from '../lib/dateFormat.js';
 import { PageHeader } from '../PageHeader.js';
 import { Badge } from '../primitives/Badge.js';
 import { Button } from '../primitives/Button.js';
-import ConfirmDeleteDialog from '../primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../primitives/ConfirmDialog.js';
 import { DataTable } from '../primitives/DataTable.js';
 import { DropdownMenu } from '../primitives/DropdownMenu.js';
 import SearchInput from '../primitives/SearchInput.js';
@@ -591,7 +591,7 @@ export function EnvironmentsPage({ embedded = false }: EnvironmentsPageProps) {
       />
 
       {pendingDelete != null ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Delete environment"
           description={
             <>

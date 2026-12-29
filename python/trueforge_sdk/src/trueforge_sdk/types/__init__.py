@@ -74,6 +74,7 @@ if typing.TYPE_CHECKING:
     from .channel import Channel
     from .channel_manifest import ChannelManifest
     from .channel_status import ChannelStatus
+    from .channels_capability import ChannelsCapability
     from .chat_completion_chunk_delta_tool_call import ChatCompletionChunkDeltaToolCall
     from .chat_completion_chunk_delta_tool_call_function import ChatCompletionChunkDeltaToolCallFunction
     from .chat_completion_content_part_refusal import ChatCompletionContentPartRefusal
@@ -464,6 +465,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "Channel": ".channel",
     "ChannelManifest": ".channel_manifest",
     "ChannelStatus": ".channel_status",
+    "ChannelsCapability": ".channels_capability",
     "ChatCompletionChunkDeltaToolCall": ".chat_completion_chunk_delta_tool_call",
     "ChatCompletionChunkDeltaToolCallFunction": ".chat_completion_chunk_delta_tool_call_function",
     "ChatCompletionContentPartRefusal": ".chat_completion_content_part_refusal",
@@ -878,6 +880,7 @@ __all__ = [
     "Channel",
     "ChannelManifest",
     "ChannelStatus",
+    "ChannelsCapability",
     "ChatCompletionChunkDeltaToolCall",
     "ChatCompletionChunkDeltaToolCallFunction",
     "ChatCompletionContentPartRefusal",

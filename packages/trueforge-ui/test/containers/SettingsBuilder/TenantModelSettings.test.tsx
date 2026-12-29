@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -106,7 +106,6 @@ function renderTenant({
 
   const rendered = renderAutoSettings({
     autoModelRouting,
-    models: catalogModels.filter(model => model.available !== false),
     manageProviders: true,
     catalog,
     providers: rows,
@@ -134,7 +133,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     expect(screen.queryByRole('button', { name: 'Remove sonnet' })).toBeNull();
     expect(screen.getByText('acct')).toBeInTheDocument();
     expect(screen.getByText('other')).toBeInTheDocument();
-    // The resolved listing only feeds Auto, so it is not fetched while the Auto switch is off.
     expect(getModels).not.toHaveBeenCalled();
     expect(listModelProviders).toHaveBeenCalled();
   });
@@ -143,7 +141,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     let resolveList: (value: ModelProviderBase[]) => void = () => undefined;
     renderAutoSettings({
       autoModelRouting: { status: 'enabled' },
-      models: platform,
       catalog: catalogFromModels(platform),
       listModelProviders: () =>
         new Promise<ModelProviderBase[]>(resolve => {
@@ -156,6 +153,106 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     resolveList(providersFromSelection({ selected: ['acct/haiku'], catalog: platform }));
     expect(await screen.findByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
     expect(screen.queryByTestId('tenant-models-skeleton')).toBeNull();
+  });
+
+  describe('while the gateway catalog is still loading', () => {
+    /** Holds the catalog request open until `resolveCatalog` or `rejectCatalog` is called. */
+    function renderWithSlowCatalog(input: Parameters<typeof renderTenant>[0]) {
+      let resolveCatalog: () => void = () => undefined;
+      let rejectCatalog: (error: Error) => void = () => undefined;
+      const rendered = renderTenant(input);
+      rendered.getModelProviderCatalog.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            resolveCatalog = () => resolve(catalogFromModels(platform));
+            rejectCatalog = reject;
+          }),
+      );
+      return {
+        ...rendered,
+        resolveCatalog: () => resolveCatalog(),
+        rejectCatalog: (error: Error) => rejectCatalog(error),
+      };
+    }
+
+    it('shows the saved models and holds Add Models until the catalog arrives', async () => {
+      const { resolveCatalog } = renderWithSlowCatalog({ selected: ['acct/haiku'], config: configuration() });
+
+      expect(await screen.findByRole('button', { name: 'Remove haiku' })).toBeEnabled();
+      expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled();
+      const addModels = screen.getByRole('button', { name: 'Add Models' });
+      expect(addModels).toBeDisabled();
+      expect(addModels).toHaveAttribute('aria-busy', 'true');
+
+      resolveCatalog();
+      await waitFor(() => expect(addModels).toBeEnabled());
+      fireEvent.click(addModels);
+      expect(await screen.findByRole('option', { name: 'haiku' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('removes a saved model without waiting for the catalog', async () => {
+      const { deleteModel } = renderWithSlowCatalog({ selected: ['acct/haiku', 'acct/sonnet'] });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Model' }));
+
+      await waitFor(() => expect(deleteModel).toHaveBeenCalledWith({ providerId: 'acct', modelName: 'haiku' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull());
+      expect(screen.getByRole('button', { name: 'Remove sonnet' })).toBeInTheDocument();
+    });
+
+    it('waits for the catalog after the last saved model is removed', async () => {
+      const { resolveCatalog } = renderWithSlowCatalog({ selected: ['acct/haiku'] });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Model' }));
+
+      expect(await screen.findByTestId('tenant-models-skeleton')).toBeInTheDocument();
+      resolveCatalog();
+      expect(await screen.findByText(/Every TrueFoundry model is available/)).toBeInTheDocument();
+    });
+
+    it('keeps the saved models and the picker closed when the catalog fails', async () => {
+      const { rejectCatalog } = renderWithSlowCatalog({ selected: ['acct/haiku'] });
+      await screen.findByRole('button', { name: 'Remove haiku' });
+
+      rejectCatalog(new Error('Gateway catalog unavailable'));
+
+      expect(await screen.findByText('Gateway catalog unavailable')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add Models' })).toBeDisabled();
+    });
+  });
+
+  it.each([
+    { outcome: 'is empty', loadCatalog: async () => [] },
+    {
+      outcome: 'fails',
+      loadCatalog: async () => {
+        throw new Error('Gateway catalog unavailable');
+      },
+    },
+  ])('keeps loading until the saved models arrive when the catalog $outcome first', async ({ loadCatalog }) => {
+    let resolveList: (value: ModelProviderBase[]) => void = () => undefined;
+    const { getModelProviderCatalog } = renderAutoSettings({
+      autoModelRouting: { status: 'enabled' },
+      listModelProviders: () =>
+        new Promise<ModelProviderBase[]>(resolve => {
+          resolveList = resolve;
+        }),
+      configuration: { getConfiguration: async () => configuration({ enabled: false }), updateConfiguration: vi.fn() },
+    });
+    getModelProviderCatalog.mockImplementation(loadCatalog);
+
+    await waitFor(() => expect(getModelProviderCatalog).toHaveBeenCalled());
+    // Let the settled catalog render before checking that it did not decide the page.
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Custom Provider' })).toBeNull();
+    expect(screen.queryByText('Gateway catalog unavailable')).toBeNull();
+
+    resolveList(providersFromSelection({ selected: ['acct/haiku'], catalog: platform }));
+    expect(await screen.findByRole('button', { name: 'Remove haiku' })).toBeInTheDocument();
   });
 
   it('prompts to add models when nothing is selected', async () => {
@@ -182,9 +279,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
     (await autoSwitch()).click();
 
-    // The rows stay visible while the listing loads; their switches enable once the tiers arrive.
-    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
+    expect(await screen.findByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled();
     expect(screen.getByRole('switch', { name: 'Use other/mini in Auto' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull();
 
@@ -201,7 +296,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
   it('keeps a model load error visible when Auto also failed', async () => {
     renderAutoSettings({
       autoModelRouting: { status: 'enabled' },
-      models: platform,
       catalog: catalogFromModels(platform),
       listModelProviders: async () => {
         throw new Error('Could not load the saved models');
@@ -270,8 +364,9 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
     });
 
     it('saves the complete list in one call, closes the picker and refreshes capabilities', async () => {
-      const { getCapabilities, replaceModelProviders } = renderTenant({ selected: ['acct/haiku'] });
+      const { getCapabilities, listModelProviders, replaceModelProviders } = renderTenant({ selected: ['acct/haiku'] });
       await openPicker();
+      const listCallsBeforeSave = listModelProviders.mock.calls.length;
       await waitFor(() => expect(getCapabilities).toHaveBeenCalled());
       const callsBeforeSave = getCapabilities.mock.calls.length;
 
@@ -285,6 +380,8 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add models' })).toBeNull());
       expect(await screen.findByRole('button', { name: 'Remove sonnet' })).toBeInTheDocument();
       await waitFor(() => expect(getCapabilities.mock.calls.length).toBeGreaterThan(callsBeforeSave));
+      // The save returns the list, so the slow gateway-backed read is not repeated.
+      expect(listModelProviders).toHaveBeenCalledTimes(listCallsBeforeSave);
     });
 
     it('saves every account in one call when models from a second account are added', async () => {
@@ -389,10 +486,13 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
         name: 'Remove Model',
       });
 
-    it('asks first, then deletes just that model', async () => {
-      const { deleteModel, replaceModelProviders } = renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
+    it('asks first, then deletes just that model without listing providers again', async () => {
+      const { deleteModel, listModelProviders, replaceModelProviders } = renderTenant({
+        selected: ['acct/haiku', 'acct/sonnet'],
+      });
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      const listCallsBeforeDelete = listModelProviders.mock.calls.length;
       expect(await screen.findByText('Remove model from TrueForge?')).toBeInTheDocument();
       expect(screen.getByText(/will no longer be available in TrueForge/)).toBeInTheDocument();
       expect(deleteModel).not.toHaveBeenCalled();
@@ -403,16 +503,59 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       expect(deleteModel).toHaveBeenCalledWith({ providerId: 'acct', modelName: 'haiku' });
       expect(replaceModelProviders).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull());
+      expect(screen.getByRole('button', { name: 'Remove sonnet' })).toBeInTheDocument();
+      expect(listModelProviders).toHaveBeenCalledTimes(listCallsBeforeDelete);
     });
 
     it('deletes the account row when its last model is removed', async () => {
-      const { deleteModelProvider } = renderTenant({ selected: ['acct/haiku'] });
+      const { deleteModelProvider, listModelProviders } = renderTenant({ selected: ['acct/haiku'] });
 
       fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      const listCallsBeforeDelete = listModelProviders.mock.calls.length;
       expect(await screen.findByText(/every TrueFoundry model becomes available again/)).toBeInTheDocument();
       fireEvent.click(confirm());
 
       await waitFor(() => expect(deleteModelProvider).toHaveBeenCalledWith({ id: 'acct' }));
+      expect(await screen.findByText(/Every TrueFoundry model is available/)).toBeInTheDocument();
+      expect(listModelProviders).toHaveBeenCalledTimes(listCallsBeforeDelete);
+    });
+
+    it('reloads the gateway catalog when clearing the selection makes the page list it', async () => {
+      const { getModelProviderCatalog } = renderTenant({ selected: ['acct/haiku'], config: configuration() });
+      const removeHaiku = await screen.findByRole('button', { name: 'Remove haiku' });
+      expect(getModelProviderCatalog).toHaveBeenCalledTimes(1);
+      getModelProviderCatalog.mockResolvedValue(
+        catalogFromModels([...platform, { name: 'acct/fresh', categories: ['basic'] }]),
+      );
+
+      fireEvent.click(removeHaiku);
+      fireEvent.click(confirm());
+
+      expect(await screen.findByRole('switch', { name: 'Use acct/fresh in Auto' })).toBeEnabled();
+      expect(getModelProviderCatalog).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps listing the last good catalog when that reload fails', async () => {
+      const { getModelProviderCatalog } = renderTenant({ selected: ['acct/haiku'], config: configuration() });
+      const removeHaiku = await screen.findByRole('button', { name: 'Remove haiku' });
+      getModelProviderCatalog.mockRejectedValue(new Error('Gateway catalog unavailable'));
+
+      fireEvent.click(removeHaiku);
+      fireEvent.click(confirm());
+
+      expect(await screen.findByText('Gateway catalog unavailable')).toBeInTheDocument();
+      expect(await screen.findByRole('switch', { name: 'Use acct/sonnet in Auto' })).toBeEnabled();
+    });
+
+    it('leaves the gateway catalog cached when models stay selected', async () => {
+      const { deleteModel, getModelProviderCatalog } = renderTenant({ selected: ['acct/haiku', 'acct/sonnet'] });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove haiku' }));
+      fireEvent.click(confirm());
+
+      await waitFor(() => expect(deleteModel).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove haiku' })).toBeNull());
+      expect(getModelProviderCatalog).toHaveBeenCalledTimes(1);
     });
 
     it('says the last selected model leaves Auto but stays available', async () => {
@@ -458,7 +601,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
   describe('Auto routing on the same rows', () => {
     it('holds Use-in-Auto while the allow-list save is in flight', async () => {
       const updateConfiguration = echoing();
-      const { deleteModel } = renderTenant({
+      const { deleteModel, getModels } = renderTenant({
         selected: covering,
         config: configuration({ candidates: covering }),
         updateConfiguration,
@@ -486,6 +629,7 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
 
       release();
       await waitFor(() => expect(screen.getByRole('switch', { name: 'Use acct/haiku in Auto' })).toBeEnabled());
+      expect(getModels).not.toHaveBeenCalled();
     });
 
     it('saves the candidate list when a Use-in-Auto switch flips', async () => {
@@ -543,8 +687,6 @@ describe('TenantModelSettings (TrueFoundry mode)', () => {
       expect(turnOn).toBeDisabled();
       expect(updateConfiguration).not.toHaveBeenCalled();
 
-      // Turning Auto on is what loads the tiers, so the switches enable once the listing arrives.
-      await waitFor(() => expect(screen.getByRole('switch', { name: `Use ${covering[0]} in Auto` })).toBeEnabled());
       for (const name of covering) fireEvent.click(screen.getByRole('switch', { name: `Use ${name} in Auto` }));
       expect(screen.getByText('4 of 10 selected')).toBeInTheDocument();
       expect(turnOn).toBeEnabled();

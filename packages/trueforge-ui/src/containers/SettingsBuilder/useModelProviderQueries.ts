@@ -20,7 +20,10 @@ export function useModelProvidersQuery({ enabled }: { enabled: boolean }) {
   );
 }
 
-/** Providers that can be added; static reference data, so provider mutations never invalidate it. */
+/**
+ * Providers that can be added. Provider mutations don't change it, so they leave it cached, except clearing the
+ * TrueFoundry selection, after which the page lists this catalog directly.
+ */
 export function useModelProviderCatalogQuery({ enabled }: { enabled: boolean }) {
   const { modelCatalog } = useCatalogServer();
   const queryClient = useServerQueryClient();

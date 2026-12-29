@@ -6,6 +6,7 @@ import { startTurnInProcess } from '../../../src/apis/turns';
 import { createSlackWebhookRouter } from '../../../src/apis/webhook';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { slackUserName } from '../../../src/channels/slack/api';
+import configuration from '../../../src/config';
 import type { AgentRecord } from '../../../src/db/agentStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
@@ -169,14 +170,30 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
 
 const CLASSIFIED = 'Slack webhook: message classified';
 
+const initialChannelsEnabled = configuration.CHANNELS_ENABLED;
+
 beforeEach(() => {
+  configuration.CHANNELS_ENABLED = true;
   mockedStartTurn.mockReset();
   mockedStartTurn.mockRejectedValue(new Error(TURN_ENGINE_STOPPED));
   mockedSlackUserName.mockReset();
   mockedSlackUserName.mockResolvedValue('hary');
 });
 
+afterAll(() => {
+  configuration.CHANNELS_ENABLED = initialChannelsEnabled;
+});
+
 describe('slack webhook', () => {
+  it('acknowledges with 200 without starting a turn when CHANNELS_ENABLED is false', async () => {
+    configuration.CHANNELS_ENABLED = false;
+    const { send, info } = await setup();
+    const response = await send(signedPost({ body: eventCallback() }));
+    expect(response.status).toBe(200);
+    expect(mockedStartTurn).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+  });
+
   it('echoes the url_verification challenge', async () => {
     const { send } = await setup();
     const response = await send(signedPost({ body: { type: 'url_verification', challenge: 'c-123' } }));
