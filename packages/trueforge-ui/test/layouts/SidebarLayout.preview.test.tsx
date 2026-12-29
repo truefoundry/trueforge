@@ -37,7 +37,6 @@ function SidebarPreviewHarness({ children }: { children: ReactNode }) {
       cancel: async () => {},
       resetFromTurn: async () => {},
       reload: () => {},
-      syncLatestTurn: async () => {},
       hasOlderHistory: false,
       isLoadingOlderHistory: false,
       loadOlderHistory: async () => {},

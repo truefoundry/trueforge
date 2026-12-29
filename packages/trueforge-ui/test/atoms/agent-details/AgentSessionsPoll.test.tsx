@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgentSessions } from '@/atoms/agent-details/AgentSessions.js';
-import { OPEN_SESSION_TURN_POLL_MS } from '@/hooks/usePollOpenSessionTurns.js';
+import { OPEN_SESSION_TURN_POLL_MS } from '@/atoms/lib/sessionListPoll.js';
 import { ServerProvider } from '@/server/ServerContext.js';
 import { ShellModeProvider } from '@/server/ShellModeContext.js';
 import type { Session, SessionEventItem, SessionListEntry } from '@/server/types.js';

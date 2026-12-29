@@ -14,7 +14,7 @@ import type {
   UserToolResponseInputEvent,
 } from './server/index.js';
 import { EVENT_TYPE, TURN_CANCELLATION_REASON, TURN_STATUS } from './server/index.js';
-import type { AgentChatServer, TurnStatus } from './server/types.js';
+import type { AgentChatServer } from './server/types.js';
 
 import { collectPendingApprovals, collectPendingToolResponses } from './collectPending.js';
 import { ROOT_THREAD_ID } from './constants.js';
@@ -150,9 +150,6 @@ function cancelScheduledAnimationFrame(frame: number | null): void {
     cancelAnimationFrame(frame);
   }
 }
-
-/** How long a turn that history did not contain is left alone before a poll looks for it again. */
-const MISSED_TURN_RETRY_MS = 30_000;
 
 /** Copy a resolved parent onto a committed turn. Leave an existing parent in place. */
 function committedParentFields(
@@ -651,14 +648,6 @@ export function useTrueForgeAgentMessages({
   const lazilyCreatedSessionIdRef = useRef<string | undefined>(undefined);
   const initialLoadStartedForRef = useRef<string | undefined>(undefined);
   const skipInitialPromotionLoadForRef = useRef<string | undefined>(undefined);
-  // Counted, not a flag: an edit runs sendTurn inside branchFromTurn, so a flag cleared by the
-  // inner call would let the sync run while the outer call is still going.
-  const clientTurnDepthRef = useRef(0);
-  const loadInFlightRef = useRef(false);
-  const syncInFlightRef = useRef(false);
-  // A turn the server named but history did not contain, with when it was missed. Retrying it every
-  // poll would reload forever, so it is skipped until the miss is old enough to retry.
-  const missedTurnsRef = useRef(new Map<string, number>());
 
   /**
    * A turn is running that this server cannot stream. Nothing will deliver its
@@ -900,55 +889,10 @@ export function useTrueForgeAgentMessages({
     [markResumeUnavailable, server, updateSnapshot],
   );
 
-  const resumeLoadedTurn = useCallback(
-    (loadedSnapshot: SessionSnapshot, conversationSessionId: string) => {
-      if (loadedSnapshot.runningTurn == null) {
-        return;
-      }
-      const turn = loadedSnapshot.runningTurn;
-
-      // subscribeToTurn is optional, so a server can leave us without
-      // a reconnect path. The turn still runs on the backend: show the
-      // loaded history as running and let the host explain the gap.
-      if (server.subscribeToTurn == null) {
-        setIsRunning(true);
-        markResumeUnavailable(true);
-        return;
-      }
-
-      void runStream(
-        (signal, track) =>
-          resumeTurnStream(
-            server,
-            conversationSessionId,
-            turn.id,
-            loadedSnapshot.fold,
-            signal,
-            cursorForTurn(loadedSnapshot, turn.id),
-            loadedSnapshot.groupRootBaseline,
-            track.onSequenceNumber,
-            track.onSubscribeCursor,
-          ),
-        { current: turn.id },
-        {
-          initiallyRunning: turn.state.status === TURN_STATUS.RUNNING,
-          transport: 'subscribe',
-          reconnect: { sessionId: conversationSessionId, gatewayTurnAccepted: { current: true } },
-        },
-      ).catch(() => undefined);
-    },
-    [markResumeUnavailable, runStream, server],
-  );
-
   const load = useCallback(async () => {
     // Reading the retry counter intentionally makes retryLoad recreate this callback.
     void loadRetryTrigger;
     if (sessionId == null) {
-      // A sync or older-history page for the session being left can still be in flight; this makes it
-      // drop its result instead of painting the old transcript onto the empty chat.
-      ++loadGenerationRef.current;
-      loadOlderInflightRef.current = null;
-      setIsLoadingOlderHistory(false);
       createdAtByMessageIdRef.current = new Map();
       setSnapshot(createEmptySessionSnapshot());
       return;
@@ -986,7 +930,6 @@ export function useTrueForgeAgentMessages({
     const generation = ++loadGenerationRef.current;
     ++streamGenerationRef.current;
     const sendEpoch = sendEpochRef.current;
-    loadInFlightRef.current = true;
     setIsRunning(false);
     markResumeUnavailable(false);
     abortControllerRef.current?.abort();
@@ -996,9 +939,6 @@ export function useTrueForgeAgentMessages({
     if (loadedForRef.current?.sessionId !== sessionId || loadedForRef.current.server !== server) {
       loadedForRef.current = { sessionId, server };
       hasLoadedRef.current = false;
-      // Turn ids missed in the previous session say nothing about this one, and a turn that
-      // was not persisted yet then must be retried when the user comes back.
-      missedTurnsRef.current.clear();
     }
     // First open has nothing to show. A later visit keeps the transcript up while events refresh.
     if (!hasLoadedRef.current) {
@@ -1027,9 +967,6 @@ export function useTrueForgeAgentMessages({
 
       createdAtByMessageIdRef.current = new Map();
       hasLoadedRef.current = true;
-      // The subscribe below can finish before React re-renders. Its commit reads
-      // snapshotRef, so the ref has to hold this snapshot now, not after paint.
-      snapshotRef.current = loadedSnapshot;
       setSnapshot(loadedSnapshot);
       runningTurnRef.current = loadedSnapshot.runningTurn;
 
@@ -1039,7 +976,43 @@ export function useTrueForgeAgentMessages({
       // backend run, so reconnect UIs stayed on shimmers even though
       // subscribe was already live.
       setIsLoading(false);
-      resumeLoadedTurn(loadedSnapshot, conversationSessionId);
+
+      if (loadedSnapshot.runningTurn != null) {
+        const turn = loadedSnapshot.runningTurn;
+
+        // subscribeToTurn is optional, so a server can leave us without
+        // a reconnect path. The turn still runs on the backend: show the
+        // loaded history as running and let the host explain the gap.
+        if (server.subscribeToTurn == null) {
+          setIsRunning(true);
+          markResumeUnavailable(true);
+          return;
+        }
+
+        // Use loadedSnapshot directly — snapshotRef.current still points at
+        // the empty snapshot cleared above until the setSnapshot(loadedSnapshot)
+        // call re-renders.
+        void runStream(
+          (signal, track) =>
+            resumeTurnStream(
+              server,
+              conversationSessionId,
+              turn.id,
+              loadedSnapshot.fold,
+              signal,
+              cursorForTurn(loadedSnapshot, turn.id),
+              loadedSnapshot.groupRootBaseline,
+              track.onSequenceNumber,
+              track.onSubscribeCursor,
+            ),
+          { current: turn.id },
+          {
+            initiallyRunning: turn.state.status === TURN_STATUS.RUNNING,
+            transport: 'subscribe',
+            reconnect: { sessionId: conversationSessionId, gatewayTurnAccepted: { current: true } },
+          },
+        ).catch(() => undefined);
+      }
     } catch (error) {
       if (generation === loadGenerationRef.current) {
         if (isEarlyInitialLoad) {
@@ -1052,314 +1025,223 @@ export function useTrueForgeAgentMessages({
       throw error;
     } finally {
       if (generation === loadGenerationRef.current) {
-        loadInFlightRef.current = false;
         setIsLoading(false);
       }
     }
-  }, [server, sessionId, loadRetryTrigger, isMain, isInitialSession, markResumeUnavailable, resumeLoadedTurn]);
+  }, [server, runStream, sessionId, loadRetryTrigger, isMain, isInitialSession, markResumeUnavailable]);
 
   useEffect(() => {
     void load().catch(() => undefined);
   }, [load]);
 
-  /**
-   * Pulls in a turn this client did not start, such as a Slack reply on a
-   * self-subscribed thread. Unlike `load`, this leaves the visible transcript
-   * up, stays quiet on failure, and does nothing while a send or load is in
-   * flight — a reload would cancel a send that has not reached the gateway yet.
-   */
-  const syncLatestTurn = useCallback(
-    async (turnId: string, status: TurnStatus) => {
-      const activeSessionId = sessionIdRef.current ?? lazilyCreatedSessionIdRef.current;
-      if (activeSessionId == null || isMain === false) {
-        return;
-      }
-      if (syncInFlightRef.current || loadInFlightRef.current || clientTurnDepthRef.current > 0) {
-        return;
-      }
-      if (activeRunRef.current != null) {
-        return;
-      }
-      const current = snapshotRef.current;
-      if (current.pendingUser != null) {
-        return;
-      }
-      // Same turn id with a different status means it moved on without this client
-      // (approved in another tab, or its stream dropped), so it is reloaded too.
-      const shownTurn =
-        current.runningTurn?.id === turnId ? current.runningTurn : current.turns.find(turn => turn.id === turnId);
-      if (shownTurn != null ? shownTurn.state.status === status : current.runningTurn != null) {
-        return;
-      }
-      const missedAt = missedTurnsRef.current.get(turnId);
-      if (shownTurn == null && missedAt !== undefined && Date.now() - missedAt < MISSED_TURN_RETRY_MS) {
-        return;
-      }
+  const sendTurn = useCallback(
+    async (options: SendTurnOptions) => {
+      // A turn.created event means the gateway registered the user message.
+      // Errors after that point must keep the message in chat.
+      const gatewayTurnAccepted = { current: false };
+      let pendingUserWasSet = false;
+      let runStreamStarted = false;
+      let pendingUserTurnId: string | undefined;
 
-      syncInFlightRef.current = true;
-      const generation = loadGenerationRef.current;
-      const sendEpoch = sendEpochRef.current;
+      // Invalidate the prior client stream before any await so a buffered RAF
+      // cannot restore stale activeStream after the optimistic user message.
+      const sendGeneration = ++streamGenerationRef.current;
+      abortControllerRef.current?.abort();
+
+      // Put back on a pre-turn.created failure so a paused tip is not left cancelled
+      // while the server turn is still waiting for an answer.
+      let restoreSnapshot: SessionSnapshot | undefined = options.branchRollbackSnapshot;
+
+      const applyRestoredSnapshot = (restored: SessionSnapshot) => {
+        snapshotRef.current = restored;
+        runningTurnRef.current = restored.runningTurn;
+        setSnapshot(restored);
+        setIsRunning(restored.runningTurn?.state.status === TURN_STATUS.RUNNING);
+      };
+
       try {
+        let activeSessionId = sessionId;
+        if (activeSessionId == null) {
+          if (initializeSessionRef.current == null) {
+            throw new Error('Cannot send a turn without an active session.');
+          }
+          const { remoteId } = await initializeSessionRef.current();
+          activeSessionId = remoteId;
+          lazilyCreatedSessionIdRef.current = remoteId;
+        }
+
         const conversationSessionId = await resolveActiveSessionId(
           activeSessionId,
           resolveConversationSessionIdRef.current,
         );
-        // A send can start while the session id is being resolved.
-        if (clientTurnDepthRef.current > 0 || sendEpoch !== sendEpochRef.current) {
+        const turnHeaders = await getTurnHeadersRef.current?.();
+        if (sendGeneration !== streamGenerationRef.current) {
           return;
         }
-        const loadedSnapshot = await loadSessionSnapshot(server, conversationSessionId);
-        if (
-          generation !== loadGenerationRef.current ||
-          sendEpoch !== sendEpochRef.current ||
-          clientTurnDepthRef.current > 0 ||
-          (sessionIdRef.current != null &&
-            sessionIdRef.current !== activeSessionId &&
-            sessionIdRef.current !== conversationSessionId)
-        ) {
-          return;
-        }
+        const streamHeaders = turnHeaders != null ? { headers: turnHeaders } : {};
+        const turnId = crypto.randomUUID();
+        // First turns must send previousTurnId: "none".
+        const isFirstTurnInSession =
+          options.previousTurnId === undefined &&
+          snapshotRef.current.turns.length === 0 &&
+          snapshotRef.current.pendingUser == null &&
+          snapshotRef.current.activeStream == null;
 
-        const found =
-          loadedSnapshot.turns.some(turn => turn.id === turnId) || loadedSnapshot.runningTurn?.id === turnId;
-        if (!found) {
-          missedTurnsRef.current.set(turnId, Date.now());
-          return;
-        }
+        // Mutable ref so runStream always reads the latest ID. The local
+        // placeholder is replaced with the gateway-assigned ID once the first
+        // SSE event arrives.
+        const turnIdRef: { current: string } = { current: turnId };
 
-        // An older-history page that started before this sync was built on the pre-sync snapshot, so it
-        // must not land afterwards and drop the turn this sync just added.
-        ++loadGenerationRef.current;
-        loadOlderInflightRef.current = null;
-        setIsLoadingOlderHistory(false);
-        createdAtByMessageIdRef.current = new Map();
-        hasLoadedRef.current = true;
-        snapshotRef.current = loadedSnapshot;
-        runningTurnRef.current = loadedSnapshot.runningTurn;
-        setSnapshot(loadedSnapshot);
-        resumeLoadedTurn(loadedSnapshot, conversationSessionId);
-      } catch {
-        // A background poll must not surface an error or wipe the transcript.
-      } finally {
-        syncInFlightRef.current = false;
-      }
-    },
-    [isMain, resumeLoadedTurn, server],
-  );
-
-  const sendTurn = useCallback(
-    async (options: SendTurnOptions) => {
-      clientTurnDepthRef.current += 1;
-      try {
-        // A turn.created event means the gateway registered the user message.
-        // Errors after that point must keep the message in chat.
-        const gatewayTurnAccepted = { current: false };
-        let pendingUserWasSet = false;
-        let runStreamStarted = false;
-        let pendingUserTurnId: string | undefined;
-
-        // Invalidate the prior client stream before any await so a buffered RAF
-        // cannot restore stale activeStream after the optimistic user message.
-        const sendGeneration = ++streamGenerationRef.current;
-        abortControllerRef.current?.abort();
-
-        // Put back on a pre-turn.created failure so a paused tip is not left cancelled
-        // while the server turn is still waiting for an answer.
-        let restoreSnapshot: SessionSnapshot | undefined = options.branchRollbackSnapshot;
-
-        const applyRestoredSnapshot = (restored: SessionSnapshot) => {
-          snapshotRef.current = restored;
-          runningTurnRef.current = restored.runningTurn;
-          setSnapshot(restored);
-          setIsRunning(restored.runningTurn?.state.status === TURN_STATUS.RUNNING);
+        const handleGatewayTurnId = (gatewayTurnId: string, eventPreviousTurnId?: string | null) => {
+          const oldId = turnIdRef.current;
+          gatewayTurnAccepted.current = true;
+          turnIdRef.current = gatewayTurnId;
+          const registerRunningTurn = (prev: SessionSnapshot): SessionSnapshot => {
+            const pendingUser = prev.pendingUser?.turnId === oldId ? prev.pendingUser : undefined;
+            const runningTurn: Turn = {
+              id: gatewayTurnId,
+              sessionId: conversationSessionId,
+              previousTurnId:
+                eventPreviousTurnId !== undefined
+                  ? eventPreviousTurnId
+                  : (options.previousTurnId ?? (isFirstTurnInSession ? 'none' : 'auto')),
+              input: [{ type: EVENT_TYPE.USER_MESSAGE, content: options.userMessage }],
+              state: { status: TURN_STATUS.RUNNING },
+              createdAt: pendingUser?.createdAt.toISOString() ?? new Date().toISOString(),
+            };
+            return replaceSessionSnapshot(prev, {
+              runningTurn,
+              ...(pendingUser != null
+                ? {
+                    pendingUser: {
+                      ...pendingUser,
+                      turnId: gatewayTurnId,
+                    },
+                  }
+                : {}),
+            });
+          };
+          snapshotRef.current = registerRunningTurn(snapshotRef.current);
+          runningTurnRef.current = snapshotRef.current.runningTurn;
+          setSnapshot(snapshotRef.current);
         };
 
-        try {
-          let activeSessionId = sessionId;
-          if (activeSessionId == null) {
-            if (initializeSessionRef.current == null) {
-              throw new Error('Cannot send a turn without an active session.');
-            }
-            const { remoteId } = await initializeSessionRef.current();
-            activeSessionId = remoteId;
-            lazilyCreatedSessionIdRef.current = remoteId;
-          }
+        const branchBase = options.branchFromSnapshot;
 
-          const conversationSessionId = await resolveActiveSessionId(
-            activeSessionId,
-            resolveConversationSessionIdRef.current,
-          );
-          const turnHeaders = await getTurnHeadersRef.current?.();
-          if (sendGeneration !== streamGenerationRef.current) {
-            return;
-          }
-          const streamHeaders = turnHeaders != null ? { headers: turnHeaders } : {};
-          const turnId = crypto.randomUUID();
-          // First turns must send previousTurnId: "none".
-          const isFirstTurnInSession =
-            options.previousTurnId === undefined &&
-            snapshotRef.current.turns.length === 0 &&
-            snapshotRef.current.pendingUser == null &&
-            snapshotRef.current.activeStream == null;
+        let groupRootBaseline: readonly string[] | undefined;
 
-          // Mutable ref so runStream always reads the latest ID. The local
-          // placeholder is replaced with the gateway-assigned ID once the first
-          // SSE event arrives.
-          const turnIdRef: { current: string } = { current: turnId };
-
-          const handleGatewayTurnId = (gatewayTurnId: string, eventPreviousTurnId?: string | null) => {
-            const oldId = turnIdRef.current;
-            gatewayTurnAccepted.current = true;
-            turnIdRef.current = gatewayTurnId;
-            const registerRunningTurn = (prev: SessionSnapshot): SessionSnapshot => {
-              const pendingUser = prev.pendingUser?.turnId === oldId ? prev.pendingUser : undefined;
-              const runningTurn: Turn = {
-                id: gatewayTurnId,
-                sessionId: conversationSessionId,
-                previousTurnId:
-                  eventPreviousTurnId !== undefined
-                    ? eventPreviousTurnId
-                    : (options.previousTurnId ?? (isFirstTurnInSession ? 'none' : 'auto')),
-                input: [{ type: EVENT_TYPE.USER_MESSAGE, content: options.userMessage }],
-                state: { status: TURN_STATUS.RUNNING },
-                createdAt: pendingUser?.createdAt.toISOString() ?? new Date().toISOString(),
-              };
-              return replaceSessionSnapshot(prev, {
-                runningTurn,
-                ...(pendingUser != null
-                  ? {
-                      pendingUser: {
-                        ...pendingUser,
-                        turnId: gatewayTurnId,
-                      },
-                    }
-                  : {}),
-              });
-            };
-            snapshotRef.current = registerRunningTurn(snapshotRef.current);
-            runningTurnRef.current = snapshotRef.current.runningTurn;
-            setSnapshot(snapshotRef.current);
-          };
-
-          const branchBase = options.branchFromSnapshot;
-
-          let groupRootBaseline: readonly string[] | undefined;
-
-          if (branchBase != null) {
-            // Atomic apply: never merge pendingUser onto a stale React `prev`
-            // that still holds pre-branch turns (edit would show old + new).
-            // Commit any completed stream, then abandon incomplete in-flight chat
-            // into history before the new optimistic user message.
-            const abandoned = abandonInFlightClientTurn(commitActiveStream(branchBase));
-            const rootBucket = abandoned.fold.threads.get(ROOT_THREAD_ID);
-            groupRootBaseline = [...(rootBucket?.modelMessageIds ?? [])];
-            const nextSnapshot = replaceSessionSnapshot(abandoned, {
-              pendingUser: {
-                turnId,
-                content: options.userMessage,
-                createdAt: new Date(),
-              },
-              activeStream: undefined,
-              runningTurn: undefined,
-              groupRootBaseline,
-              requiredActions: {
-                approvals: new Map(),
-                toolResponses: new Map(),
-              },
-            });
-            snapshotRef.current = nextSnapshot;
-            setSnapshot(nextSnapshot);
-            pendingUserWasSet = true;
-            pendingUserTurnId = turnId;
-          } else {
-            // Capture before abandon so createTurn failure can restore a paused tip.
-            restoreSnapshot = snapshotRef.current;
-            const abandoned = abandonInFlightClientTurn(commitActiveStream(snapshotRef.current));
-            const rootBucket = abandoned.fold.threads.get(ROOT_THREAD_ID);
-            groupRootBaseline = [...(rootBucket?.modelMessageIds ?? [])];
-            const next = replaceSessionSnapshot(abandoned, {
-              pendingUser: {
-                turnId,
-                content: options.userMessage,
-                createdAt: new Date(),
-              },
-              activeStream: undefined,
-              runningTurn: undefined,
-              groupRootBaseline,
-              // Drop staged pause answers so they cannot resume behind this turn.
-              requiredActions: {
-                approvals: new Map(),
-                toolResponses: new Map(),
-              },
-            });
-            snapshotRef.current = next;
-            setSnapshot(next);
-            pendingUserWasSet = true;
-            pendingUserTurnId = turnId;
-          }
-
-          // The message is on the snapshot. A load still awaiting getTurn must
-          // leave this send in place. Failures before this point do not count.
-          ++sendEpochRef.current;
-          runStreamStarted = true;
-          await runStream(
-            (signal, track) =>
-              streamTurnContent(
-                server,
-                conversationSessionId,
-                snapshotRef.current.fold,
-                {
-                  userMessage: options.userMessage,
-                  ...(options.previousTurnId !== undefined
-                    ? { previousTurnId: options.previousTurnId ?? 'none' }
-                    : isFirstTurnInSession
-                      ? { previousTurnId: 'none' }
-                      : {}),
-                  ...streamHeaders,
-                },
-                signal,
-                groupRootBaseline,
-                handleGatewayTurnId,
-                track.onSequenceNumber,
-                track.onSubscribeCursor,
-              ),
-            turnIdRef,
-            {
-              initiallyRunning: true,
-              transport: 'create',
-              reconnect: { sessionId: conversationSessionId, gatewayTurnAccepted },
+        if (branchBase != null) {
+          // Atomic apply: never merge pendingUser onto a stale React `prev`
+          // that still holds pre-branch turns (edit would show old + new).
+          // Commit any completed stream, then abandon incomplete in-flight chat
+          // into history before the new optimistic user message.
+          const abandoned = abandonInFlightClientTurn(commitActiveStream(branchBase));
+          const rootBucket = abandoned.fold.threads.get(ROOT_THREAD_ID);
+          groupRootBaseline = [...(rootBucket?.modelMessageIds ?? [])];
+          const nextSnapshot = replaceSessionSnapshot(abandoned, {
+            pendingUser: {
+              turnId,
+              content: options.userMessage,
+              createdAt: new Date(),
             },
-          );
-        } catch (error) {
-          if (!runStreamStarted && sendGeneration !== streamGenerationRef.current) {
-            return;
-          }
-          if (!gatewayTurnAccepted.current) {
-            const branchRollbackSnapshot = options.branchRollbackSnapshot;
-            const canRestoreBranch =
-              branchRollbackSnapshot != null &&
-              (snapshotRef.current === options.branchFromSnapshot ||
-                snapshotRef.current.pendingUser?.turnId === pendingUserTurnId);
-            if (canRestoreBranch) {
-              applyRestoredSnapshot(branchRollbackSnapshot);
-            } else if (pendingUserWasSet && restoreSnapshot != null) {
-              applyRestoredSnapshot(restoreSnapshot);
-            }
-            options.onPreTurnFailure?.();
-          }
-          if (!runStreamStarted) {
-            // A supersede already aborted the live stream. A send that fails
-            // before it installs a message must not cancel the painted open tip.
-            if (abortControllerRef.current?.signal.aborted) {
-              abortControllerRef.current = null;
-            }
-            setIsRunning(snapshotRef.current.runningTurn?.state.status === TURN_STATUS.RUNNING);
-            onErrorRef.current?.(error);
-          }
-          throw error;
+            activeStream: undefined,
+            runningTurn: undefined,
+            groupRootBaseline,
+            requiredActions: {
+              approvals: new Map(),
+              toolResponses: new Map(),
+            },
+          });
+          snapshotRef.current = nextSnapshot;
+          setSnapshot(nextSnapshot);
+          pendingUserWasSet = true;
+          pendingUserTurnId = turnId;
+        } else {
+          // Capture before abandon so createTurn failure can restore a paused tip.
+          restoreSnapshot = snapshotRef.current;
+          const abandoned = abandonInFlightClientTurn(commitActiveStream(snapshotRef.current));
+          const rootBucket = abandoned.fold.threads.get(ROOT_THREAD_ID);
+          groupRootBaseline = [...(rootBucket?.modelMessageIds ?? [])];
+          const next = replaceSessionSnapshot(abandoned, {
+            pendingUser: {
+              turnId,
+              content: options.userMessage,
+              createdAt: new Date(),
+            },
+            activeStream: undefined,
+            runningTurn: undefined,
+            groupRootBaseline,
+            // Drop staged pause answers so they cannot resume behind this turn.
+            requiredActions: {
+              approvals: new Map(),
+              toolResponses: new Map(),
+            },
+          });
+          snapshotRef.current = next;
+          setSnapshot(next);
+          pendingUserWasSet = true;
+          pendingUserTurnId = turnId;
         }
-      } finally {
-        clientTurnDepthRef.current -= 1;
+
+        // The message is on the snapshot. A load still awaiting getTurn must
+        // leave this send in place. Failures before this point do not count.
+        ++sendEpochRef.current;
+        runStreamStarted = true;
+        await runStream(
+          (signal, track) =>
+            streamTurnContent(
+              server,
+              conversationSessionId,
+              snapshotRef.current.fold,
+              {
+                userMessage: options.userMessage,
+                ...(options.previousTurnId !== undefined
+                  ? { previousTurnId: options.previousTurnId ?? 'none' }
+                  : isFirstTurnInSession
+                    ? { previousTurnId: 'none' }
+                    : {}),
+                ...streamHeaders,
+              },
+              signal,
+              groupRootBaseline,
+              handleGatewayTurnId,
+              track.onSequenceNumber,
+              track.onSubscribeCursor,
+            ),
+          turnIdRef,
+          {
+            initiallyRunning: true,
+            transport: 'create',
+            reconnect: { sessionId: conversationSessionId, gatewayTurnAccepted },
+          },
+        );
+      } catch (error) {
+        if (!runStreamStarted && sendGeneration !== streamGenerationRef.current) {
+          return;
+        }
+        if (!gatewayTurnAccepted.current) {
+          const branchRollbackSnapshot = options.branchRollbackSnapshot;
+          const canRestoreBranch =
+            branchRollbackSnapshot != null &&
+            (snapshotRef.current === options.branchFromSnapshot ||
+              snapshotRef.current.pendingUser?.turnId === pendingUserTurnId);
+          if (canRestoreBranch) {
+            applyRestoredSnapshot(branchRollbackSnapshot);
+          } else if (pendingUserWasSet && restoreSnapshot != null) {
+            applyRestoredSnapshot(restoreSnapshot);
+          }
+          options.onPreTurnFailure?.();
+        }
+        if (!runStreamStarted) {
+          // A supersede already aborted the live stream. A send that fails
+          // before it installs a message must not cancel the painted open tip.
+          if (abortControllerRef.current?.signal.aborted) {
+            abortControllerRef.current = null;
+          }
+          setIsRunning(snapshotRef.current.runningTurn?.state.status === TURN_STATUS.RUNNING);
+          onErrorRef.current?.(error);
+        }
+        throw error;
       }
     },
     [server, runStream, sessionId],
@@ -1717,67 +1599,62 @@ export function useTrueForgeAgentMessages({
 
   const branchFromTurn = useCallback(
     async (turnId: string, userMessage: UserMessageContent) => {
-      clientTurnDepthRef.current += 1;
+      let committed: SessionSnapshot;
+      let previousTurnId: string;
+      let rewound: SessionSnapshot;
       try {
-        let committed: SessionSnapshot;
-        let previousTurnId: string;
-        let rewound: SessionSnapshot;
-        try {
-          const activeSessionId = sessionId;
-          if (activeSessionId == null) {
-            throw new Error('Cannot branch from a turn without an active session.');
-          }
-
-          const conversationSessionId = await resolveActiveSessionId(
-            activeSessionId,
-            resolveConversationSessionIdRef.current,
-          );
-          committed = commitActiveStream(snapshotRef.current);
-          const localRewind = rewindLoadedSnapshotThroughTurn(committed, turnId);
-          if (localRewind != null) {
-            previousTurnId = localRewind.previousTurnId;
-            rewound = localRewind.snapshot;
-          } else {
-            // Parent is not in memory. A loaded retried turn already carries its
-            // parent id, so getTurn only runs when that record is missing. The server
-            // walk follows parent links, so list order cannot be used in its place.
-            const loadedParent = loadedRetriedTurnParent(committed, turnId);
-            previousTurnId =
-              loadedParent === undefined
-                ? await resolveGatewayBranchPreviousTurnIdForTurn(server, conversationSessionId, turnId)
-                : (loadedParent ?? 'none');
-            rewound = await buildSnapshotThroughTurn(
-              server,
-              conversationSessionId,
-              previousTurnId === 'none' ? null : previousTurnId,
-            );
-            committed = commitActiveStream(snapshotRef.current);
-          }
-          // The server supersedes the open turn when the branch is created; only
-          // detach the client stream so its late updates cannot overwrite the rewind.
-          ++streamGenerationRef.current;
-          abortControllerRef.current?.abort();
-          createdAtByMessageIdRef.current = new Map();
-          // Keep the ref aligned before awaiting sendTurn so any intermediate
-          // reads (and the atomic pendingUser apply) see the rewound history.
-          snapshotRef.current = rewound;
-          setSnapshot(rewound);
-        } catch (error) {
-          // Setup failures never reach sendTurn/runStream reporting.
-          onErrorRef.current?.(error);
-          throw error;
+        const activeSessionId = sessionId;
+        if (activeSessionId == null) {
+          throw new Error('Cannot branch from a turn without an active session.');
         }
 
-        // sendTurn/runStream own error reporting for the turn itself.
-        await sendTurn({
-          userMessage,
-          previousTurnId,
-          branchFromSnapshot: rewound,
-          branchRollbackSnapshot: committed,
-        });
-      } finally {
-        clientTurnDepthRef.current -= 1;
+        const conversationSessionId = await resolveActiveSessionId(
+          activeSessionId,
+          resolveConversationSessionIdRef.current,
+        );
+        committed = commitActiveStream(snapshotRef.current);
+        const localRewind = rewindLoadedSnapshotThroughTurn(committed, turnId);
+        if (localRewind != null) {
+          previousTurnId = localRewind.previousTurnId;
+          rewound = localRewind.snapshot;
+        } else {
+          // Parent is not in memory. A loaded retried turn already carries its
+          // parent id, so getTurn only runs when that record is missing. The server
+          // walk follows parent links, so list order cannot be used in its place.
+          const loadedParent = loadedRetriedTurnParent(committed, turnId);
+          previousTurnId =
+            loadedParent === undefined
+              ? await resolveGatewayBranchPreviousTurnIdForTurn(server, conversationSessionId, turnId)
+              : (loadedParent ?? 'none');
+          rewound = await buildSnapshotThroughTurn(
+            server,
+            conversationSessionId,
+            previousTurnId === 'none' ? null : previousTurnId,
+          );
+          committed = commitActiveStream(snapshotRef.current);
+        }
+        // The server supersedes the open turn when the branch is created; only
+        // detach the client stream so its late updates cannot overwrite the rewind.
+        ++streamGenerationRef.current;
+        abortControllerRef.current?.abort();
+        createdAtByMessageIdRef.current = new Map();
+        // Keep the ref aligned before awaiting sendTurn so any intermediate
+        // reads (and the atomic pendingUser apply) see the rewound history.
+        snapshotRef.current = rewound;
+        setSnapshot(rewound);
+      } catch (error) {
+        // Setup failures never reach sendTurn/runStream reporting.
+        onErrorRef.current?.(error);
+        throw error;
       }
+
+      // sendTurn/runStream own error reporting for the turn itself.
+      await sendTurn({
+        userMessage,
+        previousTurnId,
+        branchFromSnapshot: rewound,
+        branchRollbackSnapshot: committed,
+      });
     },
     [server, sendTurn, sessionId],
   );
@@ -1938,7 +1815,6 @@ export function useTrueForgeAgentMessages({
     branchFromTurn,
     resetFromTurn,
     editFromTurn,
-    syncLatestTurn,
   };
 }
 

@@ -8,7 +8,6 @@ import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../../analytics/events.js';
 import { withSessionProps } from '../../analytics/sessionProps.js';
 import { useToasterOptional } from '../../containers/ToasterContainer.js';
-import { OPEN_SESSION_TURN_POLL_MS } from '../../hooks/usePollOpenSessionTurns.js';
 import { useResourcePermissions } from '../../hooks/useResourcePermissions.js';
 import type { SessionLiveStream } from '../../hooks/useSessionLiveStream.js';
 import { useSessionShareSearch } from '../../hooks/useSessionShareSearch.js';
@@ -43,7 +42,11 @@ import { buildAgentSessionShareHref, sessionTimeRangeFromCreatedAt } from '../..
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { sessionIsCreateAgent } from '../lib/sessionCreateAgent.js';
-import { SESSION_LIST_FIRST_PAGE_LIMIT, sessionListPollIntervalMs } from '../lib/sessionListPoll.js';
+import {
+  OPEN_SESSION_TURN_POLL_MS,
+  SESSION_LIST_FIRST_PAGE_LIMIT,
+  sessionListPollIntervalMs,
+} from '../lib/sessionListPoll.js';
 import { Button } from '../primitives/Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../primitives/Dialog.js';
 import { Skeleton } from '../primitives/Skeleton.js';
