@@ -66,14 +66,14 @@ function makeChannel() {
 }
 
 function makeSandbox() {
-  const uploadUserFile = jest.fn(
-    (_input: Parameters<HarnessSandbox['uploadUserFile']>[0]): ReturnType<HarnessSandbox['uploadUserFile']> =>
-      Promise.resolve({ filePath: `/tmp/uploads/${_input.fileName}` }),
+  const uploadFile = jest.fn(
+    (_input: Parameters<HarnessSandbox['uploadFile']>[0]): ReturnType<HarnessSandbox['uploadFile']> =>
+      Promise.resolve({ filePath: `/tmp/uploads/${_input.id}-${_input.name}` }),
   );
-  return { sandbox: { uploadUserFile }, uploadUserFile };
+  return { sandbox: { uploadFile }, uploadFile };
 }
 
-function toolSetFor(channel: IChannelAdapter, sandbox?: Pick<HarnessSandbox, 'uploadUserFile'>) {
+function toolSetFor(channel: IChannelAdapter, sandbox?: Pick<HarnessSandbox, 'uploadFile'>) {
   const capability = channelTools({ adapter: channel, sandbox, tracing: NOOP_AGENT_TRACING });
   const toolSet = capability.systemToolSets?.[0];
   if (toolSet === undefined) {
@@ -86,7 +86,7 @@ async function call(
   channel: IChannelAdapter,
   name: string,
   args: Record<string, unknown>,
-  sandbox?: Pick<HarnessSandbox, 'uploadUserFile'>,
+  sandbox?: Pick<HarnessSandbox, 'uploadFile'>,
 ): Promise<unknown> {
   const response = await toolSetFor(channel, sandbox).toolSet.callTool({ name, arguments: args });
   if (!isCallToolResponseResult(response)) {
@@ -97,7 +97,7 @@ async function call(
 }
 
 describe('channelTools', () => {
-  async function listedToolsAndInstruction(sandbox?: Pick<HarnessSandbox, 'uploadUserFile'>) {
+  async function listedToolsAndInstruction(sandbox?: Pick<HarnessSandbox, 'uploadFile'>) {
     const { channel } = makeChannel();
     const { capability, toolSet } = toolSetFor(channel, sandbox);
     const listed = await toolSet.listTools();
@@ -170,23 +170,24 @@ describe('channelTools', () => {
 
   it("downloads a message's files into the sandbox only when asked", async () => {
     const { channel, downloadAttachments } = makeChannel();
-    const { sandbox, uploadUserFile } = makeSandbox();
+    const { sandbox, uploadFile } = makeSandbox();
     expect(
       await call(channel, CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME, { thread: THREAD_REF, files: ['F1'] }, sandbox),
     ).toEqual({
-      files: [{ id: 'F1', path: '/tmp/uploads/F1.png' }],
+      files: [{ id: 'F1', path: '/tmp/uploads/F1-shot.png' }],
     });
     expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1'] });
-    expect(uploadUserFile).toHaveBeenCalledWith({
-      fileName: 'F1.png',
-      content: Buffer.from('png'),
+    expect(uploadFile).toHaveBeenCalledWith({
+      id: 'F1',
+      name: 'shot.png',
       mime: 'image/png',
+      source: { type: 'content', content: Buffer.from('png') },
     });
   });
 
   it('uploads files while others download, reporting one that fails beside the saved ones', async () => {
     const { channel, downloadAttachments } = makeChannel();
-    const { sandbox, uploadUserFile } = makeSandbox();
+    const { sandbox, uploadFile } = makeSandbox();
     let finishFirstUpload = () => {};
     const firstUpload = new Promise<void>(resolve => {
       finishFirstUpload = resolve;
@@ -199,11 +200,11 @@ describe('channelTools', () => {
       finishFirstUpload();
       yield { id: 'F3', ...file };
     });
-    uploadUserFile.mockImplementation(async ({ fileName }) => {
-      if (fileName === 'F1.txt') {
+    uploadFile.mockImplementation(async ({ id, name }) => {
+      if (id === 'F1') {
         await firstUpload;
       }
-      return { filePath: `/tmp/uploads/${fileName}` };
+      return { filePath: `/tmp/uploads/${id}-${name}` };
     });
 
     expect(
@@ -215,13 +216,13 @@ describe('channelTools', () => {
       ),
     ).toEqual({
       files: expect.arrayContaining([
-        { id: 'F1', path: '/tmp/uploads/F1.txt' },
-        { id: 'F3', path: '/tmp/uploads/F3.txt' },
+        { id: 'F1', path: '/tmp/uploads/F1-a.txt' },
+        { id: 'F3', path: '/tmp/uploads/F3-a.txt' },
       ]),
       failed: [{ id: 'F2', error: 'F2 was deleted.' }],
     });
     expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1', 'F2', 'F3'] });
-    expect(uploadUserFile).toHaveBeenCalledTimes(2);
+    expect(uploadFile).toHaveBeenCalledTimes(2);
   });
 
   it('downloads nothing when asked for more than ten files', async () => {

@@ -1,5 +1,7 @@
 /** Longest file name most filesystems accept, in UTF-8 bytes. */
 const MAX_FILE_NAME_BYTES = 255;
+/** At most 4 bytes each, so a name cut to this many characters always fits. */
+const SHORTENED_NAME_CHARACTERS = 60;
 
 /** Control characters, bidi embeddings/overrides/isolates, path separators, and characters Windows forbids in file names. */
 // eslint-disable-next-line no-control-regex -- rejecting control characters is the intent
@@ -18,4 +20,16 @@ export function isSafeFileName(name: string): boolean {
     !UNSAFE_CHARACTER.test(name) &&
     Buffer.byteLength(name) <= MAX_FILE_NAME_BYTES
   );
+}
+
+/**
+ * Closest name to `name` that `isSafeFileName` accepts. A name that is too long keeps its end, and so its extension.
+ * Unusual spaces, such as in macOS screenshot names, become plain ones so the agent can type the path. A `prefix`,
+ * itself a safe name, is kept in front and counts towards the length.
+ */
+export function toSafeFileName(name: string, { prefix = '' }: { prefix?: string } = {}): string {
+  const cleaned = name.replace(/\s/gu, ' ').replace(new RegExp(UNSAFE_CHARACTER, 'gu'), '_').trim();
+  const shortened = [...cleaned].slice(-SHORTENED_NAME_CHARACTERS).join('').trim();
+  const usable = [cleaned, shortened].filter(isSafeFileName).map(candidate => `${prefix}${candidate}`);
+  return usable.find(isSafeFileName) ?? `${prefix}file`;
 }

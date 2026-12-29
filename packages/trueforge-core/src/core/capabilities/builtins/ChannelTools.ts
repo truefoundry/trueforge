@@ -150,12 +150,6 @@ function buildChannelInstruction(builder: InstructionBuilder, { canDownload }: {
   builder.addSection(CHANNEL_INSTRUCTION_TAG, sections.map(section => section.trim()).join('\n\n'));
 }
 
-/** Named by file id, so only a plain extension of the uploader's name reaches the path. */
-function sandboxFileName({ fileId, filename }: { fileId: string; filename: string }): string {
-  const extension = /\.[A-Za-z0-9]{1,16}$/.exec(filename)?.[0] ?? '';
-  return `${fileId.replace(/[^A-Za-z0-9_-]/g, '_')}${extension}`;
-}
-
 class ChannelTools extends LocalToolMCP {
   readonly name = CHANNEL_TOOLS_SERVER_ID;
   readonly displayName = 'Channel';
@@ -167,7 +161,7 @@ class ChannelTools extends LocalToolMCP {
     tracing,
   }: {
     adapter: IChannelAdapter;
-    sandbox: Pick<HarnessSandbox, 'uploadUserFile'> | undefined;
+    sandbox: Pick<HarnessSandbox, 'uploadFile'> | undefined;
     tracing: AgentTracing;
   }) {
     super({ tracing });
@@ -237,7 +231,7 @@ function downloadAttachmentsTool({
   sandbox,
 }: {
   adapter: IChannelAdapter;
-  sandbox: Pick<HarnessSandbox, 'uploadUserFile'>;
+  sandbox: Pick<HarnessSandbox, 'uploadFile'>;
 }): ToolDefinition {
   return defineTool({
     name: CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
@@ -254,10 +248,11 @@ function downloadAttachmentsTool({
         }
         const { id, filename, mime, content } = download;
         try {
-          const uploaded = await sandbox.uploadUserFile({
-            fileName: sandboxFileName({ fileId: id, filename }),
-            content,
+          const uploaded = await sandbox.uploadFile({
+            id,
+            name: filename,
             mime,
+            source: { type: 'content', content },
           });
           sandboxInfo ??= uploaded.sandboxCreated;
           files.push({ id, path: uploaded.filePath });
@@ -289,7 +284,7 @@ export function channelTools({
   tracing,
 }: {
   adapter: IChannelAdapter;
-  sandbox: Pick<HarnessSandbox, 'uploadUserFile'> | undefined;
+  sandbox: Pick<HarnessSandbox, 'uploadFile'> | undefined;
   tracing: AgentTracing;
 }): AgentCapability {
   return {
