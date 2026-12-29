@@ -21,6 +21,7 @@ export type SandboxToolCallCardProps = {
   viewMode?: 'terminal' | 'code';
   hasContent?: boolean;
   onViewModeChange?: (viewMode: 'terminal' | 'code') => void;
+  /** How long a finished call took. Ignored while the call is running. */
   durationText?: string;
   approvalSlot?: ReactNode;
   /** When set, this card is the scroll/flash target for approval banner navigation. */
@@ -222,7 +223,9 @@ export function SandboxToolCallCard({
       expanded={expanded}
       onToggle={onToggle}
       awaiting={awaiting}
-      awaitingText={durationText ?? 'Running…'}
+      awaitingText="Running…"
+      // Saved times also cover sandbox startup and approval waits, so the card shows only the duration.
+      finishedText={durationText}
       showResponseLine={false}
       status={awaiting ? undefined : status}
       exitCode={exitCode}

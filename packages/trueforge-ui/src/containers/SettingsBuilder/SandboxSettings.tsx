@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { Button } from '../../atoms/primitives/Button.js';
-import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../../atoms/primitives/ConfirmDialog.js';
 import { Icon } from '../../icons/Icon.js';
 import {
   isDaytonaSandboxConfig,
@@ -296,7 +296,7 @@ const SandboxSettings = () => {
       </div>
 
       {pendingRemoval ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Remove sandbox provider?"
           description={`“${pendingRemoval.name}” will stop running sandboxes for code, files and shell commands.`}
           busy={busy}

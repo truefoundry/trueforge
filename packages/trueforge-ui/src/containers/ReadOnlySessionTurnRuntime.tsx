@@ -10,15 +10,17 @@ import { SessionReplayContext } from './sessionReplayContext.js';
 export function ReadOnlySessionTurnRuntime({
   messages,
   slotOverrides,
+  isRunning = false,
   children,
 }: {
   messages: ThreadMessageLike[];
   slotOverrides?: SlotOverrides;
+  isRunning?: boolean;
   children: ReactNode;
 }) {
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages,
-    isRunning: false,
+    isRunning,
     convertMessage: message => message,
     onNew: async () => {},
   });

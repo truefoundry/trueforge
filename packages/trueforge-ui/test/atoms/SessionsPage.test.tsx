@@ -130,6 +130,8 @@ function renderPage({
     ...(permissions == null ? {} : { permissions }),
     ...(sessionAccess == null ? {} : { sessionAccess }),
   });
+  // These cases cover the snapshot and manual reload path, so live streaming stays off.
+  delete server.subscribeToTurn;
   render(
     <SlotsProvider>
       <ToasterProvider>

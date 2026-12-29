@@ -28,7 +28,7 @@ import { cn } from '../lib/cn.js';
 import { formatAbsoluteDateTime } from '../lib/dateFormat.js';
 import { PageHeader } from '../PageHeader.js';
 import { Button } from '../primitives/Button.js';
-import ConfirmDeleteDialog from '../primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../primitives/ConfirmDialog.js';
 import { DataTable } from '../primitives/DataTable.js';
 import { DropdownMenu, DropdownMenuItem } from '../primitives/DropdownMenu.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
@@ -53,6 +53,24 @@ const STATUS_FILTER_OPTIONS: Array<{ value: 'all' | ChannelStatus; label: string
 
 const EMPTY_CHANNELS: Channel[] = [];
 const ALREADY_CONNECTED = 'You can add only one Slack channel to an agent right now.';
+
+const TOGGLE_COPY: Record<
+  ChannelStatus,
+  { nextStatus: ChannelStatus; title: string; description: string; confirmLabel: string }
+> = {
+  active: {
+    nextStatus: 'paused',
+    title: 'Pause chat channel?',
+    description: 'The bot will stop receiving messages from this channel until you resume it.',
+    confirmLabel: 'Pause channel',
+  },
+  paused: {
+    nextStatus: 'active',
+    title: 'Resume chat channel?',
+    description: 'The bot will start receiving and responding to messages from this channel again.',
+    confirmLabel: 'Resume channel',
+  },
+};
 
 function channelTypeLabel(channel: Channel): string {
   return channel.manifest.type === SLACK_CHANNEL_TYPE ? 'Slack' : channel.manifest.type;
@@ -125,6 +143,8 @@ export function ChannelsPage({ agentId, agentName }: ChannelsPageProps) {
   const [pendingDelete, setPendingDelete] = useState<Channel | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [pendingToggle, setPendingToggle] = useState<Channel | null>(null);
+  const [toggleBusy, setToggleBusy] = useState(false);
   const didConsumeIsNewRef = useRef(false);
 
   const { allows: allowsAgent, loading: permissionsLoading } = useResourcePermissions({
@@ -192,9 +212,20 @@ export function ChannelsPage({ agentId, agentName }: ChannelsPageProps) {
     });
   }, [channels, nameQuery, statusFilter]);
 
+  const handleToggleRequest = (channel: Channel) => {
+    if (!canManage) return;
+    setPendingToggle(channel);
+  };
+
+  const handleToggleCancel = () => {
+    if (toggleBusy) return;
+    setPendingToggle(null);
+  };
+
   const handleTogglePause = async (channel: Channel) => {
     if (!canManage) return;
-    const nextStatus: ChannelStatus = channel.status === 'active' ? 'paused' : 'active';
+    const { nextStatus } = TOGGLE_COPY[channel.status];
+    setToggleBusy(true);
     try {
       await channelServer.updateChannel({
         id: channel.id,
@@ -207,8 +238,11 @@ export function ChannelsPage({ agentId, agentName }: ChannelsPageProps) {
         agent_id: channel.agentId,
         next_status: nextStatus,
       });
+      setPendingToggle(null);
     } catch (caught) {
       toaster?.showError(caught);
+    } finally {
+      setToggleBusy(false);
     }
   };
 
@@ -297,7 +331,7 @@ export function ChannelsPage({ agentId, agentName }: ChannelsPageProps) {
               onEdit={() => {
                 if (canManage) setDrawer({ kind: 'edit', channel });
               }}
-              onTogglePause={() => void handleTogglePause(channel)}
+              onTogglePause={() => handleToggleRequest(channel)}
               onDelete={() => {
                 if (!canManage) return;
                 setDeleteError(null);
@@ -417,8 +451,19 @@ export function ChannelsPage({ agentId, agentName }: ChannelsPageProps) {
           }}
         />
       ) : null}
+      {pendingToggle != null ? (
+        <ConfirmDialog
+          title={TOGGLE_COPY[pendingToggle.status].title}
+          description={TOGGLE_COPY[pendingToggle.status].description}
+          confirmLabel={TOGGLE_COPY[pendingToggle.status].confirmLabel}
+          confirmVariant="primary"
+          busy={toggleBusy}
+          onCancel={handleToggleCancel}
+          onConfirm={() => void handleTogglePause(pendingToggle)}
+        />
+      ) : null}
       {pendingDelete != null ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Delete chat channel?"
           description="Slack will stop reaching this agent. This cannot be undone."
           confirmLabel="Delete"
