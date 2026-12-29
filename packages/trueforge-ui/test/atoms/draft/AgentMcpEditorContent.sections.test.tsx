@@ -268,6 +268,44 @@ describe('AgentMcpEditorContent tool sections', () => {
     expect(screen.getByRole('button', { name: 'Read-only Actions' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('resets section scrolling when the search or server changes', () => {
+    const editor = (activeConnectorId: string) => (
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[
+            { id: 'linear', name: 'Linear', authenticated: true },
+            { id: 'github', name: 'GitHub', authenticated: true },
+          ]}
+          query=""
+          activeConnectorId={activeConnectorId}
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>
+    );
+    const scroller = () => screen.getByRole('menuitemcheckbox', { name: 'list_items' }).parentElement?.parentElement;
+    const { rerender } = render(editor('linear'));
+
+    const initial = scroller();
+    rerender(editor('linear'));
+    expect(scroller()).toBe(initial);
+
+    rerender(editor('github'));
+    const switched = scroller();
+    expect(switched).not.toBe(initial);
+
+    fireEvent.change(screen.getByPlaceholderText('Search Tools'), { target: { value: 'item' } });
+    expect(scroller()).not.toBe(switched);
+  });
+
   it('does not change collapse state from a header click during a tool search', () => {
     render(
       <SlotsProvider>

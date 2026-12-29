@@ -721,7 +721,12 @@ export function AgentMcpEditorContent({
                             </div>
                           ) : null}
                           {sectionExpanded ? (
-                            <div className={showSectionHeader ? 'max-h-64 overflow-y-auto p-1' : undefined}>
+                            <div
+                              // When the search or server changes, remount the scroller so the new results start at the top.
+                              key={`${toolSectionKey(sectionId)}:${normalizedToolQuery}`}
+                              // Below md the tools pane is too short for a nested scroller, so the outer list scrolls instead.
+                              className={showSectionHeader ? 'p-1 md:max-h-64 md:overflow-y-auto' : undefined}
+                            >
                               {sectionTools.map(tool => {
                                 const checked = enabledTools === 'all' || enabledTools.includes(tool.name);
                                 const approvalRequired = toolMatchesSelectors({ tool, selectors: approvalSelectors });
