@@ -327,8 +327,8 @@ export class TurnResourceResolver<
           selectors: toSelectors(entry),
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
-          approvalAutoResponse: input.userInputPolicy.approval_auto_response,
-          mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response,
+          approvalAutoResponse: input.userInputPolicy.approval_auto_response ?? undefined,
+          mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response ?? undefined,
         });
       }),
     );
@@ -481,8 +481,8 @@ export class TurnResourceResolver<
       selectors: TRUEFORGE_MCP_SELECTORS,
       preload: false,
       approvalPolicies: input.approvalPolicies,
-      approvalAutoResponse: input.userInputPolicy.approval_auto_response,
-      mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response,
+      approvalAutoResponse: input.userInputPolicy.approval_auto_response ?? undefined,
+      mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response ?? undefined,
     });
   }
 

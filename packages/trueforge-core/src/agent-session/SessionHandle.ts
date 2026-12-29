@@ -272,7 +272,9 @@ export class SessionHandle<
           threads: threadsRecordFromMap(agentThreads),
           mcp_servers: previous?.snapshot.mcp_servers ?? null,
           sandbox_info: previous?.snapshot.sandbox_info ?? null,
-          ...userInputPolicy,
+          approval_auto_response: userInputPolicy.approval_auto_response ?? null,
+          mcp_auth_auto_response: userInputPolicy.mcp_auth_auto_response ?? null,
+          ask_user_questions: userInputPolicy.ask_user_questions ?? null,
           ...createInitialTurnMetricsCheckpoint(now.toISOString()),
         },
       };
@@ -477,7 +479,13 @@ export class SessionHandle<
   }> {
     const tracing = input.resolver.createTracing();
     const agent = this.session.agent;
-    const spec = agent.type === 'inline' ? agent.spec : await input.resolver.resolveAgentSpec({ agent_id: agent.id });
+    const agentSpec =
+      agent.type === 'inline' ? agent.spec : await input.resolver.resolveAgentSpec({ agent_id: agent.id });
+    // The spec this turn runs with, which the policy can narrow.
+    const spec =
+      input.userInputPolicy.ask_user_questions === false
+        ? { ...agentSpec, config: { ...agentSpec.config, ask_user_questions: { enabled: false } } }
+        : agentSpec;
     if (spec.model.type === AUTO_MODEL && !input.resolver.autoModelRouterAvailable) {
       throw new AgentHarnessError('auto_model_unavailable', 'Auto mode is turned off for this tenant');
     }
@@ -509,7 +517,6 @@ export class SessionHandle<
 
     const agentThreads = this.buildThreads({
       previous: input.previous,
-      userInputPolicy: input.userInputPolicy,
       resuming: input.resuming,
       userMessage: input.userMessage,
       resolver: input.resolver,
@@ -585,7 +592,6 @@ export class SessionHandle<
 
   private buildThreads(input: {
     previous: TurnRecord<TTurnCustom> | undefined;
-    userInputPolicy: UserInputPolicy;
     resuming: boolean;
     userMessage: UserMessage[] | undefined;
     resolver: ITurnResourceResolver<TTurnCustom>;
@@ -606,7 +612,6 @@ export class SessionHandle<
         this.buildThread({
           threadId,
           previous: input.previous,
-          userInputPolicy: input.userInputPolicy,
           resuming: input.resuming,
           userMessage: input.userMessage,
           previousThreadSnapshot: snapshots?.[threadId],
@@ -624,7 +629,6 @@ export class SessionHandle<
   private buildThread(input: {
     threadId: string;
     previous: TurnRecord<TTurnCustom> | undefined;
-    userInputPolicy: UserInputPolicy;
     resuming: boolean;
     userMessage: UserMessage[] | undefined;
     previousThreadSnapshot?: AgentThreadSnapshot | undefined;
@@ -646,7 +650,6 @@ export class SessionHandle<
         webSearchProvider: input.resolver.webSearchProvider,
         artifactsProvider: input.resolver.artifactsProvider,
         channelAdapter: input.resolver.channelAdapter,
-        userInputPolicy: input.userInputPolicy,
         logger: input.resolver.logger,
       }),
       ...(extraCapabilities ?? []),
@@ -722,7 +725,6 @@ export class SessionHandle<
           webSearchProvider: input.resolver.webSearchProvider,
           artifactsProvider: input.resolver.artifactsProvider,
           channelAdapter: input.resolver.channelAdapter,
-          userInputPolicy: input.userInputPolicy,
           logger: input.resolver.logger,
         }),
         ...(extraCapabilities ?? []),

@@ -148,7 +148,6 @@ export interface CreateTurnInput<TTurnCustom extends object = Record<string, nev
   update_session_title_if_not_exist: string | null;
   /** Model of a fixed model spec, written onto the main thread in this insert. Null when the spec is Auto. */
   main_thread_model: ModelSnapshot | null;
-  /** Saved on this turn's snapshot. Never carried from the previous turn. */
   user_input_policy: UserInputPolicy;
 }
 

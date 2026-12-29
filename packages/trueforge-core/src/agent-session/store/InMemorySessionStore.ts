@@ -183,10 +183,12 @@ function buildSnapshotFromDelta(input: {
   }
 
   return {
-    ...deepCopy(input.user_input_policy),
     threads,
     mcp_servers: input.previousSnapshot ? deepCopy(input.previousSnapshot.mcp_servers) : null,
     sandbox_info: input.previousSnapshot ? deepCopy(input.previousSnapshot.sandbox_info) : null,
+    approval_auto_response: deepCopy(input.user_input_policy.approval_auto_response ?? null),
+    mcp_auth_auto_response: deepCopy(input.user_input_policy.mcp_auth_auto_response ?? null),
+    ask_user_questions: input.user_input_policy.ask_user_questions ?? null,
     ...createInitialTurnMetricsCheckpoint(input.created_at.toISOString()),
   };
 }

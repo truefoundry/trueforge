@@ -4024,9 +4024,11 @@ export function runStoreContractSuite<TTransaction>(
       const first = await store.getTurn({ session_id: sessionId, turn_id: 'turn-1' });
       expect(first?.snapshot).toMatchObject(policy);
       const second = await store.getTurn({ session_id: sessionId, turn_id: 'turn-2' });
-      for (const field of Object.keys(policy)) {
-        expect(second?.snapshot).not.toHaveProperty(field);
-      }
+      expect(second?.snapshot).toMatchObject({
+        approval_auto_response: null,
+        mcp_auth_auto_response: null,
+        ask_user_questions: null,
+      });
     });
 
     it('getTurn output is JSON-round-trip total (no undefined holes)', async () => {

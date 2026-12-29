@@ -638,7 +638,9 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     expect(eventTypes.filter(type => type === EventType.MCP_AUTH_REQUIRED)).toHaveLength(0);
     expect(eventTypes.filter(type => type === EventType.USER_MCP_AUTH_CONTINUE)).toHaveLength(1);
     expect(rebuilt.state.status).toBe('done');
-    expect(resolveAgentDefinition).toHaveBeenCalledWith(expect.objectContaining({ userInputPolicy }));
+    expect(resolveAgentDefinition).toHaveBeenCalledWith(
+      expect.objectContaining({ userInputPolicy: expect.objectContaining(userInputPolicy) }),
+    );
     expect(llmCreate).toHaveBeenCalled();
     expect(JSON.stringify(llmCreate.mock.calls)).not.toContain('ask_user_question');
 
@@ -650,7 +652,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       abortController: new AbortController(),
       resolver: resolverFor(),
     });
-    expect((await session.getTurn(followUp.id))?.snapshot).not.toHaveProperty('ask_user_questions');
+    expect((await session.getTurn(followUp.id))?.snapshot.ask_user_questions).toBeNull();
   });
 
   it('continues after tool-execution auth without reinitializing tools', async () => {

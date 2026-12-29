@@ -6,14 +6,14 @@ import type { LegacyTurnInputItem, TurnMetricsCheckpoint, TurnState } from '../s
 /** Root thread id for every session. */
 export const MAIN_THREAD_ID = 'main';
 
-/** What a turn does where it would otherwise pause for the user. An absent field pauses. Kept on the turn snapshot. */
+/** What a turn does where it would otherwise pause for the user. An absent or null field pauses. {@link TurnSnapshot} lists each field. */
 export interface UserInputPolicy {
   /** Denies an approval request without asking anyone. */
-  approval_auto_response?: ApprovalDecisionDeny;
+  approval_auto_response?: ApprovalDecisionDeny | null;
   /** Denies a call to an MCP server that needs OAuth, without asking anyone to sign in. */
-  mcp_auth_auto_response?: ApprovalDecisionDeny;
+  mcp_auth_auto_response?: ApprovalDecisionDeny | null;
   /** Whether the agent gets the `ask_user_question` tool, when its spec enables it. */
-  ask_user_questions?: boolean;
+  ask_user_questions?: boolean | null;
 }
 
 /**
@@ -22,10 +22,13 @@ export interface UserInputPolicy {
  * adapt at the store/Session boundary.
  * Metrics, active duration, and `running_since` are sibling keys. Readers fill them when legacy jsonb omits them.
  */
-export interface TurnSnapshot extends TurnMetricsCheckpoint, UserInputPolicy {
+export interface TurnSnapshot extends TurnMetricsCheckpoint {
   threads: Record<string, AgentThreadSnapshot>;
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
+  approval_auto_response: ApprovalDecisionDeny | null;
+  mcp_auth_auto_response: ApprovalDecisionDeny | null;
+  ask_user_questions: boolean | null;
 }
 
 export interface TurnRecord<TCustom extends object = Record<string, never>> {

@@ -13,7 +13,6 @@ import type {
   Subject,
   TurnState,
   TurnUserEventMessage,
-  UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session';
 import type { TurnMetricsCheckpoint } from '@truefoundry/trueforge-core/agent-session/schemas/turn';
 import type {
@@ -27,6 +26,7 @@ import type {
   SandboxInfo,
   SubAgentCompletion,
 } from '@truefoundry/trueforge-core/core';
+import type { ApprovalDecisionDeny } from '@truefoundry/trueforge-core/core/events/schema';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
 import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
@@ -60,9 +60,12 @@ export interface TurnThreadCheckpoint {
 }
 
 /** Turn-level checkpoint — threads live in `turn_thread`; only owned top-level keys remain. */
-export interface TurnCheckpoint extends TurnMetricsCheckpoint, UserInputPolicy {
+export interface TurnCheckpoint extends TurnMetricsCheckpoint {
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
+  approval_auto_response: ApprovalDecisionDeny | null;
+  mcp_auth_auto_response: ApprovalDecisionDeny | null;
+  ask_user_questions: boolean | null;
 }
 
 /**

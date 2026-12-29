@@ -633,7 +633,9 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
       const checkpoint: TurnCheckpoint = {
         mcp_servers: input.mcp_servers ?? prevCheckpoint?.mcp_servers ?? null,
         sandbox_info: input.sandbox_info ?? prevCheckpoint?.sandbox_info ?? null,
-        ...input.user_input_policy,
+        approval_auto_response: input.user_input_policy.approval_auto_response ?? null,
+        mcp_auth_auto_response: input.user_input_policy.mcp_auth_auto_response ?? null,
+        ask_user_questions: input.user_input_policy.ask_user_questions ?? null,
         ...createInitialTurnMetricsCheckpoint(now.toISOString()),
       };
 
