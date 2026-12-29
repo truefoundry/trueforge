@@ -1,4 +1,5 @@
 import type { ChatCompletionContentPart } from 'openai/resources/chat';
+import { ulid } from 'ulid';
 import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
 import {
   type ArtifactContentPart,
@@ -224,10 +225,10 @@ export async function processAgentUserInput(
 
     const uploadResults = await Promise.allSettled(
       filesToUploadToSandbox.map(file =>
-        sandbox.uploadUserFile({
-          fileName: file.filename,
-          content: file.buffer,
-          mime: file.mime,
+        sandbox.uploadFile({
+          id: ulid().toLowerCase(),
+          name: file.filename,
+          source: { type: 'bytes', content: file.buffer },
         }),
       ),
     );

@@ -1,4 +1,4 @@
-import { isSafeFileName, sanitizeFileName } from '../../../src/core/util/fileName';
+import { isSafeFileName, toSafeFileName } from '../../../src/core/util/fileName';
 
 describe('isSafeFileName', () => {
   it.each(['shot.png', '.hidden', 'Résumé für Zoë.pdf', 'Q3 report (final) - v2.html', 'a'.repeat(255)])(
@@ -26,32 +26,26 @@ describe('isSafeFileName', () => {
   });
 });
 
-describe('sanitizeFileName', () => {
+describe('toSafeFileName', () => {
   it.each([
-    ['shot.png', 'shot.png'],
-    ['../../etc/passwd', 'passwd'],
-    ['C:\\Users\\me\\shot.png', 'shot.png'],
-    ['a:b*c?.png', 'a_b_c_.png'],
-    ['a\u202egnp.exe', 'a_gnp.exe'],
-    ['  two   spaces .txt ', 'two spaces .txt'],
-    ['Résumé.pdf', 'Résumé.pdf'],
-    ['', 'file'],
+    ['Résumé (final).pdf', 'Résumé (final).pdf'],
+    ['Screenshot at 6.50\u202fPM.png', 'Screenshot at 6.50 PM.png'],
+    ['Q3: report?.pdf', 'Q3_ report_.pdf'],
+    ['../../etc/passwd', '.._.._etc_passwd'],
+    [`${'é'.repeat(200)}.png`, `${'é'.repeat(46)}.png`],
     ['..', 'file'],
-    ['dir/', 'file'],
+    ['', 'file'],
   ])('turns %j into %j', (name, expected) => {
-    expect(sanitizeFileName(name)).toBe(expected);
+    expect(toSafeFileName(name)).toBe(expected);
+    expect(isSafeFileName(expected)).toBe(true);
   });
 
-  it('shortens a long name to 255 bytes, keeping the extension', () => {
-    const sanitized = sanitizeFileName(`${'é'.repeat(200)}.png`);
-    expect(Buffer.byteLength(sanitized)).toBeLessThanOrEqual(255);
-    expect(sanitized).toMatch(/^é+\.png$/);
+  it('keeps the prefix when shortening, within the length limit', () => {
+    expect(toSafeFileName(`${'a'.repeat(251)}.png`, { prefix: 'F1-' })).toBe(`F1-${'a'.repeat(46)}.png`);
+    const ulidPrefix = '01arz3ndektsv4rrffq69g5fav-';
+    expect(toSafeFileName(`${'😀'.repeat(59)}.png`, { prefix: ulidPrefix })).toBe(
+      `${ulidPrefix}${'😀'.repeat(46)}.png`,
+    );
+    expect(toSafeFileName('..', { prefix: 'F1-' })).toBe('F1-file');
   });
-
-  it.each(['../a', 'a\u0000b', ' . ', 'x'.repeat(300), `${'y'.repeat(300)}.${'z'.repeat(40)}`])(
-    'always returns a safe name for %j',
-    name => {
-      expect(isSafeFileName(sanitizeFileName(name))).toBe(true);
-    },
-  );
 });

@@ -64,6 +64,7 @@ const expectedRuntimeExports: Array<keyof typeof sdk> = [
   'ChatFileDownload',
   'FilePreviewFolderBrowser',
   'FilePreviewPanel',
+  'FilePreviewTabs',
   'ClearChatButton',
   'ResetAgentBuilderButton',
   'CodeEditor',

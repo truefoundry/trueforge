@@ -158,7 +158,7 @@ function lastTurnDetails(input: { turn_id: string; turn_state: TurnState }): Raw
 
 /**
  * Folds the closed interval and cost delta. last_turn_details moves only for the session's last turn.
- * Pause and a finished turn bump `updated_at`.
+ * Every turn status transition bumps `updated_at`.
  */
 async function applyTurnStateToSession(
   db: Transaction<Database>,
@@ -193,7 +193,7 @@ async function applyTurnStateToSession(
         ELSE last_turn_details
       END`,
       ...(metrics === undefined ? {} : { metrics }),
-      ...(input.turn_state.status !== 'running' ? { updated_at: nowIso() } : {}),
+      updated_at: nowIso(),
     })
     .where('session_id', '=', input.id)
     .execute();
