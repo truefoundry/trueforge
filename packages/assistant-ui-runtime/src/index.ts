@@ -33,6 +33,8 @@ export { createDraftSessionBridge } from './draft/draftSessionBridge.js';
 export type { DraftSessionBridge } from './draft/draftSessionBridge.js';
 export { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
 export type { SubAgentArtifact, SubAgentCustomMetadata } from './foldPeerThreads.js';
+export { followRunningTurn } from './followRunningTurn.js';
+export type { SessionFollowResult } from './followRunningTurn.js';
 export {
   useTrueForgeAdoptAgentSpec,
   useTrueForgeAgentSpec,
@@ -93,6 +95,7 @@ export { useTrueForgeAgentRuntime } from './useTrueForgeAgentRuntime.js';
 export {
   APPROVAL_DECISION_STATUS,
   EVENT_TYPE,
+  SLACK_CHANNEL_TYPE,
   SYSTEM_TOOL_NAME,
   TOOL_APPROVAL_POLICY_ACTION_TYPE,
   TOOL_INFO_TYPE,
@@ -144,6 +147,11 @@ export type {
   AutoModel,
   AutoRoutingCategory,
   CatalogServer,
+  Channel,
+  ChannelManifest,
+  ChannelServer,
+  ChannelStatus,
+  ChannelType,
   CodeSnippet,
   CodeSnippetSampleCode,
   ConfigurationServer,
@@ -163,6 +171,7 @@ export type {
   ConnectorConfigBase,
   ConnectorSelectorEntry,
   ConnectorState,
+  CreateChannelRequest,
   CreateConnectorRequest,
   CreateDecisionModelRequest,
   CreateMemoryProviderRequest,
@@ -188,6 +197,7 @@ export type {
   GithubSkill,
   ImportGithubSkillRequest,
   ListArtifactsParams,
+  ListChannelsParams,
   ListPermissionsRequest,
   ListPermissionsResponse,
   ListResult,
@@ -254,6 +264,7 @@ export type {
   SkillConfigBase,
   SkillMount,
   SkillSelectorEntry,
+  SlackChannelManifest,
   Subject,
   SubscribeToTurnRequest,
   TenantAutoModelRouting,
@@ -284,6 +295,7 @@ export type {
   TurnUpdateState,
   TurnUpdateStatePaused,
   TurnUpdateStateRunning,
+  UpdateChannelRequest,
   UpdateConnectorRequest,
   UpdateDecisionModelRequest,
   UpdateMemoryProviderRequest,

@@ -14,11 +14,12 @@ import { createAgentsRouter } from './apis/agents';
 import { createArtifactsRouter } from './apis/artifacts';
 import { createAuthRouter } from './apis/auth';
 import { createCapabilitiesRouter } from './apis/capabilities';
-import { createCatalogRouter } from './apis/catalog';
+import { createCatalogRouter, type ListModelProviderCatalog } from './apis/catalog';
 import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
+import { createModelProvidersRouter } from './apis/modelProviders';
 import { createModelsRouter } from './apis/models';
 import { createPermissionsRouter } from './apis/permissions';
 import { createRoleAssignmentsRouter } from './apis/roleAssignments';
@@ -45,7 +46,6 @@ import {
 import type { DecisionModelCatalog } from './catalog/DecisionModelCatalog';
 import type { McpCatalog } from './catalog/McpCatalog';
 import type { MemoryCatalog } from './catalog/MemoryCatalog';
-import type { ModelCatalog } from './catalog/ModelCatalog';
 import type { SandboxCatalog } from './catalog/SandboxCatalog';
 import type { SkillCatalog } from './catalog/SkillCatalog';
 import type { WebSearchCatalog } from './catalog/WebSearchCatalog';
@@ -315,7 +315,8 @@ export interface ServerDeps<TTransaction> {
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
   logger: Logger;
   mcpCatalog: McpCatalog;
-  modelCatalog: ModelCatalog;
+  /** Settings picker for model providers: the gateway's in TrueFoundry mode, else the shipped catalog. */
+  listModelProviderCatalog: ListModelProviderCatalog;
   /** Discovered openid-client configuration; undefined when browser login is disabled. */
   oidcClient: Configuration | undefined;
   /** Redis client used for redis request-reply */
@@ -377,7 +378,7 @@ export interface ServerDeps<TTransaction> {
   /** Shared across turns so memory providers keep their caches. */
   memoryProviders: MemoryProviderCache;
   /** Tenant-wide feature switches; DB-backed in every mode. */
-  configurationStore: IConfigurationStore;
+  configurationStore: IConfigurationStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   /** Shared scrape target. HTTP middleware and `GET /metrics` use this registry. */
   httpMetrics: HttpMetrics;
@@ -459,7 +460,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     '/api/v1/catalogs',
     withAuth(
       createCatalogRouter({
-        modelCatalog: deps.modelCatalog,
+        listModelProviderCatalog: deps.listModelProviderCatalog,
         mcpCatalog: deps.mcpCatalog,
         skillCatalog: deps.skillCatalog,
         sandboxCatalog: deps.sandboxCatalog,
@@ -645,10 +646,21 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     ),
   );
   app.route(
+    '/api/v1/settings/model-providers',
+    withAuth(
+      createModelProvidersRouter({
+        resolveModelProviderStore: c => deps.resolveModelProviderStore({ c }),
+        configurationStore: deps.configurationStore,
+        withTransaction: deps.withTransaction,
+        resolveRequestContext,
+      }),
+      adminAuthMiddleware,
+    ),
+  );
+  app.route(
     '/api/v1/settings',
     withAdminAuth(
       createSettingsRouter({
-        resolveModelProviderStore: deps.resolveModelProviderStore,
         resolveMcpServerStore: deps.resolveMcpServerStore,
         tokenStore: deps.tokenStore,
         resolveSkillStore: c => deps.resolveSkillStore({ c }),

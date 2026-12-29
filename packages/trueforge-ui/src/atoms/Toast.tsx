@@ -124,9 +124,20 @@ export function ToastStack({ children, duration: _duration = Number.POSITIVE_INF
     </div>
   );
 
-  if (typeof document === 'undefined') return stack;
-  const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
-  const activeDialog = dialogs.item(dialogs.length - 1);
+  const dialogs = typeof document === 'undefined' ? null : document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+  const activeDialog = dialogs?.item(dialogs.length - 1) ?? null;
+
+  useEffect(() => {
+    if (activeDialog === null) return;
+    const relocateIfRemoved = () => {
+      if (!activeDialog.isConnected) setDialogCloseCount(count => count + 1);
+    };
+    relocateIfRemoved();
+    const observer = new MutationObserver(relocateIfRemoved);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [activeDialog]);
+
   return activeDialog === null ? stack : createPortal(stack, activeDialog);
 }
 

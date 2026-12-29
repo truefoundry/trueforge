@@ -827,12 +827,14 @@ async function prepareTurnExecution<TTransaction>(input: {
       logger: input.deps.logger,
     }),
     getAutoModelRoutingForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
-    sessionChannelAdapter({
-      session: input.session,
-      agentStore: input.deps.agentStore,
-      channelStore: input.deps.channelStore,
-      logger: input.deps.logger,
-    }),
+    configuration.CHANNELS_ENABLED
+      ? sessionChannelAdapter({
+          session: input.session,
+          agentStore: input.deps.agentStore,
+          channelStore: input.deps.channelStore,
+          logger: input.deps.logger,
+        })
+      : Promise.resolve(undefined),
   ]);
   const sessionAgent = input.session.record.agent;
 

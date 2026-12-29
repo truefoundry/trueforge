@@ -843,6 +843,7 @@ export interface ConvertTurnsResult {
   foldState: PeerThreadFoldState;
   runningTurn?: Turn;
   unstable_resume?: boolean;
+  snapshot: SessionSnapshot;
 }
 
 function assistantStatusFromTurnState(state: Turn['state']): MessageStatus {
@@ -1983,6 +1984,7 @@ export async function convertTurnsToThreadMessages(
   return {
     messages,
     foldState: snapshot.fold,
+    snapshot,
     ...(snapshot.runningTurn != null
       ? {
           runningTurn: snapshot.runningTurn,

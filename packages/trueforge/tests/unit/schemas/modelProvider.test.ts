@@ -1,10 +1,10 @@
 import { VERCEL_AI_PROVIDER_NAMES } from '@truefoundry/trueforge-core/core';
-import { ModelProviderManifestSchema, modelProviderName } from '../../../src/schemas/modelProvider';
+import { ModelProviderManifestInputSchema, modelProviderName } from '../../../src/schemas/modelProvider';
 
 const models = [{ model_id: 'a-model', name: 'a-model', properties: {} }];
 
 function parse(body: Record<string, unknown>): { success: boolean; name?: string; base_url?: string } {
-  const result = ModelProviderManifestSchema.safeParse({ auth: { api_key: 'k' }, models, ...body });
+  const result = ModelProviderManifestInputSchema.safeParse({ auth: { api_key: 'k' }, models, ...body });
   if (!result.success) {
     return { success: false };
   }
@@ -15,17 +15,17 @@ function parse(body: Record<string, unknown>): { success: boolean; name?: string
   };
 }
 
-/** A custom endpoint is arbitrary, so there is nothing to default to, and nothing to name it after. */
-const NAMED_TYPES = ['custom'];
-/** Types whose adapter has no implicit host — the endpoint must be supplied (custom by the caller, truefoundry by the store). */
-const REQUIRES_BASE_URL = ['custom', 'truefoundry'];
+/** A custom endpoint is arbitrary, and a gateway account is named after the account, so neither can be derived. */
+const NAMED_TYPES = ['custom', 'truefoundry'];
+/** A custom adapter has no implicit host, so the caller must supply the endpoint. */
+const REQUIRES_BASE_URL = ['custom'];
 
-/** Only `custom` takes a name; the others reject one, so fixtures name just that type. */
+/** Only `custom` and `truefoundry` take a name; the others reject one, so fixtures name just those types. */
 function providerFor(type: string, body: Record<string, unknown> = {}): Record<string, unknown> {
   return { type, ...(NAMED_TYPES.includes(type) ? { name: 'internal' } : {}), ...body };
 }
 
-describe('ModelProviderManifestSchema', () => {
+describe('ModelProviderManifestInputSchema', () => {
   // A type with no schema of its own leaves its catalog entries unconfigurable.
   it('can configure every adapter the harness can build', () => {
     const rejected = VERCEL_AI_PROVIDER_NAMES.filter(
@@ -40,6 +40,9 @@ describe('ModelProviderManifestSchema', () => {
       const parsed = parse(providerFor(type));
       if (REQUIRES_BASE_URL.includes(type)) {
         expect([type, parsed.success]).toEqual([type, false]);
+      } else if (type === 'truefoundry') {
+        // The gateway URL is filled in from the gateway at read time, never stored.
+        expect([type, parsed.success, parsed.base_url]).toEqual([type, true, undefined]);
       } else {
         expect([type, parsed.base_url]).toEqual([type, expect.stringMatching(/^https:\/\//)]);
       }

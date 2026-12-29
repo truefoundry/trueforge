@@ -17,6 +17,7 @@ describe("ModelsClient", () => {
                     name: "name",
                     properties: { auto_routing: { categories: ["basic"], enabled: true, supported: true } },
                     provider: { name: "name" },
+                    unavailable: true,
                     warning: "warning",
                 },
             ],
@@ -41,6 +42,7 @@ describe("ModelsClient", () => {
                     provider: {
                         name: "name",
                     },
+                    unavailable: true,
                     warning: "warning",
                 },
             ],

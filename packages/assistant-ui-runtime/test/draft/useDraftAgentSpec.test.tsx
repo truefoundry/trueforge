@@ -286,6 +286,7 @@ describe('useDraftAgentSpec', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(result.current.agentSpec).toEqual(defaultAgentSpec);
     expect(result.current.specError).toBeNull();
+    expect(result.current.specLoadFailed).toBe(false);
     expect(result.current.isSpecLoading).toBe(false);
   });
 
@@ -425,5 +426,85 @@ describe('useDraftAgentSpec', () => {
 
     expect(result.current.agentSpec).toEqual(resumedSpec);
     expect(syncAgentSpec).not.toHaveBeenCalled();
+  });
+
+  it('marks specLoadFailed when loading the stored spec fails', async () => {
+    const loadError = new Error('load failed');
+    const onError = vi.fn();
+    const draftBridge: DraftSessionBridge = {
+      getDraftAgentSpec: vi.fn().mockRejectedValue(loadError),
+      syncAgentSpec: vi.fn().mockResolvedValue('2026-06-30T20:00:00.000Z'),
+    };
+    const { result } = renderHook(() =>
+      useDraftAgentSpec({
+        draftSessionId: 'draft-1',
+        draftBridge,
+        defaultAgentSpec,
+        onError,
+      }),
+    );
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    expect(onError).toHaveBeenCalledWith(loadError);
+    expect(result.current.specError).toBe(loadError);
+    expect(result.current.specLoadFailed).toBe(true);
+    expect(result.current.isSpecLoading).toBe(false);
+    expect(result.current.agentSpec).toEqual(defaultAgentSpec);
+  });
+
+  it('does not mark specLoadFailed when syncing an edit fails after a successful load', async () => {
+    const syncError = new Error('sync failed');
+    const draftBridge: DraftSessionBridge = {
+      getDraftAgentSpec: vi.fn().mockResolvedValue(defaultAgentSpec),
+      syncAgentSpec: vi.fn().mockRejectedValue(syncError),
+    };
+    const { result } = renderHook(() =>
+      useDraftAgentSpec({
+        draftSessionId: 'draft-1',
+        draftBridge,
+        defaultAgentSpec,
+      }),
+    );
+    await flushMicrotasks();
+    expect(result.current.specLoadFailed).toBe(false);
+
+    act(() => {
+      result.current.updateAgentSpec({ instructions: 'edit' });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    await flushMicrotasks();
+
+    expect(result.current.specError).toBe(syncError);
+    expect(result.current.specLoadFailed).toBe(false);
+    expect(result.current.agentSpec).toEqual({ model: defaultAgentSpec.model, instructions: 'edit' });
+  });
+
+  it('clears specLoadFailed when a persisted spec is adopted after a failed load', async () => {
+    const adoptedSpec: AgentSpec = { model: { type: 'fixed', name: 'openai/gpt-5' } };
+    const draftBridge: DraftSessionBridge = {
+      getDraftAgentSpec: vi.fn().mockRejectedValue(new Error('load failed')),
+      syncAgentSpec: vi.fn().mockResolvedValue('2026-06-30T21:00:00.000Z'),
+    };
+    const { result } = renderHook(() =>
+      useDraftAgentSpec({
+        draftSessionId: 'draft-1',
+        draftBridge,
+        defaultAgentSpec,
+      }),
+    );
+    await flushMicrotasks();
+    await flushMicrotasks();
+    expect(result.current.specLoadFailed).toBe(true);
+
+    act(() => {
+      result.current.adoptAgentSpec({ agentSpec: adoptedSpec });
+    });
+
+    expect(result.current.specLoadFailed).toBe(false);
+    expect(result.current.specError).toBeNull();
+    expect(result.current.agentSpec).toEqual(adoptedSpec);
   });
 });

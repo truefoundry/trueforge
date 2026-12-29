@@ -7,6 +7,7 @@ export type RoutingClusters = Record<RoutingCategory, Partial<Record<ReasoningEf
 /**
  * The router picks the cheapest pair the tenant has, by its gateway cost per token, and the thread runs at that effort.
  * Nearest anchor by AA Intelligence Index v5.0.1 (Haiku 24.6, Sonnet 30.8, GPT-6.1 Sol 46.3 at medium); min 18/26/41.
+ * Pairs added since AA moved to v5.1.1 are placed by those thresholds on its scores.
  * `frontier` is min 54, above every `advanced` pair. Only the root thread routes to it;
  * subagents are never offered the category. A pair of model and effort is listed in one category only.
  */
@@ -28,6 +29,9 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'google/gemini-3-flash-preview',
       'google/gemini-2-5-flash',
       'google/gemini-3-5-flash',
+      'zai/glm-5-4',
+      'google/gemini-4-hydrogen',
+      'anthropic/claude-haiku-5-5-2',
     ],
     medium: [
       'openai/gpt-6-luna',
@@ -37,6 +41,7 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'openai/gpt-5-nano',
       'openai/gpt-5-4-mini',
       'openai/gpt-5-4-nano',
+      'anthropic/claude-haiku-5-5-2',
     ],
     high: ['openai/gpt-6-luna', 'openai/gpt-5-6-luna'],
     xhigh: ['openai/gpt-6-luna', 'openai/gpt-5-6-luna', 'alibaba/qwen3-8-27b'],
@@ -56,6 +61,10 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-opus-4-5',
       'openai/gpt-5-5',
       'openai/gpt-5-6-sol',
+      'google/gemini-4-neon',
+      'openai/gpt-6-3-astra',
+      'openai/gpt-6-1-sol-pro',
+      'openai/gpt-6-1-terra-pro',
     ],
     medium: [
       'anthropic/claude-sonnet-5-5',
@@ -73,6 +82,8 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'google/gemini-3-flash-preview',
       'google/gemini-2-5-flash',
       'google/gemini-3-5-flash',
+      'google/gemini-4-hydrogen',
+      'openai/gpt-6-1-terra-pro',
     ],
     high: [
       'anthropic/claude-haiku-5-5',
@@ -88,8 +99,16 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'google/gemini-3-flash-preview',
       'google/gemini-2-5-flash',
       'google/gemini-3-5-flash',
+      'anthropic/claude-haiku-5-5-2',
     ],
-    xhigh: ['anthropic/claude-haiku-5-5', 'xai/grok-4-6', 'xai/grok-4-7', 'openai/gpt-5-4-mini', 'openai/gpt-5-4-nano'],
+    xhigh: [
+      'anthropic/claude-haiku-5-5',
+      'xai/grok-4-6',
+      'xai/grok-4-7',
+      'openai/gpt-5-4-mini',
+      'openai/gpt-5-4-nano',
+      'anthropic/claude-haiku-5-5-2',
+    ],
     max: [
       'openai/gpt-6-luna',
       'openai/gpt-5-6-luna',
@@ -98,9 +117,13 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'meta/muse-spark-1-3',
       'zai/glm-5-3',
       'zai/glm-5-3-flash',
+      'deepseek/deepseek-v4-1-flash-1017',
+      'zai/glm-5-4',
+      'anthropic/claude-haiku-5-5-2',
     ],
   },
   advanced: {
+    low: ['anthropic/claude-sonnet-5-6'],
     medium: [
       'openai/gpt-6-1-sol',
       'openai/gpt-6-sol',
@@ -113,6 +136,9 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-opus-4-5',
       'openai/gpt-5-5',
       'openai/gpt-5-6-sol',
+      'anthropic/claude-sonnet-5-6',
+      'google/gemini-4-neon',
+      'openai/gpt-6-1-sol-pro',
     ],
     high: [
       'openai/gpt-6-1-sol',
@@ -136,6 +162,9 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'openai/gpt-5-1',
       'openai/gpt-5-2',
       'openai/gpt-5-4',
+      'google/gemini-4-hydrogen',
+      'openai/gpt-6-1-sol-pro',
+      'openai/gpt-6-1-terra-pro',
     ],
     xhigh: [
       'openai/gpt-6-1-sol',
@@ -148,10 +177,14 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'openai/gpt-5-6-sol',
       'openai/gpt-5-2',
       'openai/gpt-5-4',
+      'google/gemini-4-hydrogen',
+      'openai/gpt-6-1-sol-pro',
+      'openai/gpt-6-1-terra-pro',
     ],
-    max: ['openai/gpt-6-1-terra', 'openai/gpt-5-6-terra'],
+    max: ['openai/gpt-6-1-terra', 'openai/gpt-5-6-terra', 'kimi/kimi-k3-1-pro', 'openai/gpt-6-1-terra-pro'],
   },
   frontier: {
+    low: ['anthropic/claude-opus-5-6'],
     medium: [
       'google/gemini-4-carbon',
       'anthropic/claude-fable-5-2',
@@ -159,6 +192,8 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-fable-5',
       'openai/gpt-6-2-astra',
       'openai/gpt-6-astra',
+      'anthropic/claude-opus-5-6',
+      'openai/gpt-6-3-astra',
     ],
     high: [
       'anthropic/claude-fable-5-2',
@@ -166,6 +201,10 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-fable-5',
       'openai/gpt-6-2-astra',
       'openai/gpt-6-astra',
+      'anthropic/claude-opus-5-6',
+      'anthropic/claude-sonnet-5-6',
+      'openai/gpt-6-3-astra',
+      'google/gemini-4-neon',
     ],
     xhigh: [
       'anthropic/claude-opus-5-5',
@@ -178,6 +217,10 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-opus-4-8',
       'anthropic/claude-opus-4-7',
       'openai/gpt-5-5',
+      'anthropic/claude-opus-5-6',
+      'anthropic/claude-sonnet-5-6',
+      'openai/gpt-6-3-astra',
+      'google/gemini-4-neon',
     ],
     max: [
       'anthropic/claude-fable-5-2',
@@ -194,6 +237,10 @@ export const ROUTING_CLUSTERS: RoutingClusters = {
       'anthropic/claude-opus-4-7',
       'anthropic/claude-opus-4-6',
       'openai/gpt-5-6-sol',
+      'anthropic/claude-opus-5-6',
+      'anthropic/claude-sonnet-5-6',
+      'openai/gpt-6-3-astra',
+      'openai/gpt-6-1-sol-pro',
     ],
   },
 };

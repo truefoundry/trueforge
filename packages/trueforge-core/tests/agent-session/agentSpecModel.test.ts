@@ -30,16 +30,16 @@ describe('AgentSpecSchema model', () => {
     });
   });
 
-  it('accepts exactly the fewest and the most candidates', () => {
-    expect(AgentSpecSchema.safeParse({ model: { type: 'auto', candidate_models: CANDIDATES } }).success).toBe(true);
+  it('accepts a single candidate and the most candidates, leaving tier coverage to the server', () => {
+    expect(
+      AgentSpecSchema.safeParse({ model: { type: 'auto', candidate_models: CANDIDATES.slice(0, 1) } }).success,
+    ).toBe(true);
     const most = Array.from({ length: 10 }, (_, index) => `a/model-${String(index)}`);
     expect(AgentSpecSchema.safeParse({ model: { type: 'auto', candidate_models: most } }).success).toBe(true);
   });
 
   it.each([
     ['missing candidates', { type: 'auto' }],
-    ['too few candidates', { type: 'auto', candidate_models: CANDIDATES.slice(0, 2) }],
-    ['a single candidate', { type: 'auto', candidate_models: CANDIDATES.slice(0, 1) }],
     [
       'too many candidates',
       { type: 'auto', candidate_models: Array.from({ length: 11 }, (_, i) => `a/model-${String(i)}`) },

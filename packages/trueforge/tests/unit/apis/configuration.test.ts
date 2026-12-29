@@ -83,7 +83,7 @@ class ListedModelsStore extends SqliteModelProviderStore {
       model_id: name,
       provider: { name: 'acct' },
       properties: {},
-      canonical_model: canonicalModels[name] ?? null,
+      canonical_model: canonicalModels[name],
       cost: 1,
     }));
   }
@@ -127,7 +127,6 @@ describe('settings configuration router', () => {
           web_search: { enabled: true },
           memory: { enabled: true },
           auto_model_routing: { enabled: false, candidate_models: [] },
-          models: { names: [] },
         },
         updated_at: expect.any(String),
       },
@@ -138,7 +137,6 @@ describe('settings configuration router', () => {
         web_search: { enabled: true },
         memory: { enabled: true },
         auto_model_routing: { enabled: false, candidate_models: [] },
-        models: { names: [] },
       },
       updated_at: expect.any(String),
     });
@@ -269,7 +267,7 @@ describe('settings configuration router', () => {
 
         expect(patched.status).toBe(400);
         expect(await patched.json()).toEqual({
-          error: { message: 'Choose at least 3 candidate models before turning on auto model routing.' },
+          error: { message: 'Choose candidate models covering every tier before turning on auto model routing.' },
         });
         // A rejected patch writes nothing, not even the default row.
         await expect(store.getConfiguration(tenantId)).resolves.toBeUndefined();
@@ -379,13 +377,13 @@ describe('settings configuration router', () => {
       });
     });
 
-    it('accepts 3 to 10 distinct models and rejects anything else, including an empty list, keeping the saved list', async () => {
+    it('accepts up to 10 distinct models covering every tier and rejects anything else, including an empty list, keeping the saved list', async () => {
       const { router, store } = await createRouter();
       await router.request('/', patchInit({ auto_model_routing: { candidate_models: four } }));
       const repeated = Array.from({ length: 4 }, () => 'acct/model-0');
 
-      for (const tooFew of [[], modelNames(2), repeated, modelNames(11)]) {
-        const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models: tooFew } }));
+      for (const invalid of [[], modelNames(2), repeated, modelNames(11)]) {
+        const rejected = await router.request('/', patchInit({ auto_model_routing: { candidate_models: invalid } }));
         expect(rejected.status).toBe(400);
       }
       expect(await savedList(store)).toEqual(four);
@@ -420,7 +418,10 @@ describe('settings configuration router', () => {
 
     describe('with model routing set up for the tenant', () => {
       // flash covers basic and standard, argon covers advanced, fable covers frontier.
+      // sonnet covers basic to advanced and opus covers standard to frontier, so the two cover every tier.
       const canonicalModels = {
+        'acct/sonnet': 'anthropic/claude-sonnet-5-5',
+        'acct/opus': 'anthropic/claude-opus-5-5',
         'acct/flash': 'google/gemini-3-8-flash',
         'acct/argon': 'google/gemini-4-argon',
         'acct/fable': 'anthropic/claude-fable-5-2',
@@ -475,6 +476,19 @@ describe('settings configuration router', () => {
         expect((await patchList(router, covering)).status).toBe(200);
         expect(await savedList(store)).toEqual(covering);
       });
+
+      it('accepts fewer than three models when together they cover every category', async () => {
+        const { router, store } = await createRouter({ accessibleModels, canonicalModels });
+        const covering = ['acct/sonnet', 'acct/opus'];
+
+        const patched = await router.request(
+          '/',
+          patchInit({ auto_model_routing: { enabled: true, candidate_models: covering } }),
+        );
+
+        expect(patched.status).toBe(200);
+        expect(await savedList(store)).toEqual(covering);
+      });
     });
   });
 
@@ -504,7 +518,6 @@ describe('settings configuration router', () => {
             web_search: { enabled: false },
             memory: { enabled: false },
             auto_model_routing: { enabled: true, candidate_models: [] },
-            models: { names: [] },
           },
         });
         return await store.getOrCreateConfiguration(input);
@@ -548,46 +561,7 @@ describe('settings configuration router', () => {
       web_search: { enabled: false },
       memory: { enabled: true },
       auto_model_routing: { enabled: false, candidate_models: [] },
-      models: { names: [] },
     });
-  });
-
-  it('PATCH updates models.names, deduplicating names and preserving them on other patches', async () => {
-    const names = ['acct/model-a', 'acct/model-b'];
-    const { router } = await createRouter({ accessibleModels: names });
-
-    const patched = await router.request(
-      '/',
-      patchInit({ models: { names: ['acct/model-a', 'acct/model-b', 'acct/model-a'] } }),
-    );
-    expect(patched.status).toBe(200);
-    expect(await patched.json()).toMatchObject({
-      data: { manifest: { models: { names: ['acct/model-a', 'acct/model-b'] } } },
-    });
-
-    const otherPatch = await router.request('/', patchInit({ web_search: { enabled: false } }));
-    expect(otherPatch.status).toBe(200);
-    expect(await otherPatch.json()).toMatchObject({
-      data: {
-        manifest: {
-          web_search: { enabled: false },
-          models: { names: ['acct/model-a', 'acct/model-b'] },
-        },
-      },
-    });
-  });
-
-  it('PATCH rejects models.names containing an inaccessible or malformed model name', async () => {
-    const { router } = await createRouter({ accessibleModels: ['acct/model-a'] });
-
-    const inaccessible = await router.request('/', patchInit({ models: { names: ['acct/model-a', 'acct/missing'] } }));
-    expect(inaccessible.status).toBe(400);
-    expect(await inaccessible.json()).toEqual({
-      error: { message: 'You do not have access to all models in the provided list.' },
-    });
-
-    const malformed = await router.request('/', patchInit({ models: { names: ['not-an-fqn'] } }));
-    expect(malformed.status).toBe(400);
   });
 
   it('PATCH rejects a switch the server does not know about', async () => {

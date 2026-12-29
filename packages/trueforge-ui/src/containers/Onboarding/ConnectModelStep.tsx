@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { useTrackAnalytics } from '../../analytics/AnalyticsProvider.js';
@@ -10,13 +10,13 @@ import { auiInputClass } from '../../atoms/lib/inputClasses.js';
 import { Button } from '../../atoms/primitives/Button.js';
 import { SelectableList } from '../../atoms/primitives/SelectableList.js';
 import { Icon } from '../../icons/Icon.js';
-import { CATALOG_STALE_TIME_MS, useServerQueryClient } from '../../server/queryClient.js';
-import { queryKeys } from '../../server/queryKeys.js';
+import { useServerQueryClient } from '../../server/queryClient.js';
 import { useCatalogServer } from '../../server/ServerContext.js';
 import type { CreateModelProviderRequest } from '../../server/types.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { getErrorMessage } from '../../utils/getErrorMessage.js';
 import { buildCreateModelProviderRequest } from '../SettingsBuilder/modelProviderRequest.js';
+import { useModelProviderCatalogQuery } from '../SettingsBuilder/useModelProviderQueries.js';
 import { formatProviderName, providerKeyUrl } from './providerKeyLinks.js';
 
 const inputClassName = auiInputClass('h-8 bg-secondary-bg/40 px-3.5');
@@ -35,14 +35,7 @@ export function ConnectModelStep({ connectedType, onConnected }: ConnectModelSte
   const OptionLabel = useSlot('OnboardingOptionLabel');
   const StepFooter = useSlot('OnboardingStepFooter');
 
-  const catalogQuery = useQuery(
-    {
-      queryKey: queryKeys.settings.modelProviderCatalog(),
-      queryFn: () => modelCatalog.getModelProviderCatalog(),
-      staleTime: CATALOG_STALE_TIME_MS,
-    },
-    queryClient,
-  );
+  const catalogQuery = useModelProviderCatalogQuery({ enabled: true });
   // Custom providers need a model list, which the guided flow does not collect.
   const providers = catalogQuery.data?.filter(entry => entry.type !== 'custom');
 

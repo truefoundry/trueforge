@@ -129,4 +129,25 @@ describe('ToastStack', () => {
     expect(screen.getByText('Saved')).toBeInTheDocument();
     dialog.remove();
   });
+
+  it('moves out of a dialog that is removed while open', async () => {
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+
+    render(
+      <ToastStack>
+        <div>Failed</div>
+      </ToastStack>,
+    );
+    expect(dialog).toHaveTextContent('Failed');
+
+    await act(async () => {
+      dialog.remove();
+      await Promise.resolve();
+    });
+
+    expect(dialog).not.toHaveTextContent('Failed');
+    expect(screen.getByText('Failed')).toBeInTheDocument();
+  });
 });

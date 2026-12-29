@@ -11,6 +11,7 @@ import {
   readDraftSpecPreferences,
   selectDraftSpecPreferences,
   webSearchPreferenceToStore,
+  withCapabilitiesMemory,
   withCapabilitiesSandbox,
   withCapabilitiesWebSearch,
   writeDraftSpecPreferences,
@@ -730,16 +731,26 @@ export function ShellModeProvider({
     setHistoryAgentFilter(null);
     // Prefer storage so a just-toggled web-search preference is not lost if the
     // in-memory seed has not been rewritten yet this tick.
-    // Align web-search with capability so inline New Chat sessions admit enabled:true
+    // Align web-search and memory with capabilities so inline New Chat sessions admit enabled:true
     // even if createSession races the preference bridge.
-    const seed = withCapabilitiesWebSearch({
-      spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
-      webSearchEnabled,
-      kind: 'chat',
+    const seed = withCapabilitiesMemory({
+      spec: withCapabilitiesWebSearch({
+        spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
+        webSearchEnabled,
+        kind: 'chat',
+      }),
+      memoryEnabled,
     });
     chatSeedRef.current = seed;
     selectLibraryAgent({ isMutable: true, isCreateAgent: false, agentSpec: seed });
-  }, [isComposerEnabled, refreshCapabilities, selectLibraryAgent, setHistoryAgentFilter, webSearchEnabled]);
+  }, [
+    isComposerEnabled,
+    memoryEnabled,
+    refreshCapabilities,
+    selectLibraryAgent,
+    setHistoryAgentFilter,
+    webSearchEnabled,
+  ]);
 
   const isActiveAgentBuilder =
     effectiveMode.status === 'active' && effectiveMode.isMutable && effectiveMode.isCreateAgent;
@@ -984,10 +995,13 @@ export function ShellModeProvider({
         const agentSpec =
           kind === 'agent'
             ? (liveSpec ?? effectiveMode.agentSpec ?? agentSeedRef.current)
-            : withCapabilitiesWebSearch({
-                spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
-                webSearchEnabled,
-                kind: 'chat',
+            : withCapabilitiesMemory({
+                spec: withCapabilitiesWebSearch({
+                  spec: readDraftSpecPreferences('chat') ?? chatSeedRef.current,
+                  webSearchEnabled,
+                  kind: 'chat',
+                }),
+                memoryEnabled,
               });
         if (kind === 'chat') {
           chatSeedRef.current = agentSpec;
@@ -1007,7 +1021,7 @@ export function ShellModeProvider({
       }
       bumpEpoch(false);
     },
-    [effectiveMode, bumpEpoch, webSearchEnabled],
+    [effectiveMode, bumpEpoch, memoryEnabled, webSearchEnabled],
   );
 
   const openLibraryHome = useCallback(() => {
