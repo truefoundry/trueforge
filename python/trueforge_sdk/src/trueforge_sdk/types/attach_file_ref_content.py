@@ -10,7 +10,7 @@ from ..core.unchecked_base_model import UncheckedBaseModel
 class AttachFileRefContent(UncheckedBaseModel):
     id: str = pydantic.Field()
     """
-    Id of a file already used in this session.
+    Id of the file.
     """
 
     type: typing.Literal["file_ref"] = "file_ref"

@@ -654,12 +654,12 @@
       "AttachFileRefContent": {
         "properties": {
           "id": {
-            "description": "Id of a file already used in this session.",
+            "description": "Id of the file.",
             "minLength": 1,
             "type": "string"
           },
           "type": {
-            "description": "Stored file content part.",
+            "description": "Type for file reference content part.",
             "enum": [
               "file_ref"
             ],
@@ -3369,7 +3369,7 @@
             "type": "integer"
           },
           "type": {
-            "description": "The file content is in `data`.",
+            "description": "The file content is raw base64 for this type.",
             "enum": [
               "inline"
             ],
@@ -8756,7 +8756,7 @@
             "type": "integer"
           },
           "type": {
-            "description": "The file content can be downloaded from `url`.",
+            "description": "The file is downloaded from the url for this type.",
             "enum": [
               "url"
             ],
