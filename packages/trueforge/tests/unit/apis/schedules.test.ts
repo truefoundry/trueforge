@@ -9,6 +9,7 @@ import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { SqliteFileStore } from '../../../src/db/sqlite/file-store/SqliteFileStore';
 import { SqliteScheduleStore } from '../../../src/db/sqlite/schedule-store/SqliteScheduleStore';
 import { SqliteSessionStore } from '../../../src/db/sqlite/session-store/SqliteSessionStore';
 import { ActiveTurnRegistry } from '../../../src/runtime/activeTurns';
@@ -62,6 +63,7 @@ function stubTurnExecutionDeps(
   scheduleStore: SqliteScheduleStore,
   sessionStore: SqliteSessionStore,
   channelStore: SqliteChannelStore,
+  fileStore: SqliteFileStore,
 ) {
   return {
     activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),
@@ -80,6 +82,7 @@ function stubTurnExecutionDeps(
     webSearchProviderStore: {} as never,
     configurationStore: {} as never,
     channelStore,
+    fileStore,
   };
 }
 
@@ -112,7 +115,13 @@ async function setup(authorizer: Authorizer = new TrueForgeAuthorizer()) {
   app.route(
     '/',
     createSchedulesRouter({
-      ...stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
+      ...stubTurnExecutionDeps(
+        agentStore,
+        scheduleStore,
+        new SqliteSessionStore(db),
+        new SqliteChannelStore(db),
+        new SqliteFileStore(db),
+      ),
       resolveAgentStore: () => agentStore,
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => current,
@@ -521,7 +530,13 @@ describe('internal schedule execution', () => {
       triggered_at: new Date(),
     });
     const app = createScheduleExecutionRouter(
-      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
+      stubTurnExecutionDeps(
+        agentStore,
+        scheduleStore,
+        new SqliteSessionStore(db),
+        new SqliteChannelStore(db),
+        new SqliteFileStore(db),
+      ),
     );
 
     const response = await app.request('/runs/execute', {
@@ -569,7 +584,13 @@ describe('internal schedule execution', () => {
       triggered_at: new Date(),
     });
     const app = createScheduleExecutionRouter(
-      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
+      stubTurnExecutionDeps(
+        agentStore,
+        scheduleStore,
+        new SqliteSessionStore(db),
+        new SqliteChannelStore(db),
+        new SqliteFileStore(db),
+      ),
     );
     jest.spyOn(agentStore, 'getAgent').mockResolvedValueOnce(undefined);
 
@@ -592,7 +613,13 @@ describe('internal schedule execution', () => {
     const agentStore = new SqliteAgentStore(db);
     const scheduleStore = new SqliteScheduleStore(db);
     const app = createScheduleExecutionRouter(
-      stubTurnExecutionDeps(agentStore, scheduleStore, new SqliteSessionStore(db), new SqliteChannelStore(db)),
+      stubTurnExecutionDeps(
+        agentStore,
+        scheduleStore,
+        new SqliteSessionStore(db),
+        new SqliteChannelStore(db),
+        new SqliteFileStore(db),
+      ),
     );
 
     const response = await app.request('/runs/execute', {

@@ -24,7 +24,6 @@ const REQUEST_CONTEXT: RequestContext = {
   user_credential: 'token',
 };
 const OBJECT_STORE: IObjectStore = {
-  headObject: () => Promise.reject(new Error('unused')),
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
   presignGet: () => Promise.resolve({ url: 'https://s3.test/a', object: undefined }),
   listObjects: () => Promise.resolve([]),

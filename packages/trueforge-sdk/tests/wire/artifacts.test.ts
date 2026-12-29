@@ -280,13 +280,7 @@ describe("ArtifactsClient", () => {
 
         const rawResponseBody = {
             data: [
-                {
-                    is_dir: true,
-                    last_modified: "2024-01-15T09:30:00Z",
-                    path: "path",
-                    signed_url: "signed_url",
-                    size_bytes: 1,
-                },
+                { is_dir: true, last_modified: "2024-01-15T09:30:00Z", path: "path", s3_url: "s3_url", size_bytes: 1 },
             ],
         };
 
@@ -305,7 +299,7 @@ describe("ArtifactsClient", () => {
                     isDir: true,
                     lastModified: new Date("2024-01-15T09:30:00.000Z"),
                     path: "path",
-                    signedUrl: "signed_url",
+                    s3Url: "s3_url",
                     sizeBytes: 1,
                 },
             ],

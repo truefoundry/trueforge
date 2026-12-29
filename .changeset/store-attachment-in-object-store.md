@@ -6,8 +6,4 @@
 "@truefoundry/trueforge-sdk": patch
 ---
 
-
-
-Store large turn attachments through the backend, preserve references across edit and rerun, and clean up session-scoped objects.
-Add provider-neutral backend object-store operations with write-once S3 storage, metadata lookup, bounded reads, and single-object deletion.
-Add session-scoped stored attachment reads across the agent runtime, API, SDK, and chat UI. The API returns presigned URLs for a batch of attachment ids, and the chat UI loads image previews from them.
+Save files attached to a turn once and refer to them by id. Turns now return new files as `file_ref` content parts (`id`, `name`, `mime_type`, `size_bytes`), and an edit or rerun sends the id back instead of the content. File content is kept in the database, or in the object store when one is configured and the turn's new files total more than 100 KB. `GET /api/v1/files?session_id=&ids=` returns the content inline or as a download URL, and custom UI servers can implement `listFiles` for previews. Turns saved earlier with inline `file` parts keep working.

@@ -4,5 +4,6 @@ import type * as TrueForge from "../index.js";
 
 export type UserMessageContentItem =
     | TrueForge.ArtifactContent
-    | TrueForge.UserMessageFileContent
+    | TrueForge.FileContent
+    | TrueForge.FileRefContent
     | TrueForge.TextContent;

@@ -47,7 +47,7 @@ function ComposerAttachmentItem() {
   const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
-  const label = usePastedTextLabel();
+  const { label, loading: labelLoading } = usePastedTextLabel();
   const onOpen = usePastedTextPreview();
 
   return (
@@ -55,6 +55,7 @@ function ComposerAttachmentItem() {
       <AttachmentCard
         name={name}
         label={label}
+        labelLoading={labelLoading}
         contentType={contentType}
         sizeBytes={sizeBytes}
         previewSrc={previewSrc}
@@ -80,7 +81,7 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
   const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
-  const label = usePastedTextLabel();
+  const { label, loading: labelLoading } = usePastedTextLabel();
   const onOpen = usePastedTextPreview();
   const isPreview = isImage && previewSrc != null;
 
@@ -90,6 +91,7 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
     <AttachmentCard
       name={name}
       label={label}
+      labelLoading={labelLoading}
       contentType={contentType}
       sizeBytes={sizeBytes}
       previewSrc={previewSrc}

@@ -33,6 +33,7 @@ if typing.TYPE_CHECKING:
     from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .attach_artifact_content import AttachArtifactContent
+    from .attach_file_ref_content import AttachFileRefContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -101,7 +102,6 @@ if typing.TYPE_CHECKING:
     from .create_schedule_run_response import CreateScheduleRunResponse
     from .create_session_agent import CreateSessionAgent
     from .create_turn_event_response import CreateTurnEventResponse
-    from .create_turn_file_content import CreateTurnFileContent
     from .cron_expression import CronExpression
     from .custom_decision_model import CustomDecisionModel
     from .custom_model_provider_input import CustomModelProviderInput
@@ -125,7 +125,8 @@ if typing.TYPE_CHECKING:
     from .dynamic_sub_agents_config import DynamicSubAgentsConfig
     from .extended_chunk_delta_tool_call import ExtendedChunkDeltaToolCall
     from .file_content import FileContent
-    from .file_reference_content import FileReferenceContent
+    from .file_object import FileObject
+    from .file_ref_content import FileRefContent
     from .finish_reason import FinishReason
     from .fireworks_model_provider_input import FireworksModelProviderInput
     from .fireworks_model_provider_output import FireworksModelProviderOutput
@@ -134,7 +135,6 @@ if typing.TYPE_CHECKING:
     from .get_agent_code_snippets_response import GetAgentCodeSnippetsResponse
     from .get_agent_response import GetAgentResponse
     from .get_artifact_response import GetArtifactResponse
-    from .get_attachments_response import GetAttachmentsResponse
     from .get_available_mcp_server_response import GetAvailableMcpServerResponse
     from .get_capabilities_response import GetCapabilitiesResponse
     from .get_channel_response import GetChannelResponse
@@ -166,6 +166,7 @@ if typing.TYPE_CHECKING:
     from .google_gemini_model_provider_input import GoogleGeminiModelProviderInput
     from .google_gemini_model_provider_output import GoogleGeminiModelProviderOutput
     from .initial_user_message import InitialUserMessage
+    from .inline_file import InlineFile
     from .input_tokens_compaction_trigger import InputTokensCompactionTrigger
     from .large_tool_response_config import LargeToolResponseConfig
     from .legacy_model import LegacyModel
@@ -178,6 +179,7 @@ if typing.TYPE_CHECKING:
     from .list_available_skills_response import ListAvailableSkillsResponse
     from .list_channels_response import ListChannelsResponse
     from .list_decision_models_response import ListDecisionModelsResponse
+    from .list_files_response import ListFilesResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
     from .list_model_providers_response import ListModelProvidersResponse
@@ -250,7 +252,6 @@ if typing.TYPE_CHECKING:
     from .pending_sandbox_environment_version import PendingSandboxEnvironmentVersion
     from .permission_resource_type import PermissionResourceType
     from .previous_turn_id_input import PreviousTurnIdInput
-    from .raw_file_content import RawFileContent
     from .raw_tool_call import RawToolCall
     from .reasoning_effort import ReasoningEffort
     from .remote_mcp_server_manifest import RemoteMcpServerManifest
@@ -296,7 +297,6 @@ if typing.TYPE_CHECKING:
     from .session_agent_name_ref import SessionAgentNameRef
     from .session_agent_reference import SessionAgentReference
     from .session_agent_spec_body import SessionAgentSpecBody
-    from .session_attachment import SessionAttachment
     from .session_event import SessionEvent
     from .session_event_item import SessionEventItem
     from .session_grant import SessionGrant
@@ -329,7 +329,6 @@ if typing.TYPE_CHECKING:
     from .skill_capability import SkillCapability
     from .skill_manifest import SkillManifest
     from .skill_version import SkillVersion
-    from .stored_file_content import StoredFileContent
     from .subject import Subject
     from .tenant_list_permissions_data import TenantListPermissionsData
     from .text_content import TextContent
@@ -383,13 +382,13 @@ if typing.TYPE_CHECKING:
     from .update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
     from .update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
     from .update_role_assignments_response import UpdateRoleAssignmentsResponse
+    from .url_file import UrlFile
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
     from .user_message import UserMessage
     from .user_message_content import UserMessageContent
     from .user_message_content_item import UserMessageContentItem
-    from .user_message_file_content import UserMessageFileContent
     from .user_tool_approval_event import UserToolApprovalEvent
     from .user_tool_approval_input_event import UserToolApprovalInputEvent
     from .user_tool_approval_policy_event import UserToolApprovalPolicyEvent
@@ -431,6 +430,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AttachArtifactContent": ".attach_artifact_content",
+    "AttachFileRefContent": ".attach_file_ref_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -499,7 +499,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "CreateScheduleRunResponse": ".create_schedule_run_response",
     "CreateSessionAgent": ".create_session_agent",
     "CreateTurnEventResponse": ".create_turn_event_response",
-    "CreateTurnFileContent": ".create_turn_file_content",
     "CronExpression": ".cron_expression",
     "CustomDecisionModel": ".custom_decision_model",
     "CustomModelProviderInput": ".custom_model_provider_input",
@@ -523,7 +522,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DynamicSubAgentsConfig": ".dynamic_sub_agents_config",
     "ExtendedChunkDeltaToolCall": ".extended_chunk_delta_tool_call",
     "FileContent": ".file_content",
-    "FileReferenceContent": ".file_reference_content",
+    "FileObject": ".file_object",
+    "FileRefContent": ".file_ref_content",
     "FinishReason": ".finish_reason",
     "FireworksModelProviderInput": ".fireworks_model_provider_input",
     "FireworksModelProviderOutput": ".fireworks_model_provider_output",
@@ -532,7 +532,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GetAgentCodeSnippetsResponse": ".get_agent_code_snippets_response",
     "GetAgentResponse": ".get_agent_response",
     "GetArtifactResponse": ".get_artifact_response",
-    "GetAttachmentsResponse": ".get_attachments_response",
     "GetAvailableMcpServerResponse": ".get_available_mcp_server_response",
     "GetCapabilitiesResponse": ".get_capabilities_response",
     "GetChannelResponse": ".get_channel_response",
@@ -564,6 +563,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GoogleGeminiModelProviderInput": ".google_gemini_model_provider_input",
     "GoogleGeminiModelProviderOutput": ".google_gemini_model_provider_output",
     "InitialUserMessage": ".initial_user_message",
+    "InlineFile": ".inline_file",
     "InputTokensCompactionTrigger": ".input_tokens_compaction_trigger",
     "LargeToolResponseConfig": ".large_tool_response_config",
     "LegacyModel": ".legacy_model",
@@ -576,6 +576,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableSkillsResponse": ".list_available_skills_response",
     "ListChannelsResponse": ".list_channels_response",
     "ListDecisionModelsResponse": ".list_decision_models_response",
+    "ListFilesResponse": ".list_files_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
     "ListModelProvidersResponse": ".list_model_providers_response",
@@ -648,7 +649,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "PendingSandboxEnvironmentVersion": ".pending_sandbox_environment_version",
     "PermissionResourceType": ".permission_resource_type",
     "PreviousTurnIdInput": ".previous_turn_id_input",
-    "RawFileContent": ".raw_file_content",
     "RawToolCall": ".raw_tool_call",
     "ReasoningEffort": ".reasoning_effort",
     "RemoteMcpServerManifest": ".remote_mcp_server_manifest",
@@ -694,7 +694,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionAgentNameRef": ".session_agent_name_ref",
     "SessionAgentReference": ".session_agent_reference",
     "SessionAgentSpecBody": ".session_agent_spec_body",
-    "SessionAttachment": ".session_attachment",
     "SessionEvent": ".session_event",
     "SessionEventItem": ".session_event_item",
     "SessionGrant": ".session_grant",
@@ -727,7 +726,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SkillCapability": ".skill_capability",
     "SkillManifest": ".skill_manifest",
     "SkillVersion": ".skill_version",
-    "StoredFileContent": ".stored_file_content",
     "Subject": ".subject",
     "TenantListPermissionsData": ".tenant_list_permissions_data",
     "TextContent": ".text_content",
@@ -781,13 +779,13 @@ _dynamic_imports: typing.Dict[str, str] = {
     "UpdateRoleAssignmentsRequestGrant": ".update_role_assignments_request_grant",
     "UpdateRoleAssignmentsRequestRevocation": ".update_role_assignments_request_revocation",
     "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
+    "UrlFile": ".url_file",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
     "UserMessage": ".user_message",
     "UserMessageContent": ".user_message_content",
     "UserMessageContentItem": ".user_message_content_item",
-    "UserMessageFileContent": ".user_message_file_content",
     "UserToolApprovalEvent": ".user_tool_approval_event",
     "UserToolApprovalInputEvent": ".user_tool_approval_input_event",
     "UserToolApprovalPolicyEvent": ".user_tool_approval_policy_event",
@@ -853,6 +851,7 @@ __all__ = [
     "ArtifactsConfig",
     "AskUserQuestionsConfig",
     "AttachArtifactContent",
+    "AttachFileRefContent",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
@@ -921,7 +920,6 @@ __all__ = [
     "CreateScheduleRunResponse",
     "CreateSessionAgent",
     "CreateTurnEventResponse",
-    "CreateTurnFileContent",
     "CronExpression",
     "CustomDecisionModel",
     "CustomModelProviderInput",
@@ -945,7 +943,8 @@ __all__ = [
     "DynamicSubAgentsConfig",
     "ExtendedChunkDeltaToolCall",
     "FileContent",
-    "FileReferenceContent",
+    "FileObject",
+    "FileRefContent",
     "FinishReason",
     "FireworksModelProviderInput",
     "FireworksModelProviderOutput",
@@ -954,7 +953,6 @@ __all__ = [
     "GetAgentCodeSnippetsResponse",
     "GetAgentResponse",
     "GetArtifactResponse",
-    "GetAttachmentsResponse",
     "GetAvailableMcpServerResponse",
     "GetCapabilitiesResponse",
     "GetChannelResponse",
@@ -986,6 +984,7 @@ __all__ = [
     "GoogleGeminiModelProviderInput",
     "GoogleGeminiModelProviderOutput",
     "InitialUserMessage",
+    "InlineFile",
     "InputTokensCompactionTrigger",
     "LargeToolResponseConfig",
     "LegacyModel",
@@ -998,6 +997,7 @@ __all__ = [
     "ListAvailableSkillsResponse",
     "ListChannelsResponse",
     "ListDecisionModelsResponse",
+    "ListFilesResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
     "ListModelProvidersResponse",
@@ -1070,7 +1070,6 @@ __all__ = [
     "PendingSandboxEnvironmentVersion",
     "PermissionResourceType",
     "PreviousTurnIdInput",
-    "RawFileContent",
     "RawToolCall",
     "ReasoningEffort",
     "RemoteMcpServerManifest",
@@ -1116,7 +1115,6 @@ __all__ = [
     "SessionAgentNameRef",
     "SessionAgentReference",
     "SessionAgentSpecBody",
-    "SessionAttachment",
     "SessionEvent",
     "SessionEventItem",
     "SessionGrant",
@@ -1149,7 +1147,6 @@ __all__ = [
     "SkillCapability",
     "SkillManifest",
     "SkillVersion",
-    "StoredFileContent",
     "Subject",
     "TenantListPermissionsData",
     "TextContent",
@@ -1203,13 +1200,13 @@ __all__ = [
     "UpdateRoleAssignmentsRequestGrant",
     "UpdateRoleAssignmentsRequestRevocation",
     "UpdateRoleAssignmentsResponse",
+    "UrlFile",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",
     "UserMessage",
     "UserMessageContent",
     "UserMessageContentItem",
-    "UserMessageFileContent",
     "UserToolApprovalEvent",
     "UserToolApprovalInputEvent",
     "UserToolApprovalPolicyEvent",

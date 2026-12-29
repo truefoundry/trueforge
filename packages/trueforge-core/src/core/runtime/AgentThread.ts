@@ -1,6 +1,5 @@
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat';
 import type { Logger } from 'winston';
-import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
 import type { AgentCapability, CapabilityState } from '../capabilities/AgentCapability';
 import type {
   AgentContextProcessorOutput,
@@ -38,12 +37,12 @@ import {
   type ToolResponseEvent,
   type ToolResponseRequiredEvent,
   type UserMCPAuthContinueEvent,
-  type UserMessage,
   type UserToolApprovalEvent,
   type UserToolApprovalMessage,
   type UserToolResponseEvent,
   type UserToolResponseMessage,
 } from '../events/schema';
+import type { IFileReader } from '../files/fileRef';
 import { InstructionBuilder, ROOT_AGENT_IDENTITY } from '../InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {
@@ -114,10 +113,10 @@ import {
 } from './contextUtils';
 import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
-import { materializeAttachments } from './materializeAttachments';
+import { materializeFiles } from './materializeFiles';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
-import { isEmptyMessageContent, processAgentUserInput } from './UserInputMessage';
+import { isEmptyMessageContent, processAgentUserInput, type UserMessage } from './UserInputMessage';
 
 const DEFAULT_ITERATION_LIMIT = 25;
 
@@ -529,7 +528,7 @@ export class AgentThread {
   private convertedTools: ConvertToolsResult | undefined;
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
-  private readonly attachmentResolver: IAttachmentReader | undefined;
+  private readonly fileReader: IFileReader | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 
@@ -562,7 +561,7 @@ export class AgentThread {
     this.preComputedCompletion = input.preComputedCompletion;
     this.pendingMCPAuth = input.pendingMCPAuth ?? false;
     this.sandbox = input.sandbox;
-    this.attachmentResolver = input.attachmentResolver;
+    this.fileReader = input.fileReader;
     const capabilities = input.capabilities ?? [];
     this.systemToolSets = capabilities.flatMap(c => c.systemToolSets ?? []);
     this.preLLMContextProcessors = capabilities.flatMap(c => c.preLLMProcessors ?? []);
@@ -643,7 +642,7 @@ export class AgentThread {
     const sandboxCreatedEvents: SandboxCreatedEvent[] = [];
     const artifactToolsMounted = this.systemToolSets.some(toolSet => toolSet.name === ARTIFACTS_SERVER_ID);
     for (const message of messages) {
-      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted, this.attachmentResolver);
+      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted, this.fileReader);
       contextMessages.push(result.message);
       if (result.sandboxCreated) {
         sandboxCreatedEvents.push(buildSandboxCreatedEvent(result.sandboxCreated));
@@ -1051,12 +1050,12 @@ export class AgentThread {
     this.iterations = 0;
   }
 
-  /** The model-visible context with attachment bytes loaded. Throws if an attachment cannot be read. */
+  /** The model-visible context with file bytes loaded. Throws if a file cannot be read. */
   materializeContext(): Promise<LLMContextMessage[]> {
     const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
-    return materializeAttachments({
+    return materializeFiles({
       messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
-      resolver: this.attachmentResolver,
+      fileReader: this.fileReader,
     });
   }
 

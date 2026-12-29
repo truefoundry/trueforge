@@ -118,6 +118,7 @@ import type { IArtifactStore } from './db/artifactStore';
 import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
+import type { IFileStore } from './db/fileStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
 import { McpServerWithAuthStore } from './db/McpServerWithAuthStore';
 import type { IMemoryIngestStore } from './db/memoryIngestStore';
@@ -180,6 +181,7 @@ interface ServerPersistence<TTransaction> {
   /** extra pre-resolved stores for scheduled runs */
   agentStore: IAgentStore<TTransaction>;
   artifactStore: IArtifactStore;
+  fileStore: IFileStore<TTransaction>;
   destroyDb: () => Promise<void>;
   listModelProviderCatalog: ListModelProviderCatalog;
   mcpOAuthStore: IMcpServerWithAuthStore<TTransaction>;
@@ -314,6 +316,7 @@ async function createStandalonePersistence(options: {
       import('./db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore'),
       import('./db/sqlite/access-control-store/SqliteAccessControlStore'),
       import('./db/sqlite/artifact-store/SqliteArtifactStore'),
+      import('./db/sqlite/file-store/SqliteFileStore'),
     ]),
   ]);
   const [
@@ -335,6 +338,7 @@ async function createStandalonePersistence(options: {
     { SqliteSandboxEnvironmentStore },
     { SqliteAccessControlStore },
     { SqliteArtifactStore },
+    { SqliteFileStore },
   ] = sqliteStores;
 
   const db = createSqliteDb(sqlitePath);
@@ -370,6 +374,7 @@ async function createStandalonePersistence(options: {
     accessControlStore: new SqliteAccessControlStore(db),
     agentStore,
     artifactStore: new SqliteArtifactStore(db),
+    fileStore: new SqliteFileStore(db),
     destroyDb: () => db.destroy(),
     listModelProviderCatalog: buildListModelProviderCatalog({
       modelCatalog: ModelCatalog.load(),
@@ -459,6 +464,7 @@ async function createDistributedPersistence(options: {
       import('./db/postgres/sandbox-environment-store/PostgresSandboxEnvironmentStore'),
       import('./db/postgres/access-control-store/PostgresAccessControlStore'),
       import('./db/postgres/artifact-store/PostgresArtifactStore'),
+      import('./db/postgres/file-store/PostgresFileStore'),
     ]),
   ]);
   const [
@@ -479,6 +485,7 @@ async function createDistributedPersistence(options: {
     { PostgresSandboxEnvironmentStore },
     { PostgresAccessControlStore },
     { PostgresArtifactStore },
+    { PostgresFileStore },
   ] = postgresStores;
 
   logger.info('Connecting to Postgres');
@@ -572,6 +579,7 @@ async function createDistributedPersistence(options: {
     accessControlStore: new PostgresAccessControlStore(db),
     agentStore,
     artifactStore: new PostgresArtifactStore(db),
+    fileStore: new PostgresFileStore(db),
     destroyDb: () => db.destroy(),
     listModelProviderCatalog: buildListModelProviderCatalog({
       modelCatalog: ModelCatalog.load(),
@@ -625,6 +633,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     accessControlStore,
     agentStore,
     artifactStore,
+    fileStore,
     destroyDb,
     mcpOAuthStore,
     redis,
@@ -742,6 +751,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     activeTurns,
     agentStore,
     artifactStore,
+    fileStore,
     authenticator,
     authorizer,
     resolveModelRouting,

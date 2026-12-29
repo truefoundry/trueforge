@@ -45,6 +45,7 @@ import type { ScheduleManifest, ScheduleRunStatus, ScheduleStatus } from '../../
 import type { SkillManifest } from '../../schemas/skill';
 import type { WebSearchProviderManifest } from '../../schemas/webSearchProvider';
 import type { AccessControlSubjectType } from '../accessControlStore';
+import type { FileMetadata } from '../fileStore';
 import type { OAuthClient, OAuthPendingAuthorizationData, OAuthServer, OAuthToken } from '../mcpServerStore';
 
 /**
@@ -727,6 +728,30 @@ export interface ArtifactVersionTable {
 }
 
 /**
+ * PRIMARY KEY (id). Rows never change. Exactly one of `content` and `object_key` is set.
+ */
+export interface FileTable {
+  id: string;
+  tenant_id: string;
+  content: Buffer | null;
+  /** Relative to the configured bucket and prefix. */
+  object_key: string | null;
+  file_metadata: JSONColumnType<FileMetadata, FileMetadata, FileMetadata>;
+  created_by_subject: JSONColumnType<Subject, Subject, Subject>;
+  created_at: Date;
+}
+
+/**
+ * PRIMARY KEY (file_id, tenant_id, session_id, turn_id); FK -> file; FK -> session ON DELETE CASCADE.
+ */
+export interface SessionFileTable {
+  tenant_id: string;
+  file_id: string;
+  session_id: string;
+  turn_id: string;
+}
+
+/**
  * Write-heat summary: `turn_thread` is the one deliberately-hot table with its hot
  * columns (`context_ids`, `current_context_usage`) isolated from the pointer-carried
  * big ones (`agent_info`, `checkpoint`); `session`, `turn`, and
@@ -770,4 +795,6 @@ export interface Database {
   oauth_pending_authorization: OAuthPendingAuthorizationTable;
   artifact: ArtifactTable;
   artifact_version: ArtifactVersionTable;
+  file: FileTable;
+  session_file: SessionFileTable;
 }

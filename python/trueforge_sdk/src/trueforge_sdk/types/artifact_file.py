@@ -4,7 +4,9 @@ import datetime as dt
 import typing
 
 import pydantic
+import typing_extensions
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
+from ..core.serialization import FieldMetadata
 from ..core.unchecked_base_model import UncheckedBaseModel
 
 
@@ -20,7 +22,11 @@ class ArtifactFile(UncheckedBaseModel):
     Path relative to the artifact files; directories end with `/`.
     """
 
-    signed_url: typing.Optional[str] = pydantic.Field(default=None)
+    s3url: typing_extensions.Annotated[
+        typing.Optional[str],
+        FieldMetadata(alias="s3_url"),
+        pydantic.Field(alias="s3_url", description="Short-lived download URL; null for directories."),
+    ] = None
     """
     Short-lived download URL; null for directories.
     """

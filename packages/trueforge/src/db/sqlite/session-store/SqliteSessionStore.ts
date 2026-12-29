@@ -117,8 +117,8 @@ export class SqliteSessionStore implements ISessionStore<Transaction<Database>, 
     return createSessionQuery(this.db, input);
   }
 
-  deleteSession(input: DeleteSessionInput): Promise<void> {
-    return deleteSessionQuery(this.db, input);
+  deleteSession(input: DeleteSessionInput, transaction?: Transaction<Database>): Promise<void> {
+    return deleteSessionQuery(transaction ?? this.db, input);
   }
 
   getSession(input: GetSessionInput): Promise<SessionRecord<SessionCustom> | undefined> {

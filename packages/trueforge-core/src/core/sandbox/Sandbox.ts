@@ -891,28 +891,20 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     };
   }
 
-  /** Downloads user files from presigned URLs, inside the sandbox, into `{attachmentId}` under the uploads dir. */
-  async downloadUserFiles(input: {
-    attachmentId: string;
-    files: ArtifactDownloadRequest['files'];
-  }): Promise<{ filePaths: string[]; sandboxCreated: SandboxInfo | undefined }> {
-    for (const file of input.files) {
-      validateNoPathTraversal(file.relative_path);
-    }
+  /** Downloads a user file from its URL, inside the sandbox, into `{fileId}` under the uploads dir. */
+  async downloadUserFile(input: { fileId: string; fileName: string; url: string }): Promise<SandboxStoredFile> {
+    validateNoPathTraversal(input.fileName);
     const { sandboxInfo, sandboxCreated } = await this.ensureReadySandbox();
     const sandboxId = this.providerSandboxId(sandboxInfo.sandbox_id);
-    const targetDir = join(this.provider.getFileUploadsDir(sandboxId), input.attachmentId);
-    const downloads = input.files.map(file => ({ path: join(targetDir, file.relative_path), url: file.url }));
-    const curlArgs = downloads.map(({ path, url }) => `-o ${shellEscape(path)} ${shellEscape(url)}`).join(' ');
+    const filePath = join(this.provider.getFileUploadsDir(sandboxId), input.fileId, input.fileName);
     ensureExecSuccess(
       await this.execOnProvider({
         sandboxId,
-        // --globoff keeps characters such as `#1` in file names literal.
-        command: `curl -fsSL --retry 1 --globoff --fail-early --create-dirs ${curlArgs}`,
+        command: `curl -fsSL --retry 1 --create-dirs -o ${shellEscape(filePath)} ${shellEscape(input.url)}`,
         timeoutSeconds: ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,
       }),
     );
-    return { filePaths: downloads.map(({ path }) => path), sandboxCreated };
+    return { filePath, ...(sandboxCreated && { sandboxCreated }) };
   }
 
   async writeToolResultDump(input: {

@@ -671,7 +671,7 @@ export function useTrueForgeAgentMessages({
     () => ({
       getCreatedAt: (messageId: string, fallback: Date, replace = false) =>
         cachedCreatedAt({ cache: createdAtByMessageIdRef.current, messageId, fallback, replace }),
-      ...(sessionId === undefined ? {} : { attachmentSessionId: sessionId }),
+      ...(sessionId === undefined ? {} : { sessionId }),
     }),
     [sessionId],
   );

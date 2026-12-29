@@ -1,14 +1,10 @@
 /** Server-only turn wire schemas (SSE resume / cancel / list). Core turn schemas live in agent-session. */
 import { z } from '@hono/zod-openapi';
 import { SessionEventSchema, TokenPaginationSchema, TurnSchema } from '@truefoundry/trueforge-core/agent-session';
-import { ObjectKeySegmentSchema } from '@truefoundry/trueforge-core/core';
-import { EventsPageLimitQuerySchema, PAGE_LIMIT, parseCommaSeparatedQuery } from './common';
+import { EventsPageLimitQuerySchema, PAGE_LIMIT } from './common';
 
 export { CreateTurnRequestSchema, TurnSchema } from '@truefoundry/trueforge-core/agent-session';
 export type { Turn } from '@truefoundry/trueforge-core/agent-session';
-
-// Keeps the request URL under common 8 KB proxy limits.
-const LIST_ATTACHMENTS_MAX_IDS = 50;
 
 export const SubscribeTurnQuerySchema = z
   .object({
@@ -104,31 +100,6 @@ export const ListTurnEventsResponseSchema = z
     pagination: TokenPaginationSchema,
   })
   .openapi('ListTurnEventsResponse');
-
-export const GetAttachmentsRequestQuerySchema = z
-  .object({
-    attachment_ids: z
-      .string()
-      .openapi({
-        type: 'string',
-        description: `Comma-separated attachment ids, up to ${String(LIST_ATTACHMENTS_MAX_IDS)}.`,
-      })
-      .transform(value => parseCommaSeparatedQuery(value))
-      .pipe(z.array(ObjectKeySegmentSchema).min(1).max(LIST_ATTACHMENTS_MAX_IDS)),
-  })
-  .openapi('GetAttachmentsRequestQuery');
-
-export const SessionAttachmentSchema = z
-  .object({
-    id: z.string().describe('Attachment identifier.'),
-    signed_url: z.string().describe('Short-lived download URL.'),
-  })
-  .strict()
-  .openapi('SessionAttachment');
-
-export const GetAttachmentsResponseSchema = z
-  .object({ data: z.array(SessionAttachmentSchema) })
-  .openapi('GetAttachmentsResponse');
 
 export const DownloadSandboxFileRequestQuerySchema = z
   .object({

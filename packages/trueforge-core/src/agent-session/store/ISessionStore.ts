@@ -300,7 +300,7 @@ export interface ISessionStore<
   createSession(input: CreateSessionInput<TSessionCustom>): Promise<void>;
 
   /** Permanently removes a session and all related data; missing sessions are a no-op. */
-  deleteSession(input: DeleteSessionInput): Promise<void>;
+  deleteSession(input: DeleteSessionInput, transaction?: TTransaction): Promise<void>;
 
   /**
    * Returns the session as stored (ref agents are not hydrated to a value).

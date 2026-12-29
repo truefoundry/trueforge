@@ -1,6 +1,7 @@
 // Harness wire-format event schemas (OpenAPI-decorated Zod).
 import { z } from '@hono/zod-openapi';
 import { monotonicFactory } from 'ulid';
+import { FileRefContentPartSchema } from '../files/fileRef';
 import {
   CompletionUsageSchema,
   EnrichedAssistantMessageSchema,
@@ -215,30 +216,14 @@ export const TextContentPartSchema = z
   .openapi('TextContent');
 export type TextContentPart = z.infer<typeof TextContentPartSchema>;
 
-export const RawFileContentPartSchema = z
+export const FileContentPartSchema = z
   .object({
     type: z.literal('file').describe('File attachment content part.'),
-    // Optional: older clients and persisted turns omit it.
-    data_type: z.literal('raw_bytes').optional().describe('File bytes are inline in `data`. Assumed when omitted.'),
     name: z.string().describe('Filename presented to the agent.'),
     data: z.string().describe('Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.'),
   })
   .openapi('FileContent');
-export type RawFileContentPart = z.infer<typeof RawFileContentPartSchema>;
-
-/** Persisted and returned form of a raw file. The metadata is optional because older turns were saved without it. */
-export const RawFileResponseContentPartSchema = z
-  .object({
-    ...RawFileContentPartSchema.shape,
-    mime_type: z.string().min(1).optional().describe('Media type of the file. Absent on older turns.'),
-    size_bytes: z
-      .number()
-      .int()
-      .nonnegative()
-      .optional()
-      .describe('Decoded file size in bytes. Absent on older turns.'),
-  })
-  .openapi('RawFileContent');
+export type FileContentPart = z.infer<typeof FileContentPartSchema>;
 
 export const MAX_ATTACHED_ARTIFACTS = 10;
 
@@ -251,27 +236,13 @@ export const ArtifactContentPartSchema = z
   .openapi('ArtifactContent');
 export type ArtifactContentPart = z.infer<typeof ArtifactContentPartSchema>;
 
-export const StoredFileContentPartSchema = z
-  .object({
-    type: z.literal('file').describe('Stored file content part.'),
-    data_type: z.literal('attachment_ref').describe('File bytes are stored and referenced by `attachment_id`.'),
-    attachment_id: z.string().min(1).describe('Session-scoped attachment identifier.'),
-    name: z.string().min(1).describe('Filename presented to the agent.'),
-    mime_type: z.string().min(1).describe('Media type of the stored bytes.'),
-    size_bytes: z.number().int().nonnegative().describe('Decoded file size in bytes.'),
-  })
-  .openapi('StoredFileContent');
-export type StoredFileContentPart = z.infer<typeof StoredFileContentPartSchema>;
-
-// The generated mapping omits raw files because their `data_type` is optional, and Fern drops unmapped variants.
-// An empty mapping makes Fern keep every variant.
-export const FileContentPartSchema = z
-  .discriminatedUnion('data_type', [RawFileResponseContentPartSchema, StoredFileContentPartSchema])
-  .openapi('UserMessageFileContent', { discriminator: { propertyName: 'data_type', mapping: {} } });
-export type FileContentPart = z.infer<typeof FileContentPartSchema>;
-
 export const UserContentPartSchema = z
-  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, ArtifactContentPartSchema])
+  .discriminatedUnion('type', [
+    TextContentPartSchema,
+    FileContentPartSchema,
+    FileRefContentPartSchema,
+    ArtifactContentPartSchema,
+  ])
   .openapi('UserMessageContentItem');
 export type UserContentPart = z.infer<typeof UserContentPartSchema>;
 
@@ -280,7 +251,7 @@ export const UserMessageSchema = z
     type: z.literal(EventType.USER_MESSAGE).describe('User message input item.'),
     content: z
       .union([z.string(), z.array(UserContentPartSchema)])
-      .describe('Plain string or structured user content parts.'),
+      .describe('Plain string or structured text/file content parts.'),
   })
   .openapi('UserMessage');
 export type UserMessage = z.infer<typeof UserMessageSchema>;

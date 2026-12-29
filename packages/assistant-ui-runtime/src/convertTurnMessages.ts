@@ -15,11 +15,10 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
-  FileContent,
+  FileRefContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
   SessionEventItem,
-  StoredFileContent,
   Turn,
   TurnCreatedEvent,
   TurnEvent,
@@ -914,6 +913,7 @@ function parseDataUriMime(data: string): string {
 }
 
 function fileContentToAttachment(file: FileContent, attachmentId: string): CompleteAttachment {
+  console.log({ file });
   const mimeType = parseDataUriMime(file.data);
   if (mimeType.startsWith('image/')) {
     return {
@@ -942,28 +942,24 @@ function fileContentToAttachment(file: FileContent, attachmentId: string): Compl
   };
 }
 
-type StoredCompleteAttachment = CompleteAttachment & {
-  attachmentId: string;
-  attachmentSessionId: string | undefined;
-  sizeBytes: number;
-};
-const INLINE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+const PREVIEW_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
 
-function storedFileToAttachment(
-  part: StoredFileContent,
+/** `content` stays empty: the UI loads it by `fileId` when it is shown. */
+function fileRefToAttachment(
+  file: FileRefContent,
   attachmentId: string,
   options?: ProjectSessionMessagesOptions,
-): StoredCompleteAttachment {
+): CompleteAttachment & { fileId: string; fileSessionId: string | undefined; sizeBytes: number } {
   return {
     id: attachmentId,
-    type: INLINE_ATTACHMENT_TYPES.has(part.mimeType.toLowerCase()) ? 'image' : 'file',
-    name: part.name,
-    contentType: part.mimeType,
-    attachmentId: part.attachmentId,
-    attachmentSessionId: options?.attachmentSessionId,
-    sizeBytes: part.sizeBytes,
+    type: PREVIEW_IMAGE_TYPES.has(file.mimeType.toLowerCase()) ? 'image' : 'file',
+    name: file.name,
+    contentType: file.mimeType,
     status: { type: 'complete' },
     content: [],
+    fileId: file.id,
+    fileSessionId: options?.sessionId,
+    sizeBytes: file.sizeBytes,
   };
 }
 
@@ -999,13 +995,10 @@ export function buildUserMessageFromTurnInput(
           content.push({ type: 'text', text: part.text });
           break;
         case 'file':
-          if (part.dataType !== 'attachment_ref') {
-            attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
-          } else {
-            attachments.push(
-              storedFileToAttachment(part, `${turnId}-attachment-${String(attachments.length)}`, options),
-            );
-          }
+          attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          break;
+        case 'file_ref':
+          attachments.push(fileRefToAttachment(part, `${turnId}-file-${String(attachments.length)}`, options));
           break;
         case 'artifact':
           attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
@@ -1512,7 +1505,6 @@ function abandonSupersededPausedMessages(messages: readonly ThreadMessage[]): Th
 
 function projectHistoryTurns(snapshot: SessionSnapshot, options?: ProjectSessionMessagesOptions): ThreadMessage[] {
   const messages: ThreadMessage[] = [];
-  const turnInputs = snapshot.turns.map(turn => ({ input: turn.input ?? [] }));
   let lastAssistantIndex: number | undefined;
   let groupRootIds: string[] = [];
   let sandboxId: string | undefined;
@@ -1534,12 +1526,12 @@ function projectHistoryTurns(snapshot: SessionSnapshot, options?: ProjectSession
     const turnUpdate = buildTurnUpdateFromFold(snapshot.fold, record, groupRootIds);
     let content = turnUpdate.content;
 
-    const subsequentDecisions = collectSubsequentApprovalDecisions(turnInputs, turnIndex);
+    const subsequentDecisions = collectSubsequentApprovalDecisions(snapshot.turns, turnIndex);
     if (subsequentDecisions.size > 0) {
       content = applyApprovalDecisionsToContent(content, subsequentDecisions);
     }
 
-    const subsequentResponses = collectSubsequentToolResponses(turnInputs, turnIndex);
+    const subsequentResponses = collectSubsequentToolResponses(snapshot.turns, turnIndex);
     if (subsequentResponses.size > 0) {
       content = applyStagedResponsesToContent(content, subsequentResponses);
     }
@@ -2013,7 +2005,7 @@ export async function convertTurnsToThreadMessages(
   sessionId: string,
 ): Promise<ConvertTurnsResult> {
   const snapshot = await buildSnapshotFromSession(server, sessionId);
-  const messages = projectSessionMessages(snapshot, { attachmentSessionId: sessionId });
+  const messages = projectSessionMessages(snapshot, { sessionId });
 
   return {
     messages,
@@ -2043,6 +2035,7 @@ export function getTurnMessageContent(message: AppendMessage): string {
 }
 
 type UserMessageContentItem = Exclude<UserMessageContent, string>[number];
+type FileContent = Extract<UserMessageContentItem, { type: 'file' }>;
 type TextContent = Extract<UserMessageContentItem, { type: 'text' }>;
 
 function toFileDataUri(data: string, mimeType: string): string {
@@ -2139,7 +2132,8 @@ export function userMessageContentToText(content: UserMessageContent): string {
     return content;
   }
   return content
-    .flatMap(item => (item.type === 'text' ? [item.text] : []))
+    .filter((item): item is TextContent => item.type === 'text')
+    .map(item => item.text)
     .join('\n')
     .trim();
 }
@@ -2175,7 +2169,7 @@ export function extractTurnUserMessageContent(input: TurnInputItem[] | undefined
 
 /**
  * Builds resubmit content for a text-only edit: replaces text with `editedText`
- * while preserving original inline file, stored file, and artifact parts.
+ * while preserving original file and artifact parts from the turn record.
  */
 export function buildEditedUserMessageContent(
   editedText: string,
@@ -2191,7 +2185,7 @@ export function buildEditedUserMessageContent(
       continue;
     }
     for (const part of content) {
-      if (part.type === 'file' || part.type === 'artifact') {
+      if (part.type === 'file' || part.type === 'file_ref' || part.type === 'artifact') {
         attachedParts.push(part);
       }
     }

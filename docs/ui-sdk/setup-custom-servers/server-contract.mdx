@@ -94,10 +94,7 @@ interface AgentChatServer {
 
   subscribeToTurn?(req: SubscribeToTurnRequest): AsyncIterable<TurnStreamData>;
 
-  listAttachments?(req: {
-    sessionId: string;
-    attachmentIds: string[];
-  }): Promise<Array<{ id: string; signedUrl: string }>>;
+  listFiles?(req: { sessionId: string; ids: string[] }): Promise<FileObject[]>;
 
   downloadSandboxFile?(req: {
     sessionId: string;
@@ -181,43 +178,32 @@ interface UserMessage {
 
 type UserMessageContent =
   | string
-  | Array<TextContent | FileContent | StoredFileContent | ArtifactContent>;
+  | Array<
+      | { type: "text"; text: string }
+      | { type: "file"; name: string; data: string } // data URI
+      | FileRefContent
+      | { type: "artifact"; name: string; artifactId: string }
+    >;
 
-interface TextContent {
-  type: "text";
-  text: string;
-}
-
-interface FileContent {
-  type: "file";
-  dataType?: "raw_bytes";
-  name: string;
-  data: string; // data URI
-}
-
-interface StoredFileContent {
-  type: "file";
-  dataType: "attachment_ref";
-  attachmentId: string;
+interface FileRefContent {
+  type: "file_ref";
+  id: string;
   name: string;
   mimeType: string;
   sizeBytes: number;
 }
 
-interface ArtifactContent {
-  type: "artifact";
-  artifactId: string;
-  name: string;
-}
+type FileObject = { id: string; name: string; mimeType: string; sizeBytes: number } & (
+  | { type: "inline"; data: string } // data URI
+  | { type: "url"; url: string } // download URL the browser can load
+);
 ```
 
-New files always arrive inline, with `data`. Your server can keep them that way, or store them and return each one in the turn's `input` as `StoredFileContent`.
+New files always arrive as `type: "file"`, with their content in `data`. Your server can return them that way in the turn's `input`, or save them and return each one as a `file_ref`.
 
-`dataType: "attachment_ref"` is required on a stored file. The UI uses it to tell a stored file from an inline one, and history fails to load without it.
+When the user edits or reruns a message, the UI sends its `file_ref` parts back to `createTurn`. Reuse the saved file with that `id`; the part carries no content.
 
-When the user edits or reruns a message, the UI sends its stored files back to `createTurn` as `StoredFileContent`. Reuse the file identified by `attachmentId`; the part carries no `data`.
-
-To show previews of stored images, implement `listAttachments`. Return an `id` matching each `attachmentId` and, in `signedUrl`, a URL the browser can load directly. The URL does not have to be signed. Without this method, stored images show as file chips.
+To show image previews and pasted text from saved files, implement `listFiles`. Return each file either `inline` or as a `url`, and leave out ids that are not in the session. For a `url` on another domain, its CORS settings must allow `GET` and the `Range` header, because the UI reads only the start of a pasted text for its label. Without `listFiles`, saved files show as plain file chips.
 
 `createTurn` only starts a new turn from a chat message, so `input` always holds a `user.message`. Approvals, answers, and MCP sign-in never arrive here - they go to `sendTurnEvents` on the turn that is waiting for them.
 

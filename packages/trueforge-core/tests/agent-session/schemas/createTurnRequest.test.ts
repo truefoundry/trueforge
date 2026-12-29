@@ -17,16 +17,6 @@ describe('CreateTurnRequestSchema', () => {
     expect(parsed.input).toEqual([{ type: 'user.message', content: [{ type: 'artifact', artifact_id: 'art-1' }] }]);
   });
 
-  it('accepts only a single key segment as a reused attachment id', () => {
-    const request = (attachment_id: string) => ({
-      input: [{ type: 'user.message', content: [{ type: 'file', data_type: 'attachment_ref', attachment_id }] }],
-    });
-    expect(CreateTurnRequestSchema.safeParse(request('01jabc')).success).toBe(true);
-    for (const id of ['', '.', '..', '../s2/victim', 'a/b', 'a\\b']) {
-      expect(CreateTurnRequestSchema.safeParse(request(id)).success).toBe(false);
-    }
-  });
-
   it('allows at most 10 artifact parts across all messages', () => {
     const message = (count: number) => ({
       type: 'user.message',

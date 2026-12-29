@@ -5,7 +5,6 @@ import {
   type ApprovalDecisionMessage,
   type TurnUserEvent,
   type UserMCPAuthContinueEvent,
-  type UserMessage,
   type UserToolApprovalEvent,
   type UserToolResponseEvent,
 } from '../events/schema';
@@ -26,6 +25,7 @@ import type {
   LLMContextMessage,
 } from './AgentThread.types';
 import type { CurrentContextUsage } from './contextUsage';
+import type { UserMessage } from './UserInputMessage';
 
 export const SYSTEM_TAG_START = '<tfy-internal>';
 const SYSTEM_TAG_END = '</tfy-internal>';

@@ -7,12 +7,14 @@ import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import { EmptyCapabilitiesStore } from '../db/capabilitiesStore';
 import type { IChannelStore } from '../db/channelStore';
 import type { IConfigurationStore } from '../db/configurationStore';
+import type { IFileStore } from '../db/fileStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
 import type { ISkillStore } from '../db/skillStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
+import type { ResolveObjectStore } from '../resolvers';
 import type { ActiveTurnRegistry } from '../runtime/activeTurns';
 import type { EventSubscriptionRegistry } from '../runtime/event-subscription';
 import type { ResolveModelRouting } from '../runtime/modelRouting';
@@ -25,6 +27,9 @@ export interface ServerTurnExecutionDeps<TTransaction> {
   agentStore: IAgentStore<TTransaction>;
   resolveModelRouting: ResolveModelRouting;
   eventSubscriptions: EventSubscriptionRegistry<TurnStreamingEvent>;
+  /** These turns can continue a session that already has files. */
+  fileStore: Pick<IFileStore, 'createFiles' | 'getFiles'>;
+  resolveObjectStore?: ResolveObjectStore | undefined;
   logger: Logger;
   /** Needed to resolve MCP servers from the agent spec. */
   resolveMcpServerStore: (input: { c: Context; runAsAgent?: AgentRecord }) => IMcpServerWithAuthStore<TTransaction>;
@@ -60,6 +65,8 @@ export function serverTurnExecutionDeps<TTransaction>({
     activeTurns: deps.activeTurns,
     resolveModelRouting: deps.resolveModelRouting,
     eventSubscriptions: deps.eventSubscriptions,
+    fileStore: deps.fileStore,
+    resolveObjectStore: deps.resolveObjectStore,
     agentStore: deps.agentStore,
     modelProviderStore: deps.resolveModelProviderStore({ c, runAsAgent: agent }),
     mcpServerStore: deps.resolveMcpServerStore({ c, runAsAgent: agent }),

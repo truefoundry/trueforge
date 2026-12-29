@@ -1,7 +1,6 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
-  HeadObjectCommand,
   ListObjectsV2Command,
   NoSuchKey,
   NotFound,
@@ -15,14 +14,11 @@ import {
   type ObjectStoreEntry,
   type ObjectStoreGetInput,
   type ObjectStoreObject,
-  type ObjectStoreObjectMetadata,
   type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
-/** S3 sends user metadata as HTTP headers, so the filename is stored base64-encoded. */
-const NAME_METADATA_KEY = 'name_b64';
 
 /** Must see the raw S3 error, so apply it before `labelS3Error`. */
 async function undefinedIfNotFound<T>(call: Promise<T>): Promise<T | undefined> {
@@ -58,26 +54,6 @@ export class S3ObjectStore implements IObjectStore {
     this.#presignTtlSeconds = input.presignTtlSeconds;
   }
 
-  async headObject({ relative_path }: { relative_path: string }): Promise<ObjectStoreObjectMetadata | undefined> {
-    const response = await labelS3Error(
-      undefinedIfNotFound(
-        this.#client.send(new HeadObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
-      ),
-    );
-    if (response === undefined) {
-      return undefined;
-    }
-    if (response.ContentLength === undefined) {
-      throw new Error(`${OBJECT_STORE_ERROR}: response did not include content length`);
-    }
-    const encodedName = response.Metadata?.[NAME_METADATA_KEY];
-    return {
-      size_bytes: response.ContentLength,
-      content_type: response.ContentType,
-      name: encodedName === undefined ? undefined : Buffer.from(encodedName, 'base64').toString('utf8'),
-    };
-  }
-
   async #download({ relative_path }: { relative_path: string }): Promise<ObjectStoreObject | undefined> {
     const response = await labelS3Error(
       undefinedIfNotFound(
@@ -94,7 +70,7 @@ export class S3ObjectStore implements IObjectStore {
     return { body };
   }
 
-  async presignPut({ relative_path, size_bytes, sha256_b64, file_content, content_type, name }: ObjectStorePutInput) {
+  async presignPut({ relative_path, size_bytes, sha256_b64, file_content, content_type }: ObjectStorePutInput) {
     const input = {
       Bucket: this.#bucket,
       Key: this.#key(relative_path),
@@ -108,8 +84,6 @@ export class S3ObjectStore implements IObjectStore {
             ...input,
             Body: file_content,
             ContentType: content_type,
-            Metadata:
-              name === undefined ? undefined : { [NAME_METADATA_KEY]: Buffer.from(name, 'utf8').toString('base64') },
             IfNoneMatch: '*',
           }),
         ),

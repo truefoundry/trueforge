@@ -108,7 +108,6 @@ function setup(
     },
     updateArtifact,
     objectStore: {
-      headObject: () => Promise.reject(new Error('unused')),
       presignPut: input =>
         Promise.resolve({ url: `https://s3.test/${input.relative_path}`, headers: { 'content-length': '1' } }),
       presignGet: ({ relative_path }) =>

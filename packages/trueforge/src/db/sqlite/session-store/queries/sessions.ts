@@ -31,9 +31,10 @@ import {
   SessionNotFoundError,
   SessionStoreInvariantError,
 } from '@truefoundry/trueforge-core/agent-session/store/SessionStoreErrors';
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import { SESSION_RESOURCE_TYPE } from '../../../accessControlStore';
 import { sessionAgentFromColumns, sessionAgentToColumns } from '../../../sessionAgentColumns';
+import { isTransaction } from '../../../transaction';
 import { isUniqueViolation } from '../../client';
 import { jsonbBind, jsonText, nowIso, whereCreatedByOrAgentIds } from '../../sqlExpressions';
 import type { Database } from '../../types';
@@ -170,20 +171,29 @@ export async function createSession(db: Kysely<Database>, input: CreateSessionIn
   }
 }
 
-export async function deleteSession(db: Kysely<Database>, input: DeleteSessionInput): Promise<void> {
-  await db.transaction().execute(async trx => {
-    await trx
-      .deleteFrom('access_control')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('resource_type', '=', SESSION_RESOURCE_TYPE)
-      .where('resource_id', '=', input.session_id)
-      .execute();
-    await trx
-      .deleteFrom('session')
-      .where('tenant_id', '=', input.tenant_id)
-      .where('session_id', '=', input.session_id)
-      .execute();
-  });
+async function deleteSessionInTransaction(trx: Transaction<Database>, input: DeleteSessionInput): Promise<void> {
+  await trx
+    .deleteFrom('access_control')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('resource_type', '=', SESSION_RESOURCE_TYPE)
+    .where('resource_id', '=', input.session_id)
+    .execute();
+  await trx
+    .deleteFrom('session')
+    .where('tenant_id', '=', input.tenant_id)
+    .where('session_id', '=', input.session_id)
+    .execute();
+}
+
+export async function deleteSession(
+  db: Kysely<Database> | Transaction<Database>,
+  input: DeleteSessionInput,
+): Promise<void> {
+  if (isTransaction<Database>(db)) {
+    await deleteSessionInTransaction(db, input);
+    return;
+  }
+  await db.transaction().execute(trx => deleteSessionInTransaction(trx, input));
 }
 
 export async function getSession(

@@ -6,6 +6,8 @@ export * as auth from "./auth/index.js";
 export * as catalogs from "./catalogs/index.js";
 export * from "./channels/client/requests/index.js";
 export * as channels from "./channels/index.js";
+export * from "./files/client/requests/index.js";
+export * as files from "./files/index.js";
 export * from "./internal/client/requests/index.js";
 export * as internal from "./internal/index.js";
 export * from "./mcpServers/client/requests/index.js";

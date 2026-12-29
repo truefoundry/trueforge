@@ -65,10 +65,10 @@ export const queryKeys = {
     events: ({ sessionId, version }: { sessionId: string; version: string }) =>
       key('sessions', 'events', sessionId, version),
   },
-  /** Download URLs of stored attachments; kept outside `sessions` so session invalidation does not re-sign them. */
-  attachments: {
-    url: ({ sessionId, attachmentId }: { sessionId: string; attachmentId: string }) =>
-      key('attachments', 'url', sessionId, attachmentId),
+  /** Content of saved files; kept outside `sessions` so session invalidation does not load it again. */
+  files: {
+    src: ({ sessionId, fileId }: { sessionId: string; fileId: string }) => key('files', 'src', sessionId, fileId),
+    label: ({ sessionId, fileId }: { sessionId: string; fileId: string }) => key('files', 'label', sessionId, fileId),
   },
   /** Chat history pages; kept outside `sessions` so session-list invalidation does not evict them. */
   sessionHistory: {

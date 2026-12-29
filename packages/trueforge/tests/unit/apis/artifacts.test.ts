@@ -40,7 +40,6 @@ const DIRECTORIES: Record<string, ObjectStoreEntry[]> = {
 };
 const deletedPrefixes: string[] = [];
 const OBJECT_STORE: IObjectStore = {
-  headObject: () => Promise.reject(new Error('unused')),
   presignPut: () => Promise.reject(new Error('unused')),
   presignGet: ({ relative_path }) => Promise.resolve({ url: `https://s3.test/${relative_path}`, object: undefined }),
   listObjects: ({ prefix, single_level }) =>
@@ -196,29 +195,29 @@ describe('artifacts router', () => {
     expect(top).toHaveLength(3);
     expect(top).toEqual(
       expect.arrayContaining([
-        { path: 'data/', is_dir: true, signed_url: null, size_bytes: null, last_modified: null },
+        { path: 'data/', is_dir: true, s3_url: null, size_bytes: null, last_modified: null },
         {
           path: 'index.html',
           is_dir: false,
-          signed_url: `https://s3.test/${ROOT_PATH}/index.html`,
+          s3_url: `https://s3.test/${ROOT_PATH}/index.html`,
           size_bytes: 10,
           last_modified: LAST_MODIFIED,
         },
         {
           path: 'style.css',
           is_dir: false,
-          signed_url: `https://s3.test/${ROOT_PATH}/style.css`,
+          s3_url: `https://s3.test/${ROOT_PATH}/style.css`,
           size_bytes: 5,
           last_modified: LAST_MODIFIED,
         },
       ]),
     );
     const nested = [
-      { path: 'data/sub/', is_dir: true, signed_url: null, size_bytes: null, last_modified: null },
+      { path: 'data/sub/', is_dir: true, s3_url: null, size_bytes: null, last_modified: null },
       {
         path: 'data/a.csv',
         is_dir: false,
-        signed_url: `https://s3.test/${ROOT_PATH}/data/a.csv`,
+        s3_url: `https://s3.test/${ROOT_PATH}/data/a.csv`,
         size_bytes: 3,
         last_modified: LAST_MODIFIED,
       },

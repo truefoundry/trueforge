@@ -14,6 +14,7 @@ if typing.TYPE_CHECKING:
     from .auth.client import AsyncAuthClient, AuthClient
     from .catalogs.client import AsyncCatalogsClient, CatalogsClient
     from .channels.client import AsyncChannelsClient, ChannelsClient
+    from .files.client import AsyncFilesClient, FilesClient
     from .internal.client import AsyncInternalClient, InternalClient
     from .mcp_servers.client import AsyncMcpServersClient, McpServersClient
     from .models.client import AsyncModelsClient, ModelsClient
@@ -108,6 +109,7 @@ class BaseTrueForge:
         self._auth: typing.Optional[AuthClient] = None
         self._server: typing.Optional[ServerClient] = None
         self._channels: typing.Optional[ChannelsClient] = None
+        self._files: typing.Optional[FilesClient] = None
         self._mcp_servers: typing.Optional[McpServersClient] = None
         self._models: typing.Optional[ModelsClient] = None
         self._role_assignments: typing.Optional[RoleAssignmentsClient] = None
@@ -166,6 +168,14 @@ class BaseTrueForge:
 
             self._channels = ChannelsClient(client_wrapper=self._client_wrapper)
         return self._channels
+
+    @property
+    def files(self):
+        if self._files is None:
+            from .files.client import FilesClient  # noqa: E402
+
+            self._files = FilesClient(client_wrapper=self._client_wrapper)
+        return self._files
 
     @property
     def mcp_servers(self):
@@ -350,6 +360,7 @@ class AsyncBaseTrueForge:
         self._auth: typing.Optional[AsyncAuthClient] = None
         self._server: typing.Optional[AsyncServerClient] = None
         self._channels: typing.Optional[AsyncChannelsClient] = None
+        self._files: typing.Optional[AsyncFilesClient] = None
         self._mcp_servers: typing.Optional[AsyncMcpServersClient] = None
         self._models: typing.Optional[AsyncModelsClient] = None
         self._role_assignments: typing.Optional[AsyncRoleAssignmentsClient] = None
@@ -408,6 +419,14 @@ class AsyncBaseTrueForge:
 
             self._channels = AsyncChannelsClient(client_wrapper=self._client_wrapper)
         return self._channels
+
+    @property
+    def files(self):
+        if self._files is None:
+            from .files.client import AsyncFilesClient  # noqa: E402
+
+            self._files = AsyncFilesClient(client_wrapper=self._client_wrapper)
+        return self._files
 
     @property
     def mcp_servers(self):

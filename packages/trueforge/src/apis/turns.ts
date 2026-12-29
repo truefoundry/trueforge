@@ -71,11 +71,14 @@ import { streamSSE } from 'hono/streaming';
 import type { Logger } from 'winston';
 import { z } from 'zod';
 import { resolveAttachedArtifacts, resolveTurnArtifactsProvider } from '../artifacts/turnArtifacts';
-import { DEFAULT_ATTACHMENT_INLINE_MAX_BYTES, prepareStoredAttachments } from '../attachments/prepareStoredAttachments';
-import { SessionAttachmentResolver } from '../attachments/SessionAttachmentResolver';
 import { applyAssumeUserToContext, ASSUME_USER_HEADER } from '../auth/assumeUser';
 import type { Authorizer } from '../auth/authorizer';
-import { requestContextFromWire, type RequestContext, type ResolveRequestContext } from '../auth/identity';
+import {
+  createdBySubjectFromRequestContext,
+  requestContextFromWire,
+  type RequestContext,
+  type ResolveRequestContext,
+} from '../auth/identity';
 import { sessionChannelAdapter } from '../channels/sessionChannel';
 import configuration, { artifactsEnabledForTenant } from '../config';
 import type { IAccessControlStore } from '../db/accessControlStore';
@@ -84,6 +87,7 @@ import type { IArtifactStore } from '../db/artifactStore';
 import type { ICapabilitiesStore } from '../db/capabilitiesStore';
 import type { IChannelStore } from '../db/channelStore';
 import { getAutoModelRoutingForTenant, type IConfigurationStore } from '../db/configurationStore';
+import type { IFileStore } from '../db/fileStore';
 import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
@@ -92,6 +96,8 @@ import type { ISkillStore } from '../db/skillStore';
 import type { ITeamStore } from '../db/teamStore';
 import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
+import { saveTurnFiles } from '../files/saveTurnFiles';
+import { TurnFileReader } from '../files/TurnFileReader';
 import { createTlsFetch, normalizeTlsUrl } from '../http/tls';
 import { currentLogContext, runWithLogContext, updateLogContext } from '../logger';
 import { TRUEFORGE_SESSION_HEADER, X_TFG_TRUEFORGE_MCP } from '../mcp/server/trueforge/headers';
@@ -254,6 +260,7 @@ export interface TurnsRouterDeps<TTransaction = never> {
     | undefined;
   /** Object store for a tenant's artifacts; omitted where turns never push artifacts. */
   resolveObjectStore?: ResolveObjectStore | undefined;
+  fileStore: Pick<IFileStore, 'createFiles' | 'getFiles'>;
   /** Caller teams for artifact grants; omitted where turns never push artifacts. */
   teamStore?: ITeamStore | undefined;
 }
@@ -270,6 +277,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   | 'channelStore'
   | 'resolveModelRouting'
   | 'eventSubscriptions'
+  | 'fileStore'
   | 'logger'
   | 'resolveObjectStore'
   | 'sandboxEnvironmentStore'
@@ -377,6 +385,7 @@ async function executionDepsForCaller<TTransaction>(input: {
     authorizer: input.deps.authorizer,
     resolveModelRouting: input.deps.resolveModelRouting,
     eventSubscriptions: input.deps.eventSubscriptions,
+    fileStore: input.deps.fileStore,
     logger: input.deps.logger,
     resolveObjectStore: input.deps.resolveObjectStore,
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
@@ -452,7 +461,7 @@ function createTurnResolver(deps: {
   trueforgeMcp: McpConnection | undefined;
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
-  attachmentResolver: SessionAttachmentResolver | undefined;
+  fileReader: TurnFileReader;
   channelAdapter: IChannelAdapter | undefined;
 }): TurnResourceResolver {
   const {
@@ -473,7 +482,7 @@ function createTurnResolver(deps: {
     capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
-    attachmentResolver,
+    fileReader,
     channelAdapter,
   } = deps;
   const tenant_id = session.tenant_id;
@@ -481,7 +490,6 @@ function createTurnResolver(deps: {
 
   return new TurnResourceResolver({
     modelRouting,
-    attachmentResolver,
     llm: async name => {
       const resolved = await getModelDetails({
         tenant_id,
@@ -584,6 +592,7 @@ function createTurnResolver(deps: {
     },
     webSearchProvider,
     artifactsProvider,
+    fileReader,
     channelAdapter,
     logger,
     // Client-side tools and memory belong only to the root thread.
@@ -814,6 +823,7 @@ async function prepareTurnExecution<TTransaction>(input: {
   resolver: TurnResourceResolver;
   executionTimeout: TurnExecutionTimeout;
   artifactsProvider: IArtifactsProvider | undefined;
+  fileReader: TurnFileReader;
 }> {
   assertGatewayMetadataRequestHeaders(input.requestHeaders);
   const abortController = new AbortController();
@@ -870,15 +880,12 @@ async function prepareTurnExecution<TTransaction>(input: {
           resolveObjectStore: input.deps.resolveObjectStore,
           artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
-  const objectStore = input.deps.resolveObjectStore?.(input.session.tenant_id);
-  const attachmentResolver =
-    objectStore === undefined
-      ? undefined
-      : new SessionAttachmentResolver({
-          objectStore,
-          tenant_id: input.session.tenant_id,
-          session_id: input.session.session_id,
-        });
+  const fileReader = new TurnFileReader({
+    fileStore: input.deps.fileStore,
+    objectStore: input.deps.resolveObjectStore?.(input.session.tenant_id),
+    tenant_id: input.session.tenant_id,
+    session_id: input.session.session_id,
+  });
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -903,7 +910,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     capabilitiesStore: input.deps.capabilitiesStore,
     trueforgeMcp,
     artifactsProvider,
-    attachmentResolver,
+    fileReader,
     channelAdapter,
   });
   let executionTimer: NodeJS.Timeout | undefined;
@@ -934,6 +941,7 @@ async function prepareTurnExecution<TTransaction>(input: {
     resolver,
     executionTimeout,
     artifactsProvider,
+    fileReader,
   };
 }
 
@@ -996,7 +1004,7 @@ export async function beginTurnExecution<TTransaction>(
     session_id: sessionId,
     turn_id: turnId,
   });
-  const { abortController, resolver, executionTimeout, artifactsProvider } = await prepareTurnExecution({
+  const { abortController, resolver, executionTimeout, artifactsProvider, fileReader } = await prepareTurnExecution({
     session,
     turnId,
     userRef,
@@ -1007,14 +1015,17 @@ export async function beginTurnExecution<TTransaction>(
   // First turn only: derive the title from the first user message. The store
   // never overwrites an existing title.
   const title = session.record.last_turn_details ? undefined : deriveSessionTitle(input);
-  const artifactResolvedInput = await resolveAttachedArtifacts({ messages: input, artifactsProvider });
-  const objectStore = deps.resolveObjectStore?.(tenantId);
-  const preparedAttachments = await prepareStoredAttachments({
-    messages: artifactResolvedInput,
-    objectStore,
+  const resolvedInput = await saveTurnFiles({
+    messages: await resolveAttachedArtifacts({ messages: input, artifactsProvider }),
+    fileStore: deps.fileStore,
+    fileReader,
+    objectStore: deps.resolveObjectStore?.(tenantId),
     tenant_id: tenantId,
     session_id: sessionId,
-    inline_max_bytes: DEFAULT_ATTACHMENT_INLINE_MAX_BYTES,
+    created_by_subject:
+      deps.requestContext === undefined
+        ? session.record.created_by_subject
+        : createdBySubjectFromRequestContext(deps.requestContext),
   });
 
   // Freeze the predecessor in the store and leave its generator parked. A paused previous
@@ -1025,7 +1036,7 @@ export async function beginTurnExecution<TTransaction>(
     resolver,
     abortController,
     previous_turn_id: previousTurnId,
-    input: preparedAttachments,
+    input: resolvedInput,
     update_session_title_if_not_exist: title,
   });
 
@@ -1256,7 +1267,7 @@ export function getTurnExecutionError(error: unknown): TurnExecutionError | unde
         return { status: 400, message: error.message };
       case 'invalid_send_input':
       case 'agent_sandbox_required':
-      case 'attachment_download_failed':
+      case 'file_download_failed':
       case 'tool_name_collision':
       case 'auto_model_unavailable':
         return { status: 422, message: error.message };

@@ -1,6 +1,5 @@
 import type { Logger } from 'winston';
 import { z } from 'zod';
-import type { IAttachmentReader } from '../artifacts/ArtifactsProvider';
 import type { AgentCapability, CapabilityState, JsonValue } from '../capabilities/AgentCapability';
 import type { RegisteredPassthroughEvent, WithRegisteredPassthrough } from '../events/PassthroughEvents';
 import {
@@ -32,6 +31,7 @@ import {
   type UserToolApprovalPolicyEvent,
   type UserToolResponseEvent,
 } from '../events/schema';
+import type { IFileReader } from '../files/fileRef';
 import type { InternalEnrichedAssistantMessage, LLMToolMessage, LLMUserMessage } from '../llm/LLMTypes';
 import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import type { HarnessSandbox } from '../sandbox/Sandbox';
@@ -249,7 +249,7 @@ export interface AgentThreadConstructorInput {
   /** Restores a wait on `user.mcp_auth_continue` when the thread is rebuilt from a snapshot. */
   pendingMCPAuth?: boolean | undefined;
   sandbox?: HarnessSandbox | undefined;
-  attachmentResolver?: IAttachmentReader | undefined;
+  fileReader?: IFileReader | undefined;
   capabilities?: readonly AgentCapability[] | undefined;
   /**
    * Previous turn's capability_state for hydration. Optional — omit on first

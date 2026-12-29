@@ -16,10 +16,10 @@ import { readSessionIsCreateAgent } from '../../atoms/lib/sessionCreateAgent.js'
 import type {
   AgentChatServer,
   CreateSessionRequest,
+  FileObject,
   ListResult,
   Model,
   Session,
-  SessionAttachment,
   Turn,
   TurnInboundEventItem,
   TurnInputItem,
@@ -176,12 +176,10 @@ function toHarnessContent(content: UserMessageContent): TrueForgeApi.CreateTurnS
   if (typeof content === 'string') return content;
   return content.map(part => {
     if (part.type === 'text') return part;
-    // When a turn is edited or rerun, artifacts and stored files still carry their display details.
-    // The server looks those up itself, so only the id is sent.
+    // When resending an edited turn the part carries the stored name; the server sets it, so only the id is sent.
     if (part.type === 'artifact') return { type: 'artifact', artifactId: part.artifactId };
-    if (part.dataType === 'attachment_ref') {
-      return { type: 'file', dataType: 'attachment_ref', attachmentId: part.attachmentId };
-    }
+    // Same for a saved file: the server already has its content and details.
+    if (part.type === 'file_ref') return { type: 'file_ref', id: part.id };
     const { name, data } = part;
     if (typeof name !== 'string' || typeof data !== 'string') {
       throw new Error('File attachment must carry a string `name` and a data-URI `data`');
@@ -198,23 +196,24 @@ function toHarnessInboundEvents(events: TurnInboundEventItem[]): TrueForgeApi.Tu
   return events.map(event => ({ ...event }));
 }
 
-/** When a thread shows more images than the API accepts per call, the ids are sent in groups of this size. */
-const LIST_ATTACHMENTS_MAX_IDS = 50;
+/** When a thread shows more files than the API accepts per call, the ids are sent in groups of this size. */
+const LIST_FILES_MAX_IDS = 50;
 
 export function createHarnessChatServer(
   options: CreateHarnessChatServerOptions = {},
 ): AgentChatServer<HarnessAgentSpec, HarnessUiSession, HarnessCreateSessionRequest> {
   const client = options.client ?? createTrueForgeClient(options);
   return {
-    async listAttachments({ sessionId, attachmentIds }) {
-      const attachments: SessionAttachment[] = [];
-      for (let start = 0; start < attachmentIds.length; start += LIST_ATTACHMENTS_MAX_IDS) {
-        const response = await client.sessions.listAttachments(sessionId, {
-          attachmentIds: attachmentIds.slice(start, start + LIST_ATTACHMENTS_MAX_IDS).join(','),
+    async listFiles({ sessionId, ids }) {
+      const files: FileObject[] = [];
+      for (let start = 0; start < ids.length; start += LIST_FILES_MAX_IDS) {
+        const response = await client.files.list({
+          sessionId,
+          ids: ids.slice(start, start + LIST_FILES_MAX_IDS).join(','),
         });
-        attachments.push(...response.data);
+        files.push(...response.data);
       }
-      return attachments;
+      return files;
     },
 
     // The sandbox is resolved server-side from the turn, so `sandboxId` is accepted for parity

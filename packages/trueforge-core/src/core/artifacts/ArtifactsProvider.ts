@@ -20,19 +20,11 @@ export interface ObjectStorePutInput {
   file_content?: Uint8Array | undefined;
   /** Stored with `file_content`; ignored when only presigning. */
   content_type?: string | undefined;
-  /** Original filename, stored with `file_content`; may contain any Unicode. */
-  name?: string | undefined;
 }
 
 export interface ObjectStoreGetInput {
   relative_path: string;
   download?: boolean | undefined;
-}
-
-export interface ObjectStoreObjectMetadata {
-  size_bytes: number;
-  content_type: string | undefined;
-  name: string | undefined;
 }
 
 export interface ObjectStoreObject {
@@ -45,8 +37,6 @@ export const OBJECT_STORE_ERROR = 'Object store error';
 // TODO: make this generic enough for a local file system store.
 /** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {
-  /** Metadata for an object, or undefined when it does not exist. */
-  headObject(input: { relative_path: string }): Promise<ObjectStoreObjectMetadata | undefined>;
   /**
    * PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. Uploads first when
    * `file_content` is set.
@@ -61,16 +51,6 @@ export interface IObjectStore {
   listObjects(input: { prefix: string; single_level: boolean }): Promise<ObjectStoreEntry[]>;
   /** Deletes every file whose path starts with `prefix`. */
   deleteObjects(input: { prefix: string }): Promise<void>;
-}
-
-/** Attachment access already bound by the host to one session, shared by all threads of one execution. */
-export interface IAttachmentReader {
-  getDownloadUrl(input: { attachment_id: string }): Promise<string>;
-  /**
-   * Undefined when the attachment does not exist; rejects when it cannot be read. Called before every model
-   * call, so the host should cache.
-   */
-  getObject(input: { attachment_id: string }): Promise<ObjectStoreObject | undefined>;
 }
 
 /** `last_modified` is an ISO-8601 UTC instant. */

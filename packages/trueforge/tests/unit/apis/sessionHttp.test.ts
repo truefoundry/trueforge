@@ -1,6 +1,5 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { AgentSpecSchema, Sessions, type TurnHandle } from '@truefoundry/trueforge-core/agent-session';
-import type { IObjectStore } from '@truefoundry/trueforge-core/core';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Transaction } from 'kysely';
 import { createClient } from 'redis';
@@ -13,7 +12,6 @@ import {
   type SessionsRouterDeps,
 } from '../../../src/apis/sessions';
 import { createTurnsRouter } from '../../../src/apis/turns';
-import { attachmentObjectKey, sessionAttachmentsPrefix } from '../../../src/attachments/attachmentPath';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
 import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import configuration from '../../../src/config';
@@ -26,6 +24,7 @@ import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/Sqlit
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteFileStore } from '../../../src/db/sqlite/file-store/SqliteFileStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../../../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -99,7 +98,7 @@ describe('sessions HTTP agent binding', () => {
   let resolveModelProviderStore: jest.Mock;
   let resolveMcpServerStore: jest.Mock;
   let resolveSkillStore: jest.Mock;
-  let deleteAttachmentObjects: jest.Mock;
+
   beforeEach(async () => {
     const db = createSqliteDb(':memory:');
     await migrateSqliteToLatest(db);
@@ -137,19 +136,12 @@ describe('sessions HTTP agent binding', () => {
     resolveModelProviderStore = jest.fn(() => modelProviderStore);
     resolveMcpServerStore = jest.fn(() => mcpServerStore);
     resolveSkillStore = jest.fn(() => skillStore);
-    deleteAttachmentObjects = jest.fn(() => Promise.resolve());
-    const objectStore: IObjectStore = {
-      headObject: () => Promise.resolve(undefined),
-      presignPut: () => Promise.resolve({ url: 'https://example.test/put', headers: {} }),
-      presignGet: ({ relative_path }) => Promise.resolve({ url: relative_path, object: undefined }),
-      listObjects: () => Promise.resolve([]),
-      deleteObjects: deleteAttachmentObjects,
-    };
     const deps: SessionsRouterDeps<Transaction<Database>> = {
       resolveModelRouting: noModelRouting,
       accessControlStore: new SqliteAccessControlStore(db),
       activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
       artifactStore,
+      fileStore: new SqliteFileStore(db),
       authorizer: new TrueForgeAuthorizer(),
       logger: createLogger({ silent: true }),
       redis: createClient(),
@@ -157,7 +149,6 @@ describe('sessions HTTP agent binding', () => {
       resolveAgentStore: () => agentStore,
       resolveMcpServerStore,
       resolveModelProviderStore,
-      resolveObjectStore: () => objectStore,
       resolveRequestContext: () => STANDALONE_REQUEST_CONTEXT,
       resolveSkillStore,
       sandboxEnvironmentStore,
@@ -181,6 +172,7 @@ describe('sessions HTTP agent binding', () => {
         activeTurns: deps.activeTurns,
         authorizer: deps.authorizer,
         eventSubscriptions: new EventSubscriptionRegistry(undefined),
+        fileStore: new SqliteFileStore(db),
         logger: deps.logger,
         requestReplyRouter: deps.requestReplyRouter,
         resolveAgentStore: () => agentStore,
@@ -219,65 +211,6 @@ describe('sessions HTTP agent binding', () => {
         authorizer: deps.authorizer,
       }),
     );
-  });
-
-  it('deletes the session even when deleting its attachments fails', async () => {
-    const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
-    const { data: session } = GetSessionResponseSchema.parse(await created.json());
-    deleteAttachmentObjects.mockRejectedValueOnce(new Error('object store down'));
-
-    const response = await app.request(`/${session.id}`, { method: 'DELETE' });
-
-    expect(response.status).toBe(204);
-    expect(deleteAttachmentObjects).toHaveBeenCalledTimes(1);
-    await expect(sessionStore.getSession({ tenant_id: 'default', session_id: session.id })).resolves.toBeUndefined();
-  });
-
-  it('deletes the session row and its attachment prefix', async () => {
-    await sessionStore.createSession({
-      tenant_id: 'default',
-      session_id: 'cleanup-session',
-      created_by_subject: {
-        subject_id: STANDALONE_REQUEST_CONTEXT.subject.id,
-        subject_type: STANDALONE_REQUEST_CONTEXT.subject.type,
-        subject_display_name: STANDALONE_REQUEST_CONTEXT.subject.display_name,
-      },
-      agent: { type: 'inline', spec: inlineSpec },
-      custom: null,
-      metadata: {},
-      external_id: null,
-      source: null,
-    });
-
-    const response = await app.request('/cleanup-session', { method: 'DELETE' });
-
-    expect(response.status).toBe(204);
-    expect(deleteAttachmentObjects).toHaveBeenCalledWith({
-      prefix: sessionAttachmentsPrefix({ tenant_id: 'default', session_id: 'cleanup-session' }),
-    });
-    await expect(
-      sessionStore.getSession({ tenant_id: 'default', session_id: 'cleanup-session' }),
-    ).resolves.toBeUndefined();
-  });
-
-  it('lists the requested attachments with presigned URLs in the requested order', async () => {
-    const created = await app.request('/', jsonInit('POST', { agent: { spec: inlineSpec } }));
-    const { data: session } = GetSessionResponseSchema.parse(await created.json());
-
-    const path = `/${session.id}/attachments?attachment_ids=`;
-    const key = { tenant_id: 'default', session_id: session.id };
-
-    const response = await app.request(`${path}att-2,att-1`);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      data: [
-        { id: 'att-2', signed_url: attachmentObjectKey({ ...key, attachment_id: 'att-2' }) },
-        { id: 'att-1', signed_url: attachmentObjectKey({ ...key, attachment_id: 'att-1' }) },
-      ],
-    });
-    for (const ids of ['att-1,bad%5Cid', '', Array(51).fill('att').join(',')]) {
-      expect((await app.request(`${path}${ids}`)).status).toBe(400);
-    }
   });
 
   it('creates a session from an inline AgentSpec', async () => {
@@ -683,7 +616,6 @@ describe('sessions HTTP agent binding', () => {
       ['/other-user-session/cancel', { method: 'POST' }],
       ['/other-user-session/events', undefined],
       ['/other-user-session/artifacts', undefined],
-      ['/other-user-session/attachments?attachment_ids=att-1', undefined],
       [
         '/other-user-session/turns/any-turn/events',
         jsonInit('POST', {

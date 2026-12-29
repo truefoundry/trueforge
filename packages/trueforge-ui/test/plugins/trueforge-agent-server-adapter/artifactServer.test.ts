@@ -43,15 +43,15 @@ const modified = new Date('2024-01-03T00:00:00.000Z');
 const htmlFile = {
   path: 'index.html',
   isDir: false,
-  signedUrl: 'https://s3.test/index.html',
+  s3Url: 'https://s3.test/index.html',
   sizeBytes: 10,
   lastModified: modified,
 };
-const dataDir = { path: 'data/', isDir: true, signedUrl: null, sizeBytes: null, lastModified: null };
+const dataDir = { path: 'data/', isDir: true, s3Url: null, sizeBytes: null, lastModified: null };
 const csvFile = {
   path: 'data/a.csv',
   isDir: false,
-  signedUrl: 'https://s3.test/a.csv',
+  s3Url: 'https://s3.test/a.csv',
   sizeBytes: 3,
   lastModified: modified,
 };

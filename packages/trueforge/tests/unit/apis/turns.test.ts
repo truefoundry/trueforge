@@ -4,8 +4,8 @@ import {
   CancellationReason,
   Sessions,
   TurnNotFoundError,
-  type CreateTurnUserMessage,
   type TurnStreamingEvent,
+  type UserMessage,
 } from '@truefoundry/trueforge-core/agent-session';
 import { RequestReplyRouter } from '@truefoundry/trueforge-core/request-reply';
 import type { Kysely } from 'kysely';
@@ -37,6 +37,7 @@ import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgent
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteFileStore } from '../../../src/db/sqlite/file-store/SqliteFileStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
@@ -75,7 +76,7 @@ function turnExecutionStores(db: Kysely<Database>, tokenStore: SqliteOAuthTokenS
 
 /** Valid create-turn body; `input` is required. */
 function createTurnBody(overrides: { stream?: boolean } = {}): {
-  input: CreateTurnUserMessage[];
+  input: UserMessage[];
   stream?: boolean;
 } {
   return {
@@ -107,7 +108,7 @@ describe('turns', () => {
   });
 
   describe('deriveSessionTitle', () => {
-    function userMessage(content: string): CreateTurnUserMessage[] {
+    function userMessage(content: string): UserMessage[] {
       return [{ type: 'user.message', content }];
     }
 
@@ -184,6 +185,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
@@ -281,6 +283,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           accessControlStore: new SqliteAccessControlStore(db),
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
@@ -381,6 +384,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
@@ -453,6 +457,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
@@ -562,6 +567,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
@@ -694,6 +700,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
@@ -814,6 +821,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer: new TrueForgeAuthorizer(),
@@ -917,6 +925,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns: new ActiveTurnRegistry({ logger: createLogger({ silent: true }) }),
           authorizer,
@@ -1036,6 +1045,7 @@ describe('turns', () => {
       app.route(
         '/',
         createTurnsRouter({
+          fileStore: new SqliteFileStore(db),
           resolveModelRouting: noModelRouting,
           activeTurns,
           authorizer: new TrueForgeAuthorizer(),

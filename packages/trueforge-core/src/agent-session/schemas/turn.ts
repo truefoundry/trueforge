@@ -1,10 +1,9 @@
 import { z } from '@hono/zod-openapi';
-import { ObjectKeySegmentSchema } from '../../core/attachments/objectKeySegment';
 import {
   ActionRequiredEventSchema,
+  FileContentPartSchema,
   MAX_ATTACHED_ARTIFACTS,
   ModelMessageEventSchema,
-  RawFileContentPartSchema,
   TextContentPartSchema,
   UserMessageSchema,
   UserToolApprovalMessageSchema,
@@ -155,26 +154,20 @@ export const TurnSchema = z
   })
   .openapi('Turn');
 
+/** Only the id is read; the stored name, type and size win over anything else the caller sends. */
+const AttachFileRefContentPartSchema = z
+  .object({
+    type: z.literal('file_ref').describe('Stored file content part.'),
+    id: z.string().min(1).describe('Id of a file already used in this session.'),
+  })
+  .openapi('AttachFileRefContent');
+
 const AttachArtifactContentPartSchema = z
   .object({
     type: z.literal('artifact').describe('Artifact content part.'),
     artifact_id: z.string().min(1).describe('Id of the artifact to attach.'),
   })
   .openapi('AttachArtifactContent');
-
-// keeping this separate cause in the edit and rerun request we will receive only attachment_id, not the other properties which we store in db for the persisted attachment
-const FileReferenceContentPartSchema = z
-  .object({
-    type: z.literal('file').describe('Existing stored file content part.'),
-    data_type: z.literal('attachment_ref').describe('Reuses the stored file identified by `attachment_id`.'),
-    attachment_id: ObjectKeySegmentSchema.describe('Id of the stored session file to reuse.'),
-  })
-  .openapi('FileReferenceContent');
-
-const CreateTurnFileContentPartSchema = z
-  .discriminatedUnion('data_type', [RawFileContentPartSchema, FileReferenceContentPartSchema])
-  // Empty mapping for the same reason as FileContentPartSchema.
-  .openapi('CreateTurnFileContent', { discriminator: { propertyName: 'data_type', mapping: {} } });
 
 /**
  * Wire type for the previous_turn_id field. Includes the default so the schema
@@ -194,7 +187,8 @@ export const CreateTurnRequestSchema = z
               z.array(
                 z.discriminatedUnion('type', [
                   TextContentPartSchema,
-                  CreateTurnFileContentPartSchema,
+                  FileContentPartSchema,
+                  AttachFileRefContentPartSchema,
                   AttachArtifactContentPartSchema,
                 ]),
               ),

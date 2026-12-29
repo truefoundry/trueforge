@@ -500,7 +500,7 @@
             "description": "Path relative to the artifact files; directories end with `/`.",
             "type": "string"
           },
-          "signed_url": {
+          "s3_url": {
             "description": "Short-lived download URL; null for directories.",
             "type": [
               "string",
@@ -519,7 +519,7 @@
         "required": [
           "path",
           "is_dir",
-          "signed_url",
+          "s3_url",
           "size_bytes",
           "last_modified"
         ],
@@ -648,6 +648,27 @@
         "required": [
           "type",
           "artifact_id"
+        ],
+        "type": "object"
+      },
+      "AttachFileRefContent": {
+        "properties": {
+          "id": {
+            "description": "Id of a file already used in this session.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "description": "Stored file content part.",
+            "enum": [
+              "file_ref"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
         ],
         "type": "object"
       },
@@ -2224,20 +2245,6 @@
         ],
         "type": "object"
       },
-      "CreateTurnFileContent": {
-        "discriminator": {
-          "mapping": {},
-          "propertyName": "data_type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/FileContent"
-          },
-          {
-            "$ref": "#/components/schemas/FileReferenceContent"
-          }
-        ]
-      },
       "CreateTurnRequest": {
         "properties": {
           "input": {
@@ -2255,7 +2262,8 @@
                         "discriminator": {
                           "mapping": {
                             "artifact": "#/components/schemas/AttachArtifactContent",
-                            "file": "#/components/schemas/CreateTurnFileContent",
+                            "file": "#/components/schemas/FileContent",
+                            "file_ref": "#/components/schemas/AttachFileRefContent",
                             "text": "#/components/schemas/TextContent"
                           },
                           "propertyName": "type"
@@ -2265,7 +2273,10 @@
                             "$ref": "#/components/schemas/TextContent"
                           },
                           {
-                            "$ref": "#/components/schemas/CreateTurnFileContent"
+                            "$ref": "#/components/schemas/FileContent"
+                          },
+                          {
+                            "$ref": "#/components/schemas/AttachFileRefContent"
                           },
                           {
                             "$ref": "#/components/schemas/AttachArtifactContent"
@@ -2620,13 +2631,6 @@
             "description": "Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.",
             "type": "string"
           },
-          "data_type": {
-            "description": "File bytes are inline in `data`. Assumed when omitted.",
-            "enum": [
-              "raw_bytes"
-            ],
-            "type": "string"
-          },
           "name": {
             "description": "Filename presented to the agent.",
             "type": "string"
@@ -2646,32 +2650,59 @@
         ],
         "type": "object"
       },
-      "FileReferenceContent": {
+      "FileObject": {
+        "discriminator": {
+          "mapping": {
+            "inline": "#/components/schemas/InlineFile",
+            "url": "#/components/schemas/UrlFile"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/InlineFile"
+          },
+          {
+            "$ref": "#/components/schemas/UrlFile"
+          }
+        ]
+      },
+      "FileRefContent": {
         "properties": {
-          "attachment_id": {
-            "description": "Id of the stored session file to reuse.",
+          "id": {
+            "description": "Id of the stored file.",
             "minLength": 1,
             "type": "string"
           },
-          "data_type": {
-            "description": "Reuses the stored file identified by `attachment_id`.",
-            "enum": [
-              "attachment_ref"
-            ],
+          "mime_type": {
+            "description": "Media type of the file.",
+            "minLength": 1,
             "type": "string"
           },
+          "name": {
+            "description": "Filename presented to the agent.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Decoded file size in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
           "type": {
-            "description": "Existing stored file content part.",
+            "description": "Stored file content part.",
             "enum": [
-              "file"
+              "file_ref"
             ],
             "type": "string"
           }
         },
         "required": [
           "type",
-          "data_type",
-          "attachment_id"
+          "id",
+          "name",
+          "mime_type",
+          "size_bytes"
         ],
         "type": "object"
       },
@@ -2817,20 +2848,6 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Artifact"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "type": "object"
-      },
-      "GetAttachmentsResponse": {
-        "properties": {
-          "data": {
-            "items": {
-              "$ref": "#/components/schemas/SessionAttachment"
-            },
-            "type": "array"
           }
         },
         "required": [
@@ -3325,6 +3342,50 @@
         ],
         "type": "object"
       },
+      "InlineFile": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "File content as a base64 `data:` URI.",
+            "type": "string"
+          },
+          "id": {
+            "description": "File identifier.",
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "Media type of the file.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Filename presented to the agent.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Decoded file size in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "The file content is in `data`.",
+            "enum": [
+              "inline"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "mime_type",
+          "size_bytes",
+          "type",
+          "id",
+          "data"
+        ],
+        "type": "object"
+      },
       "InputTokensCompactionTrigger": {
         "additionalProperties": false,
         "properties": {
@@ -3515,6 +3576,20 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/ConfiguredDecisionModel"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "ListFilesResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FileObject"
             },
             "type": "array"
           }
@@ -5173,48 +5248,6 @@
         ],
         "type": "object"
       },
-      "RawFileContent": {
-        "properties": {
-          "data": {
-            "description": "Data URI: `data:<mime>;base64,<payload>`. MIME type is parsed from the URI.",
-            "type": "string"
-          },
-          "data_type": {
-            "description": "File bytes are inline in `data`. Assumed when omitted.",
-            "enum": [
-              "raw_bytes"
-            ],
-            "type": "string"
-          },
-          "mime_type": {
-            "description": "Media type of the file. Absent on older turns.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "description": "Filename presented to the agent.",
-            "type": "string"
-          },
-          "size_bytes": {
-            "description": "Decoded file size in bytes. Absent on older turns.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "type": {
-            "description": "File attachment content part.",
-            "enum": [
-              "file"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "name",
-          "data"
-        ],
-        "type": "object"
-      },
       "RawToolCall": {
         "allOf": [
           {
@@ -6301,24 +6334,6 @@
         ],
         "type": "object"
       },
-      "SessionAttachment": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "description": "Attachment identifier.",
-            "type": "string"
-          },
-          "signed_url": {
-            "description": "Short-lived download URL.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "signed_url"
-        ],
-        "type": "object"
-      },
       "SessionEvent": {
         "discriminator": {
           "mapping": {
@@ -6991,53 +7006,6 @@
           "display_name",
           "description",
           "version"
-        ],
-        "type": "object"
-      },
-      "StoredFileContent": {
-        "properties": {
-          "attachment_id": {
-            "description": "Session-scoped attachment identifier.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "data_type": {
-            "description": "File bytes are stored and referenced by `attachment_id`.",
-            "enum": [
-              "attachment_ref"
-            ],
-            "type": "string"
-          },
-          "mime_type": {
-            "description": "Media type of the stored bytes.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "description": "Filename presented to the agent.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "size_bytes": {
-            "description": "Decoded file size in bytes.",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "type": {
-            "description": "Stored file content part.",
-            "enum": [
-              "file"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "data_type",
-          "attachment_id",
-          "name",
-          "mime_type",
-          "size_bytes"
         ],
         "type": "object"
       },
@@ -8766,6 +8734,50 @@
         ],
         "type": "object"
       },
+      "UrlFile": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "File identifier.",
+            "type": "string"
+          },
+          "mime_type": {
+            "description": "Media type of the file.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Filename presented to the agent.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Decoded file size in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "The file content can be downloaded from `url`.",
+            "enum": [
+              "url"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Short-lived download URL.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "mime_type",
+          "size_bytes",
+          "type",
+          "id",
+          "url"
+        ],
+        "type": "object"
+      },
       "User": {
         "properties": {
           "display_name": {
@@ -8842,7 +8854,7 @@
                 "type": "array"
               }
             ],
-            "description": "Plain string or structured user content parts."
+            "description": "Plain string or structured text/file content parts."
           },
           "type": {
             "description": "User message input item.",
@@ -8862,7 +8874,8 @@
         "discriminator": {
           "mapping": {
             "artifact": "#/components/schemas/ArtifactContent",
-            "file": "#/components/schemas/UserMessageFileContent",
+            "file": "#/components/schemas/FileContent",
+            "file_ref": "#/components/schemas/FileRefContent",
             "text": "#/components/schemas/TextContent"
           },
           "propertyName": "type"
@@ -8872,24 +8885,13 @@
             "$ref": "#/components/schemas/TextContent"
           },
           {
-            "$ref": "#/components/schemas/UserMessageFileContent"
+            "$ref": "#/components/schemas/FileContent"
+          },
+          {
+            "$ref": "#/components/schemas/FileRefContent"
           },
           {
             "$ref": "#/components/schemas/ArtifactContent"
-          }
-        ]
-      },
-      "UserMessageFileContent": {
-        "discriminator": {
-          "mapping": {},
-          "propertyName": "data_type"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/RawFileContent"
-          },
-          {
-            "$ref": "#/components/schemas/StoredFileContent"
           }
         ]
       },
@@ -11393,6 +11395,94 @@
         "x-fern-sdk-method-name": "update"
       }
     },
+    "/api/v1/files": {
+      "get": {
+        "description": "Get files used in a session, each with its content or a short-lived download URL.",
+        "parameters": [
+          {
+            "description": "Session the files were used in.",
+            "in": "query",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "description": "Session the files were used in.",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated file ids, up to 50.",
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "description": "Comma-separated file ids, up to 50.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListFilesResponse"
+                }
+              }
+            },
+            "description": "Files used in the session."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameters."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Caller cannot read this session."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Session not found."
+          }
+        },
+        "summary": "List files",
+        "tags": [
+          "Files"
+        ],
+        "x-fern-sdk-group-name": [
+          "files"
+        ],
+        "x-fern-sdk-method-name": "list"
+      }
+    },
     "/api/v1/mcp-servers": {
       "get": {
         "description": "Configured MCP servers as a slim name/url list for the composer.",
@@ -13670,84 +13760,6 @@
           "sessions"
         ],
         "x-fern-sdk-method-name": "list_artifacts"
-      }
-    },
-    "/api/v1/sessions/{session_id}/attachments": {
-      "get": {
-        "description": "Get short-lived download URLs for attachments in a session.",
-        "parameters": [
-          {
-            "description": "Session identifier.",
-            "in": "path",
-            "name": "session_id",
-            "required": true,
-            "schema": {
-              "description": "Session identifier.",
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Comma-separated attachment ids, up to 50.",
-            "in": "query",
-            "name": "attachment_ids",
-            "required": true,
-            "schema": {
-              "description": "Comma-separated attachment ids, up to 50.",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GetAttachmentsResponse"
-                }
-              }
-            },
-            "description": "Requested attachments with download URLs."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Session or attachment identifiers are invalid."
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Caller cannot read this session."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RequestErrorResponse"
-                }
-              }
-            },
-            "description": "Session or attachment not found."
-          }
-        },
-        "summary": "List session attachments",
-        "tags": [
-          "Agent Sessions"
-        ],
-        "x-fern-sdk-group-name": [
-          "sessions"
-        ],
-        "x-fern-sdk-method-name": "list_attachments"
       }
     },
     "/api/v1/sessions/{session_id}/cancel": {
@@ -16673,6 +16685,9 @@
     },
     {
       "name": "Artifacts"
+    },
+    {
+      "name": "Files"
     }
   ],
   "webhooks": {}

@@ -29,8 +29,6 @@ export interface StoredApprovalDecision {
   reason?: string;
 }
 
-type TurnWithInput = Pick<Turn, 'input'>;
-
 export interface RespondToToolApprovalOptions {
   approvalId: string;
   approved: boolean;
@@ -283,7 +281,7 @@ export function extractToolApprovalsFromTurnInput(input: Turn['input'] | undefin
 }
 
 export function collectSubsequentApprovalDecisions(
-  turns: readonly TurnWithInput[],
+  turns: readonly Pick<Turn, 'input'>[],
   fromIndex: number,
 ): Map<string, StoredApprovalDecision> {
   const decisions = new Map<string, StoredApprovalDecision>();

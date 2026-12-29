@@ -231,7 +231,7 @@ export class SessionHandle<
       });
 
       const new_context_appends = await collectContextAppends(orchestrator.send(input.input ?? []));
-      // An unreadable attachment must fail here, before the turn is persisted.
+      // An unreadable file must fail here, before the turn is persisted.
       await Promise.all([...agentThreads.values()].map(thread => thread.materializeContext()));
 
       const turnId = input.turn_id;
@@ -654,7 +654,7 @@ export class SessionHandle<
       threadId: input.threadId,
       title: input.previousThreadSnapshot?.agent_info?.name ?? (isChild ? input.threadId : 'main'),
       sandbox: input.sandbox,
-      attachmentResolver: input.resolver.attachmentResolver,
+      fileReader: input.resolver.fileReader,
       context: input.previousThreadSnapshot?.context,
       currentContextUsage: input.previousThreadSnapshot?.current_context_usage,
       parent: input.previousThreadSnapshot?.parent ?? undefined,
@@ -728,7 +728,7 @@ export class SessionHandle<
         threadId: params.threadId,
         title: params.request.name,
         sandbox: input.sandbox,
-        attachmentResolver: input.resolver.attachmentResolver,
+        fileReader: input.resolver.fileReader,
         parent: params.parent,
         agentInfo: params.request,
         capabilities,

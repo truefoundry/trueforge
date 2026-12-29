@@ -126,11 +126,11 @@ export function createArtifactsRouter<TTransaction>(deps: ArtifactsRouterDeps<TT
       entries.map(async (entry): Promise<ArtifactFile> => {
         const entryPath = dir + entry.relative_path.slice(prefix.length);
         return entry.is_dir
-          ? { path: entryPath, is_dir: true, signed_url: null, size_bytes: null, last_modified: null }
+          ? { path: entryPath, is_dir: true, s3_url: null, size_bytes: null, last_modified: null }
           : {
               path: entryPath,
               is_dir: false,
-              signed_url: (await objectStore.presignGet({ relative_path: entry.relative_path })).url,
+              s3_url: (await objectStore.presignGet(entry)).url,
               size_bytes: entry.size_bytes,
               last_modified: entry.last_modified,
             };
