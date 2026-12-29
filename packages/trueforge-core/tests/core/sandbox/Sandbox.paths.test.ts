@@ -67,16 +67,38 @@ describe('Sandbox provider-owned paths', () => {
     const uploadFile = jest.fn().mockResolvedValue(undefined);
     const provider = makeProvider({ uploadFile });
     const sandbox = makeSandbox(provider);
-    const stored = await sandbox.uploadUserFile({
-      fileName: 'notes.txt',
-      content: Buffer.from('hi'),
-      mime: 'text/plain',
+    const stored = await sandbox.uploadFile({
+      id: 'f1',
+      name: 'notes.txt',
+      source: { type: 'bytes', content: Buffer.from('hi') },
     });
-    expect(stored.filePath).toBe('/prov/uploads/notes.txt');
+    expect(stored.filePath).toBe('/prov/uploads/f1-notes.txt');
     expect(uploadFile).toHaveBeenCalledWith({
       sandboxId: 'raw-1',
-      remotePath: '/prov/uploads/notes.txt',
+      remotePath: '/prov/uploads/f1-notes.txt',
       content: Buffer.from('hi'),
+    });
+  });
+
+  it('downloads a URL to the same path, passing the URL only through env', async () => {
+    const execCalls: SandboxExecParams[] = [];
+    const exec = (params: SandboxExecParams): Promise<ExecResult> => {
+      execCalls.push(params);
+      return readyExec();
+    };
+    const sandbox = makeSandbox(makeProvider({ exec }));
+    const url = 'https://s3.test/secret';
+
+    const stored = await sandbox.uploadFile({
+      id: 'f1',
+      name: '../a:b.txt',
+      source: { type: 'url', url },
+    });
+
+    expect(stored.filePath).toBe('/prov/uploads/f1-.._a_b.txt');
+    expect(execCalls.at(-1)).toMatchObject({
+      command: `curl -fsSL --retry 1 --globoff -o '/prov/uploads/f1-.._a_b.txt' "$TFG_FILE_URL" || { rm -f '/prov/uploads/f1-.._a_b.txt'; exit 1; }`,
+      env: { TFG_FILE_URL: url },
     });
   });
 
@@ -89,7 +111,11 @@ describe('Sandbox provider-owned paths', () => {
     const uploadFile = jest.fn().mockResolvedValue(undefined);
     const sandbox = makeSandbox(makeProvider({ exec, uploadFile }));
 
-    await sandbox.uploadUserFile({ fileName: 'notes.txt', content: Buffer.from('hi'), mime: 'text/plain' });
+    await sandbox.uploadFile({
+      id: 'f1',
+      name: 'notes.txt',
+      source: { type: 'bytes', content: Buffer.from('hi') },
+    });
 
     expect(execCalls.find(call => call.command.startsWith('mkdir -p '))?.command).toBe(
       "mkdir -p '/prov/uploads' '/prov/tool-results' '/prov/skills' '/prov/artifacts/downloads'",
@@ -126,10 +152,10 @@ describe('Sandbox provider-owned paths', () => {
       skillMounter: new SkillMounter({ skills: [gitSkill] }),
     });
 
-    await sandbox.uploadUserFile({
-      fileName: 'notes.txt',
-      content: Buffer.from('hi'),
-      mime: 'text/plain',
+    await sandbox.uploadFile({
+      id: 'f1',
+      name: 'notes.txt',
+      source: { type: 'bytes', content: Buffer.from('hi') },
     });
 
     const skillsUpload = uploadFile.mock.calls

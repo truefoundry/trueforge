@@ -1,33 +1,41 @@
-import { callSlackApi } from '@chat-adapter/slack/api';
+import { ErrorCode, WebClient, type WebAPICallResult } from '@slack/web-api';
 import { SlackUnavailableError, verifySlackManifest } from '../../../../src/channels/slack/api';
-
-jest.mock('@chat-adapter/slack/api', () => {
-  const actual = jest.requireActual<typeof import('@chat-adapter/slack/api')>('@chat-adapter/slack/api');
-  return { ...actual, callSlackApi: jest.fn() };
-});
-
-const mockedCall = jest.mocked(callSlackApi);
 
 const MANIFEST = { app_id: 'A0APP', team_id: 'T0TEAM', bot_token: 'xoxb-test' };
 
+let apiCall: jest.SpiedFunction<WebClient['apiCall']>;
+
+/** The error the SDK throws when Slack answers `ok: false`. */
+function refusal(error: string): Error {
+  return Object.assign(new Error(`An API error occurred: ${error}`), {
+    code: ErrorCode.PlatformError,
+    data: { ok: false, error },
+  });
+}
+
+function answer(body: Record<string, unknown>): WebAPICallResult {
+  return { ...body, ok: true };
+}
+
+const authTest = (teamId = 'T0TEAM') => answer({ user_id: 'U0BOT', team_id: teamId, bot_id: 'B0BOT' });
+
 function slackIdentity({ appId = 'A0APP', teamId = 'T0TEAM' }: { appId?: string; teamId?: string } = {}) {
-  mockedCall
-    .mockResolvedValueOnce({ ok: true, user_id: 'U0BOT', team_id: teamId, bot_id: 'B0BOT' })
-    .mockResolvedValueOnce({ ok: true, bot: { id: 'B0BOT', app_id: appId } });
+  apiCall.mockResolvedValueOnce(authTest(teamId)).mockResolvedValueOnce(answer({ bot: { app_id: appId } }));
 }
 
 beforeEach(() => {
-  mockedCall.mockReset();
+  apiCall = jest.spyOn(WebClient.prototype, 'apiCall').mockRejectedValue(new Error('unexpected Slack call'));
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('verifySlackManifest', () => {
   it('accepts a token of the named app and workspace, read from auth.test and bots.info', async () => {
     slackIdentity();
     await expect(verifySlackManifest(MANIFEST)).resolves.toBeUndefined();
-    expect(mockedCall.mock.calls.map(([method, params]) => [method, params])).toEqual([
-      ['auth.test', {}],
-      ['bots.info', { bot: 'B0BOT' }],
-    ]);
+    expect(apiCall.mock.calls).toEqual([['auth.test'], ['bots.info', { bot: 'B0BOT' }]]);
   });
 
   it('rejects a token of another app or workspace', async () => {
@@ -43,15 +51,21 @@ describe('verifySlackManifest', () => {
     });
   });
 
+  it('rejects a token that is not a bot token', async () => {
+    apiCall.mockResolvedValueOnce(answer({ user_id: 'U0HARY', team_id: 'T0TEAM' }));
+    await expect(verifySlackManifest(MANIFEST)).rejects.toMatchObject({
+      name: 'SlackManifestRejectedError',
+      message: 'The token is not a bot token',
+    });
+  });
+
   it('rejects credentials Slack refuses, naming the missing scope', async () => {
-    mockedCall.mockResolvedValueOnce({ ok: false, error: 'invalid_auth' });
+    apiCall.mockRejectedValueOnce(refusal('invalid_auth'));
     await expect(verifySlackManifest(MANIFEST)).rejects.toMatchObject({
       name: 'SlackManifestRejectedError',
       message: 'Slack rejected the bot token: invalid_auth',
     });
-    mockedCall
-      .mockResolvedValueOnce({ ok: true, user_id: 'U0BOT', team_id: 'T0TEAM', bot_id: 'B0BOT' })
-      .mockResolvedValueOnce({ ok: false, error: 'missing_scope' });
+    apiCall.mockResolvedValueOnce(authTest()).mockRejectedValueOnce(refusal('missing_scope'));
     await expect(verifySlackManifest(MANIFEST)).rejects.toMatchObject({
       name: 'SlackManifestRejectedError',
       message: 'Slack rejected the bot token: missing_scope (the bot needs the users:read scope)',
@@ -59,7 +73,9 @@ describe('verifySlackManifest', () => {
   });
 
   it('reports other Slack failures as Slack being unavailable', async () => {
-    mockedCall.mockResolvedValueOnce({ ok: false, error: 'ratelimited' });
+    apiCall.mockRejectedValueOnce(refusal('ratelimited'));
+    await expect(verifySlackManifest(MANIFEST)).rejects.toBeInstanceOf(SlackUnavailableError);
+    apiCall.mockRejectedValueOnce(Object.assign(new Error('socket hang up'), { code: ErrorCode.RequestError }));
     await expect(verifySlackManifest(MANIFEST)).rejects.toBeInstanceOf(SlackUnavailableError);
   });
 });

@@ -1,16 +1,16 @@
-import { assertSlackOk, callSlackApi, fetchSlackThreadReplies, postSlackMessage } from '@chat-adapter/slack/api';
 import { formatSlackUser, slackMrkdwnToMarkdown } from '@chat-adapter/slack/format';
+import type { WebClient } from '@slack/web-api';
 import {
   extractErrorLogFields,
   type ChannelDestination,
+  type ChannelDownload,
   type ChannelMessagesPage,
   type IChannelAdapter,
 } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
-import { z } from 'zod';
 import type { ChannelRecord, IChannelStore } from '../../db/channelStore';
-import { slackApiOptions, slackBotUserId, slackUserName } from './api';
-import { slackSender } from './inbound';
+import { downloadSlackFile, slackBotUserId, slackUserName, slackWebClient } from './api';
+import { slackAttachments, slackSender, type SlackFile } from './inbound';
 
 /** Messages per Slack request; a thread is read to its end to return its newest messages. */
 const SLACK_MAX_PAGE_SIZE = 50;
@@ -27,24 +27,20 @@ function parseSlackThreadRef(threadRef: string): { channel: string; threadTs: st
   return { channel, threadTs };
 }
 
-const SlackMessageSchema = z.looseObject({
-  ts: z.string(),
-  user: z.string().optional(),
-  username: z.string().optional(),
-  bot_id: z.string().optional(),
-  text: z.string().optional(),
-});
-type SlackMessage = z.infer<typeof SlackMessageSchema>;
+/** The fields read from a thread or history message, which the Slack SDK types separately per method. */
+interface SlackMessage {
+  ts: string;
+  user?: string | undefined;
+  /** Set on integration posts; the SDK's thread reply type leaves it out. */
+  username?: string | undefined;
+  bot_id?: string | undefined;
+  text?: string | undefined;
+  files?: SlackFile[] | undefined;
+}
 
-const SlackHistoryResponseSchema = z.looseObject({
-  messages: z.array(SlackMessageSchema).default([]),
-  has_more: z.boolean().optional(),
-});
-
-const SlackConversationsResponseSchema = z.looseObject({
-  channels: z.array(z.looseObject({ id: z.string(), name: z.string() })).default([]),
-  response_metadata: z.looseObject({ next_cursor: z.string().optional() }).optional(),
-});
+function timestamped(messages: Partial<SlackMessage>[] | undefined): SlackMessage[] {
+  return (messages ?? []).filter((message): message is SlackMessage => message.ts !== undefined);
+}
 
 /** The newest messages of a thread, oldest first, and the cursor to read older ones. */
 interface SlackMessagePage {
@@ -65,6 +61,9 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     'getChannelSubscription' | 'getOrCreateChannelSubscription'
   >;
   readonly #botToken: string;
+  readonly #slack: WebClient;
+  /** Sends each call once, so a retry cannot post or react twice. */
+  readonly #slackWrite: WebClient;
   readonly #logger: Logger;
   readonly #userNames = new Map<string, Promise<string>>();
   #botUserId: Promise<string | undefined> | undefined;
@@ -86,27 +85,23 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     this.#sessionId = sessionId;
     this.#channelStore = channelStore;
     this.#botToken = channel.manifest.bot_token;
+    this.#slack = slackWebClient(this.#botToken);
+    this.#slackWrite = slackWebClient(this.#botToken, { retries: 0 });
     this.#logger = logger;
   }
 
   async reply({ thread_ref, markdown }: { thread_ref: string; markdown: string }): Promise<void> {
     const { channel, threadTs } = await this.#followedThread(thread_ref);
-    await postSlackMessage({
-      ...slackApiOptions(this.#botToken),
+    await this.#slackWrite.chat.postMessage({
       channel,
-      markdownText: markdown,
-      ...(threadTs === '' ? {} : { threadTs }),
+      markdown_text: markdown,
+      ...(threadTs === '' ? {} : { thread_ts: threadTs }),
     });
   }
 
   async react({ thread_ref, message_id, emoji }: { thread_ref: string; message_id: string; emoji: string }) {
     const { channel } = await this.#followedThread(thread_ref);
-    const response = await callSlackApi(
-      'reactions.add',
-      { channel, timestamp: message_id, name: emoji },
-      slackApiOptions(this.#botToken),
-    );
-    assertSlackOk('reactions.add', response);
+    await this.#slackWrite.reactions.add({ channel, timestamp: message_id, name: emoji });
   }
 
   async fetchMessages({
@@ -132,6 +127,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
           mention: message.user === undefined ? undefined : formatSlackUser(message.user),
           text: slackMrkdwnToMarkdown(message.text ?? ''),
           from_agent: message.user !== undefined && message.user === botUserId,
+          files: slackAttachments(message.files),
         })),
       ),
       before: page.before,
@@ -143,19 +139,17 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     const destinations: ChannelDestination[] = [];
     let cursor: string | undefined;
     do {
-      const response = await callSlackApi(
-        'users.conversations',
-        {
-          types: 'public_channel,private_channel',
-          exclude_archived: true,
-          limit: SLACK_MAX_PAGE_SIZE,
-          ...(cursor === undefined ? {} : { cursor }),
-        },
-        slackApiOptions(this.#botToken),
+      const page = await this.#slack.users.conversations({
+        types: 'public_channel,private_channel',
+        exclude_archived: true,
+        limit: SLACK_MAX_PAGE_SIZE,
+        ...(cursor === undefined ? {} : { cursor }),
+      });
+      destinations.push(
+        ...(page.channels ?? []).flatMap(({ id, name }) =>
+          id === undefined || name === undefined ? [] : [{ id, name: `#${name}` }],
+        ),
       );
-      assertSlackOk('users.conversations', response);
-      const page = SlackConversationsResponseSchema.parse(response);
-      destinations.push(...page.channels.map(channel => ({ id: channel.id, name: `#${channel.name}` })));
       const next = page.response_metadata?.next_cursor;
       // Slack sends an empty cursor on the last page.
       cursor = next === undefined || next === '' ? undefined : next;
@@ -169,12 +163,11 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     if (!listed.some(listedDestination => listedDestination.id === destination)) {
       throw new Error(`${destination} is not a listed destination.`);
     }
-    const posted = await postSlackMessage({
-      ...slackApiOptions(this.#botToken),
-      channel: destination,
-      markdownText: markdown,
-    });
-    const thread_ref = `slack:${posted.channel ?? destination}:${posted.id}`;
+    const posted = await this.#slackWrite.chat.postMessage({ channel: destination, markdown_text: markdown });
+    if (posted.ts === undefined) {
+      throw new Error('Slack did not return the posted message.');
+    }
+    const thread_ref = `slack:${posted.channel ?? destination}:${posted.ts}`;
     if (this.#channel.manifest.self_subscribe) {
       await this.#channelStore.getOrCreateChannelSubscription({
         tenant_id: this.#channel.tenant_id,
@@ -184,6 +177,29 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
       });
     }
     return { thread_ref };
+  }
+
+  async *downloadAttachments({
+    thread_ref,
+    file_ids,
+  }: {
+    thread_ref: string;
+    file_ids: string[];
+  }): AsyncIterable<ChannelDownload> {
+    const { channel, threadTs } = await this.#followedThread(thread_ref);
+    const download = async (fileId: string): Promise<ChannelDownload> => {
+      try {
+        return await downloadSlackFile({ botToken: this.#botToken, fileId, channel, threadTs });
+      } catch (error) {
+        return { id: fileId, error: error instanceof Error ? error.message : String(error) };
+      }
+    };
+    const pending = new Map(file_ids.map(fileId => [fileId, download(fileId)]));
+    while (pending.size > 0) {
+      const finished = await Promise.race(pending.values());
+      pending.delete(finished.id);
+      yield finished;
+    }
   }
 
   async #followedThread(threadRef: string): Promise<{ channel: string; threadTs: string }> {
@@ -224,8 +240,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     let kept: SlackMessage[] = [];
     let cursor: string | undefined;
     do {
-      const page = await fetchSlackThreadReplies({
-        ...slackApiOptions(this.#botToken),
+      const page = await this.#slack.conversations.replies({
         channel,
         ts: threadTs,
         limit: SLACK_MAX_PAGE_SIZE,
@@ -234,12 +249,13 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
         ...(cursor === undefined ? {} : { cursor }),
       });
       // Slack repeats the thread's parent on every page.
-      const fresh = page.messages
-        .map(raw => SlackMessageSchema.parse(raw))
-        .filter(message => !seen.has(message.ts) && (before === undefined || message.ts < before));
+      const fresh = timestamped(page.messages).filter(
+        message => !seen.has(message.ts) && (before === undefined || message.ts < before),
+      );
       fresh.forEach(message => seen.add(message.ts));
       kept = [...kept, ...fresh].slice(-(limit + 1));
-      cursor = page.nextCursor;
+      const next = page.response_metadata?.next_cursor;
+      cursor = next === undefined || next === '' ? undefined : next;
     } while (cursor !== undefined);
     const messages = kept.slice(-limit);
     return { messages, before: kept.length > limit ? messages[0]?.ts : undefined };
@@ -255,14 +271,13 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     before: string | undefined;
     limit: number;
   }): Promise<SlackMessagePage> {
-    const response = await callSlackApi(
-      'conversations.history',
-      { channel, limit, inclusive: false, ...(before === undefined ? {} : { latest: before }) },
-      slackApiOptions(this.#botToken),
-    );
-    assertSlackOk('conversations.history', response);
-    const { messages, has_more } = SlackHistoryResponseSchema.parse(response);
-    const oldestFirst = messages.toReversed();
+    const { messages, has_more } = await this.#slack.conversations.history({
+      channel,
+      limit,
+      inclusive: false,
+      ...(before === undefined ? {} : { latest: before }),
+    });
+    const oldestFirst = timestamped(messages).toReversed();
     return { messages: oldestFirst, before: has_more === true ? oldestFirst[0]?.ts : undefined };
   }
 

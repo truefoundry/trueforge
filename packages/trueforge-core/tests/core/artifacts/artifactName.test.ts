@@ -4,8 +4,6 @@ const isValid = (name: string) => ArtifactNameSchema.safeParse(name).success;
 
 describe('ArtifactNameSchema', () => {
   it.each([
-    ['newline', 'a\nb'],
-    ['tab', 'a\tb'],
     ['NUL', 'a\u0000b'],
     ['DEL', 'a\u007fb'],
     ['C1 control', 'a\u0085b'],
@@ -16,20 +14,20 @@ describe('ArtifactNameSchema', () => {
     expect(isValid(name)).toBe(false);
   });
 
-  it('rejects forbidden characters even when trimming would remove them', () => {
-    expect(isValid('report\n')).toBe(false);
-  });
-
-  it('replaces line/paragraph separators with a space, collapses whitespace, and trims', () => {
+  it('replaces newlines, tabs and line/paragraph separators with a space, collapses whitespace, and trims', () => {
+    expect(ArtifactNameSchema.parse('report\n')).toBe('report');
+    expect(ArtifactNameSchema.parse('a\nb\tc')).toBe('a b c');
     expect(ArtifactNameSchema.parse('a\u2028b\u2029c')).toBe('a b c');
     expect(ArtifactNameSchema.parse('a    b')).toBe('a b');
     expect(ArtifactNameSchema.parse('  a \u2028 b  ')).toBe('a b');
   });
 
-  it('rejects empty and whitespace-only names', () => {
+  it('rejects empty, whitespace-only and dot names', () => {
     expect(isValid('')).toBe(false);
     expect(isValid('   ')).toBe(false);
     expect(isValid('\u2028\u2029')).toBe(false);
+    expect(isValid('.')).toBe(false);
+    expect(isValid(' .. ')).toBe(false);
   });
 
   it('checks the length before normalization', () => {

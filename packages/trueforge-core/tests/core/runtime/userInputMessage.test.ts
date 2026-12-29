@@ -105,13 +105,13 @@ describe('UserInputMessage validation', () => {
     });
   });
 
-  it('rejects path traversal in file names', async () => {
+  it.each(['../secrets.txt', 'a/b.png', 'a\\b.png', 'a:b.txt', '..'])('rejects file name %j', async name => {
     const msg: UserMessage = {
       type: EventType.USER_MESSAGE,
       content: [
         {
           type: 'file',
-          name: '../secrets.txt',
+          name,
           data: 'data:text/plain;base64,c2VjcmV0',
         } satisfies FileContentPart,
       ],
@@ -119,7 +119,7 @@ describe('UserInputMessage validation', () => {
 
     await expect(processAgentUserInput(msg, sandbox, false)).rejects.toBeInstanceOf(InvalidFileInputError);
     await expect(processAgentUserInput(msg, sandbox, false)).rejects.toMatchObject({
-      message: 'File name contains path traversal: ../secrets.txt',
+      message: expect.stringContaining('File name must be a single file name'),
     });
   });
 
