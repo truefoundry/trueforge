@@ -268,6 +268,9 @@ export function FilePreviewPanel({
     setPlacementChanged(true);
   }
   useEffect(() => {
+    // A tab picked inside the panel keeps focus, so the keyboard stays in the tab strip.
+    const focused = document.activeElement;
+    if (focused?.getAttribute('role') === 'tab' && panelRef.current?.contains(focused)) return;
     panelRef.current?.focus();
   }, [name, placement]);
 

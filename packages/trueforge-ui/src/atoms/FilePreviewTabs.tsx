@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState, type WheelEvent as ReactWheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
@@ -84,9 +84,20 @@ export function FilePreviewTabs({ items, activeKey, onSelect, onClose }: FilePre
   }, [activeKey, scroll.overflowing]);
 
   // A mouse wheel only scrolls vertically, so it is turned sideways; trackpad swipes already scroll natively.
-  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY;
-  };
+  // React's onWheel is passive and cannot stop the page scrolling as well, so this listens on the element.
+  useEffect(() => {
+    const list = listRef.current;
+    if (list == null) return;
+    const turnSideways = (event: WheelEvent) => {
+      // Ctrl with the wheel zooms, and a strip that fits has nothing to scroll.
+      if (event.ctrlKey || list.scrollWidth <= list.clientWidth) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      list.scrollLeft += event.deltaY;
+    };
+    list.addEventListener('wheel', turnSideways, { passive: false });
+    return () => list.removeEventListener('wheel', turnSideways);
+  }, []);
 
   const scrollByHalf = (direction: 1 | -1) => {
     const list = listRef.current;
@@ -104,7 +115,6 @@ export function FilePreviewTabs({ items, activeKey, onSelect, onClose }: FilePre
         aria-label="Open files"
         data-slot="aui_file-preview-tabs"
         onScroll={measure}
-        onWheel={handleWheel}
         className="aui-scrollbar-hidden flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
       >
         {items.map(item => {

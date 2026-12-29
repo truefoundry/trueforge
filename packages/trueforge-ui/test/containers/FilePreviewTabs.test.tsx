@@ -120,7 +120,8 @@ describe('file preview tabs', () => {
     expect(scrollBy).toHaveBeenCalledWith({ left: 100, behavior: 'smooth' });
 
     const strip = screen.getByRole('tablist');
-    fireEvent.wheel(strip, { deltaY: 80 });
+    // `false` means the default page scroll was cancelled.
+    expect(fireEvent.wheel(strip, { deltaY: 80 })).toBe(false);
     expect(strip.scrollLeft).toBe(80);
     fireEvent.scroll(strip);
     expect(screen.getByRole('button', { name: 'Scroll tabs left' })).toBeEnabled();
@@ -128,5 +129,54 @@ describe('file preview tabs', () => {
     scrollWidth.mockRestore();
     clientWidth.mockRestore();
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy');
+  });
+
+  it('keeps focus on the tab picked inside the panel', async () => {
+    render(<App />);
+    open('one.txt');
+    open('two.txt');
+
+    const tab = screen.getByRole('tab', { name: 'one.txt' });
+    tab.focus();
+    fireEvent.click(tab);
+
+    await expectPreview('one.txt');
+    expect(tab).toHaveFocus();
+  });
+
+  it('shows the picked file in the tree when a folder tab is reopened', async () => {
+    const entry = (path: string, isDir = false) => ({ path, isDir, size: null, lastModified: null });
+    const folderTarget: SandboxFilePreviewTarget = {
+      ...file('site'),
+      folder: {
+        cacheKey: 'site@1',
+        entryPoint: 'index.txt',
+        list: async path => (path === '' ? [entry('docs/', true), entry('index.txt')] : [entry('docs/guide.txt')]),
+        loadFile: async path => new Blob([`body of ${path}`]),
+      },
+    };
+    function OpenFolder() {
+      const preview = useFilePreview();
+      return (
+        <button type="button" onClick={() => preview.open(folderTarget)}>
+          open site
+        </button>
+      );
+    }
+    render(
+      <StandaloneFilePreviewProvider scopeKey="session-1">
+        <OpenFolder />
+        <Openers />
+        <FilePreviewHost />
+      </StandaloneFilePreviewProvider>,
+    );
+
+    open('site');
+    fireEvent.click(await screen.findByRole('button', { name: 'docs' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'guide.txt' }));
+    open('one.txt');
+    fireEvent.click(screen.getByRole('tab', { name: 'guide.txt' }));
+
+    expect(await screen.findByRole('button', { name: 'guide.txt' })).toBeVisible();
   });
 });
