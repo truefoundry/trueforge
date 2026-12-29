@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { FilePreviewTabs } from '@/atoms/FilePreviewTabs.js';
 import { FilePreviewHost } from '@/containers/FilePreviewHost.js';
 import {
   StandaloneFilePreviewProvider,
@@ -96,5 +97,36 @@ describe('file preview tabs', () => {
     open('one.txt');
     rerender(<App sessionId="session-2" />);
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('offers scroll arrows and turns the mouse wheel sideways when the tabs do not fit', () => {
+    // jsdom has no layout, so give the strip more content than room.
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500);
+    const clientWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+    const scrollBy = vi.fn();
+    HTMLElement.prototype.scrollBy = scrollBy;
+
+    render(
+      <FilePreviewTabs
+        items={files.map(({ name, path }) => ({ key: path, name, path }))}
+        activeKey="/tmp/one.txt"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Scroll tabs left' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll tabs right' }));
+    expect(scrollBy).toHaveBeenCalledWith({ left: 100, behavior: 'smooth' });
+
+    const strip = screen.getByRole('tablist');
+    fireEvent.wheel(strip, { deltaY: 80 });
+    expect(strip.scrollLeft).toBe(80);
+    fireEvent.scroll(strip);
+    expect(screen.getByRole('button', { name: 'Scroll tabs left' })).toBeEnabled();
+
+    scrollWidth.mockRestore();
+    clientWidth.mockRestore();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy');
   });
 });
