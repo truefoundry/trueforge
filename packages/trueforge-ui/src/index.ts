@@ -53,6 +53,8 @@ export { EnvironmentsButton } from './atoms/EnvironmentsButton.js';
 export type { EnvironmentsButtonProps } from './atoms/EnvironmentsButton.js';
 export { PermissionGuard } from './atoms/PermissionGuard.js';
 export type { PermissionGuardProps } from './atoms/PermissionGuard.js';
+export { Alert } from './atoms/primitives/Alert.js';
+export type { AlertProps, AlertVariant } from './atoms/primitives/Alert.js';
 export { Badge } from './atoms/primitives/Badge.js';
 export type { BadgeProps, BadgeShape, BadgeSize, BadgeVariant } from './atoms/primitives/Badge.js';
 export { BottomSheet } from './atoms/primitives/BottomSheet.js';
