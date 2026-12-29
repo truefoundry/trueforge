@@ -56,7 +56,6 @@ function Harness({
       cancel: async () => {},
       resetFromTurn: async () => {},
       reload: () => {},
-      syncLatestTurn: async () => {},
       hasOlderHistory,
       isLoadingOlderHistory,
       loadOlderHistory,
