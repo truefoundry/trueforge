@@ -660,9 +660,17 @@ export function AgentMcpEditorContent({
                         normalizedToolQuery !== '' ||
                         !collapsedToolSectionKeys.has(toolSectionKey(sectionId));
                       return (
-                        <div key={sectionId} className="mb-3">
+                        <div
+                          key={sectionId}
+                          className={cn('mb-3', showSectionHeader && 'mx-1 rounded-lg border border-border bg-card-bg')}
+                        >
                           {showSectionHeader ? (
-                            <div className="flex items-center justify-between gap-2 px-2 py-2">
+                            <div
+                              className={cn(
+                                'flex items-center justify-between gap-2 px-2.5 py-2',
+                                sectionExpanded && 'border-b border-border',
+                              )}
+                            >
                               <button
                                 type="button"
                                 aria-expanded={sectionExpanded}
@@ -712,8 +720,9 @@ export function AgentMcpEditorContent({
                               </div>
                             </div>
                           ) : null}
-                          {sectionExpanded
-                            ? sectionTools.map(tool => {
+                          {sectionExpanded ? (
+                            <div className={showSectionHeader ? 'max-h-64 overflow-y-auto p-1' : undefined}>
+                              {sectionTools.map(tool => {
                                 const checked = enabledTools === 'all' || enabledTools.includes(tool.name);
                                 const approvalRequired = toolMatchesSelectors({ tool, selectors: approvalSelectors });
                                 return (
@@ -761,8 +770,9 @@ export function AgentMcpEditorContent({
                                     ) : null}
                                   </div>
                                 );
-                              })
-                            : null}
+                              })}
+                            </div>
+                          ) : null}
                         </div>
                       );
                     })
