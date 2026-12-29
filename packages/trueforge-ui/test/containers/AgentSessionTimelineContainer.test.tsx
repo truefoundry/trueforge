@@ -193,6 +193,80 @@ describe('AgentSessionTimelineContainer', () => {
     });
   });
 
+  it('shows a scroll-to-top arrow after the session is scrolled and hides it at the top', async () => {
+    const { container } = render(
+      <SlotsProvider
+        overrides={{
+          AgentSessionEventTimeline: () => null,
+        }}
+      >
+        <ServerProvider server={createMockAgentUIServer()}>
+          <AgentSessionTimelineContainer sessionId="sess-1" events={events} />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByText('Turn 1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Scroll to top' })).not.toBeInTheDocument();
+
+    const scrollEl = container.querySelector('[data-slot="agent-session-scroll"]');
+    expect(scrollEl).toBeInstanceOf(HTMLElement);
+    if (!(scrollEl instanceof HTMLElement)) {
+      throw new Error('session scroll container is missing');
+    }
+
+    Object.defineProperty(scrollEl, 'scrollTop', { configurable: true, writable: true, value: 160 });
+    fireEvent.scroll(scrollEl);
+    const scrollToTop = await screen.findByRole('button', { name: 'Scroll to top' });
+    expect(scrollToTop).toHaveClass('bg-black', 'bottom-4', 'right-4');
+
+    const scrollTo = vi.fn();
+    scrollEl.scrollTo = scrollTo;
+    fireEvent.click(scrollToTop);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+    Object.defineProperty(scrollEl, 'scrollTop', { configurable: true, writable: true, value: 0 });
+    fireEvent.scroll(scrollEl);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Scroll to top' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('resyncs and keeps tracking scroll-to-top when the session pane remounts', async () => {
+    const server = createMockAgentUIServer();
+    const overrides = { AgentSessionEventTimeline: () => null };
+    const renderWith = (items: SessionEventItem[]) => (
+      <SlotsProvider overrides={overrides}>
+        <ServerProvider server={server}>
+          <AgentSessionTimelineContainer sessionId="sess-1" events={items} />
+        </ServerProvider>
+      </SlotsProvider>
+    );
+    const scrollPane = (pane: Element | null, scrollTop: number) => {
+      if (!(pane instanceof HTMLElement)) throw new Error('session scroll container is missing');
+      Object.defineProperty(pane, 'scrollTop', { configurable: true, writable: true, value: scrollTop });
+      fireEvent.scroll(pane);
+    };
+
+    const { container, rerender } = render(renderWith(events));
+    await screen.findByText('Turn 1');
+    const firstPane = container.querySelector('[data-slot="agent-session-scroll"]');
+    scrollPane(firstPane, 160);
+    expect(screen.getByRole('button', { name: 'Scroll to top' })).toBeInTheDocument();
+
+    // Swapping events synchronously keeps the previous messages while the pane unmounts and remounts.
+    rerender(renderWith([]));
+    expect(screen.getByText('This session has no messages yet.')).toBeInTheDocument();
+    rerender(renderWith(events));
+
+    const remountedPane = container.querySelector('[data-slot="agent-session-scroll"]');
+    expect(remountedPane).not.toBe(firstPane);
+    expect(screen.queryByRole('button', { name: 'Scroll to top' })).not.toBeInTheDocument();
+
+    scrollPane(remountedPane, 160);
+    expect(screen.getByRole('button', { name: 'Scroll to top' })).toBeInTheDocument();
+  });
+
   it('keeps the scroll container mounted when events refresh for the same session', async () => {
     const server = createMockAgentUIServer();
     const overrides = { AgentSessionEventTimeline: () => null };
@@ -369,6 +443,18 @@ describe('AgentSessionTimelineContainer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scroll to bottom' }));
     expect(scrollEl.scrollTop).toBe(1000);
     expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).not.toBeInTheDocument();
+
+    scrollEl.scrollTop = 600;
+    fireEvent.scroll(scrollEl);
+    scrollEl.scrollTo = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll to top' }));
+    // The first smooth-scroll frame is still near the bottom and must not resume following the stream.
+    scrollEl.scrollTop = 580;
+    fireEvent.scroll(scrollEl);
+    push({ type: 'model.message.delta', id: 'm-live', threadId: 'main', content: ' still' });
+    await screen.findByText('partial and more still');
+    expect(scrollEl.scrollTop).toBe(580);
+    expect(screen.getByRole('button', { name: 'Scroll to bottom' })).toBeInTheDocument();
 
     push({ type: 'turn.done', id: 'd-live', state: { status: 'done', completedAt: createdAt }, createdAt });
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'));

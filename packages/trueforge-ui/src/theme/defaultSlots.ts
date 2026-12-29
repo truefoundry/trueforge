@@ -22,6 +22,7 @@ import { AgentOverviewChannelCard } from '../atoms/agent-details/AgentOverviewCh
 import { AgentSessionDetailHeader } from '../atoms/agent-details/AgentSessionDetailHeader.js';
 import { AgentSessionListRow } from '../atoms/agent-details/AgentSessionListRow.js';
 import { AgentSessionMetricsStrip } from '../atoms/agent-details/AgentSessionMetricsStrip.js';
+import { AgentSessionScrollToTopButton } from '../atoms/agent-details/AgentSessionScrollToTopButton.js';
 import { AgentSessionsFilters } from '../atoms/agent-details/AgentSessionsFilters.js';
 import { AgentSessionTurnHeader } from '../atoms/agent-details/AgentSessionTurnHeader.js';
 import { SessionsPage } from '../atoms/agent-details/SessionsPage.js';
@@ -322,6 +323,7 @@ export const defaultSlots = {
   AgentSessionEventTimelineChart,
   AgentSessionListRow,
   AgentSessionMetricsStrip,
+  AgentSessionScrollToTopButton,
   AgentSessionTimelineContainer,
   AgentSessionTurnHeader,
   AgentSessions,
