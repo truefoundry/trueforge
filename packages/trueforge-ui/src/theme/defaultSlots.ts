@@ -95,6 +95,7 @@ import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPa
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
 import { FilePreviewFolderBrowser } from '../atoms/FilePreviewFolderBrowser.js';
 import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
+import { FilePreviewTabs } from '../atoms/FilePreviewTabs.js';
 import { HistoryLoader } from '../atoms/HistoryLoader.js';
 import { Markdown } from '../atoms/Markdown.js';
 import { MarkdownTable } from '../atoms/MarkdownTable.js';
@@ -263,6 +264,7 @@ export const defaultSlots = {
   ChatFileDownload,
   CodeModeCallsCard,
   FilePreviewPanel,
+  FilePreviewTabs,
   FilePreviewFolderBrowser,
   MonacoEditorCore,
   CodeEditor,

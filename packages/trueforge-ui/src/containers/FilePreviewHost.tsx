@@ -9,7 +9,12 @@ import { cn } from '../atoms/lib/cn.js';
 import { useCompactLayout } from '../atoms/lib/CompactLayoutContext.js';
 import { useIsMobile } from '../atoms/lib/useIsMobile.js';
 import { LightTooltip } from '../atoms/primitives/Tooltip.js';
-import { useFilePreview, type SandboxFilePreviewTarget } from '../filePreview/FilePreviewContext.js';
+import {
+  filePreviewKey,
+  useFilePreview,
+  type FilePreviewTab,
+  type SandboxFilePreviewTarget,
+} from '../filePreview/FilePreviewContext.js';
 import { folderFileTarget } from '../filePreview/folderFileTarget.js';
 import { clampPreviewWidth, defaultPreviewWidth, sessionArtifactsReservedPx } from '../filePreview/previewPaneWidth.js';
 import { useLoadedFilePreview } from '../filePreview/useLoadedFilePreview.js';
@@ -52,6 +57,13 @@ function activeFileTarget(
   return folderFileTarget({ target, folder: target.folder, path: selectedPath });
 }
 
+/** A folder tab is named after the file open in it, like the header of a single preview. */
+function tabItem({ key, target, pickedPath }: FilePreviewTab) {
+  if (target.folder == null) return { key, name: target.name, path: target.path };
+  const path = pickedPath ?? target.folder.entryPoint;
+  return { key, name: filenameFromPath(path), path };
+}
+
 export type FilePreviewHostProps = {
   /** Fill the parent container instead of rendering as a resizable side pane. */
   fillContainer?: boolean;
@@ -80,12 +92,8 @@ export function FilePreviewHost({
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [widthPx, setWidthPx] = useState<number | null>(readStoredPreviewWidth);
   const target = preview.target;
-  const targetKey = target == null ? null : `${target.turnId}:${target.path}`;
-  const [selection, setSelection] = useState<{ targetKey: string; path: string } | null>(null);
-  // A pick belongs to the preview it was made in. It is dropped once that preview closes or another opens, so
-  // reopening the same folder starts on its entry file, which the freshly mounted tree reveals.
-  if (selection != null && selection.targetKey !== targetKey) setSelection(null);
-  const picked = selection != null && selection.targetKey === targetKey ? selection.path : null;
+  const targetKey = target == null ? null : filePreviewKey(target);
+  const picked = preview.activeTab?.pickedPath ?? null;
   const selectedPath = picked ?? target?.folder?.entryPoint ?? null;
   const activeTarget = useMemo(() => activeFileTarget(target, selectedPath), [target, selectedPath]);
   const loaded = useLoadedFilePreview(activeTarget, reloadToken);
@@ -132,7 +140,18 @@ export function FilePreviewHost({
   const handleSelectFile = (path: string) => {
     if (targetKey == null) return;
     track(AnalyticsEvents.FilePreview.FOLDER_FILE_SELECTED);
-    setSelection({ targetKey, path });
+    preview.selectFolderFile({ tabKey: targetKey, path });
+  };
+
+  const handleSelectTab = (key: string) => {
+    if (key === targetKey) return;
+    track(AnalyticsEvents.FilePreview.TAB_SELECTED);
+    preview.selectTab(key);
+  };
+
+  const handleCloseTab = (key: string) => {
+    track(AnalyticsEvents.FilePreview.TAB_CLOSED);
+    preview.closeTab(key);
   };
 
   const handleDownload = () => {
@@ -188,6 +207,16 @@ export function FilePreviewHost({
       {...(canDownload ? { onDownload: handleDownload } : {})}
       onReload={reload}
       downloadBusy={downloadBusy}
+      {...(targetKey == null || preview.tabs.length < 2
+        ? {}
+        : {
+            tabs: {
+              items: preview.tabs.map(tabItem),
+              activeKey: targetKey,
+              onSelect: handleSelectTab,
+              onClose: handleCloseTab,
+            },
+          })}
       {...(shareControl === undefined ? {} : { shareControl })}
       {...(canExpandFullPage
         ? {

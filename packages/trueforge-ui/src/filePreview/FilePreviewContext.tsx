@@ -34,11 +34,55 @@ export type OpenFilePreviewOptions = {
   presentation?: FilePreviewPresentation;
 };
 
-type FilePreviewContextValue = {
-  target: SandboxFilePreviewTarget | null;
+export type FilePreviewTab = {
+  key: string;
+  target: SandboxFilePreviewTarget;
+  /** File picked inside a folder target; `null` shows its entry file. */
+  pickedPath: string | null;
+};
+
+/** Identity of an opened file, so opening it again returns to its tab instead of adding one. */
+export function filePreviewKey({ turnId, path }: Pick<SandboxFilePreviewTarget, 'turnId' | 'path'>): string {
+  return `${turnId}:${path}`;
+}
+
+type FilePreviewState = {
+  tabs: FilePreviewTab[];
+  activeKey: string | null;
   presentation: FilePreviewPresentation;
+};
+
+const CLOSED_STATE: FilePreviewState = { tabs: [], activeKey: null, presentation: 'panel' };
+
+function withOpenedTab(state: FilePreviewState, target: SandboxFilePreviewTarget): FilePreviewTab[] {
+  const key = filePreviewKey(target);
+  if (!state.tabs.some(tab => tab.key === key)) return [...state.tabs, { key, target, pickedPath: null }];
+  return state.tabs.map(tab => (tab.key === key ? { ...tab, target } : tab));
+}
+
+function withoutTab(state: FilePreviewState, key: string): FilePreviewState {
+  const index = state.tabs.findIndex(tab => tab.key === key);
+  if (index === -1) return state;
+  const tabs = state.tabs.filter(tab => tab.key !== key);
+  if (tabs.length === 0) return CLOSED_STATE;
+  if (state.activeKey !== key) return { ...state, tabs };
+  // Closing the tab on screen moves to the one that took its place, or the new last tab.
+  return { ...state, tabs, activeKey: tabs[Math.min(index, tabs.length - 1)]?.key ?? null };
+}
+
+type FilePreviewContextValue = {
+  /** File of the active tab; `null` when the preview is closed. */
+  target: SandboxFilePreviewTarget | null;
+  tabs: FilePreviewTab[];
+  activeTab: FilePreviewTab | null;
+  presentation: FilePreviewPresentation;
+  /** Adds a tab for the file, or returns to its tab when it is already open. */
   open: (target: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => void;
+  /** Closes the preview and all its tabs. */
   close: () => void;
+  selectTab: (key: string) => void;
+  closeTab: (key: string) => void;
+  selectFolderFile: (pick: { tabKey: string; path: string }) => void;
   setPresentation: (presentation: FilePreviewPresentation) => void;
 };
 
@@ -47,27 +91,56 @@ const FilePreviewTurnContext = createContext<string | undefined>(undefined);
 const FilePreviewLoaderContext = createContext<((path: string) => Promise<Blob>) | null>(null);
 
 function useFilePreviewStore(): FilePreviewContextValue {
-  const [target, setTarget] = useState<SandboxFilePreviewTarget | null>(null);
-  const [presentation, setPresentation] = useState<FilePreviewPresentation>('panel');
+  const [state, setState] = useState<FilePreviewState>(CLOSED_STATE);
 
   const open = useCallback((next: SandboxFilePreviewTarget, options?: OpenFilePreviewOptions) => {
-    setTarget(next);
-    setPresentation(options?.presentation ?? 'panel');
+    setState(current => ({
+      tabs: withOpenedTab(current, next),
+      activeKey: filePreviewKey(next),
+      presentation: options?.presentation ?? 'panel',
+    }));
   }, []);
-  const close = useCallback(() => {
-    setTarget(null);
-    setPresentation('panel');
+  const close = useCallback(() => setState(CLOSED_STATE), []);
+  const selectTab = useCallback((key: string) => setState(current => ({ ...current, activeKey: key })), []);
+  const closeTab = useCallback((key: string) => setState(current => withoutTab(current, key)), []);
+  const selectFolderFile = useCallback(({ tabKey, path }: { tabKey: string; path: string }) => {
+    setState(current => ({
+      ...current,
+      tabs: current.tabs.map(tab => (tab.key === tabKey ? { ...tab, pickedPath: path } : tab)),
+    }));
   }, []);
+  const setPresentation = useCallback(
+    (presentation: FilePreviewPresentation) => setState(current => ({ ...current, presentation })),
+    [],
+  );
+  const activeTab = state.tabs.find(tab => tab.key === state.activeKey) ?? null;
 
   return useMemo(
-    () => ({ target, presentation, open, close, setPresentation }),
-    [target, presentation, open, close, setPresentation],
+    () => ({
+      target: activeTab?.target ?? null,
+      tabs: state.tabs,
+      activeTab,
+      presentation: state.presentation,
+      open,
+      close,
+      selectTab,
+      closeTab,
+      selectFolderFile,
+      setPresentation,
+    }),
+    [state, activeTab, open, close, selectTab, closeTab, selectFolderFile, setPresentation],
   );
 }
 
 /** Preview state without assistant-ui. Session detail uses this while Thread (and its host) is unmounted. */
-export function StandaloneFilePreviewProvider({ children }: { children: ReactNode }) {
+export function StandaloneFilePreviewProvider({ scopeKey, children }: { scopeKey: string; children: ReactNode }) {
   const value = useFilePreviewStore();
+  // When the viewed session changes while this stays mounted, its tabs would otherwise list another session's files.
+  const previousScopeKey = useRef(scopeKey);
+  if (previousScopeKey.current !== scopeKey) {
+    previousScopeKey.current = scopeKey;
+    value.close();
+  }
   return <FilePreviewContext.Provider value={value}>{children}</FilePreviewContext.Provider>;
 }
 
