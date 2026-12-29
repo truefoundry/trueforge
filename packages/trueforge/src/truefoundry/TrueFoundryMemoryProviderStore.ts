@@ -11,13 +11,11 @@ export type TrueFoundryMemoryEnv = Pick<
   | 'TRUEFOUNDRY_MEMORY_API_KEY'
   | 'TRUEFOUNDRY_MEMORY_SERVER_URL'
   | 'TRUEFOUNDRY_MEMORY_SETTINGS'
-  | 'TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST'
 >;
 
-/** The platform's provider, for tenants `TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST` admits (all when it is empty). */
+/** The platform's shared memory provider, returned for every tenant when enabled. */
 export class TrueFoundryMemoryProviderStore<TTransaction = never> implements IMemoryProviderStore<TTransaction> {
   readonly #manifest: MemoryProviderManifest | undefined;
-  readonly #allowlist: ReadonlySet<string>;
 
   constructor(
     env: TrueFoundryMemoryEnv | undefined = isTrueFoundryModeEnabled(configuration) ? configuration : undefined,
@@ -27,12 +25,11 @@ export class TrueFoundryMemoryProviderStore<TTransaction = never> implements IMe
       resolved === undefined
         ? undefined
         : { type: resolved.type, server_url: resolved.serverUrl, auth: { api_key: resolved.apiKey } };
-    this.#allowlist = new Set(env?.TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST);
   }
 
   getProvider(tenantId: string, transaction?: TTransaction): Promise<MemoryProviderRecord | undefined> {
     void transaction;
-    if (this.#manifest === undefined || (this.#allowlist.size > 0 && !this.#allowlist.has(tenantId))) {
+    if (this.#manifest === undefined) {
       return Promise.resolve(undefined);
     }
     const now = new Date().toISOString();

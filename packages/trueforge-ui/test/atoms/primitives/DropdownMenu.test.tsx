@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator } from '@/atoms/primitives/DropdownMenu.js';
 import { DropdownSubmenu } from '@/atoms/primitives/DropdownSubmenu.js';
@@ -259,5 +259,99 @@ describe('DropdownMenu', () => {
     screen.getByRole('textbox', { name: 'Search skills' }).focus();
 
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  describe('viewport fit', () => {
+    const originalInnerHeight = window.innerHeight;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight });
+    });
+
+    function renderMenuNearBottom({ triggerTop, menuHeight }: { triggerTop: number; menuHeight: number }) {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+      // The menu's bounding rect is deliberately wrong (as when the entrance scale animation runs): only
+      // `offsetHeight` carries the layout height.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, triggerTop, 28, 28));
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function mockHeight(this: HTMLElement) {
+        return this.getAttribute('role') === 'menu' ? menuHeight : 0;
+      });
+      render(
+        <DropdownMenu trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Share</DropdownMenuItem>
+          <DropdownMenuItem>Download</DropdownMenuItem>
+        </DropdownMenu>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+      return screen.getByRole('menu');
+    }
+
+    it('opens below the trigger when the menu fits', () => {
+      const menu = renderMenuNearBottom({ triggerTop: 100, menuHeight: 160 });
+
+      expect(menu.style.top).toBe('132px');
+      expect(menu.style.transform).not.toContain('translateY');
+      expect(menu.style.maxHeight).toBe('');
+    });
+
+    it('opens above the trigger when the menu would run past the bottom of the viewport', () => {
+      const menu = renderMenuNearBottom({ triggerTop: 500, menuHeight: 160 });
+
+      expect(menu.style.top).toBe('496px');
+      expect(menu.style.transform).toContain('translateY(-100%)');
+    });
+
+    it('measures the rendered height, so a menu with its own max height does not flip needlessly', () => {
+      // The menu has 900px of content but renders at 160px because the host class caps it.
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+      const menu = renderMenuNearBottom({ triggerTop: 500, menuHeight: 40 });
+
+      expect(menu.style.top).toBe('532px');
+
+      expect(menu.style.maxHeight).toBe('');
+    });
+
+    it('opens on the side with more room when neither side fits, without capping the height', () => {
+      const menu = renderMenuNearBottom({ triggerTop: 300, menuHeight: 900 });
+
+      expect(menu.style.top).toBe('296px');
+      expect(menu.style.transform).toContain('translateY(-100%)');
+      expect(menu.style.maxHeight).toBe('');
+      expect(menu.style.overflowY).toBe('');
+    });
+
+    it('re-places the menu when it grows after opening', () => {
+      let observed: (() => void) | undefined;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            observed = callback;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      let menuHeight = 40;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 500, 28, 28));
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function mockHeight(this: HTMLElement) {
+        return this.getAttribute('role') === 'menu' ? menuHeight : 0;
+      });
+      render(
+        <DropdownMenu trigger={<button>Actions</button>}>
+          <DropdownMenuItem>Share</DropdownMenuItem>
+        </DropdownMenu>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+      expect(screen.getByRole('menu').style.top).toBe('532px');
+
+      menuHeight = 200;
+      act(() => observed?.());
+
+      expect(screen.getByRole('menu').style.top).toBe('496px');
+      vi.unstubAllGlobals();
+    });
   });
 });
