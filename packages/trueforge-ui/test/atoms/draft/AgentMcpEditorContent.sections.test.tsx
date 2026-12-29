@@ -191,4 +191,157 @@ describe('AgentMcpEditorContent tool sections', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'rename_item' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'tag_item' })).toBeInTheDocument();
   });
+
+  it('collapses and expands the Read-only Actions section', () => {
+    render(
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[{ id: 'linear', name: 'Linear', authenticated: true }]}
+          query=""
+          activeConnectorId="linear"
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+
+    const readOnlyHeader = screen.getByRole('button', { name: 'Read-only Actions' });
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'rename_item' })).toBeInTheDocument();
+
+    fireEvent.click(readOnlyHeader);
+
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'list_items' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'get_item' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'rename_item' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Enable all read-only tools' })).toBeInTheDocument();
+
+    fireEvent.click(readOnlyHeader);
+
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+  });
+
+  it('keeps a collapsed section collapsed only on the server where it was collapsed', () => {
+    const editor = (activeConnectorId: string) => (
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[
+            { id: 'linear', name: 'Linear', authenticated: true },
+            { id: 'github', name: 'GitHub', authenticated: true },
+          ]}
+          query=""
+          activeConnectorId={activeConnectorId}
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>
+    );
+    const { rerender } = render(editor('linear'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Read-only Actions' }));
+    rerender(editor('github'));
+
+    expect(screen.getByRole('button', { name: 'Read-only Actions' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+
+    rerender(editor('linear'));
+
+    expect(screen.getByRole('button', { name: 'Read-only Actions' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('resets section scrolling when the search or server changes', () => {
+    const editor = (activeConnectorId: string) => (
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[
+            { id: 'linear', name: 'Linear', authenticated: true },
+            { id: 'github', name: 'GitHub', authenticated: true },
+          ]}
+          query=""
+          activeConnectorId={activeConnectorId}
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>
+    );
+    const { rerender } = render(editor('linear'));
+    const section = screen.getByRole('menuitemcheckbox', { name: 'list_items' }).parentElement?.parentElement;
+    const list = section?.parentElement?.parentElement;
+    if (section == null || list == null) throw new Error('Expected the tools list and section body');
+
+    section.scrollTop = 120;
+    list.scrollTop = 80;
+    rerender(editor('linear'));
+    expect(section.scrollTop).toBe(120);
+    expect(list.scrollTop).toBe(80);
+
+    rerender(editor('github'));
+    expect(section.scrollTop).toBe(0);
+    expect(list.scrollTop).toBe(0);
+
+    section.scrollTop = 120;
+    list.scrollTop = 80;
+    fireEvent.change(screen.getByPlaceholderText('Search Tools'), { target: { value: 'item' } });
+    expect(section.scrollTop).toBe(0);
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('does not change collapse state from a header click during a tool search', () => {
+    render(
+      <SlotsProvider>
+        <AgentMcpEditorContent
+          spec={{ model: { type: 'fixed', name: 'openai/gpt' } }}
+          connectors={[{ id: 'linear', name: 'Linear', authenticated: true }]}
+          query=""
+          activeConnectorId="linear"
+          tools={sectionedTools}
+          connectorLoading={false}
+          connectorError={null}
+          toolsLoading={false}
+          toolsError={null}
+          onQueryChange={vi.fn()}
+          onSelectConnector={vi.fn()}
+          onRetryTools={vi.fn()}
+          onChange={vi.fn()}
+        />
+      </SlotsProvider>,
+    );
+    const search = screen.getByPlaceholderText('Search Tools');
+
+    fireEvent.change(search, { target: { value: 'list' } });
+    const readOnlyHeader = screen.getByRole('button', { name: 'Read-only Actions' });
+    expect(readOnlyHeader).toBeDisabled();
+    fireEvent.click(readOnlyHeader);
+    fireEvent.change(search, { target: { value: '' } });
+
+    expect(readOnlyHeader).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'list_items' })).toBeInTheDocument();
+  });
 });
