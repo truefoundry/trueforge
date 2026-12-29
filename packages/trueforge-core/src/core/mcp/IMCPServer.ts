@@ -23,6 +23,8 @@ export interface AgentToolSchema extends ToolSchema {
 
 export interface AuthRequiredResponse {
   authRequired: MCPAuthRequired;
+  /** Set when the user cannot be asked: a tool call returns this to the model instead of pausing. */
+  modelMessage?: string | undefined;
 }
 
 export function isAuthRequired(response: ListToolsResponse | CallToolResponse): response is AuthRequiredResponse {

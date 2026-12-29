@@ -5,6 +5,7 @@ import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
+import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
@@ -32,6 +33,8 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
   readonly artifactsProvider?: IArtifactsProvider | undefined;
   /** Set for a turn started from a channel message; the root thread then gets channel tools. */
   readonly channelAdapter: IChannelAdapter | undefined;
+  /** Set when this turn cannot pause for the user; omit to pause. */
+  readonly userInputPolicy?: UserInputPolicy | undefined;
   /** Forwarded to AgentThread / orchestrator / RemoteMCP. */
   readonly logger: Logger;
   /** Whether model routing is available for this turn's tenant. A spec whose model is `auto` needs it. */

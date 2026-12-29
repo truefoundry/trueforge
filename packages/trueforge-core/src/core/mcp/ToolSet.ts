@@ -7,6 +7,7 @@ import {
   isCallToolResponseResult,
   toolResultResponse,
   type AgentToolSchema,
+  type AuthRequiredResponse,
   type CallToolResponse,
   type IToolSet,
   type ListToolsResponse,
@@ -42,6 +43,7 @@ export class ToolSet implements IToolSet {
   readonly supportsApprovals = true;
   private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
   private readonly approvalAutoResponse: ApprovalAutoResponse | undefined;
+  private readonly mcpAuthRequiredMessage: string | undefined;
 
   static isPolicyApplicable(policy: ToolApprovalPolicy, asOf: Date): boolean {
     return policy.expire_at === undefined || new Date(policy.expire_at).getTime() > asOf.getTime();
@@ -53,9 +55,11 @@ export class ToolSet implements IToolSet {
     preload: boolean;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
     approvalAutoResponse?: ApprovalAutoResponse | undefined;
+    mcpAuthRequiredMessage?: string | undefined;
   }) {
     this.source = params.source;
     this.approvalAutoResponse = params.approvalAutoResponse;
+    this.mcpAuthRequiredMessage = params.mcpAuthRequiredMessage;
     this.name = params.source.name;
     this.id = params.source.id;
     this.description = params.source.description;
@@ -96,7 +100,7 @@ export class ToolSet implements IToolSet {
   async listTools(): Promise<ListToolsResponse> {
     const response = await this.source.listTools();
     if (isAuthRequired(response)) {
-      return response;
+      return this.withModelMessage(response);
     }
 
     const tools = response.result.tools;
@@ -119,7 +123,7 @@ export class ToolSet implements IToolSet {
     // (which would otherwise see missing annotations and wrongly 403).
     const listResponse = await this.source.listTools();
     if (isAuthRequired(listResponse)) {
-      return listResponse;
+      return this.withModelMessage(listResponse);
     }
     const annotations = findAnnotations(listResponse.result.tools, params.name);
 
@@ -139,7 +143,10 @@ export class ToolSet implements IToolSet {
     }
 
     const response = await this.source.callTool(params, context);
-    // Auth, approval, client-side and sub-agent responses carry no connection record to relay.
+    if (isAuthRequired(response)) {
+      return this.withModelMessage(response);
+    }
+    // Approval, client-side and sub-agent responses carry no connection record to relay.
     if (!isCallToolResponseResult(response)) {
       return response;
     }
@@ -193,6 +200,10 @@ export class ToolSet implements IToolSet {
       return { status: 'deny', error: this.approvalAutoResponse.reason };
     }
     return { status: 'ask' };
+  }
+
+  private withModelMessage(response: AuthRequiredResponse): AuthRequiredResponse {
+    return { ...response, modelMessage: this.mcpAuthRequiredMessage };
   }
 
   // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the
