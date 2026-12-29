@@ -2,6 +2,7 @@ import { TRUEFORGE_MCP_ID, TurnResourceResolver } from '../../src/agent-session/
 import type { TurnRecord } from '../../src/agent-session/models/TurnRecord';
 import type { AgentSpec } from '../../src/agent-session/schemas/agentSpec';
 import type { AgentCapability, AgentInfo } from '../../src/core';
+import { computeConnectorFingerprint } from '../../src/core/mcp/RemoteMCP';
 import { makeAgentSpec, makeMockILLM, makeSilentLogger } from './testHelpers';
 
 const child: AgentInfo = { type: 'dynamic', name: 'child', input: 'do the task' };
@@ -130,6 +131,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
           [TRUEFORGE_MCP_ID]: {
             id: TRUEFORGE_MCP_ID,
             name: TRUEFORGE_MCP_ID,
+            connector_fingerprint: computeConnectorFingerprint('http://internal.example/mcp'),
             approval_policies: { create_agent: { type: 'allow_session' } },
           },
         },
