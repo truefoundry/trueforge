@@ -91,7 +91,7 @@ function renderPage({
   render(
     <ServerProvider server={server}>
       <ToasterProvider>
-        <ChannelsPage agentId={agentId} />
+        <ChannelsPage agentId={agentId} agentName="alpha" />
       </ToasterProvider>
     </ServerProvider>,
   );
