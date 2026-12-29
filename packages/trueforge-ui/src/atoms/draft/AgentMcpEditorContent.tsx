@@ -296,6 +296,16 @@ export function AgentMcpEditorContent({
       return Number(rightPinned) - Number(leftPinned);
     });
   const normalizedToolQuery = toolQuery.trim().toLowerCase();
+  const toolsListRef = useRef<HTMLDivElement>(null);
+  // When the search or server changes, start both scroll levels at the top so the first results stay visible.
+  useLayoutEffect(() => {
+    const list = toolsListRef.current;
+    if (list === null) return;
+    list.scrollTop = 0;
+    for (const body of list.querySelectorAll('[data-tool-section-body]')) {
+      body.scrollTop = 0;
+    }
+  }, [activeConnectorId, normalizedToolQuery]);
   const filteredTools =
     normalizedToolQuery === '' ? tools : tools.filter(tool => tool.name.toLowerCase().includes(normalizedToolQuery));
   const toolSections = partitionMcpToolsBySection(filteredTools);
@@ -595,7 +605,7 @@ export function AgentMcpEditorContent({
                   className={auiInputClass('h-8 w-full pl-7')}
                 />
               </label>
-              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+              <div ref={toolsListRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
                 {toolsLoading ? (
                   <div className="flex h-full min-h-24 items-center justify-center p-3" aria-label="Loading tools">
                     <Spinner size={20} className="text-text-secondary" />
@@ -722,8 +732,7 @@ export function AgentMcpEditorContent({
                           ) : null}
                           {sectionExpanded ? (
                             <div
-                              // When the search or server changes, remount the scroller so the new results start at the top.
-                              key={`${toolSectionKey(sectionId)}:${normalizedToolQuery}`}
+                              data-tool-section-body=""
                               // Below md the tools pane is too short for a nested scroller, so the outer list scrolls instead.
                               className={showSectionHeader ? 'p-1 md:max-h-64 md:overflow-y-auto' : undefined}
                             >

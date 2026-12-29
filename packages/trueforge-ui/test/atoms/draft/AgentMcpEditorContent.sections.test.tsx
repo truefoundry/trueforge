@@ -291,19 +291,26 @@ describe('AgentMcpEditorContent tool sections', () => {
         />
       </SlotsProvider>
     );
-    const scroller = () => screen.getByRole('menuitemcheckbox', { name: 'list_items' }).parentElement?.parentElement;
     const { rerender } = render(editor('linear'));
+    const section = screen.getByRole('menuitemcheckbox', { name: 'list_items' }).parentElement?.parentElement;
+    const list = section?.parentElement?.parentElement;
+    if (section == null || list == null) throw new Error('Expected the tools list and section body');
 
-    const initial = scroller();
+    section.scrollTop = 120;
+    list.scrollTop = 80;
     rerender(editor('linear'));
-    expect(scroller()).toBe(initial);
+    expect(section.scrollTop).toBe(120);
+    expect(list.scrollTop).toBe(80);
 
     rerender(editor('github'));
-    const switched = scroller();
-    expect(switched).not.toBe(initial);
+    expect(section.scrollTop).toBe(0);
+    expect(list.scrollTop).toBe(0);
 
+    section.scrollTop = 120;
+    list.scrollTop = 80;
     fireEvent.change(screen.getByPlaceholderText('Search Tools'), { target: { value: 'item' } });
-    expect(scroller()).not.toBe(switched);
+    expect(section.scrollTop).toBe(0);
+    expect(list.scrollTop).toBe(0);
   });
 
   it('does not change collapse state from a header click during a tool search', () => {
