@@ -1,5 +1,13 @@
 # @truefoundry/trueforge
 
+## 0.190.2
+
+### Patch Changes
+
+- 3c02d6a: Security: refresh the lockfile so `axios` resolves to 1.23.0 (GHSA-6746-99mh-37fc) and every `zod` 4.x copy resolves to 4.6.7 (GHSA-mrhx-c7xc-m3w5). No manifest changes.
+- Updated dependencies [3c02d6a]
+  - @truefoundry/trueforge-core@0.190.2
+
 ## 0.190.1
 
 ### Patch Changes
