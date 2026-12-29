@@ -18,6 +18,7 @@ import type {
 } from '../core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../core/runtime/AgentThreadOrchestrator';
 import type { CreateDynamicSubAgentThread } from '../core/runtime/CreateDynamicSubAgentThread';
+import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { builtinsFromSpec } from './builtinsFromSpec';
@@ -195,6 +196,8 @@ export class SessionHandle<
     /** 'auto'/omitted → session.last_turn_details.id; 'none' → new root; id → fork from that turn. */
     previous_turn_id?: string | undefined;
     input?: UserMessage[] | undefined;
+    /** Omit to pause for the user. Not inherited from the previous turn. */
+    user_input_policy?: UserInputPolicy;
     /**
      * Forwarded to store.createTurn: sets session.title in the same atomic
      * unit IF the session has none; never overwrites. The caller derives the
@@ -220,9 +223,11 @@ export class SessionHandle<
     // acquisition phase we close the resolver (best-effort, error swallowed)
     // and rethrow — same pattern as the gateway's sessionTurnHandler, which
     // wraps getAgent/handler.init and calls gatewayStore.dispose() on failure.
+    const userInputPolicy = input.user_input_policy ?? null;
     try {
       const { orchestrator, agentThreads, mainThreadModel } = await this.assembleTurn({
         previous,
+        userInputPolicy,
         resuming: false,
         userMessage: input.input,
         resolver: input.resolver,
@@ -261,6 +266,7 @@ export class SessionHandle<
         created_at: now,
         updated_at: now,
         custom: custom ?? null,
+        user_input_policy: userInputPolicy,
       };
 
       const turnRecord: TurnRecord<TTurnCustom> = {
@@ -353,6 +359,7 @@ export class SessionHandle<
       });
       const { orchestrator } = await this.assembleTurn({
         previous: turn,
+        userInputPolicy: turn.user_input_policy,
         resuming: true,
         userMessage: undefined,
         resolver: input.resolver,
@@ -458,6 +465,7 @@ export class SessionHandle<
    */
   private async assembleTurn(input: {
     previous: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | null;
     userMessage: UserMessage[] | undefined;
     resuming: boolean;
     resolver: ITurnResourceResolver<TTurnCustom>;
@@ -484,6 +492,7 @@ export class SessionHandle<
 
     const definitionsByThreadId = await this.resolveAgentDefinitions({
       previous: input.previous,
+      userInputPolicy: input.userInputPolicy,
       resolver: input.resolver,
       spec,
       tracing,
@@ -501,6 +510,7 @@ export class SessionHandle<
 
     const agentThreads = this.buildThreads({
       previous: input.previous,
+      userInputPolicy: input.userInputPolicy,
       resuming: input.resuming,
       userMessage: input.userMessage,
       resolver: input.resolver,
@@ -516,6 +526,7 @@ export class SessionHandle<
     }
     const createDynamicSubAgentThread = this.makeCreateDynamicSubAgentThread({
       resolver: input.resolver,
+      userInputPolicy: input.userInputPolicy,
       previous: input.previous,
       resuming: input.resuming,
       userMessage: input.userMessage,
@@ -548,6 +559,7 @@ export class SessionHandle<
 
   private async resolveAgentDefinitions(input: {
     previous: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | null;
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;
     tracing: AgentTracing;
@@ -562,6 +574,7 @@ export class SessionHandle<
           spec: input.spec,
           agent_info: snapshots?.[threadId]?.agent_info ?? undefined,
           previousTurn: input.previous,
+          userInputPolicy: input.userInputPolicy,
           signal: input.signal,
           tracing: input.tracing,
         });
@@ -573,6 +586,7 @@ export class SessionHandle<
 
   private buildThreads(input: {
     previous: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | null;
     resuming: boolean;
     userMessage: UserMessage[] | undefined;
     resolver: ITurnResourceResolver<TTurnCustom>;
@@ -593,6 +607,7 @@ export class SessionHandle<
         this.buildThread({
           threadId,
           previous: input.previous,
+          userInputPolicy: input.userInputPolicy,
           resuming: input.resuming,
           userMessage: input.userMessage,
           previousThreadSnapshot: snapshots?.[threadId],
@@ -610,6 +625,7 @@ export class SessionHandle<
   private buildThread(input: {
     threadId: string;
     previous: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | null;
     resuming: boolean;
     userMessage: UserMessage[] | undefined;
     previousThreadSnapshot?: AgentThreadSnapshot | undefined;
@@ -631,7 +647,7 @@ export class SessionHandle<
         webSearchProvider: input.resolver.webSearchProvider,
         artifactsProvider: input.resolver.artifactsProvider,
         channelAdapter: input.resolver.channelAdapter,
-        userInputPolicy: input.resolver.userInputPolicy,
+        userInputPolicy: input.userInputPolicy,
         logger: input.resolver.logger,
       }),
       ...(extraCapabilities ?? []),
@@ -670,6 +686,7 @@ export class SessionHandle<
 
   private makeCreateDynamicSubAgentThread(input: {
     resolver: ITurnResourceResolver<TTurnCustom>;
+    userInputPolicy: UserInputPolicy | null;
     previous: TurnRecord<TTurnCustom> | undefined;
     resuming: boolean;
     userMessage: UserMessage[] | undefined;
@@ -683,6 +700,7 @@ export class SessionHandle<
         spec: input.spec,
         agent_info: params.request,
         previousTurn: input.previous,
+        userInputPolicy: input.userInputPolicy,
         signal: params.signal,
         tracing: input.tracing,
       });
@@ -705,7 +723,7 @@ export class SessionHandle<
           webSearchProvider: input.resolver.webSearchProvider,
           artifactsProvider: input.resolver.artifactsProvider,
           channelAdapter: input.resolver.channelAdapter,
-          userInputPolicy: input.resolver.userInputPolicy,
+          userInputPolicy: input.userInputPolicy,
           logger: input.resolver.logger,
         }),
         ...(extraCapabilities ?? []),

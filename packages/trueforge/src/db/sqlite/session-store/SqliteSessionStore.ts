@@ -166,6 +166,7 @@ export class SqliteSessionStore implements ISessionStore<Transaction<Database>, 
         input: input.turn.input,
         state: input.turn.state,
         custom: input.turn.custom,
+        user_input_policy: input.turn.user_input_policy,
       },
       new_threads: input.new_threads.map((thread): NewThreadRegistration => ({
         thread_id: thread.thread_id,

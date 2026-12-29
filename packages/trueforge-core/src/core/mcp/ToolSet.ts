@@ -19,12 +19,6 @@ import { ToolSelectorPolicy, type ToolSelectorConfig } from './ToolSelectorPolic
 
 const DEFAULT_MCP_AUTH_REQUIRED_MESSAGE = 'Waiting for user to authenticate. Please try again 1 time.';
 
-/** How to answer an approval request without asking anyone. `reason` is shown to the agent. */
-export interface ApprovalAutoResponse {
-  status: 'deny';
-  reason: string;
-}
-
 type ApprovalOutcome = { status: 'allow' } | { status: 'ask' } | { status: 'deny'; error: string };
 
 /**
@@ -45,7 +39,7 @@ export class ToolSet implements IToolSet {
   private readonly toolSelectorPolicy: ToolSelectorPolicy;
   readonly supportsApprovals = true;
   private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
-  private readonly approvalAutoResponse: ApprovalAutoResponse | undefined;
+  private readonly approvalAutoResponse: ApprovalDecision | undefined;
   private readonly mcpAuthRequiredMessage: string | undefined;
 
   static isPolicyApplicable(policy: ToolApprovalPolicy, asOf: Date): boolean {
@@ -57,7 +51,7 @@ export class ToolSet implements IToolSet {
     selectors: ToolSelectorConfig;
     preload: boolean;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
-    approvalAutoResponse?: ApprovalAutoResponse | undefined;
+    approvalAutoResponse?: ApprovalDecision | undefined;
     mcpAuthRequiredMessage?: string | undefined;
   }) {
     this.source = params.source;
@@ -199,10 +193,14 @@ export class ToolSet implements IToolSet {
     ) {
       return { status: 'allow' };
     }
-    if (this.approvalAutoResponse !== undefined) {
-      return { status: 'deny', error: this.approvalAutoResponse.reason };
+    switch (this.approvalAutoResponse?.status) {
+      case undefined:
+        return { status: 'ask' };
+      case 'allow':
+        return { status: 'allow' };
+      case 'deny':
+        return { status: 'deny', error: this.approvalAutoResponse.reason ?? 'Tool call denied: it needs approval' };
     }
-    return { status: 'ask' };
   }
 
   private toAuthRequired({ authRequired }: AuthRequiredResponse): ToolSetAuthRequiredResponse {

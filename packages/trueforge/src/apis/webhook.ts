@@ -23,16 +23,16 @@ export const SLACK_WEBHOOK_PATH = '/api/v1/webhooks/slack';
 
 /** A channel cannot show approval, sign-in or question prompts. */
 export const CHANNEL_USER_INPUT_POLICY: UserInputPolicy = {
-  approvalAutoResponse: {
+  approval_auto_response: {
     status: 'deny',
     reason:
       'This tool needs human approval, which cannot be requested in a channel. It was not run. ' +
       'Do not retry it; continue without it or tell the user it needs approval.',
   },
-  mcpAuthRequiredMessage:
+  mcp_auth_required_message:
     'This MCP server is not authenticated, and sign-in cannot be requested in a channel. The call was not run. ' +
     'Do not retry it; continue without it or tell the user the server needs to be authenticated.',
-  askUserQuestions: false,
+  ask_user_questions: false,
 };
 
 const SlackEnvelopeSchema = z.looseObject({

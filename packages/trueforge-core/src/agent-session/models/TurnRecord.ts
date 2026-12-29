@@ -1,5 +1,6 @@
 import type { MCPServerInitInfo } from '../../core/events/schema';
 import type { AgentThreadSnapshot } from '../../core/runtime/AgentThread.types';
+import type { UserInputPolicy } from '../../core/runtime/UserInputPolicy';
 import type { SandboxInfo } from '../../core/sandbox/Sandbox';
 import type { LegacyTurnInputItem, TurnMetricsCheckpoint, TurnState } from '../schemas/turn';
 
@@ -33,6 +34,8 @@ export interface TurnRecord<TCustom extends object = Record<string, never>> {
   state: TurnState;
   input: LegacyTurnInputItem[];
   snapshot: TurnSnapshot;
+  /** Saved so a rebuilt turn behaves as it started. Null pauses for the user. */
+  user_input_policy: UserInputPolicy | null;
   /** Instant the turn was created (store domain). Wire/API serialize as ISO-8601. */
   created_at: Date;
   /** Instant the turn was last updated (store domain). Wire/API serialize as ISO-8601. */

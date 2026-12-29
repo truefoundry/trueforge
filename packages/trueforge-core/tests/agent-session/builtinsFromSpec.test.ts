@@ -43,7 +43,7 @@ function runBuiltins(input: {
     webSearchProvider: input.webSearchProvider,
     artifactsProvider: input.artifactsProvider,
     channelAdapter: input.channelAdapter,
-    userInputPolicy: input.userInputPolicy,
+    userInputPolicy: input.userInputPolicy ?? null,
     logger: makeSilentLogger(),
   });
 }
@@ -227,9 +227,9 @@ describe('builtinsFromSpec ask_user_questions', () => {
 
     expect(hasAskUser(runBuiltins({ spec }))).toBe(true);
     const userInputPolicy: UserInputPolicy = {
-      approvalAutoResponse: { status: 'deny', reason: 'nobody to ask' },
-      mcpAuthRequiredMessage: 'nobody to ask',
-      askUserQuestions: false,
+      approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
+      mcp_auth_required_message: 'nobody to ask',
+      ask_user_questions: false,
     };
     expect(hasAskUser(runBuiltins({ spec, userInputPolicy }))).toBe(false);
   });

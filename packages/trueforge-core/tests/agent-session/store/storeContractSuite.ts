@@ -27,6 +27,7 @@ import { getEmptyUsage } from '../../../src/core/llm/LLMTypes';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { getEmptyCurrentContextUsage } from '../../../src/core/runtime/contextUsage';
 import { createEmptyAgentThreadMetrics } from '../../../src/core/runtime/metrics';
+import type { UserInputPolicy } from '../../../src/core/runtime/UserInputPolicy';
 import {
   makeAgentSpec,
   makeCancelledTurnState,
@@ -4004,6 +4005,27 @@ export function runStoreContractSuite<TTransaction>(
       const t2 = await store.getTurn({ session_id: sessionId, turn_id: 't2' });
       expect(t1?.snapshot.threads[MAIN_THREAD_ID]?.capability_state).toEqual({ plan: { step: 1 } });
       expect(t2?.snapshot.threads[MAIN_THREAD_ID]?.capability_state).toEqual({ plan: { step: 2 } });
+    });
+
+    it('keeps the user input policy on the turn it was created with', async () => {
+      const store = createStore();
+      await seedSession(store);
+      const policy: UserInputPolicy = {
+        approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
+        mcp_auth_required_message: 'nobody to ask',
+        ask_user_questions: false,
+      };
+      const input = makeCreateTurnInput({ sessionId, turnId: 'turn-1' });
+      await store.createTurn({ ...input, turn: { ...input.turn, user_input_policy: policy } });
+      await finishTurn(store, 'turn-1');
+      await store.createTurn(
+        makeCreateTurnInput({ sessionId, turnId: 'turn-2', previousTurnId: 'turn-1', firstTurnId: 'turn-1' }),
+      );
+
+      const first = await store.getTurn({ session_id: sessionId, turn_id: 'turn-1' });
+      expect(first?.user_input_policy).toEqual(policy);
+      const { data } = await store.listTurns({ session_id: sessionId, limit: 10, page_token: undefined });
+      expect(data.map(turn => turn.user_input_policy)).toEqual([policy, null]);
     });
 
     it('getTurn output is JSON-round-trip total (no undefined holes)', async () => {

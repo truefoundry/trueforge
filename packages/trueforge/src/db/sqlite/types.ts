@@ -30,6 +30,7 @@ import type {
   SubAgentCompletion,
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
+import type { UserInputPolicy } from '@truefoundry/trueforge-core/core/runtime/UserInputPolicy';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
 import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';
@@ -149,6 +150,7 @@ export interface TurnTable {
   state: JsonbColumn<TurnState>;
   checkpoint: JsonbColumn<TurnCheckpoint>;
   custom: JsonbColumn<Record<string, unknown>> | null;
+  user_input_policy: JsonbColumn<UserInputPolicy> | null;
   created_at: string;
   updated_at: string;
 }

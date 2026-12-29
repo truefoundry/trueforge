@@ -27,6 +27,7 @@ import type {
   SubAgentCompletion,
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
+import type { UserInputPolicy } from '@truefoundry/trueforge-core/core/runtime/UserInputPolicy';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
 import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';
@@ -197,6 +198,8 @@ export interface TurnTable {
     Record<string, unknown> | string,
     Record<string, unknown> | string
   > | null;
+  /** top: written once at create; NULL pauses for the user */
+  user_input_policy: JSONColumnType<UserInputPolicy, UserInputPolicy | null, UserInputPolicy | null> | null;
   /** top: list ordering (indexed below) */
   created_at: Date;
   updated_at: Date;

@@ -142,8 +142,6 @@ export class TurnResourceResolver<
       artifactsProvider?: IArtifactsProvider | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
-      /** Set when this turn cannot pause for the user; omit to pause. */
-      userInputPolicy?: UserInputPolicy | undefined;
       /**
        * Main-thread capabilities. Called once per root resolve, so each call gets fresh instances.
        * A child thread passes `agent_info` and does not receive these. A subclass that replaces
@@ -177,10 +175,6 @@ export class TurnResourceResolver<
 
   get channelAdapter(): IChannelAdapter | undefined {
     return this.deps.channelAdapter;
-  }
-
-  get userInputPolicy(): UserInputPolicy | undefined {
-    return this.deps.userInputPolicy;
   }
 
   get logger(): Logger {
@@ -300,6 +294,7 @@ export class TurnResourceResolver<
     spec: AgentSpec;
     agent_info?: AgentInfo | undefined;
     previousTurn?: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | null;
     signal: AbortSignal;
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition> {
@@ -333,12 +328,13 @@ export class TurnResourceResolver<
           selectors: toSelectors(entry),
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
-          approvalAutoResponse: this.deps.userInputPolicy?.approvalAutoResponse,
-          mcpAuthRequiredMessage: this.deps.userInputPolicy?.mcpAuthRequiredMessage,
+          approvalAutoResponse: input.userInputPolicy?.approval_auto_response,
+          mcpAuthRequiredMessage: input.userInputPolicy?.mcp_auth_required_message,
         });
       }),
     );
     const trueforgeToolSet = await this.trueforgeToolSet({
+      userInputPolicy: input.userInputPolicy,
       signal,
       tracing,
       approvalPolicies: previousTurn?.snapshot.mcp_servers?.[TRUEFORGE_MCP_ID]?.approval_policies,
@@ -455,6 +451,7 @@ export class TurnResourceResolver<
   }
 
   private async trueforgeToolSet(input: {
+    userInputPolicy: UserInputPolicy | null;
     signal: AbortSignal;
     tracing: AgentTracing;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
@@ -485,8 +482,8 @@ export class TurnResourceResolver<
       selectors: TRUEFORGE_MCP_SELECTORS,
       preload: false,
       approvalPolicies: input.approvalPolicies,
-      approvalAutoResponse: this.deps.userInputPolicy?.approvalAutoResponse,
-      mcpAuthRequiredMessage: this.deps.userInputPolicy?.mcpAuthRequiredMessage,
+      approvalAutoResponse: input.userInputPolicy?.approval_auto_response,
+      mcpAuthRequiredMessage: input.userInputPolicy?.mcp_auth_required_message,
     });
   }
 

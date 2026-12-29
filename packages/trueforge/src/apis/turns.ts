@@ -453,7 +453,6 @@ function createTurnResolver(deps: {
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
   channelAdapter: IChannelAdapter | undefined;
-  userInputPolicy: UserInputPolicy | undefined;
 }): TurnResourceResolver {
   const {
     mcpServerStore,
@@ -474,7 +473,6 @@ function createTurnResolver(deps: {
     trueforgeMcp,
     artifactsProvider,
     channelAdapter,
-    userInputPolicy,
   } = deps;
   const tenant_id = session.tenant_id;
   const sessionId = session.session_id;
@@ -584,7 +582,6 @@ function createTurnResolver(deps: {
     webSearchProvider,
     artifactsProvider,
     channelAdapter,
-    userInputPolicy,
     logger,
     // Client-side tools and memory belong only to the root thread.
     rootCapabilities: () => [
@@ -808,7 +805,6 @@ async function prepareTurnExecution<TTransaction>(input: {
   requestHeaders: Record<string, string> | undefined;
   /** True when the turn starts from an empty context (first turn or new root). */
   isSessionStart: boolean;
-  userInputPolicy: UserInputPolicy | undefined;
   deps: BeginTurnExecutionDeps<TTransaction>;
 }): Promise<{
   abortController: AbortController;
@@ -896,7 +892,6 @@ async function prepareTurnExecution<TTransaction>(input: {
     trueforgeMcp,
     artifactsProvider,
     channelAdapter,
-    userInputPolicy: input.userInputPolicy,
   });
   let executionTimer: NodeJS.Timeout | undefined;
   const executionTimeout: TurnExecutionTimeout = {
@@ -994,7 +989,6 @@ export async function beginTurnExecution<TTransaction>(
     userRef,
     requestHeaders,
     isSessionStart: resolvePreviousTurnId(previousTurnId, session.record.last_turn_details?.id) === null,
-    userInputPolicy,
     deps,
   });
   // First turn only: derive the title from the first user message. The store
@@ -1011,6 +1005,7 @@ export async function beginTurnExecution<TTransaction>(
     abortController,
     previous_turn_id: previousTurnId,
     input: resolvedInput,
+    ...(userInputPolicy === undefined ? {} : { user_input_policy: userInputPolicy }),
     update_session_title_if_not_exist: title,
   });
 
@@ -1103,7 +1098,6 @@ async function resumePausedTurn<TTransaction>(input: {
     userRef: input.requestContext.subject.id,
     requestHeaders: input.requestHeaders,
     isSessionStart: false,
-    userInputPolicy: undefined,
     deps: input.deps,
   });
   const sessionId = input.session.session_id;

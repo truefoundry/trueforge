@@ -30,11 +30,11 @@ export function builtinsFromSpec(input: {
   webSearchProvider: IWebSearchProvider | undefined;
   artifactsProvider: IArtifactsProvider | undefined;
   channelAdapter: IChannelAdapter | undefined;
-  userInputPolicy: UserInputPolicy | undefined;
+  userInputPolicy: UserInputPolicy | null;
   logger: Logger;
 }): AgentCapability[] {
   const { spec, isChild, sandbox, tracing, webSearchProvider, artifactsProvider, channelAdapter, logger } = input;
-  const canAskUser = input.userInputPolicy?.askUserQuestions ?? true;
+  const canAskUser = input.userInputPolicy?.ask_user_questions ?? true;
   const config = spec.config;
   const capabilities: AgentCapability[] = [currentDateTime({ tracing })];
 

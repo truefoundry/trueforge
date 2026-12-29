@@ -1,5 +1,5 @@
 import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
-import type { MCPServerInitInfo, ToolApprovalPolicy } from '../../../src/core/events/schema';
+import type { ApprovalDecision, MCPServerInitInfo, ToolApprovalPolicy } from '../../../src/core/events/schema';
 import type { InternalToolCallInfo } from '../../../src/core/llm/LLMTypes';
 import {
   isAuthRequired,
@@ -11,7 +11,7 @@ import {
   type ToolSource,
 } from '../../../src/core/mcp/IMCPServer';
 import type { ToolSelectorConfig } from '../../../src/core/mcp/ToolSelectorPolicy';
-import { ToolSet, type ApprovalAutoResponse } from '../../../src/core/mcp/ToolSet';
+import { ToolSet } from '../../../src/core/mcp/ToolSet';
 
 const SELECTORS: ToolSelectorConfig = {
   enableTools: ['@all'],
@@ -28,7 +28,7 @@ const INIT_INFO: MCPServerInitInfo = {
 };
 
 const SESSION_POLICY: ToolApprovalPolicy = { type: 'allow_session' };
-const AUTO_DENY: ApprovalAutoResponse = { status: 'deny', reason: 'nobody to ask' };
+const AUTO_DENY: ApprovalDecision = { status: 'deny', reason: 'nobody to ask' };
 
 function makeSource(params: {
   listInit?: MCPServerInitInfo | undefined;
@@ -59,7 +59,7 @@ function makeToolSet(params: {
   source: ToolSource;
   requireApprovalForTools?: string[] | undefined;
   approvalPolicies?: Record<string, ToolApprovalPolicy> | undefined;
-  approvalAutoResponse?: ApprovalAutoResponse | undefined;
+  approvalAutoResponse?: ApprovalDecision | undefined;
 }): ToolSet {
   return new ToolSet({
     source: params.source,
@@ -158,6 +158,20 @@ describe('ToolSet', () => {
       result: { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: 'nobody to ask' }) }] },
     });
     expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it('auto-allows a gated call without asking', async () => {
+    const source = makeSource({});
+    const callTool = jest.spyOn(source, 'callTool');
+    const toolSet = makeToolSet({
+      source,
+      requireApprovalForTools: ['fast_time'],
+      approvalAutoResponse: { status: 'allow' },
+    });
+
+    await toolSet.callTool({ name: 'fast_time', arguments: {} });
+
+    expect(callTool).toHaveBeenCalledTimes(1);
   });
 
   it('runs a tool that needs no approval when an auto response is set', async () => {

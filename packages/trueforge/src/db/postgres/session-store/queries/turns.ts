@@ -49,6 +49,7 @@ import type {
 } from '@truefoundry/trueforge-core/core/runtime/AgentThread.types';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import { getEmptyCurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
+import { UserInputPolicySchema, type UserInputPolicy } from '@truefoundry/trueforge-core/core/runtime/UserInputPolicy';
 import type { SandboxInfo } from '@truefoundry/trueforge-core/core/sandbox/Sandbox';
 import { sql, type Kysely, type QueryCreator, type RawBuilder, type Transaction } from 'kysely';
 import { isUniqueViolation } from '../../client';
@@ -110,6 +111,7 @@ export interface CreateTurnTurnFields {
   input: LegacyTurnInputItem[];
   state: TurnState;
   custom: Record<string, unknown> | null;
+  user_input_policy: UserInputPolicy | null;
 }
 
 export interface CreateTurnInput {
@@ -478,6 +480,7 @@ async function assembleTurnRecord(
     created_at: turn.created_at,
     updated_at: turn.updated_at,
     custom: parseTurnCustom(turn.custom),
+    user_input_policy: UserInputPolicySchema.nullable().parse(turn.user_input_policy),
   };
 }
 
@@ -492,6 +495,7 @@ interface TurnInsertValues {
   state: CreateTurnInput['turn']['state'];
   checkpoint: TurnCheckpoint;
   custom: RawBuilder<Record<string, unknown>> | null;
+  user_input_policy: RawBuilder<UserInputPolicy> | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -636,6 +640,7 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
       };
 
       const turnCustom = input.turn.custom ?? null;
+      const userInputPolicy = input.turn.user_input_policy;
 
       // step3: turn row
       const turnValues: TurnInsertValues = {
@@ -649,6 +654,7 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
         state: input.turn.state,
         checkpoint,
         custom: turnCustom !== null ? json(turnCustom) : null,
+        user_input_policy: userInputPolicy !== null ? json(userInputPolicy) : null,
         created_at: now,
         updated_at: now,
       };
@@ -895,6 +901,7 @@ export async function listTurns(db: Kysely<Database>, input: ListTurnsInput): Pr
     created_at: row.created_at,
     updated_at: row.updated_at,
     custom: parseTurnCustom(row.custom),
+    user_input_policy: UserInputPolicySchema.nullable().parse(row.user_input_policy),
   }));
 
   return {

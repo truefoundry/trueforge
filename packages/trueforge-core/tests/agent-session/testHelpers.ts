@@ -309,6 +309,7 @@ export function makeRunningTurnRecord(input: {
     state: { status: 'running' },
     input: [],
     custom: null,
+    user_input_policy: null,
     snapshot: {
       threads: {
         [MAIN_THREAD_ID]: {
