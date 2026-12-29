@@ -927,6 +927,8 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'schedules',
             header: 'Schedules',
             enableSorting: false,
+            // When the column is resized, we keep room for one full Paused badge so the cell doesn't clip it.
+            minSize: 150,
           } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),
