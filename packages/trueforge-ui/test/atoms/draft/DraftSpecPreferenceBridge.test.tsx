@@ -10,6 +10,7 @@ import {
 } from '@/atoms/draft/DraftSpecPreferenceBridge.js';
 import {
   chatAutoModelDefaultPending,
+  clearDraftSpecPreferences,
   markChatAutoModelDefaulted,
   resetDraftSpecPreferenceWritesForTests,
   writeDraftSpecPreferences,
@@ -175,6 +176,37 @@ describe('newDraftCapabilityDefaultsPending', () => {
         previousWebSearchEnabled: null,
       }),
     ).toBe(true);
+  });
+
+  it('stays pending while memory returns from unavailable with a leftover off', () => {
+    const agentSpec = {
+      model: { type: 'fixed' as const, name: 'model' },
+      config: { sandbox: { enabled: true }, webSearch: { enabled: true }, memory: { enabled: false } },
+    };
+    const args = {
+      agentSpec,
+      capabilities: { ...capabilities, memory: { enabled: true } },
+      capabilitiesSettled: true,
+      preferenceKind: 'agent' as const,
+    };
+    expect(newDraftCapabilityDefaultsPending({ ...args, previousMemoryEnabled: false })).toBe(true);
+    expect(newDraftCapabilityDefaultsPending({ ...args, previousMemoryEnabled: true })).toBe(false);
+  });
+
+  it('does not block New Chat after a logout clear while the model is fixed', () => {
+    clearDraftSpecPreferences();
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'picked' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+        },
+        capabilities: { ...capabilities, autoModelRouting: { status: 'enabled' } },
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+        previousWebSearchEnabled: true,
+      }),
+    ).toBe(false);
   });
 
   it('does not reblock send after Auto was applied and storage could not keep the marker', () => {

@@ -270,11 +270,16 @@ function MutableDraftComposer({
     shell?.mode.status === 'active' && shell.mode.isMutable && shell.mode.isCreateAgent ? 'agent' : 'chat';
   const boundAgentId = shell?.mode.status === 'active' ? shell.mode.agentId : undefined;
   const webSearchEnabled = capabilities?.webSearch?.enabled;
+  // Capabilities omit memory when no provider is configured, which means unavailable.
+  const memoryEnabled = capabilities == null ? undefined : (capabilities.memory?.enabled ?? false);
   const previousWebSearchEnabledRef = useRef(webSearchEnabled);
+  const previousMemoryEnabledRef = useRef(memoryEnabled);
   const previousWebSearchEnabled = previousWebSearchEnabledRef.current;
+  const previousMemoryEnabled = previousMemoryEnabledRef.current;
   useEffect(() => {
     previousWebSearchEnabledRef.current = webSearchEnabled;
-  }, [webSearchEnabled]);
+    previousMemoryEnabledRef.current = memoryEnabled;
+  }, [webSearchEnabled, memoryEnabled]);
   const modelKey = agentSpec ? modelSelectionKey(agentSpec.model).trim() : '';
   const hasModel = modelKey.length > 0;
   // A saved chat can still name a model the catalog dropped. Send stays off until the user picks one,
@@ -288,8 +293,8 @@ function MutableDraftComposer({
       models,
       isAutoModelKept: keepsAutoModel(capabilities),
     });
-  // A saved chat or bound agent already stored its capability values. A new draft must wait so the
-  // first createSession does not freeze web search, artifacts, or Auto at the pre-capability seed.
+  // When a new draft is created before capabilities land, its first createSession would freeze the
+  // pre-capability seed, so send waits. A saved chat or bound agent keeps its stored values and never waits.
   const editsStoredSpec = preferenceKind === 'chat' ? draftSessionId != null : boundAgentId != null;
   const capabilityDefaultsPending =
     !editsStoredSpec &&
@@ -300,6 +305,7 @@ function MutableDraftComposer({
       capabilitiesSettled,
       preferenceKind,
       previousWebSearchEnabled,
+      previousMemoryEnabled,
     });
   const sendBlockedReason =
     !hasModel && (!loaded || loading)

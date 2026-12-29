@@ -475,7 +475,7 @@ function readStoredSpec(key: string): AgentSpec | null {
 
 /** False after logout clear so a still-mounted bridge / sibling tab cannot rewrite the prior user's seed. */
 let draftSpecPreferenceWritesEnabled = true;
-/** Survives a failed Auto-marker write so a later fixed-model pick is not treated as unfinished. */
+/** When storage rejects the Auto marker, this remembers Auto was applied so a later fixed-model pick does not re-arm the default. */
 let chatAutoModelDefaultedInMemory = false;
 
 const DRAFT_SPEC_STORAGE_KEYS = [
@@ -540,7 +540,8 @@ function writeStoredSpec(key: string, spec: AgentSpec): boolean {
 
 /** True until New Chat has been switched to Auto the first time the capability is enabled. */
 export function chatAutoModelDefaultPending(): boolean {
-  if (chatAutoModelDefaultedInMemory) return false;
+  // After a logout clear (this tab or a sibling) the marker can never be written, so waiting would block send until reload.
+  if (chatAutoModelDefaultedInMemory || !draftSpecPreferenceWritesEnabled) return false;
   migrateLegacyDraftPreferences();
   const entry = readStoredEntry(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
   return entry == null || entry.autoModelDefaulted !== true;
@@ -549,8 +550,8 @@ export function chatAutoModelDefaultPending(): boolean {
 /** Persist Auto as the New Chat model and mark the one-time default as applied. */
 export function markChatAutoModelDefaulted(spec: AgentSpec): void {
   if (typeof window === 'undefined' || !draftSpecPreferenceWritesEnabled) return;
-  // This happens when storage cannot keep the marker. Remember the apply in memory so send
-  // does not stay blocked after the user later picks a fixed model.
+  // When storage rejects the marker below, we remember the apply in memory so a later fixed-model
+  // pick is not mistaken for an unapplied default, which would block send.
   chatAutoModelDefaultedInMemory = true;
   try {
     const stored: StoredDraftSpecPreferences = {

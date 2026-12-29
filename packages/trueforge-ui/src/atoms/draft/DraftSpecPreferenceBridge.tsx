@@ -204,8 +204,9 @@ export function reconcileDraftWebSearch({
 }
 
 /**
- * This happens when the shell mounts before capabilities resolve. A new draft must not create
- * its session until those New Chat / New Agent defaults have landed on the live spec.
+ * When the shell mounts before capabilities resolve, a new draft still holds the pre-capability seed.
+ * Send stays blocked while the bridge has web search, artifacts, memory, or Auto left to apply, so the
+ * first createSession does not freeze that seed. It calls the bridge's reconcilers with the same inputs.
  */
 export function newDraftCapabilityDefaultsPending({
   agentSpec,
@@ -213,13 +214,16 @@ export function newDraftCapabilityDefaultsPending({
   capabilitiesSettled,
   preferenceKind,
   previousWebSearchEnabled,
+  previousMemoryEnabled,
 }: {
   agentSpec: AgentSpec | null | undefined;
   capabilities: AgentBuilderCapabilitiesResponse['data'] | null;
   capabilitiesSettled: boolean;
   preferenceKind: DraftPreferenceKind;
-  /** Capability from the previous render. Seeded hosts already know web search on first paint. */
+  /** When web search returns from unavailable, the draft may hold a leftover off the bridge will recover. */
   previousWebSearchEnabled?: boolean | null | undefined;
+  /** When memory returns from unavailable, the draft may hold a leftover off the bridge will recover. */
+  previousMemoryEnabled?: boolean | null | undefined;
 }): boolean {
   if (!capabilitiesSettled) return true;
   if (capabilities == null || agentSpec == null) return false;
@@ -244,7 +248,12 @@ export function newDraftCapabilityDefaultsPending({
 
   if (preferenceKind === 'agent') {
     const memoryEnabled = capabilities.memory?.enabled ?? false;
-    const memoryUpdate = reconcileDraftMemory({ agentSpec, memoryEnabled });
+    const memoryUpdate = reconcileDraftMemory({
+      agentSpec,
+      memoryEnabled,
+      previousMemoryEnabled,
+      explicitOff: persistedMemoryEnabled() === false,
+    });
     if (Object.keys(memoryUpdate).length > 0) return true;
   }
 
