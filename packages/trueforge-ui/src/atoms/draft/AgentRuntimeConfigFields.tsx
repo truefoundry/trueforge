@@ -12,6 +12,7 @@ import { ENVIRONMENT_LOCKED_HINT, environmentUnavailableReason } from '../enviro
 import { useSandboxEnvironments } from '../environments/useSandboxEnvironments.js';
 import { cn } from '../lib/cn.js';
 import { auiInputClass } from '../lib/inputClasses.js';
+import { Alert } from '../primitives/Alert.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
 import { Switch } from '../primitives/Switch.js';
 import { Tooltip } from '../primitives/Tooltip.js';
@@ -70,13 +71,9 @@ type RuntimeSwitchField = {
 /** Consequence of the row above that the user should read before flipping it. */
 function RowWarning({ children }: { children: ReactNode }) {
   return (
-    <p
-      role="status"
-      className="border-warning-bg bg-warning-bg/10 text-warning-bg mt-2 flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
-    >
-      <Icon name="circle-exclamation" className="size-3.5 shrink-0" aria-hidden />
+    <Alert className="mt-2">
       <span className="flex w-full items-center justify-between gap-1">{children}</span>
-    </p>
+    </Alert>
   );
 }
 

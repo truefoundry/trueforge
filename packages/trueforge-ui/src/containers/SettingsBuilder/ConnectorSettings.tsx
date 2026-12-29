@@ -13,7 +13,7 @@ import { Icon } from '@/icons/Icon.js';
 import { useCatalogServer } from '@/server/ServerContext.js';
 import type { ConnectorBase, ConnectorCatalogEntry } from '@/server/types.js';
 import { getErrorMessage } from '@/utils/getErrorMessage.js';
-import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../../atoms/primitives/ConfirmDialog.js';
 import { useToasterOptional } from '../ToasterContainer.js';
 import AddMcpServerForm, { type AddMcpServerDraft } from './AddMcpServerForm.js';
 import { AUTH_TYPE_LABELS } from './authTypeLabels.js';
@@ -408,7 +408,7 @@ const ConnectorSettings = () => {
   };
 
   const confirmDeleteDialog = pendingRemoval ? (
-    <ConfirmDeleteDialog
+    <ConfirmDialog
       title="Remove connector?"
       description={`“${pendingRemoval.name}” will no longer be available to your agents.`}
       busy={busy}

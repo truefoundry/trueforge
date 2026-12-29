@@ -17,6 +17,7 @@ import {
   createMockAgentMetricsServer,
   createMockAgentSessionsServer,
   createMockAgentUIServer,
+  createMockCapabilities,
   createMockChannelServer,
   createMockScheduleServer,
 } from '../server/mockServer.js';
@@ -1243,6 +1244,22 @@ describe('AgentsLibraryButton', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add chat channel for beta-agent' }));
     expect(screen.getByTestId('library-agent-id')).toHaveTextContent('beta-agent');
     expect(new URL(window.location.href).searchParams.get('channelIsNew')).toBe('true');
+  });
+
+  it('hides the channels column and skips the channel request when the channels flag is off', async () => {
+    const listChannels = vi.fn(async () => ({ data: [] }));
+    const server = createMockAgentUIServer({
+      getCapabilities: async () => ({ data: createMockCapabilities({ channels: { enabled: false } }) }),
+      searchAgents: vi.fn(async () => ({ data: [{ name: 'alpha-agent', agentId: 'alpha-agent' }] })),
+      channels: createMockChannelServer({ listChannels }),
+    });
+
+    renderLibrary(<LibraryHarness />, { server });
+    fireEvent.click(screen.getByRole('button', { name: 'Open library' }));
+
+    await screen.findByRole('button', { name: 'Chat with agent alpha-agent' });
+    expect(screen.queryByRole('columnheader', { name: /channel/i })).not.toBeInTheDocument();
+    expect(listChannels).not.toHaveBeenCalled();
   });
 
   it('shows every chat channel returned for an agent', async () => {
