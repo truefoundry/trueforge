@@ -84,6 +84,21 @@ describe('file preview tabs', () => {
     await expectPreview('three.txt');
   });
 
+  it('keeps focus in the preview after closing a tab, so Escape still closes it', () => {
+    render(<App />);
+    open('one.txt');
+    open('two.txt');
+
+    const close = screen.getByRole('button', { name: 'Close tab one.txt' });
+    close.focus();
+    fireEvent.click(close);
+
+    const panel = screen.getByRole('complementary', { name: 'Preview of two.txt' });
+    expect(panel).toHaveFocus();
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
   it('forgets all tabs when the preview is closed or the session changes', () => {
     const { rerender } = render(<App />);
     open('one.txt');
@@ -115,7 +130,9 @@ describe('file preview tabs', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Scroll tabs left' })).toBeDisabled();
+    const left = screen.getByRole('button', { name: 'Scroll tabs left' });
+    expect(left).toHaveAttribute('aria-disabled', 'true');
+    expect(left).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Scroll tabs right' }));
     expect(scrollBy).toHaveBeenCalledWith({ left: 100, behavior: 'smooth' });
 
@@ -124,7 +141,7 @@ describe('file preview tabs', () => {
     expect(fireEvent.wheel(strip, { deltaY: 80 })).toBe(false);
     expect(strip.scrollLeft).toBe(80);
     fireEvent.scroll(strip);
-    expect(screen.getByRole('button', { name: 'Scroll tabs left' })).toBeEnabled();
+    expect(left).toHaveAttribute('aria-disabled', 'false');
 
     scrollWidth.mockRestore();
     clientWidth.mockRestore();

@@ -274,6 +274,12 @@ export function FilePreviewPanel({
     panelRef.current?.focus();
   }, [name, placement]);
 
+  const handleCloseTab = (key: string) => {
+    tabs?.onClose(key);
+    // The closed tab's button unmounts; focus stays in the panel so Escape keeps working.
+    panelRef.current?.focus();
+  };
+
   const onResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (onWidthChange == null) return;
     event.preventDefault();
@@ -381,7 +387,7 @@ export function FilePreviewPanel({
             <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{name}</span>
           </>
         ) : (
-          <FilePreviewTabs {...tabs} />
+          <FilePreviewTabs {...tabs} onClose={handleCloseTab} />
         )}
         {onReload != null && previewing ? (
           <LightTooltip title="Reload" side="bottom">

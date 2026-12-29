@@ -33,9 +33,10 @@ function ScrollArrow({
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
+      // Not `disabled`: that would blur a focused arrow on reaching the end, and Escape would stop closing the preview.
+      aria-disabled={disabled}
       aria-label={`Scroll tabs ${direction}`}
-      className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-40"
+      className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-text-secondary hover:bg-ghost-button-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
     >
       <Icon name={`chevron-${direction}`} size={14} />
     </button>
