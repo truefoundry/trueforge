@@ -31,4 +31,20 @@ describe('useStickyBottomScroll', () => {
     expect(el.scrollTop).toBe(1000);
     expect(result.current.showScrollToBottom).toBe(false);
   });
+
+  it('repins a short session once scrolling to the top finishes near the bottom', () => {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 450 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 400 });
+    el.scrollTop = 50;
+
+    const { result } = renderHook(() => useStickyBottomScroll({ enabled: true, follow: false, content: 0 }));
+    act(() => result.current.scrollRef(el));
+    act(() => result.current.unpin());
+    expect(result.current.showScrollToBottom).toBe(true);
+
+    el.scrollTop = 0;
+    act(() => result.current.onScroll());
+    expect(result.current.showScrollToBottom).toBe(false);
+  });
 });

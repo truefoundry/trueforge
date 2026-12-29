@@ -32,8 +32,8 @@ export function useStickyBottomScroll({
   const onScroll = useCallback(() => {
     if (el == null || !enabled) return;
     // When a smooth scroll leaves the bottom, its first frames are still near it, so we wait
-    // until it exits that zone or reverses before pinning again.
-    if (leavingBottomRef.current && isNearBottom(el) && el.scrollTop <= lastTopRef.current) {
+    // until it exits that zone, reaches the top, or reverses before pinning again.
+    if (leavingBottomRef.current && isNearBottom(el) && el.scrollTop > 0 && el.scrollTop <= lastTopRef.current) {
       lastTopRef.current = el.scrollTop;
       return;
     }
