@@ -41,9 +41,9 @@ describe('TurnResourceResolver rootCapabilities', () => {
     const signal = new AbortController().signal;
     const spec = makeAgentSpec();
 
-    const root = await resolver.resolveAgentDefinition({ userInputPolicy: null, spec, signal, tracing });
+    const root = await resolver.resolveAgentDefinition({ userInputPolicy: {}, spec, signal, tracing });
     const nested = await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec,
       signal,
       tracing,
@@ -58,7 +58,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
   it('omits extraCapabilities when the list is empty', async () => {
     const resolver = resolverWith({ rootCapabilities: () => [] });
     const resolved = await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec: makeAgentSpec(),
       signal: new AbortController().signal,
       tracing: resolver.createTracing(),
@@ -94,9 +94,9 @@ describe('TurnResourceResolver rootCapabilities', () => {
     const signal = new AbortController().signal;
     const spec = makeAgentSpec();
 
-    const root = await resolver.resolveAgentDefinition({ userInputPolicy: null, spec, signal, tracing });
+    const root = await resolver.resolveAgentDefinition({ userInputPolicy: {}, spec, signal, tracing });
     const nested = await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec,
       signal,
       tracing,
@@ -140,7 +140,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
     } as unknown as TurnRecord;
 
     const resolved = await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec: makeAgentSpec(),
       previousTurn,
       signal: new AbortController().signal,
@@ -193,7 +193,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
     };
 
     const resolved = await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec,
       signal: new AbortController().signal,
       tracing: resolver.createTracing(),
@@ -207,7 +207,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
   it('omits extraCapabilities when none are configured', async () => {
     const resolver = resolverWith();
     const resolved = await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec: makeAgentSpec(),
       signal: new AbortController().signal,
       tracing: resolver.createTracing(),

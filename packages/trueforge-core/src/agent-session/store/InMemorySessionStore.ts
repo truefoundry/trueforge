@@ -144,6 +144,7 @@ function buildSnapshotFromDelta(input: {
   new_context_appends: TurnContextAppend[];
   capability_states: CreateTurnInput['capability_states'];
   main_thread_model: CreateTurnInput['main_thread_model'];
+  user_input_policy: CreateTurnInput['user_input_policy'];
   created_at: Date;
 }): TurnSnapshot {
   const threads: Record<string, AgentThreadSnapshot> = input.previousSnapshot
@@ -182,6 +183,7 @@ function buildSnapshotFromDelta(input: {
   }
 
   return {
+    ...deepCopy(input.user_input_policy),
     threads,
     mcp_servers: input.previousSnapshot ? deepCopy(input.previousSnapshot.mcp_servers) : null,
     sandbox_info: input.previousSnapshot ? deepCopy(input.previousSnapshot.sandbox_info) : null,
@@ -451,6 +453,7 @@ export class InMemorySessionStore<
       new_context_appends: input.new_context_appends,
       capability_states: input.capability_states,
       main_thread_model: input.main_thread_model,
+      user_input_policy: input.user_input_policy,
       created_at: input.turn.created_at,
     });
 

@@ -60,7 +60,7 @@ export interface TurnThreadCheckpoint {
 }
 
 /** Turn-level checkpoint — threads live in `turn_thread`; only owned top-level keys remain. */
-export interface TurnCheckpoint extends TurnMetricsCheckpoint {
+export interface TurnCheckpoint extends TurnMetricsCheckpoint, UserInputPolicy {
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
 }
@@ -198,8 +198,6 @@ export interface TurnTable {
     Record<string, unknown> | string,
     Record<string, unknown> | string
   > | null;
-  /** top: written once at create; NULL pauses for the user */
-  user_input_policy: JSONColumnType<UserInputPolicy, UserInputPolicy | null, UserInputPolicy | null> | null;
   /** top: list ordering (indexed below) */
   created_at: Date;
   updated_at: Date;

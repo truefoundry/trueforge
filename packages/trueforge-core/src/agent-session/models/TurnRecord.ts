@@ -13,7 +13,7 @@ export const MAIN_THREAD_ID = 'main';
  * adapt at the store/Session boundary.
  * Metrics, active duration, and `running_since` are sibling keys. Readers fill them when legacy jsonb omits them.
  */
-export interface TurnSnapshot extends TurnMetricsCheckpoint {
+export interface TurnSnapshot extends TurnMetricsCheckpoint, UserInputPolicy {
   threads: Record<string, AgentThreadSnapshot>;
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
@@ -34,8 +34,6 @@ export interface TurnRecord<TCustom extends object = Record<string, never>> {
   state: TurnState;
   input: LegacyTurnInputItem[];
   snapshot: TurnSnapshot;
-  /** Saved so a rebuilt turn behaves as it started. Null pauses for the user. */
-  user_input_policy: UserInputPolicy | null;
   /** Instant the turn was created (store domain). Wire/API serialize as ISO-8601. */
   created_at: Date;
   /** Instant the turn was last updated (store domain). Wire/API serialize as ISO-8601. */

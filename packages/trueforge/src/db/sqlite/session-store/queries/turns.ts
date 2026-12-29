@@ -115,7 +115,6 @@ export interface CreateTurnTurnFields {
   input: LegacyTurnInputItem[];
   state: TurnState;
   custom: Record<string, unknown> | null;
-  user_input_policy: UserInputPolicy | null;
 }
 
 export interface CreateTurnInput {
@@ -130,6 +129,7 @@ export interface CreateTurnInput {
   last_activity_timestamp_ms: number;
   update_session_title_if_not_exist: string | null;
   main_thread_model: ModelSnapshot | null;
+  user_input_policy: UserInputPolicy;
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
 }
@@ -346,7 +346,6 @@ async function assembleTurnRecord(
       jsonText<TurnState>(sql.ref('state')).as('state'),
       jsonText<TurnCheckpoint>(sql.ref('checkpoint')).as('checkpoint'),
       jsonText<Record<string, unknown> | null>(sql.ref('custom')).as('custom'),
-      jsonText<UserInputPolicy | null>(sql.ref('user_input_policy')).as('user_input_policy'),
       'created_at',
       'updated_at',
     ])
@@ -457,6 +456,8 @@ async function assembleTurnRecord(
     threads,
     mcp_servers: checkpoint.mcp_servers,
     sandbox_info: checkpoint.sandbox_info,
+    // Parsing keeps only the policy's fields, and only those that are set.
+    ...UserInputPolicySchema.parse(checkpoint),
     ...resolveStoredTurnMetricsCheckpoint({
       checkpoint,
       state: turn.state,
@@ -477,7 +478,6 @@ async function assembleTurnRecord(
     created_at: new Date(turn.created_at),
     updated_at: new Date(turn.updated_at),
     custom: parseTurnCustom(turn.custom),
-    user_input_policy: UserInputPolicySchema.nullable().parse(turn.user_input_policy),
   };
 }
 
@@ -597,11 +597,11 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
       const checkpoint: TurnCheckpoint = {
         mcp_servers: input.mcp_servers ?? prevCheckpoint?.mcp_servers ?? null,
         sandbox_info: input.sandbox_info ?? prevCheckpoint?.sandbox_info ?? null,
+        ...input.user_input_policy,
         ...createInitialTurnMetricsCheckpoint(now),
       };
 
       const turnCustom = input.turn.custom ?? null;
-      const userInputPolicy = input.turn.user_input_policy;
 
       // Step 3: insert turn row.
       await trx
@@ -617,7 +617,6 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
           state: jsonbBind(input.turn.state),
           checkpoint: jsonbBind(checkpoint),
           custom: turnCustom !== null ? jsonbBind(turnCustom) : null,
-          user_input_policy: userInputPolicy !== null ? jsonbBind(userInputPolicy) : null,
           created_at: now,
           updated_at: now,
         })
@@ -937,7 +936,6 @@ export async function listTurns(db: Kysely<Database>, input: ListTurnsInput): Pr
       jsonText<LegacyTurnInputItem[]>(sql.ref('input')).as('input'),
       jsonText<TurnState>(sql.ref('state')).as('state'),
       jsonText<Record<string, unknown> | null>(sql.ref('custom')).as('custom'),
-      jsonText<UserInputPolicy | null>(sql.ref('user_input_policy')).as('user_input_policy'),
       'created_at',
       'updated_at',
     ])
@@ -963,7 +961,6 @@ export async function listTurns(db: Kysely<Database>, input: ListTurnsInput): Pr
     created_at: new Date(row.created_at),
     updated_at: new Date(row.updated_at),
     custom: parseTurnCustom(row.custom),
-    user_input_policy: UserInputPolicySchema.nullable().parse(row.user_input_policy),
   }));
 
   return {

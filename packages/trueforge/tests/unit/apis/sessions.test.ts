@@ -56,7 +56,6 @@ function turnRecord(input: { turnId: string; state: TurnState; activeExecutorId?
     created_at: createdAt,
     updated_at: createdAt,
     custom: null,
-    user_input_policy: null,
   };
 }
 

@@ -168,7 +168,6 @@ export class PostgresSessionStore implements ISessionStore<Transaction<Database>
         input: input.turn.input,
         state: input.turn.state,
         custom: input.turn.custom,
-        user_input_policy: input.turn.user_input_policy,
       },
       new_threads: input.new_threads.map((thread): NewThreadRegistration => ({
         thread_id: thread.thread_id,
@@ -180,6 +179,7 @@ export class PostgresSessionStore implements ISessionStore<Transaction<Database>
       last_activity_timestamp_ms: Date.now(),
       update_session_title_if_not_exist: input.update_session_title_if_not_exist,
       main_thread_model: input.main_thread_model,
+      user_input_policy: input.user_input_policy,
       mcp_servers: null,
       sandbox_info: null,
     });

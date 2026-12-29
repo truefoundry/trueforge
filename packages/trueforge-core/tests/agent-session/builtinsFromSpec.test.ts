@@ -43,7 +43,7 @@ function runBuiltins(input: {
     webSearchProvider: input.webSearchProvider,
     artifactsProvider: input.artifactsProvider,
     channelAdapter: input.channelAdapter,
-    userInputPolicy: input.userInputPolicy ?? null,
+    userInputPolicy: input.userInputPolicy ?? {},
     logger: makeSilentLogger(),
   });
 }

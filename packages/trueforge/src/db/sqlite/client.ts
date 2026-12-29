@@ -127,7 +127,6 @@ function applyPragmas(database: Database.Database): void {
 const JSON_RESULT_COLUMNS = new Set([
   'agent_spec',
   'custom',
-  'user_input_policy',
   'metadata',
   'metrics',
   'last_turn_details',

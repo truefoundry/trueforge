@@ -294,7 +294,7 @@ export class TurnResourceResolver<
     spec: AgentSpec;
     agent_info?: AgentInfo | undefined;
     previousTurn?: TurnRecord<TTurnCustom> | undefined;
-    userInputPolicy: UserInputPolicy | null;
+    userInputPolicy: UserInputPolicy;
     signal: AbortSignal;
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition> {
@@ -328,8 +328,8 @@ export class TurnResourceResolver<
           selectors: toSelectors(entry),
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
-          approvalAutoResponse: input.userInputPolicy?.approval_auto_response,
-          mcpAuthRequiredMessage: input.userInputPolicy?.mcp_auth_required_message,
+          approvalAutoResponse: input.userInputPolicy.approval_auto_response,
+          mcpAuthRequiredMessage: input.userInputPolicy.mcp_auth_required_message,
         });
       }),
     );
@@ -451,7 +451,7 @@ export class TurnResourceResolver<
   }
 
   private async trueforgeToolSet(input: {
-    userInputPolicy: UserInputPolicy | null;
+    userInputPolicy: UserInputPolicy;
     signal: AbortSignal;
     tracing: AgentTracing;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
@@ -482,8 +482,8 @@ export class TurnResourceResolver<
       selectors: TRUEFORGE_MCP_SELECTORS,
       preload: false,
       approvalPolicies: input.approvalPolicies,
-      approvalAutoResponse: input.userInputPolicy?.approval_auto_response,
-      mcpAuthRequiredMessage: input.userInputPolicy?.mcp_auth_required_message,
+      approvalAutoResponse: input.userInputPolicy.approval_auto_response,
+      mcpAuthRequiredMessage: input.userInputPolicy.mcp_auth_required_message,
     });
   }
 

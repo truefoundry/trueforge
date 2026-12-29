@@ -651,7 +651,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       abortController: new AbortController(),
       resolver: resolverFor(),
     });
-    expect((await session.getTurn(followUp.id))?.user_input_policy).toBeNull();
+    expect((await session.getTurn(followUp.id))?.snapshot).not.toHaveProperty('ask_user_questions');
   });
 
   it('continues after tool-execution auth without reinitializing tools', async () => {

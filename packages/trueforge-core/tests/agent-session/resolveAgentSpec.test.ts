@@ -255,7 +255,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
     });
 
     await resolver.resolveAgentDefinition({
-      userInputPolicy: null,
+      userInputPolicy: {},
       spec,
       signal: new AbortController().signal,
       tracing: resolver.createTracing(),

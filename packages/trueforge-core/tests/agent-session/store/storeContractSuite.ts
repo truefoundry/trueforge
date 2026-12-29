@@ -4007,7 +4007,7 @@ export function runStoreContractSuite<TTransaction>(
       expect(t2?.snapshot.threads[MAIN_THREAD_ID]?.capability_state).toEqual({ plan: { step: 2 } });
     });
 
-    it('keeps the user input policy on the turn it was created with', async () => {
+    it('keeps the user input policy on the snapshot of the turn it was created with', async () => {
       const store = createStore();
       await seedSession(store);
       const policy: UserInputPolicy = {
@@ -4016,16 +4016,18 @@ export function runStoreContractSuite<TTransaction>(
         ask_user_questions: false,
       };
       const input = makeCreateTurnInput({ sessionId, turnId: 'turn-1' });
-      await store.createTurn({ ...input, turn: { ...input.turn, user_input_policy: policy } });
+      await store.createTurn({ ...input, user_input_policy: policy });
       await finishTurn(store, 'turn-1');
       await store.createTurn(
         makeCreateTurnInput({ sessionId, turnId: 'turn-2', previousTurnId: 'turn-1', firstTurnId: 'turn-1' }),
       );
 
       const first = await store.getTurn({ session_id: sessionId, turn_id: 'turn-1' });
-      expect(first?.user_input_policy).toEqual(policy);
-      const { data } = await store.listTurns({ session_id: sessionId, limit: 10, page_token: undefined });
-      expect(data.map(turn => turn.user_input_policy)).toEqual([policy, null]);
+      expect(first?.snapshot).toMatchObject(policy);
+      const second = await store.getTurn({ session_id: sessionId, turn_id: 'turn-2' });
+      for (const field of Object.keys(policy)) {
+        expect(second?.snapshot).not.toHaveProperty(field);
+      }
     });
 
     it('getTurn output is JSON-round-trip total (no undefined holes)', async () => {

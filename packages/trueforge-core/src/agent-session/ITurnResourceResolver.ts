@@ -71,8 +71,7 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
     spec: AgentSpec;
     agent_info?: AgentInfo | undefined;
     previousTurn?: TurnRecord<TTurnCustom> | undefined;
-    /** This turn's policy, not the previous turn's. */
-    userInputPolicy: UserInputPolicy | null;
+    userInputPolicy: UserInputPolicy;
     signal: AbortSignal;
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition>;
