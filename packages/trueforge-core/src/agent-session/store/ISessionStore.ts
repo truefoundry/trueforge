@@ -8,10 +8,9 @@ import type {
 } from '../../core/runtime/AgentThread.types';
 import type { CurrentContextUsage } from '../../core/runtime/contextUsage';
 import type { AgentThreadMetrics } from '../../core/runtime/metrics';
-import type { UserInputPolicy } from '../../core/runtime/UserInputPolicy';
 import type { SandboxInfo } from '../../core/sandbox/Sandbox';
 import type { SessionRecord } from '../models/SessionRecord';
-import type { TurnRecord } from '../models/TurnRecord';
+import type { TurnRecord, UserInputPolicy } from '../models/TurnRecord';
 import type { PersistedTurnEvent, SessionEventItem, TurnDoneEvent, TurnUpdateEvent } from '../schemas/events';
 import type { TokenPagination } from '../schemas/pagination';
 import type { SessionMetadata } from '../schemas/session';

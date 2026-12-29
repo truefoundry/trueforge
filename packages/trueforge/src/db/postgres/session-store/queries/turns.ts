@@ -8,6 +8,7 @@ import {
   MAIN_THREAD_ID,
   type TurnRecord,
   type TurnSnapshot,
+  type UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session/models/TurnRecord';
 import {
   isNonTerminalTurnState,
@@ -49,7 +50,6 @@ import type {
 } from '@truefoundry/trueforge-core/core/runtime/AgentThread.types';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import { getEmptyCurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
-import { UserInputPolicySchema, type UserInputPolicy } from '@truefoundry/trueforge-core/core/runtime/UserInputPolicy';
 import type { SandboxInfo } from '@truefoundry/trueforge-core/core/sandbox/Sandbox';
 import { sql, type Kysely, type QueryCreator, type RawBuilder, type Transaction } from 'kysely';
 import { isUniqueViolation } from '../../client';
@@ -457,11 +457,8 @@ async function assembleTurnRecord(
 
   const checkpoint: TurnCheckpoint = turn.checkpoint;
   const snapshot: TurnSnapshot = {
+    ...checkpoint,
     threads,
-    mcp_servers: checkpoint.mcp_servers,
-    sandbox_info: checkpoint.sandbox_info,
-    // Parsing keeps only the policy's fields, and only those that are set.
-    ...UserInputPolicySchema.parse(checkpoint),
     ...resolveStoredTurnMetricsCheckpoint({
       checkpoint,
       state: turn.state,

@@ -8,6 +8,7 @@ import type {
   Turn,
   TurnRecord,
   TurnStreamingEvent,
+  UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session';
 import {
   CancellationReason,
@@ -40,7 +41,6 @@ import type {
   McpConnection,
   ModelRouterDeps,
   ResolveHeadersResult,
-  UserInputPolicy,
 } from '@truefoundry/trueforge-core/core';
 import {
   AgentHarnessError,

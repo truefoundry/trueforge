@@ -1,4 +1,5 @@
 import { builtinsFromSpec } from '../../src/agent-session/builtinsFromSpec';
+import type { UserInputPolicy } from '../../src/agent-session/models/TurnRecord';
 import { AgentSpecSchema } from '../../src/agent-session/schemas/agentSpec';
 import type { IArtifactsProvider } from '../../src/core/artifacts/ArtifactsProvider';
 import {
@@ -21,7 +22,6 @@ import {
   buildWebSearchInstruction,
 } from '../../src/core/capabilities/builtins/WebSearch';
 import type { IChannelAdapter } from '../../src/core/channels/ChannelAdapter';
-import type { UserInputPolicy } from '../../src/core/runtime/UserInputPolicy';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { WebSearchProviders, type IWebSearchProvider } from '../../src/core/web-search/WebSearchProvider';
 import { makeSilentLogger, makeStubPublicSandbox } from '../core/harnessMocks';
@@ -228,7 +228,7 @@ describe('builtinsFromSpec ask_user_questions', () => {
     expect(hasAskUser(runBuiltins({ spec }))).toBe(true);
     const userInputPolicy: UserInputPolicy = {
       approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
-      mcp_auth_required_message: 'nobody to ask',
+      mcp_auth_auto_response: { status: 'deny', reason: 'nobody to ask' },
       ask_user_questions: false,
     };
     expect(hasAskUser(runBuiltins({ spec, userInputPolicy }))).toBe(false);

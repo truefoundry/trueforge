@@ -2,7 +2,7 @@
  * End-to-end same-turn resume tests at the agent-session level. Exercises the
  * TurnHandle.send → orchestrator resume seam the POST /events handler drives in production.
  */
-import { MAIN_THREAD_ID } from '../../src/agent-session/models/TurnRecord';
+import { MAIN_THREAD_ID, type UserInputPolicy } from '../../src/agent-session/models/TurnRecord';
 import { EventType } from '../../src/agent-session/schemas/events';
 import { CancellationReason } from '../../src/agent-session/schemas/turn';
 import { Sessions } from '../../src/agent-session/Sessions';
@@ -14,7 +14,6 @@ import { newEventId } from '../../src/core/events/schema';
 import type { IToolSet, ListToolsResponse, ToolSource } from '../../src/core/mcp/IMCPServer';
 import { toolResultResponse } from '../../src/core/mcp/IMCPServer';
 import { ToolSet } from '../../src/core/mcp/ToolSet';
-import type { UserInputPolicy } from '../../src/core/runtime/UserInputPolicy';
 import { withTimeout } from '../../src/core/util/promiseUtils';
 import {
   textReplyStream,
@@ -577,7 +576,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     const resolverFor = () => makeTestResolver({ extraCapabilities: [capability], llmCreate });
     const userInputPolicy: UserInputPolicy = {
       approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
-      mcp_auth_required_message: 'nobody to ask',
+      mcp_auth_auto_response: { status: 'deny', reason: 'nobody to ask' },
       ask_user_questions: false,
     };
     const original = new AbortController();

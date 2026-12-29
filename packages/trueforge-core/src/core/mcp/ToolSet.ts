@@ -1,6 +1,6 @@
 import type { CallToolRequest, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../errors';
-import type { ApprovalDecision, MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
+import type { ApprovalDecision, ApprovalDecisionDeny, MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
 import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import {
   isAuthRequired,
@@ -40,7 +40,7 @@ export class ToolSet implements IToolSet {
   readonly supportsApprovals = true;
   private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
   private readonly approvalAutoResponse: ApprovalDecision | undefined;
-  private readonly mcpAuthRequiredMessage: string | undefined;
+  private readonly mcpAuthAutoResponse: ApprovalDecisionDeny | undefined;
 
   static isPolicyApplicable(policy: ToolApprovalPolicy, asOf: Date): boolean {
     return policy.expire_at === undefined || new Date(policy.expire_at).getTime() > asOf.getTime();
@@ -52,11 +52,11 @@ export class ToolSet implements IToolSet {
     preload: boolean;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
     approvalAutoResponse?: ApprovalDecision | undefined;
-    mcpAuthRequiredMessage?: string | undefined;
+    mcpAuthAutoResponse?: ApprovalDecisionDeny | undefined;
   }) {
     this.source = params.source;
     this.approvalAutoResponse = params.approvalAutoResponse;
-    this.mcpAuthRequiredMessage = params.mcpAuthRequiredMessage;
+    this.mcpAuthAutoResponse = params.mcpAuthAutoResponse;
     this.name = params.source.name;
     this.id = params.source.id;
     this.description = params.source.description;
@@ -204,10 +204,11 @@ export class ToolSet implements IToolSet {
   }
 
   private toAuthRequired({ authRequired }: AuthRequiredResponse): ToolSetAuthRequiredResponse {
-    if (this.mcpAuthRequiredMessage === undefined) {
+    if (this.mcpAuthAutoResponse === undefined) {
       return { authRequired, modelMessage: DEFAULT_MCP_AUTH_REQUIRED_MESSAGE, askUser: true };
     }
-    return { authRequired, modelMessage: JSON.stringify({ error: this.mcpAuthRequiredMessage }), askUser: false };
+    const error = this.mcpAuthAutoResponse.reason ?? 'This MCP server is not authenticated';
+    return { authRequired, modelMessage: JSON.stringify({ error }), askUser: false };
   }
 
   // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the

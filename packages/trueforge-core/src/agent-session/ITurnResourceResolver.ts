@@ -5,11 +5,10 @@ import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
-import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
-import type { TurnRecord } from './models/TurnRecord';
+import type { TurnRecord, UserInputPolicy } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
 /** Result of {@link ITurnResourceResolver.resolveAgentDefinition}. */
 export interface ResolvedAgentDefinition {

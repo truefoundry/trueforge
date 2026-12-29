@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAIN_THREAD_ID } from '../../../src/agent-session/models/TurnRecord';
+import { MAIN_THREAD_ID, type UserInputPolicy } from '../../../src/agent-session/models/TurnRecord';
 import type { PersistedTurnEvent } from '../../../src/agent-session/schemas/events';
 import { EventType } from '../../../src/agent-session/schemas/events';
 import {
@@ -27,7 +27,6 @@ import { getEmptyUsage } from '../../../src/core/llm/LLMTypes';
 import type { ContextMessage } from '../../../src/core/runtime/AgentThread.types';
 import { getEmptyCurrentContextUsage } from '../../../src/core/runtime/contextUsage';
 import { createEmptyAgentThreadMetrics } from '../../../src/core/runtime/metrics';
-import type { UserInputPolicy } from '../../../src/core/runtime/UserInputPolicy';
 import {
   makeAgentSpec,
   makeCancelledTurnState,
@@ -4012,7 +4011,7 @@ export function runStoreContractSuite<TTransaction>(
       await seedSession(store);
       const policy: UserInputPolicy = {
         approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
-        mcp_auth_required_message: 'nobody to ask',
+        mcp_auth_auto_response: { status: 'deny', reason: 'nobody to ask' },
         ask_user_questions: false,
       };
       const input = makeCreateTurnInput({ sessionId, turnId: 'turn-1' });

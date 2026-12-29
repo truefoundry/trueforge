@@ -15,10 +15,10 @@ import { largeToolResponse } from '../core/capabilities/builtins/LargeToolRespon
 import { openUI } from '../core/capabilities/builtins/OpenUI';
 import { webSearch } from '../core/capabilities/builtins/WebSearch';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
-import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
+import type { UserInputPolicy } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
 
 export function builtinsFromSpec(input: {

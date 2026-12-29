@@ -25,14 +25,13 @@ import {
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
-import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
 import { onSignalAbort } from '../core/util/abort';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
 import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
-import { MAIN_THREAD_ID, type TurnRecord } from './models/TurnRecord';
+import { MAIN_THREAD_ID, type TurnRecord, type UserInputPolicy } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
 import { CancellationReason } from './schemas/turn';
 import { isTurnOffloadReason } from './TurnHandle';
@@ -329,7 +328,7 @@ export class TurnResourceResolver<
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
           approvalAutoResponse: input.userInputPolicy.approval_auto_response,
-          mcpAuthRequiredMessage: input.userInputPolicy.mcp_auth_required_message,
+          mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response,
         });
       }),
     );
@@ -483,7 +482,7 @@ export class TurnResourceResolver<
       preload: false,
       approvalPolicies: input.approvalPolicies,
       approvalAutoResponse: input.userInputPolicy.approval_auto_response,
-      mcpAuthRequiredMessage: input.userInputPolicy.mcp_auth_required_message,
+      mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response,
     });
   }
 

@@ -3,8 +3,8 @@
  * with the channel found from the app id in the body. No TrueForge auth: the Slack request signature
  * authenticates. Not part of the OpenAPI document.
  */
-import type { Sessions } from '@truefoundry/trueforge-core/agent-session';
-import { extractErrorLogFields, type UserInputPolicy } from '@truefoundry/trueforge-core/core';
+import type { Sessions, UserInputPolicy } from '@truefoundry/trueforge-core/agent-session';
+import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
 import { Hono } from 'hono';
 import type { Logger } from 'winston';
 import { z } from 'zod';
@@ -29,9 +29,13 @@ export const CHANNEL_USER_INPUT_POLICY: UserInputPolicy = {
       'This tool needs human approval, which cannot be requested in a channel. It was not run. ' +
       'Do not retry it; continue without it or tell the user it needs approval.',
   },
-  mcp_auth_required_message:
-    'This MCP server is not authenticated, and sign-in cannot be requested in a channel. The call was not run. ' +
-    'Do not retry it; continue without it or tell the user the server needs to be authenticated.',
+  mcp_auth_auto_response: {
+    status: 'deny',
+    reason:
+      'This MCP server is not authenticated, and sign-in cannot be requested in a channel. The call was not run. ' +
+      'Do not retry it. Continue without it if you can. If you hit a roadblock without it, ' +
+      'tell the user this server needs to be authenticated, then stop.',
+  },
   ask_user_questions: false,
 };
 

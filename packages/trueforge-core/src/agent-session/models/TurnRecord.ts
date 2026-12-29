@@ -1,11 +1,20 @@
-import type { MCPServerInitInfo } from '../../core/events/schema';
+import type { ApprovalDecisionDeny, MCPServerInitInfo } from '../../core/events/schema';
 import type { AgentThreadSnapshot } from '../../core/runtime/AgentThread.types';
-import type { UserInputPolicy } from '../../core/runtime/UserInputPolicy';
 import type { SandboxInfo } from '../../core/sandbox/Sandbox';
 import type { LegacyTurnInputItem, TurnMetricsCheckpoint, TurnState } from '../schemas/turn';
 
 /** Root thread id for every session. */
 export const MAIN_THREAD_ID = 'main';
+
+/** What a turn does where it would otherwise pause for the user. An absent field pauses. Kept on the turn snapshot. */
+export interface UserInputPolicy {
+  /** Denies an approval request without asking anyone. */
+  approval_auto_response?: ApprovalDecisionDeny;
+  /** Denies a call to an MCP server that needs OAuth, without asking anyone to sign in. */
+  mcp_auth_auto_response?: ApprovalDecisionDeny;
+  /** Whether the agent gets the `ask_user_question` tool, when its spec enables it. */
+  ask_user_questions?: boolean;
+}
 
 /**
  * Public wire / store shape — JSON-friendly `Record`, not `Map`, so every

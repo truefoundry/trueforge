@@ -13,6 +13,7 @@ import type {
   Subject,
   TurnState,
   TurnUserEventMessage,
+  UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session';
 import type { TurnMetricsCheckpoint } from '@truefoundry/trueforge-core/agent-session/schemas/turn';
 import type {
@@ -27,7 +28,6 @@ import type {
   SubAgentCompletion,
 } from '@truefoundry/trueforge-core/core';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
-import type { UserInputPolicy } from '@truefoundry/trueforge-core/core/runtime/UserInputPolicy';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
 import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
 import type { ConfigurationManifest } from '../../schemas/configuration';

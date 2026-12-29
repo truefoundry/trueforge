@@ -111,7 +111,6 @@ export {
   TOOLS_SELECTOR_TAGS,
 } from './mcp/toolSelectors';
 export { ToolSet } from './mcp/ToolSet';
-export type { UserInputPolicy } from './runtime/UserInputPolicy';
 
 // LLM contracts
 export type { ILLM, LLMCreateParams, LLMCreateParamsStreaming } from './llm/ILLM';

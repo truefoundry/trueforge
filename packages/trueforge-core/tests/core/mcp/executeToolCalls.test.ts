@@ -193,11 +193,15 @@ describe('executeToolCalls', () => {
   });
 
   it.each([
-    { mcpAuthRequiredMessage: undefined, asksUser: true, content: 'Waiting for user to authenticate' },
-    { mcpAuthRequiredMessage: 'not authenticated', asksUser: false, content: 'not authenticated' },
+    { mcpAuthAutoResponse: undefined, asksUser: true, content: 'Waiting for user to authenticate' },
+    {
+      mcpAuthAutoResponse: { status: 'deny' as const, reason: 'not authenticated' },
+      asksUser: false,
+      content: 'not authenticated',
+    },
   ])(
-    'asks the user to authenticate a deferred server only without a message for the model (asks: $asksUser)',
-    async ({ mcpAuthRequiredMessage, asksUser, content }) => {
+    'asks the user to authenticate a deferred server only without an auto response (asks: $asksUser)',
+    async ({ mcpAuthAutoResponse, asksUser, content }) => {
       const authRequired = { servers: [{ id: 'github', name: 'github', auth_url: 'https://example.com/oauth' }] };
       const source: ToolSource = {
         name: 'github',
@@ -212,7 +216,7 @@ describe('executeToolCalls', () => {
         selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: [] },
         preload: false,
         approvalPolicies: undefined,
-        mcpAuthRequiredMessage,
+        mcpAuthAutoResponse,
       });
       const deferredTools = new DeferredTool([github], { tracing: NOOP_AGENT_TRACING, logger: makeSilentLogger() });
       const tool_info = await deferredTools.toolCallInfo({ name: LIST_TOOLS_NAME, arguments: {} });

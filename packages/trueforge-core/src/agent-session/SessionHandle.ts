@@ -18,13 +18,12 @@ import type {
 } from '../core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../core/runtime/AgentThreadOrchestrator';
 import type { CreateDynamicSubAgentThread } from '../core/runtime/CreateDynamicSubAgentThread';
-import { UserInputPolicySchema, type UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { builtinsFromSpec } from './builtinsFromSpec';
 import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
 import type { SessionRecord } from './models/SessionRecord';
-import { MAIN_THREAD_ID, type TurnRecord, type TurnSnapshot } from './models/TurnRecord';
+import { MAIN_THREAD_ID, type TurnRecord, type TurnSnapshot, type UserInputPolicy } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
 import type { PersistedTurnEvent, SessionEventItem } from './schemas/events';
 import { EventType, type TurnDoneEvent } from './schemas/events';
@@ -359,8 +358,7 @@ export class SessionHandle<
       });
       const { orchestrator } = await this.assembleTurn({
         previous: turn,
-        // Parsing keeps only the policy's fields.
-        userInputPolicy: UserInputPolicySchema.parse(turn.snapshot),
+        userInputPolicy: turn.snapshot,
         resuming: true,
         userMessage: undefined,
         resolver: input.resolver,
