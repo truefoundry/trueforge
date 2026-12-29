@@ -270,7 +270,7 @@ export function AgentSessionTimelineContainer({
   const messages = loaded?.sessionId === sessionId ? loaded.messages : undefined;
   const [loadFailed, setLoadFailed] = useState(false);
   const sectionRefs = useRef(new Map<number, HTMLElement>());
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showScrollToTop, setShowScrollToTop] = useState(false);
 
   const allTurnViews = useMemo(() => buildSessionTurnViews(events), [events]);
@@ -309,19 +309,14 @@ export function AgentSessionTimelineContainer({
     scrollRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
   }, [sessionId, track]);
 
-  useEffect(() => {
-    if (messages === undefined) {
-      setShowScrollToTop(false);
-      return undefined;
-    }
-
-    const scrollEl = scrollRef.current;
-    if (scrollEl == null) return undefined;
-
-    updateScrollToTopVisibility();
-    scrollEl.addEventListener('scroll', updateScrollToTopVisibility, { passive: true });
-    return () => scrollEl.removeEventListener('scroll', updateScrollToTopVisibility);
-  }, [messages, sessionId, updateScrollToTopVisibility]);
+  // When the pane remounts after a failed or empty reload, we resync here so a stale arrow is not left at the top.
+  const handleScrollPaneMount = useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollRef.current = node;
+      updateScrollToTopVisibility();
+    },
+    [updateScrollToTopVisibility],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -377,7 +372,8 @@ export function AgentSessionTimelineContainer({
     <StandaloneFilePreviewProvider>
       <SessionDetailPreviewLayout>
         <div
-          ref={scrollRef}
+          ref={handleScrollPaneMount}
+          onScroll={updateScrollToTopVisibility}
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
           data-slot="agent-session-scroll"
         >

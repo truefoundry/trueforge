@@ -232,6 +232,41 @@ describe('AgentSessionTimelineContainer', () => {
     });
   });
 
+  it('resyncs and keeps tracking scroll-to-top when the session pane remounts', async () => {
+    const server = createMockAgentUIServer();
+    const overrides = { AgentSessionEventTimeline: () => null };
+    const renderWith = (items: SessionEventItem[]) => (
+      <SlotsProvider overrides={overrides}>
+        <ServerProvider server={server}>
+          <AgentSessionTimelineContainer sessionId="sess-1" events={items} />
+        </ServerProvider>
+      </SlotsProvider>
+    );
+    const scrollPane = (pane: Element | null, scrollTop: number) => {
+      if (!(pane instanceof HTMLElement)) throw new Error('session scroll container is missing');
+      Object.defineProperty(pane, 'scrollTop', { configurable: true, writable: true, value: scrollTop });
+      fireEvent.scroll(pane);
+    };
+
+    const { container, rerender } = render(renderWith(events));
+    await screen.findByText('Turn 1');
+    const firstPane = container.querySelector('[data-slot="agent-session-scroll"]');
+    scrollPane(firstPane, 160);
+    expect(screen.getByRole('button', { name: 'Scroll to top' })).toBeInTheDocument();
+
+    // Swapping events synchronously keeps the previous messages while the pane unmounts and remounts.
+    rerender(renderWith([]));
+    expect(screen.getByText('This session has no messages yet.')).toBeInTheDocument();
+    rerender(renderWith(events));
+
+    const remountedPane = container.querySelector('[data-slot="agent-session-scroll"]');
+    expect(remountedPane).not.toBe(firstPane);
+    expect(screen.queryByRole('button', { name: 'Scroll to top' })).not.toBeInTheDocument();
+
+    scrollPane(remountedPane, 160);
+    expect(screen.getByRole('button', { name: 'Scroll to top' })).toBeInTheDocument();
+  });
+
   it('keeps the scroll container mounted when events refresh for the same session', async () => {
     const server = createMockAgentUIServer();
     const overrides = { AgentSessionEventTimeline: () => null };
