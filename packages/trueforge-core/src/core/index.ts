@@ -240,7 +240,7 @@ export type {
 export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
-export { isSafeFileName, sanitizeFileName } from './util/fileName';
+export { isSafeFileName } from './util/fileName';
 export {
   DEFAULT_MCP_HTTP_BODY_TIMEOUT_MS,
   DEFAULT_MCP_HTTP_CONNECT_TIMEOUT_MS,

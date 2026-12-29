@@ -174,11 +174,11 @@ describe('channelTools', () => {
     expect(
       await call(channel, CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME, { thread: THREAD_REF, files: ['F1'] }, sandbox),
     ).toEqual({
-      files: [{ id: 'F1', path: '/tmp/uploads/F1-shot.png' }],
+      files: [{ id: 'F1', path: '/tmp/uploads/F1.png' }],
     });
     expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1'] });
     expect(uploadUserFile).toHaveBeenCalledWith({
-      fileName: 'F1-shot.png',
+      fileName: 'F1.png',
       content: Buffer.from('png'),
       mime: 'image/png',
     });
@@ -200,7 +200,7 @@ describe('channelTools', () => {
       yield { id: 'F3', ...file };
     });
     uploadUserFile.mockImplementation(async ({ fileName }) => {
-      if (fileName === 'F1-a.txt') {
+      if (fileName === 'F1.txt') {
         await firstUpload;
       }
       return { filePath: `/tmp/uploads/${fileName}` };
@@ -215,8 +215,8 @@ describe('channelTools', () => {
       ),
     ).toEqual({
       files: expect.arrayContaining([
-        { id: 'F1', path: '/tmp/uploads/F1-a.txt' },
-        { id: 'F3', path: '/tmp/uploads/F3-a.txt' },
+        { id: 'F1', path: '/tmp/uploads/F1.txt' },
+        { id: 'F3', path: '/tmp/uploads/F3.txt' },
       ]),
       failed: [{ id: 'F2', error: 'F2 was deleted.' }],
     });

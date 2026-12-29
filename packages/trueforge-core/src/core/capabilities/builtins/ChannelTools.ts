@@ -2,11 +2,10 @@ import dedent from 'dedent';
 import { z } from 'zod';
 import type { ChannelDownload, IChannelAdapter } from '../../channels/ChannelAdapter';
 import type { InstructionBuilder } from '../../InstructionBuilder';
-import { type CallToolResponse, toolResultResponse } from '../../mcp/IMCPServer';
+import { toolResultResponse } from '../../mcp/IMCPServer';
 import { defineTool, LocalToolMCP, type ToolDefinition } from '../../mcp/LocalToolMCP';
 import type { HarnessSandbox, SandboxInfo } from '../../sandbox/Sandbox';
 import type { AgentTracing } from '../../tracing/AgentTracing';
-import { sanitizeFileName } from '../../util/fileName';
 import type { AgentCapability } from '../AgentCapability';
 
 /** User MCP server names are lowercase letters, digits and hyphens, so no user server can take this one. */
@@ -151,16 +150,10 @@ function buildChannelInstruction(builder: InstructionBuilder, { canDownload }: {
   builder.addSection(CHANNEL_INSTRUCTION_TAG, sections.map(section => section.trim()).join('\n\n'));
 }
 
-function ok(
-  result: Record<string, unknown>,
-  overrides?: { sandboxCreated: boolean; sandboxInfo: SandboxInfo },
-): CallToolResponse {
-  return toolResultResponse({ text: JSON.stringify(result), overrides });
-}
-
-/** Prefixed with the file id so two files with the same name on one message do not overwrite each other. */
+/** Named by file id, so only a plain extension of the uploader's name reaches the path. */
 function sandboxFileName({ fileId, filename }: { fileId: string; filename: string }): string {
-  return sanitizeFileName(`${sanitizeFileName(fileId)}-${sanitizeFileName(filename)}`);
+  const extension = /\.[A-Za-z0-9]{1,16}$/.exec(filename)?.[0] ?? '';
+  return `${fileId.replace(/[^A-Za-z0-9_-]/g, '_')}${extension}`;
 }
 
 class ChannelTools extends LocalToolMCP {
@@ -185,7 +178,7 @@ class ChannelTools extends LocalToolMCP {
         schema: replyInputSchema,
         handler: async input => {
           await adapter.reply({ thread_ref: input.thread, markdown: input.text });
-          return ok({ posted: true });
+          return toolResultResponse({ text: JSON.stringify({ posted: true }) });
         },
       }),
       defineTool({
@@ -194,7 +187,7 @@ class ChannelTools extends LocalToolMCP {
         schema: reactInputSchema,
         handler: async input => {
           await adapter.react({ thread_ref: input.thread, message_id: input.message, emoji: input.emoji });
-          return ok({ reacted: true });
+          return toolResultResponse({ text: JSON.stringify({ reacted: true }) });
         },
       }),
       defineTool({
@@ -207,7 +200,7 @@ class ChannelTools extends LocalToolMCP {
             before: input.before,
             limit: input.limit,
           });
-          return ok(channelMessagesPageSchema.parse(page));
+          return toolResultResponse({ text: JSON.stringify(channelMessagesPageSchema.parse(page)) });
         },
       }),
       ...(sandbox === undefined ? [] : [downloadAttachmentsTool({ adapter, sandbox })]),
@@ -217,7 +210,9 @@ class ChannelTools extends LocalToolMCP {
         schema: listDestinationsInputSchema,
         handler: async () => {
           const destinations = await adapter.listDestinations();
-          return ok({ destinations: z.array(channelDestinationSchema).parse(destinations) });
+          return toolResultResponse({
+            text: JSON.stringify({ destinations: z.array(channelDestinationSchema).parse(destinations) }),
+          });
         },
       }),
       defineTool({
@@ -226,7 +221,7 @@ class ChannelTools extends LocalToolMCP {
         schema: startThreadInputSchema,
         handler: async input => {
           const { thread_ref } = await adapter.startThread({ destination: input.destination, markdown: input.text });
-          return ok({ posted: true, thread: thread_ref });
+          return toolResultResponse({ text: JSON.stringify({ posted: true, thread: thread_ref }) });
         },
       }),
     ];
@@ -280,10 +275,10 @@ function downloadAttachmentsTool({
         throw new Error(failed.map(({ error }) => error).join('\n'));
       }
       // A failure is reported beside the saved files, so their paths and a newly created sandbox are not lost.
-      return ok(
-        { files, ...(failed.length === 0 ? {} : { failed }) },
-        sandboxInfo === undefined ? undefined : { sandboxCreated: true, sandboxInfo },
-      );
+      return toolResultResponse({
+        text: JSON.stringify({ files, ...(failed.length === 0 ? {} : { failed }) }),
+        overrides: sandboxInfo === undefined ? undefined : { sandboxCreated: true, sandboxInfo },
+      });
     },
   });
 }
