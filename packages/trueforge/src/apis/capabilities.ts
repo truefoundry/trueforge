@@ -2,7 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import type { Logger } from 'winston';
 import { areCatalogSettingsAvailable, hasAdminRole, type ResolveRequestContext } from '../auth/identity';
-import { artifactsCapabilityForTenant } from '../config';
+import configuration, { artifactsCapabilityForTenant } from '../config';
 import {
   getAutoModelRoutingForTenant,
   isMemoryEnabledForTenant,
@@ -235,6 +235,7 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
           auto_model_routing: auto,
           artifacts,
           session_sharing: sessionSharing,
+          channels: { enabled: configuration.CHANNELS_ENABLED },
         },
       },
       200,

@@ -7,7 +7,7 @@ import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { Button } from '../../atoms/primitives/Button.js';
 import { CatalogLogo } from '../../atoms/primitives/CatalogLogo.js';
-import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../../atoms/primitives/ConfirmDialog.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
 import { Tooltip } from '../../atoms/primitives/Tooltip.js';
 import { Icon } from '../../icons/Icon.js';
@@ -322,7 +322,7 @@ const DecisionModelSetting = ({ server }: { server: DecisionModelCatalogServer }
       />
 
       {pendingRemoval ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Remove decision model?"
           description={`“${pendingRemoval.name}” will no longer be available as a decision model.`}
           busy={removeMutation.isPending}

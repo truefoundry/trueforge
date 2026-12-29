@@ -91,7 +91,7 @@ describe('listTenantMemoryProviders', () => {
     expect(providers.get('globex')).toBe(deps.providers.get(otherZep));
   });
 
-  it("in TrueFoundry mode, gives the platform's provider only to allowlisted tenants with the switch on", async () => {
+  it("in TrueFoundry mode, gives the platform's provider to every tenant with the switch on", async () => {
     const { deps, setSwitch } = await setup();
     await setSwitch('acme', true);
     await setSwitch('globex', true);
@@ -101,11 +101,10 @@ describe('listTenantMemoryProviders', () => {
       TRUEFOUNDRY_MEMORY_API_KEY: 'platform-key',
       TRUEFOUNDRY_MEMORY_SERVER_URL: undefined,
       TRUEFOUNDRY_MEMORY_SETTINGS: undefined,
-      TRUEFOUNDRY_MEMORY_TENANT_ALLOWLIST: ['acme'],
     });
 
     const providers = await listTenantMemoryProviders({ ...deps, memoryProviderStore });
 
-    expect([...providers.keys()]).toEqual(['acme']);
+    expect([...providers.keys()].sort()).toEqual(['acme', 'globex']);
   });
 });

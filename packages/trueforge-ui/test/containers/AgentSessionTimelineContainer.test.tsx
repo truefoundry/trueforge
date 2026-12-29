@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AgentSessionTimelineContainer } from '@/containers/AgentSessionTimelineContainer.js';
 import { ServerProvider } from '@/server/ServerContext.js';
-import type { SessionEventItem } from '@/server/types.js';
+import type { SessionEventItem, TurnStreamingEvent } from '@/server/types.js';
 import { SlotsProvider } from '@/theme/SlotsProvider.js';
 import { createMockAgentUIServer } from '../server/mockServer.js';
 
@@ -282,6 +282,97 @@ describe('AgentSessionTimelineContainer', () => {
     expect(screen.getByText('in flight')).toBeInTheDocument();
     expect(screen.getByText('partial assistant text')).toBeInTheDocument();
     expect(screen.queryByText('This session has no messages yet.')).not.toBeInTheDocument();
+  });
+
+  it('streams the live turn into its messages and follows the bottom while pinned', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z';
+    const liveEvents: SessionEventItem[] = [
+      {
+        turnId: 'turn-live',
+        event: {
+          type: 'turn.created',
+          id: 'c-live',
+          turnId: 'turn-live',
+          input: [{ type: 'user.message', content: 'in flight' }],
+          createdAt,
+        },
+      },
+    ];
+    const queue: TurnStreamingEvent[] = [];
+    let wake: (() => void) | undefined;
+    const push = (...items: TurnStreamingEvent[]) => {
+      queue.push(...items);
+      wake?.();
+    };
+    const server = createMockAgentUIServer({
+      subscribeToTurn: async function* ({ abortSignal }) {
+        abortSignal?.addEventListener('abort', () => wake?.());
+        while (!abortSignal?.aborted) {
+          const event = queue.shift();
+          if (event != null) {
+            yield { event };
+            continue;
+          }
+          await new Promise<void>(resolve => {
+            wake = resolve;
+          });
+        }
+      },
+    });
+    const timelineTurns: unknown[] = [];
+    const onDone = vi.fn();
+    const { container } = render(
+      <SlotsProvider
+        overrides={{
+          AgentSessionEventTimeline: ({ turns }) => {
+            timelineTurns.push(turns);
+            return null;
+          },
+        }}
+      >
+        <ServerProvider server={server}>
+          <AgentSessionTimelineContainer
+            sessionId="sess-1"
+            events={liveEvents}
+            liveStream={{ refreshKey: 0, onDone }}
+          />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-slot="aui_assistant-message-indicator"]')).not.toBeNull(),
+    );
+    expect(screen.queryByText('Turn is still in running, all events might not be visible')).not.toBeInTheDocument();
+    const initialTurns = timelineTurns.at(-1);
+
+    const scrollEl = container.querySelector<HTMLElement>('[data-slot="agent-session-scroll"]');
+    if (scrollEl == null) throw new Error('Expected scroll container');
+    Object.defineProperty(scrollEl, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(scrollEl, 'clientHeight', { configurable: true, value: 400 });
+    scrollEl.scrollTop = 600;
+    fireEvent.scroll(scrollEl);
+
+    push(
+      { type: 'model.message', id: 'm-live', threadId: 'main', createdAt },
+      { type: 'model.message.delta', id: 'm-live', threadId: 'main', content: 'partial' },
+    );
+    await waitFor(() => expect(scrollEl.scrollTop).toBe(1000));
+
+    scrollEl.scrollTop = 0;
+    fireEvent.scroll(scrollEl);
+    push({ type: 'model.message.delta', id: 'm-live', threadId: 'main', content: ' and more' });
+    await screen.findByText('partial and more');
+    expect(scrollEl.scrollTop).toBe(0);
+    expect(timelineTurns.at(-1)).toBe(initialTurns);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll to bottom' }));
+    expect(scrollEl.scrollTop).toBe(1000);
+    expect(screen.queryByRole('button', { name: 'Scroll to bottom' })).not.toBeInTheDocument();
+
+    push({ type: 'turn.done', id: 'd-live', state: { status: 'done', completedAt: createdAt }, createdAt });
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('sess-1'));
+    expect(screen.queryByText('Turn is still in running, all events might not be visible')).not.toBeInTheDocument();
   });
 
   it('keeps responses in their backend turns and renders terminal failures', async () => {

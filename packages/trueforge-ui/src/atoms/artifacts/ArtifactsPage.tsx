@@ -24,7 +24,7 @@ import { triggerBrowserDownload } from '../../utils/triggerBrowserDownload.js';
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { PageHeader } from '../PageHeader.js';
-import ConfirmDeleteDialog from '../primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../primitives/ConfirmDialog.js';
 import SearchInput from '../primitives/SearchInput.js';
 import { SideDrawer } from '../primitives/SideDrawer.js';
 import { Skeleton } from '../primitives/Skeleton.js';
@@ -275,7 +275,7 @@ function ArtifactsPageBody() {
           />
         ) : null}
         {pendingDelete != null ? (
-          <ConfirmDeleteDialog
+          <ConfirmDialog
             title="Delete artifact?"
             description={
               <>
