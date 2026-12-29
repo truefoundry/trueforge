@@ -29,7 +29,7 @@ export function isSafeFileName(name: string): boolean {
  */
 export function toSafeFileName(name: string, { prefix = '' }: { prefix?: string } = {}): string {
   const cleaned = name.replace(/\s/gu, ' ').replace(new RegExp(UNSAFE_CHARACTER, 'gu'), '_').trim();
-  const shortened = [...cleaned].slice(-SHORTENED_NAME_CHARACTERS).join('').trim();
+  const shortened = Array.from(cleaned).slice(-SHORTENED_NAME_CHARACTERS).join('').trim();
   const usable = [cleaned, shortened].filter(isSafeFileName).map(candidate => `${prefix}${candidate}`);
   return usable.find(isSafeFileName) ?? `${prefix}file`;
 }
