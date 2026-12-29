@@ -133,6 +133,63 @@ describe('AgentSessions turn polling', () => {
     expect(screen.getByRole('button', { name: 'Reload session' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reload session' }).querySelector('.animate-spin')).toBeNull();
   });
+  it('keeps the reload control idle while a polled turn loads its timeline', async () => {
+    // The query cache outlives a test, so this one needs its own session id.
+    let current: Session = { ...session({ updatedAt: '2026-01-02T00:00:00.000Z', turnId: 'turn-1' }), id: 'sess-spin' };
+    let releaseEvents: (() => void) | undefined;
+    let events = turnEvents('turn-1', 'first message', null);
+    const listSessionEvents = vi.fn(async () => {
+      const snapshot = [...events].reverse();
+      if (current.lastTurnDetails?.id === 'turn-1') return { data: snapshot };
+      await new Promise<void>(resolve => {
+        releaseEvents = resolve;
+      });
+      return { data: snapshot };
+    });
+
+    render(
+      <MemoryRouter>
+        <SlotsProvider overrides={{ AgentSessionTimelineContainer: () => <div>timeline</div> }}>
+          <ServerProvider
+            server={createMockAgentUIServer({
+              getSession: async () => current,
+              sessions: {
+                getAgent: async () => {
+                  throw new Error('unused');
+                },
+                getCodeSnippets: async () => [],
+                listSessions: async () => ({ data: [{ ...row, id: 'sess-spin', title: 'Spin thread' }] }),
+                listSessionEvents,
+              },
+            })}
+          >
+            <ShellModeProvider>
+              <AgentSessions agentId="agent-1" />
+            </ShellModeProvider>
+          </ServerProvider>
+        </SlotsProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText('Spin thread'));
+    await screen.findByText('timeline');
+    const eventCallsAfterOpen = listSessionEvents.mock.calls.length;
+
+    current = { ...session({ updatedAt: '2026-01-02T00:01:00.000Z', turnId: 'turn-2' }), id: 'sess-spin' };
+    events = [...turnEvents('turn-1', 'first message', null), ...turnEvents('turn-2', 'from slack', 'turn-1')];
+    await act(async () => {
+      vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(listSessionEvents.mock.calls.length).toBeGreaterThan(eventCallsAfterOpen));
+
+    expect(screen.getByRole('button', { name: 'Reload session' }).querySelector('.animate-spin')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reload session' })).not.toBeDisabled();
+    await act(async () => {
+      releaseEvents?.();
+    });
+  });
+
   describe.each([
     { name: 'a server that can stream', stream: true, refetches: false },
     { name: 'a server that cannot stream', stream: false, refetches: true },

@@ -318,7 +318,8 @@ export function AgentSessions({
   const isDetailReloading =
     hasSelection &&
     (detailQuery.isLoading ||
-      eventsQuery.isLoading ||
+      // A poll that moves `updatedAt` starts an uncached events key; the retained timeline stays up, so it is not a reload.
+      (eventsQuery.isLoading && retainedEvents == null) ||
       (artifactsSupported && sessionArtifactsQuery.isLoading) ||
       headerRefreshPending ||
       detailReloadPending);

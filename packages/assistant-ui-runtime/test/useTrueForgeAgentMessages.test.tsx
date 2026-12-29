@@ -2986,5 +2986,100 @@ describe('useTrueForgeAgentMessages', () => {
 
       expect(loadSessionSnapshot).toHaveBeenCalledTimes(1);
     });
+    it('drops a sync that finishes after the user left for a new chat', async () => {
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello']));
+      const { result, rerender } = renderHook(
+        ({ sessionId }: { sessionId: string | undefined }) =>
+          useTrueForgeAgentMessages({ server: mockServer, sessionId }),
+        { initialProps: { sessionId: 'session-1' as string | undefined } },
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      let releaseSync: ((snapshot: SessionSnapshot) => void) | undefined;
+      vi.mocked(loadSessionSnapshot).mockClear();
+      vi.mocked(loadSessionSnapshot).mockImplementation(
+        () =>
+          new Promise<SessionSnapshot>(resolve => {
+            releaseSync = resolve;
+          }),
+      );
+      let sync: Promise<void> | undefined;
+      act(() => {
+        sync = result.current.syncLatestTurn('turn-2', 'done');
+      });
+      await waitFor(() => expect(loadSessionSnapshot).toHaveBeenCalledTimes(1));
+
+      rerender({ sessionId: undefined });
+      await act(async () => {
+        releaseSync?.(snapshotWithTurns(['hello', 'from slack']));
+        await sync;
+      });
+
+      expect(userTexts(result.current.messages)).toEqual([]);
+    });
+
+    it('looks for a turn history did not contain again once the miss is old', async () => {
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello']));
+      const { result } = renderHook(() => useTrueForgeAgentMessages({ server: mockServer, sessionId: 'session-1' }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      vi.mocked(loadSessionSnapshot).mockClear();
+
+      const now = vi.spyOn(Date, 'now');
+      try {
+        now.mockReturnValue(1_000_000);
+        await act(async () => {
+          await result.current.syncLatestTurn('turn-2', 'done');
+        });
+        now.mockReturnValue(1_000_000 + 10_000);
+        await act(async () => {
+          await result.current.syncLatestTurn('turn-2', 'done');
+        });
+        expect(loadSessionSnapshot).toHaveBeenCalledTimes(1);
+
+        vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello', 'from slack']));
+        now.mockReturnValue(1_000_000 + 31_000);
+        await act(async () => {
+          await result.current.syncLatestTurn('turn-2', 'done');
+        });
+        expect(loadSessionSnapshot).toHaveBeenCalledTimes(2);
+        expect(userTexts(result.current.messages)).toEqual(['hello', 'from slack']);
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it('keeps a sync when an older-history page that started before it finishes afterwards', async () => {
+      const before = replaceSessionSnapshot(snapshotWithTurns(['hello']), {
+        historyPagination: { hasOlder: true, olderPageToken: 'tok-1' },
+      });
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(before);
+      const { result } = renderHook(() => useTrueForgeAgentMessages({ server: mockServer, sessionId: 'session-1' }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      let releaseOlder: ((snapshot: SessionSnapshot) => void) | undefined;
+      vi.mocked(prependOlderSessionHistory).mockImplementationOnce(
+        () =>
+          new Promise<SessionSnapshot>(resolve => {
+            releaseOlder = resolve;
+          }),
+      );
+      let older: Promise<void> | undefined;
+      act(() => {
+        older = result.current.loadOlderHistory();
+      });
+      await waitFor(() => expect(prependOlderSessionHistory).toHaveBeenCalled());
+
+      vi.mocked(loadSessionSnapshot).mockResolvedValue(snapshotWithTurns(['hello', 'from slack']));
+      await act(async () => {
+        await result.current.syncLatestTurn('turn-2', 'done');
+      });
+      await act(async () => {
+        releaseOlder?.(replaceSessionSnapshot(before, { historyPagination: { hasOlder: false } }));
+        await older;
+      });
+
+      expect(userTexts(result.current.messages)).toEqual(['hello', 'from slack']);
+      expect(result.current.isLoadingOlderHistory).toBe(false);
+    });
   });
 });

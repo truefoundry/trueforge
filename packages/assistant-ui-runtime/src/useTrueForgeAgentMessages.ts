@@ -151,6 +151,9 @@ function cancelScheduledAnimationFrame(frame: number | null): void {
   }
 }
 
+/** How long a turn that history did not contain is left alone before a poll looks for it again. */
+const MISSED_TURN_RETRY_MS = 30_000;
+
 /** Copy a resolved parent onto a committed turn. Leave an existing parent in place. */
 function committedParentFields(
   turn: { id: string; previousTurnId?: string | null },
@@ -653,8 +656,9 @@ export function useTrueForgeAgentMessages({
   const clientTurnDepthRef = useRef(0);
   const loadInFlightRef = useRef(false);
   const syncInFlightRef = useRef(false);
-  // A turn the server named but history did not contain. Retrying it every poll would reload forever.
-  const missedTurnIdsRef = useRef(new Set<string>());
+  // A turn the server named but history did not contain, with when it was missed. Retrying it every
+  // poll would reload forever, so it is skipped until the miss is old enough to retry.
+  const missedTurnsRef = useRef(new Map<string, number>());
 
   /**
    * A turn is running that this server cannot stream. Nothing will deliver its
@@ -940,6 +944,11 @@ export function useTrueForgeAgentMessages({
     // Reading the retry counter intentionally makes retryLoad recreate this callback.
     void loadRetryTrigger;
     if (sessionId == null) {
+      // A sync or older-history page for the session being left can still be in flight; this makes it
+      // drop its result instead of painting the old transcript onto the empty chat.
+      ++loadGenerationRef.current;
+      loadOlderInflightRef.current = null;
+      setIsLoadingOlderHistory(false);
       createdAtByMessageIdRef.current = new Map();
       setSnapshot(createEmptySessionSnapshot());
       return;
@@ -989,7 +998,7 @@ export function useTrueForgeAgentMessages({
       hasLoadedRef.current = false;
       // Turn ids missed in the previous session say nothing about this one, and a turn that
       // was not persisted yet then must be retried when the user comes back.
-      missedTurnIdsRef.current.clear();
+      missedTurnsRef.current.clear();
     }
     // First open has nothing to show. A later visit keeps the transcript up while events refresh.
     if (!hasLoadedRef.current) {
@@ -1082,7 +1091,8 @@ export function useTrueForgeAgentMessages({
       if (shownTurn != null ? shownTurn.state.status === status : current.runningTurn != null) {
         return;
       }
-      if (shownTurn == null && missedTurnIdsRef.current.has(turnId)) {
+      const missedAt = missedTurnsRef.current.get(turnId);
+      if (shownTurn == null && missedAt !== undefined && Date.now() - missedAt < MISSED_TURN_RETRY_MS) {
         return;
       }
 
@@ -1113,10 +1123,15 @@ export function useTrueForgeAgentMessages({
         const found =
           loadedSnapshot.turns.some(turn => turn.id === turnId) || loadedSnapshot.runningTurn?.id === turnId;
         if (!found) {
-          missedTurnIdsRef.current.add(turnId);
+          missedTurnsRef.current.set(turnId, Date.now());
           return;
         }
 
+        // An older-history page that started before this sync was built on the pre-sync snapshot, so it
+        // must not land afterwards and drop the turn this sync just added.
+        ++loadGenerationRef.current;
+        loadOlderInflightRef.current = null;
+        setIsLoadingOlderHistory(false);
         createdAtByMessageIdRef.current = new Map();
         hasLoadedRef.current = true;
         snapshotRef.current = loadedSnapshot;
