@@ -238,6 +238,24 @@ async function readServiceFoundryErrorMessage(
   return Array.isArray(message) ? message.join(', ') : message;
 }
 
+export type ProviderIntegrationFilter =
+  { provider_account_name: string; name: string } | { provider_account_names: readonly string[] };
+
+function providerIntegrationFilterQuery(filter: ProviderIntegrationFilter | undefined): Record<string, string> {
+  if (filter === undefined) {
+    return {};
+  }
+  if ('provider_account_names' in filter) {
+    // `provider_account_name` takes one account only.
+    return {
+      newFilters: JSON.stringify([
+        { name: 'providerAccountName', operator: 'IN', value: filter.provider_account_names },
+      ]),
+    };
+  }
+  return { provider_account_name: filter.provider_account_name, name: filter.name };
+}
+
 function listPage(response: ListResponse): unknown[] {
   return Array.isArray(response) ? response : response.data;
 }
@@ -290,22 +308,19 @@ export class TrueFoundryServiceFoundryServerClient {
 
   /**
    * Model integrations. No limit/offset → full match set in one response.
-   * Pass `filter` (account + model name together) for a point lookup.
+   * `filter` narrows it to one model, or to every model of some accounts.
    * `mergeParams` folds provider defaults into `metadata.params`, which
    * is the only params list the model mapping reads.
    */
   async listProviderIntegrations(input: {
     accessToken: string;
-    filter?: { provider_account_name: string; name: string };
+    filter?: ProviderIntegrationFilter;
   }): Promise<unknown[]> {
-    const filterQuery =
-      input.filter === undefined
-        ? {}
-        : {
-            provider_account_name: input.filter.provider_account_name,
-            name: input.filter.name,
-          };
-    const query: Record<string, string> = { type: 'model', mergeParams: 'true', ...filterQuery };
+    const query: Record<string, string> = {
+      type: 'model',
+      mergeParams: 'true',
+      ...providerIntegrationFilterQuery(input.filter),
+    };
     const payload = await this.#requestJson({
       operation: SERVICE_FOUNDRY_OPERATIONS.listProviderIntegrations,
       url: this.#url(INTEGRATIONS_PATH, query),
