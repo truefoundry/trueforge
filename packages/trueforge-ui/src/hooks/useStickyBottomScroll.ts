@@ -22,6 +22,7 @@ export function useStickyBottomScroll({
   const [pinned, setPinned] = useState(true);
   const pinnedRef = useRef(false);
   const lastTopRef = useRef(0);
+  const leavingBottomRef = useRef(false);
 
   const updatePinned = useCallback((next: boolean) => {
     pinnedRef.current = next;
@@ -30,6 +31,13 @@ export function useStickyBottomScroll({
 
   const onScroll = useCallback(() => {
     if (el == null || !enabled) return;
+    // When a smooth scroll leaves the bottom, its first frames are still near it, so we wait
+    // until it exits that zone, reaches the top, or reverses before pinning again.
+    if (leavingBottomRef.current && isNearBottom(el) && el.scrollTop > 0 && el.scrollTop <= lastTopRef.current) {
+      lastTopRef.current = el.scrollTop;
+      return;
+    }
+    leavingBottomRef.current = false;
     // When content grows between our scroll and this event, the gap widens without the user
     // moving, so we only unpin once the position actually moves up.
     if (isNearBottom(el)) updatePinned(true);
@@ -39,13 +47,23 @@ export function useStickyBottomScroll({
 
   const scrollToBottom = useCallback(() => {
     if (el == null) return;
+    leavingBottomRef.current = false;
     updatePinned(true);
     el.scrollTop = el.scrollHeight;
     lastTopRef.current = el.scrollTop;
   }, [el, updatePinned]);
 
+  const unpin = useCallback(() => {
+    if (el == null || !enabled) return;
+    updatePinned(false);
+    leavingBottomRef.current = isNearBottom(el);
+    lastTopRef.current = el.scrollTop;
+  }, [el, enabled, updatePinned]);
+
   const sync = useCallback(() => {
     if (el == null) return;
+    // When content changes while a scroll-to-top is still near the bottom, we stay unpinned so it is not undone.
+    if (leavingBottomRef.current) return;
     if (autoFollow) {
       if (pinnedRef.current) scrollToBottom();
     } else {
@@ -54,6 +72,7 @@ export function useStickyBottomScroll({
   }, [autoFollow, el, scrollToBottom, updatePinned]);
 
   useLayoutEffect(() => {
+    leavingBottomRef.current = false;
     if (el == null || !enabled) return;
     updatePinned(isNearBottom(el));
     lastTopRef.current = el.scrollTop;
@@ -72,5 +91,5 @@ export function useStickyBottomScroll({
     return () => observer.disconnect();
   }, [el, enabled, sync]);
 
-  return { scrollRef, onScroll, showScrollToBottom: enabled && el != null && !pinned, scrollToBottom };
+  return { scrollRef, onScroll, showScrollToBottom: enabled && el != null && !pinned, scrollToBottom, unpin };
 }
