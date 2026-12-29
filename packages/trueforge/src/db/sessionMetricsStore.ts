@@ -71,6 +71,12 @@ export const SESSION_METRICS_CHARTS: SessionMetricsChartResponse['charts'] = [
     description: 'Total turns over time',
     chart_type: 'line',
   },
+  {
+    name: 'sessions_by_user',
+    display_name: 'Sessions by user',
+    description: 'Sessions created by each user',
+    chart_type: 'bar',
+  },
 ];
 
 export interface SessionMetricsAggregate {
@@ -105,6 +111,12 @@ export interface SessionMetricsBucket {
   sessions: number;
   turns: number;
   cost: number;
+}
+
+export interface SessionMetricsUserCount {
+  subject_id: string;
+  subject_display_name: string;
+  sessions: number;
 }
 
 /** ≤24h → hourly buckets; longer windows → daily UTC. */
@@ -250,6 +262,8 @@ function bucketValue(bucket: SessionMetricsBucket | undefined, chart_name: Sessi
       return bucket.cost;
     case 'turns_over_time':
       return bucket.turns;
+    case 'sessions_by_user':
+      return bucket.sessions;
   }
 }
 
@@ -261,6 +275,8 @@ function chartSeriesName(chart_name: SessionMetricsChartName): string {
       return 'cost';
     case 'turns_over_time':
       return 'turns';
+    case 'sessions_by_user':
+      return 'sessions';
   }
 }
 
@@ -286,6 +302,12 @@ function chartGraphMeta(
       return {
         display_name: hourly ? 'Turns per hour' : 'Turns per day',
         description: hourly ? 'Total turns each hour' : 'Total turns each day',
+        unit: 'count',
+      };
+    case 'sessions_by_user':
+      return {
+        display_name: 'Sessions by user',
+        description: 'Sessions created by each user',
         unit: 'count',
       };
   }
@@ -323,6 +345,44 @@ export function buildSessionMetricsMeters(input: SessionMetricsAggregatePair): S
 
 export function buildSessionMetricsCharts(): SessionMetricsChartResponse {
   return { charts: SESSION_METRICS_CHARTS };
+}
+
+export function buildSessionsByUserChartData(rows: SessionMetricsUserCount[]): SessionMetricsChartDataResponse {
+  const nameCounts = new Map<string, number>();
+  for (const row of rows) {
+    const label = row.subject_display_name || row.subject_id;
+    nameCounts.set(label, (nameCounts.get(label) ?? 0) + 1);
+  }
+  const sorted = [...rows].sort((a, b) => {
+    if (b.sessions !== a.sessions) {
+      return b.sessions - a.sessions;
+    }
+    const labelA = a.subject_display_name || a.subject_id;
+    const labelB = b.subject_display_name || b.subject_id;
+    return labelA.localeCompare(labelB);
+  });
+  return {
+    step: '0',
+    graphs: [
+      {
+        name: 'sessions_by_user',
+        display_name: 'Sessions by user',
+        description: 'Sessions created by each user',
+        unit: 'count',
+        chart_type: 'bar',
+        graph_lines: [
+          {
+            name: 'sessions',
+            values: sorted.map(row => {
+              const baseLabel = row.subject_display_name || row.subject_id;
+              const label = (nameCounts.get(baseLabel) ?? 0) > 1 ? `${baseLabel} (${row.subject_id})` : baseLabel;
+              return { timestamp: label, value: row.sessions };
+            }),
+          },
+        ],
+      },
+    ],
+  };
 }
 
 export function buildSessionMetricsChartData(input: {

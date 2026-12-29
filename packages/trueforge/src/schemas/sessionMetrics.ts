@@ -63,16 +63,21 @@ export const SessionMetricsMeterResponseSchema = z
   .openapi('SessionMetricsMeterResponse');
 
 export const SessionMetricsChartNameSchema = z
-  .enum(['sessions_over_time', 'sessions_cost_over_time', 'turns_over_time'])
+  .enum(['sessions_over_time', 'sessions_cost_over_time', 'turns_over_time', 'sessions_by_user'])
   .describe('Session metrics chart to return.')
   .openapi('SessionMetricsChartName');
+
+export const SessionMetricsChartTypeSchema = z
+  .enum(['line', 'bar'])
+  .describe('Chart visualization type.')
+  .openapi('SessionMetricsChartType');
 
 export const SessionMetricsChartSchema = z
   .object({
     name: SessionMetricsChartNameSchema,
     display_name: z.string(),
     description: z.string(),
-    chart_type: z.literal('line'),
+    chart_type: SessionMetricsChartTypeSchema,
   })
   .strict()
   .openapi('SessionMetricsChart');
@@ -98,7 +103,7 @@ export const SessionMetricsGraphSchema = z
     display_name: z.string(),
     description: z.string(),
     unit: MetricsUnitSchema,
-    chart_type: z.literal('line'),
+    chart_type: SessionMetricsChartTypeSchema,
     graph_lines: z.array(SessionMetricsGraphLineSchema),
   })
   .strict()

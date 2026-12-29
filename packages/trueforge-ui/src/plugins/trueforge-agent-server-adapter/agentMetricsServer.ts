@@ -8,7 +8,12 @@ export type CreateHarnessAgentMetricsServerOptions = CreateTrueForgeClientOption
 };
 
 function toHarnessChartName(name: string): TrueForgeApi.SessionMetricsChartName {
-  if (name === 'sessions_over_time' || name === 'sessions_cost_over_time' || name === 'turns_over_time') {
+  if (
+    name === 'sessions_over_time' ||
+    name === 'sessions_cost_over_time' ||
+    name === 'turns_over_time' ||
+    name === 'sessions_by_user'
+  ) {
     return name;
   }
   throw new Error(`Unsupported Harness metrics chart: ${name}`);
