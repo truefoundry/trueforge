@@ -1,5 +1,6 @@
 /** Pause on write_note approval, then resume after allow or deny. */
 import { EventType, newEventId, type MCPServerInitInfo } from '../../src/core/events/schema';
+import { getEmptyUsage } from '../../src/core/llm/LLMTypes';
 import type { IToolSet, ToolSource } from '../../src/core/mcp/IMCPServer';
 import { toolResultResponse } from '../../src/core/mcp/IMCPServer';
 import { ToolSet } from '../../src/core/mcp/ToolSet';
@@ -662,6 +663,147 @@ describe('orchestration: a policy that lands mid-pause resolves an existing pend
   });
 });
 
+describe('orchestration: an allow_session policy that expires while a sibling call is paused', () => {
+  const PUBLISH_TOOL_NAME = 'publish_post';
+  const PUBLISH_CALL_ID = 'call-publish';
+  const PUBLISH_RESULT = 'post published';
+  const ROOT_FINAL = 'done';
+  const TOOL_CALLS = [
+    { id: PUBLISH_CALL_ID, type: 'function', function: { name: PUBLISH_TOOL_NAME, arguments: '{}' } },
+    {
+      id: WRITE_NOTE_CALL_ID,
+      type: 'function',
+      function: { name: WRITE_NOTE_TOOL_NAME, arguments: WRITE_NOTE_ARGUMENTS },
+    },
+  ];
+
+  /** One assistant message calling publish_post (gated) and write_note (covered by a policy). */
+  // eslint-disable-next-line @typescript-eslint/require-await -- async generator fixture, not awaiting I/O
+  async function* publishAndWriteNoteStream() {
+    yield {
+      id: 'chunk-publish-and-write-note',
+      object: 'chat.completion.chunk',
+      created: 0,
+      model: 'test-model',
+      choices: [
+        {
+          index: 0,
+          delta: { role: 'assistant', tool_calls: TOOL_CALLS.map((call, index) => ({ index, ...call })) },
+          finish_reason: 'tool_calls',
+        },
+      ],
+    };
+    return {
+      output: { role: 'assistant', content: null, tool_calls: TOOL_CALLS },
+      usage: getEmptyUsage(),
+      finish_reason: 'tool_calls',
+    };
+  }
+
+  /** Both tools are gated; write_note starts covered by an allow_session policy that has not expired. */
+  function makePublishAndWriteNoteToolSet(): { toolSet: ToolSet; callTool: jest.Mock } {
+    const callTool = jest.fn((params: { name: string }) =>
+      Promise.resolve(
+        toolResultResponse({ text: params.name === PUBLISH_TOOL_NAME ? PUBLISH_RESULT : WRITE_NOTE_RESULT }),
+      ),
+    );
+    const source = makeWriteNoteSource(callTool);
+    const toolSet = new ToolSet({
+      source: {
+        ...source,
+        listTools: () =>
+          Promise.resolve({
+            result: {
+              tools: [PUBLISH_TOOL_NAME, WRITE_NOTE_TOOL_NAME].map(name => ({
+                name,
+                inputSchema: { type: 'object' as const },
+                preload: true,
+              })),
+            },
+            newConnectionInfo: undefined,
+          }),
+        toolCallInfo: params =>
+          Promise.resolve({
+            type: 'mcp',
+            mcp_server_id: 'notes',
+            mcp_server_name: 'notes',
+            original_tool_name: params.name,
+          }),
+      },
+      selectors: { ...GATED_WRITE_NOTE_SELECTORS, requireApprovalForTools: [PUBLISH_TOOL_NAME, WRITE_NOTE_TOOL_NAME] },
+      preload: true,
+      approvalPolicies: {
+        [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session', expire_at: new Date(Date.now() + 60_000).toISOString() },
+      },
+    });
+    return { toolSet, callTool };
+  }
+
+  it('does not run the uncovered call, reports it to the model, and finishes the turn', async () => {
+    const gated = makePublishAndWriteNoteToolSet();
+    const { toolSet } = gated;
+    const { orchestrator, thread, callTool } = makeApprovalHarnessWithUserToolSet(ROOT_FINAL, undefined, {
+      gated,
+      firstReply: publishAndWriteNoteStream,
+    });
+
+    for await (const _event of orchestrator.send([{ type: EventType.USER_MESSAGE, content: 'hello' }])) {
+      void _event;
+    }
+    const iterator = orchestrator.execute({ signal: new AbortController().signal });
+
+    // Only publish_post waits for approval: write_note is covered by the live policy.
+    const paused = await driveUntilPauseOrDone(iterator);
+    expect(paused.kind).toBe('paused');
+    expect(paused.events).toContainEqual(
+      expect.objectContaining({
+        type: EventType.TOOL_APPROVAL_REQUIRED,
+        tool_calls: [expect.objectContaining({ id: PUBLISH_CALL_ID })],
+      }),
+    );
+
+    // The user answers after the write_note policy has expired.
+    toolSet.setApprovalPolicy(WRITE_NOTE_TOOL_NAME, { type: 'allow_session', expire_at: '2000-01-01T00:00:00.000Z' });
+    for await (const _batch of orchestrator.send([
+      {
+        type: EventType.USER_TOOL_APPROVAL,
+        id: newEventId(),
+        created_at: new Date().toISOString(),
+        thread_id: ROOT_ID,
+        tool_call_id: PUBLISH_CALL_ID,
+        approval: { status: 'allow' },
+      },
+    ])) {
+      void _batch;
+    }
+    orchestrator.wake();
+
+    const resumed = await driveUntilPauseOrDone(iterator);
+    expect(resumed.kind).toBe('done');
+    if (resumed.kind !== 'done') {
+      throw new Error('expected the turn to finish');
+    }
+    expect(resumed.result.root_agent_error).toBeUndefined();
+    // The approved call ran; the call whose approval expired did not.
+    expect(callTool.mock.calls.map(([params]) => params.name)).toEqual([PUBLISH_TOOL_NAME]);
+    // Both calls get a result, and the model sees why write_note did not run.
+    const expiredToolMessage = {
+      role: 'tool',
+      tool_call_id: WRITE_NOTE_CALL_ID,
+      content: expect.stringContaining('Call the tool again to request approval'),
+    };
+    expect(resumed.events).toContainEqual(
+      expect.objectContaining({
+        type: InternalEventType.AGENT_CONTEXT_APPEND,
+        context: [{ role: 'tool', tool_call_id: PUBLISH_CALL_ID, content: PUBLISH_RESULT }, expiredToolMessage],
+      }),
+    );
+    expect(llmCreateInputs(threadModelClient(thread))[1]).toMatchObject({
+      messages: expect.arrayContaining([expect.objectContaining(expiredToolMessage)]),
+    });
+  });
+});
+
 describe('orchestration: a policy that lands while the root is finishing', () => {
   const ROOT_FINAL = 'note saved';
   const drain = async (gen: AsyncIterable<unknown>): Promise<void> => {
@@ -1172,13 +1314,20 @@ function makeApprovalHarness(
 function makeApprovalHarnessWithUserToolSet(
   finalReply: string,
   mcpServers?: MCPServerInitInfo[],
+  {
+    gated = makeApprovalGatedWriteNoteToolSet(),
+    firstReply = writeNoteToolCallStream,
+  }: {
+    gated?: { toolSet: IToolSet; callTool: jest.Mock };
+    firstReply?: () => AsyncGenerator<unknown, unknown, unknown>;
+  } = {},
 ): {
   orchestrator: AgentThreadOrchestrator;
   thread: AgentThread;
   callTool: jest.Mock;
   toolSet: IToolSet;
 } {
-  const { toolSet, callTool } = makeApprovalGatedWriteNoteToolSet();
+  const { toolSet, callTool } = gated;
   const agentThreadInput: AgentThreadConstructorInput = {
     lastUsedModel: null,
     resolveLastUsedModel: null,
@@ -1195,7 +1344,7 @@ function makeApprovalHarnessWithUserToolSet(
           client: {
             create: jest
               .fn()
-              .mockImplementationOnce(() => writeNoteToolCallStream())
+              .mockImplementationOnce(() => firstReply())
               .mockImplementation(() => textReplyStream(finalReply)),
             createNonStream: jest.fn(),
           },

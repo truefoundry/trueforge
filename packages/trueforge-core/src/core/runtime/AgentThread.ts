@@ -1597,7 +1597,6 @@ export class AgentThread {
       createThreadEvents,
       sandboxCreated,
       authRequirementInfo,
-      approvalRequiredToolCalls,
       clientSideToolCalls,
       events: passthroughEvents,
     } = await executeToolCalls({
@@ -1607,9 +1606,6 @@ export class AgentThread {
       approvalDecisions: decisions,
     });
     void clientSideToolCalls;
-    if (approvalRequiredToolCalls.length > 0) {
-      throw new Error('Unreachable');
-    }
 
     if (initializationInfo.length > 0) {
       yield buildMCPInitializeEvent(initializationInfo, this.threadId);
