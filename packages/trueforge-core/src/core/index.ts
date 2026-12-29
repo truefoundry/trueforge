@@ -247,6 +247,7 @@ export type {
 export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
+export { isSafeFileName } from './util/fileName';
 export {
   DEFAULT_MCP_HTTP_BODY_TIMEOUT_MS,
   DEFAULT_MCP_HTTP_CONNECT_TIMEOUT_MS,
@@ -372,8 +373,8 @@ export {
 export type { FileRefContentPart, IFileReader, StoredFile } from './files/fileRefSchema';
 
 // Channels
-export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
-export type { IChannelAdapter } from './channels/ChannelAdapter';
+export type { ChannelAttachment, ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { ChannelDownload, ChannelDownloadedFile, IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

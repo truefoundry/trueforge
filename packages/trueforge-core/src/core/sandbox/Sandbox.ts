@@ -15,6 +15,7 @@ import {
 } from '../runtime/DeferredTool';
 import type { AgentTracing } from '../tracing/AgentTracing';
 import { extractErrorLogFields } from '../util/errorLogFields';
+import { isSafeFileName, toSafeFileName } from '../util/fileName';
 import {
   ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,
   ARTIFACT_METADATA_EXEC_TIMEOUT_SECONDS,
@@ -69,6 +70,9 @@ export interface SandboxInfo {
 
 // Downloader/setup scripts can run longer than a normal exec.
 export const SKILL_DOWNLOAD_TIMEOUT_SECONDS = 180;
+
+/** Allows for a large file on a slow link. */
+const USER_FILE_DOWNLOAD_TIMEOUT_SECONDS = 300;
 
 // Keeps the sandbox-side bridge wait longer than the host's own deadlines, so the host
 // surfaces the real MCP error instead of the bridge client giving up first.
@@ -135,6 +139,9 @@ export class ArtifactTransferError extends Error {
     this.sandboxCreated = params.sandboxCreated;
   }
 }
+
+/** A user file's bytes, or a URL the sandbox downloads them from. */
+export type FileSource = { type: 'bytes'; content: Buffer } | { type: 'url'; url: string };
 
 export interface SandboxStoredFile {
   filePath: string;
@@ -858,37 +865,40 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return { dir, sandboxCreated };
   }
 
-  async uploadFile(params: {
-    targetDir: string;
-    fileName: string;
-    content: Buffer;
-  }): Promise<{ filePath: string; sandboxCreated: SandboxInfo | undefined }> {
+  /**
+   * Saves a user's file as `{id}-{name}` under the uploads dir, so files with the same name do not overwrite each
+   * other. `name` can be any name; it is made safe first.
+   */
+  async uploadFile(input: { id: string; name: string; source: FileSource }): Promise<SandboxStoredFile> {
+    const { id, name, source } = input;
+    if (!isSafeFileName(id)) {
+      throw new Error(`Invalid file id: ${id}`);
+    }
+    const fileName = toSafeFileName(name, { prefix: `${id}-` });
     const { sandboxCreated, sandboxInfo } = await this.ensureReadySandbox();
-    this.assertNotStopped();
-    const fileName = params.fileName.replace(/^\/+/, '');
-    const targetDir = params.targetDir.replace(/\/+$/, '');
-    const filePath = `${targetDir}/${fileName}`;
-    await this.uploadOnProvider({
-      sandboxId: this.providerSandboxId(sandboxInfo.sandbox_id),
-      remotePath: filePath,
-      content: params.content,
-    });
-    return { filePath, sandboxCreated };
+    const sandboxId = this.providerSandboxId(sandboxInfo.sandbox_id);
+    const filePath = join(this.provider.getFileUploadsDir(sandboxId), fileName);
+    if (source.type === 'bytes') {
+      await this.uploadOnProvider({ sandboxId, remotePath: filePath, content: source.content });
+    } else {
+      await this.downloadFile({ sandboxId, filePath, url: source.url });
+    }
+    return { filePath, ...(sandboxCreated && { sandboxCreated }) };
   }
 
-  async uploadUserFile(input: { fileName: string; content: Buffer; mime: string }): Promise<SandboxStoredFile> {
-    validateNoPathTraversal(input.fileName);
-    const { sandboxCreated, sandboxInfo } = await this.ensureReadySandbox();
-    const result = await this.uploadFile({
-      targetDir: this.provider.getFileUploadsDir(this.providerSandboxId(sandboxInfo.sandbox_id)),
-      fileName: input.fileName,
-      content: input.content,
-    });
-    const created = sandboxCreated ?? result.sandboxCreated;
-    return {
-      filePath: result.filePath,
-      ...(created && { sandboxCreated: created }),
-    };
+  /** The URL is passed through env to keep it out of the command. A failed download leaves no partial file. */
+  private async downloadFile(input: { sandboxId: string; filePath: string; url: string }): Promise<void> {
+    const { sandboxId, filePath, url } = input;
+    const path = shellEscape(filePath);
+    ensureExecSuccess(
+      await this.execOnProvider({
+        sandboxId,
+        // --globoff keeps brackets and braces literal.
+        command: `curl -fsSL --retry 1 --globoff -o ${path} "$TFG_FILE_URL" || { rm -f ${path}; exit 1; }`,
+        env: { TFG_FILE_URL: url },
+        timeoutSeconds: USER_FILE_DOWNLOAD_TIMEOUT_SECONDS,
+      }),
+    );
   }
 
   /** Downloads a user file from its URL, inside the sandbox, into `{fileId}` under the uploads dir. */
@@ -914,16 +924,15 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   }): Promise<SandboxStoredFile> {
     validateNoPathTraversal(input.fileName);
     const { dir, sandboxCreated: dumpDirCreated } = await this.getToolResultDumpDir();
-    const result = await this.uploadFile({
-      targetDir: dir,
-      fileName: input.fileName,
+    const ready = await this.ensureReadySandbox();
+    const filePath = join(dir, input.fileName);
+    await this.uploadOnProvider({
+      sandboxId: this.providerSandboxId(ready.sandboxInfo.sandbox_id),
+      remotePath: filePath,
       content: input.content,
     });
-    const sandboxCreated = dumpDirCreated ?? result.sandboxCreated;
-    return {
-      filePath: result.filePath,
-      ...(sandboxCreated && { sandboxCreated }),
-    };
+    const sandboxCreated = dumpDirCreated ?? ready.sandboxCreated;
+    return { filePath, ...(sandboxCreated && { sandboxCreated }) };
   }
 
   /**

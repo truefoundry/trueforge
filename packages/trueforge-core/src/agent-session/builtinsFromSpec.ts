@@ -79,7 +79,7 @@ export function builtinsFromSpec(input: {
   }
 
   if (!isChild && channelAdapter !== undefined) {
-    capabilities.push(channelTools({ adapter: channelAdapter, tracing }));
+    capabilities.push(channelTools({ adapter: channelAdapter, sandbox, tracing }));
   }
 
   return capabilities;

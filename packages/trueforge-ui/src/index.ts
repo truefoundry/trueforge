@@ -131,6 +131,8 @@ export { FilePreviewFolderBrowser } from './atoms/FilePreviewFolderBrowser.js';
 export type { FilePreviewFolderBrowserProps } from './atoms/FilePreviewFolderBrowser.js';
 export { FilePreviewPanel } from './atoms/FilePreviewPanel.js';
 export type { FilePreviewPanelProps, FilePreviewView } from './atoms/FilePreviewPanel.js';
+export { FilePreviewTabs } from './atoms/FilePreviewTabs.js';
+export type { FilePreviewTabItem, FilePreviewTabsProps } from './atoms/FilePreviewTabs.js';
 export { HistoryLoader } from './atoms/HistoryLoader.js';
 export type { HistoryLoaderProps } from './atoms/HistoryLoader.js';
 export { Markdown, preloadMarkdownOpenUI } from './atoms/Markdown.js';

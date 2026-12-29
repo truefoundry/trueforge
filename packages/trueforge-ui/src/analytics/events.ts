@@ -148,6 +148,8 @@ export const AnalyticsEvents = {
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',
     FOLDER_FILE_SELECTED: 'trueforge.file_preview.folder_file_selected',
+    TAB_SELECTED: 'trueforge.file_preview.tab_selected',
+    TAB_CLOSED: 'trueforge.file_preview.tab_closed',
   },
   Sdk: {
     HTTP_TIMEOUT: 'trueforge.sdk.http_timeout',

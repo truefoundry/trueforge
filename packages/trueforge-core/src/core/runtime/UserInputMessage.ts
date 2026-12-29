@@ -1,3 +1,4 @@
+import { ulid } from 'ulid';
 import {
   AgentSandboxRequiredError,
   FileDownloadError,
@@ -16,6 +17,7 @@ import {
 import type { FileRefContentPart, IFileReader, StoredFile } from '../files/fileRefSchema';
 import type { LLMUserMessage } from '../llm/LLMTypes';
 import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
+import { isSafeFileName } from '../util/fileName';
 import type { AgentSendInput } from './AgentThread.types';
 import { internalSystemTag } from './contextUtils';
 
@@ -75,12 +77,10 @@ function validatePublicFilename(filename: string): void {
   if (!filename.length) {
     throw new InvalidFileInputError('File name must not be empty');
   }
-  const normalized = filename.replace(/\\/g, '/');
-  const parts = normalized.split('/');
-  for (const part of parts) {
-    if (part === '..') {
-      throw new InvalidFileInputError(`File name contains path traversal: ${filename}`);
-    }
+  if (!isSafeFileName(filename)) {
+    throw new InvalidFileInputError(
+      `File name must be a single file name without control, bidi, or / \\ : * ? " < > | characters: ${filename}`,
+    );
   }
 }
 
@@ -265,10 +265,10 @@ export async function processAgentUserInput(
 
     const uploadResults = await Promise.allSettled(
       filesToUploadToSandbox.map(file =>
-        sandbox.uploadUserFile({
-          fileName: file.filename,
-          content: file.buffer,
-          mime: file.mime,
+        sandbox.uploadFile({
+          id: ulid().toLowerCase(),
+          name: file.filename,
+          source: { type: 'bytes', content: file.buffer },
         }),
       ),
     );
