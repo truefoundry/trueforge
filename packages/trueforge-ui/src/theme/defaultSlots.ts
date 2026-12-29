@@ -22,6 +22,7 @@ import { AgentOverviewChannelCard } from '../atoms/agent-details/AgentOverviewCh
 import { AgentSessionDetailHeader } from '../atoms/agent-details/AgentSessionDetailHeader.js';
 import { AgentSessionListRow } from '../atoms/agent-details/AgentSessionListRow.js';
 import { AgentSessionMetricsStrip } from '../atoms/agent-details/AgentSessionMetricsStrip.js';
+import { AgentSessionScrollToTopButton } from '../atoms/agent-details/AgentSessionScrollToTopButton.js';
 import { AgentSessionsFilters } from '../atoms/agent-details/AgentSessionsFilters.js';
 import { AgentSessionTurnHeader } from '../atoms/agent-details/AgentSessionTurnHeader.js';
 import { SessionsPage } from '../atoms/agent-details/SessionsPage.js';
@@ -95,6 +96,7 @@ import type { EnvironmentsPageProps } from '../atoms/environments/EnvironmentsPa
 import { EnvironmentsButton } from '../atoms/EnvironmentsButton.js';
 import { FilePreviewFolderBrowser } from '../atoms/FilePreviewFolderBrowser.js';
 import { FilePreviewPanel } from '../atoms/FilePreviewPanel.js';
+import { FilePreviewTabs } from '../atoms/FilePreviewTabs.js';
 import { HistoryLoader } from '../atoms/HistoryLoader.js';
 import { Markdown } from '../atoms/Markdown.js';
 import { MarkdownTable } from '../atoms/MarkdownTable.js';
@@ -263,6 +265,7 @@ export const defaultSlots = {
   ChatFileDownload,
   CodeModeCallsCard,
   FilePreviewPanel,
+  FilePreviewTabs,
   FilePreviewFolderBrowser,
   MonacoEditorCore,
   CodeEditor,
@@ -322,6 +325,7 @@ export const defaultSlots = {
   AgentSessionEventTimelineChart,
   AgentSessionListRow,
   AgentSessionMetricsStrip,
+  AgentSessionScrollToTopButton,
   AgentSessionTimelineContainer,
   AgentSessionTurnHeader,
   AgentSessions,

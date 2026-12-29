@@ -4,6 +4,9 @@ import { ThreadPrimitive, useAuiState, type ThreadMessageLike } from '@assistant
 import { CANCELLATION_REASON_CUSTOM_KEY, isMcpServerAuthInfoList } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
+import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
+import { AnalyticsEvents } from '../analytics/events.js';
+import { withSessionProps } from '../analytics/sessionProps.js';
 import { AssistantMessageBubble, type AssistantMessageBubbleProps } from '../atoms/AssistantMessageBubble.js';
 import { Markdown, type MarkdownProps } from '../atoms/Markdown.js';
 import { MessageActionBar } from '../atoms/MessageActionBar.js';
@@ -41,7 +44,8 @@ function ReadOnlyMarkdown(props: MarkdownProps) {
 function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-0 flex-1" data-slot="aui_file-preview-row">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+      {/* Relative so the scroll-to-top arrow stays pinned to this pane, including when a file preview is open. */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
       <FilePreviewHost />
     </div>
   );
@@ -269,11 +273,15 @@ export function AgentSessionTimelineContainer({
   const AgentSessionTurnHeader = useSlot('AgentSessionTurnHeader');
   const AgentSessionEventTimeline = useSlot('AgentSessionEventTimeline');
   const AgentSessionMetricsStrip = useSlot('AgentSessionMetricsStrip');
+  const AgentSessionScrollToTopButton = useSlot('AgentSessionScrollToTopButton');
   const MessageListSkeleton = useSlot('MessageListSkeleton');
   const ThreadViewportShell = useSlot('ThreadViewportShell');
   const ScrollToBottomButton = useSlot('ScrollToBottomButton');
+  const track = useTrackAnalytics();
 
   const sectionRefs = useRef(new Map<number, HTMLElement>());
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollToTop, setShowScrollToTop] = useState(false);
 
   const allTurnViews = useMemo(() => buildSessionTurnViews(events), [events]);
   const renderableTurnViews = useMemo(() => allTurnViews.filter(turn => turn.renderable), [allTurnViews]);
@@ -289,7 +297,13 @@ export function AgentSessionTimelineContainer({
   });
   const liveBand =
     liveTurn == null ? undefined : allTurnViews.find(turn => turn.turnId === liveTurn.turnId)?.turnNumber;
-  const { scrollRef, onScroll, showScrollToBottom, scrollToBottom } = useStickyBottomScroll({
+  const {
+    scrollRef: stickyScrollRef,
+    onScroll: handleStickyScroll,
+    showScrollToBottom,
+    scrollToBottom,
+    unpin,
+  } = useStickyBottomScroll({
     enabled: liveTurn != null || allTurnViews.at(-1)?.done == null,
     follow: liveTurn?.streaming === true,
     content: messages,
@@ -312,6 +326,33 @@ export function AgentSessionTimelineContainer({
   const handleSelectTurn = useCallback((index: number) => {
     sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+
+  const updateScrollToTopVisibility = useCallback(() => {
+    const scrollEl = scrollRef.current;
+    // Hide at the top so the arrow is only there after the reader has left the timeline.
+    setShowScrollToTop(scrollEl != null && scrollEl.scrollTop > 0);
+  }, []);
+
+  const handleScrollToTop = useCallback(() => {
+    track(AnalyticsEvents.AgentDetails.SESSION_SCROLL_TO_TOP, withSessionProps(undefined, { sessionId }));
+    unpin();
+    scrollRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  }, [sessionId, track, unpin]);
+
+  // When the pane remounts after a failed or empty reload, we resync here so a stale arrow is not left at the top.
+  const handleScrollPaneMount = useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollRef.current = node;
+      stickyScrollRef(node);
+      updateScrollToTopVisibility();
+    },
+    [stickyScrollRef, updateScrollToTopVisibility],
+  );
+
+  const handleScroll = useCallback(() => {
+    handleStickyScroll();
+    updateScrollToTopVisibility();
+  }, [handleStickyScroll, updateScrollToTopVisibility]);
 
   if (loadFailed) {
     return (
@@ -339,11 +380,11 @@ export function AgentSessionTimelineContainer({
   }
 
   return (
-    <StandaloneFilePreviewProvider>
+    <StandaloneFilePreviewProvider scopeKey={sessionId}>
       <SessionDetailPreviewLayout>
         <div
-          ref={scrollRef}
-          onScroll={onScroll}
+          ref={handleScrollPaneMount}
+          onScroll={handleScroll}
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
           data-slot="agent-session-scroll"
         >
@@ -389,6 +430,7 @@ export function AgentSessionTimelineContainer({
             <ScrollToBottomButton onClick={scrollToBottom} />
           </div>
         ) : null}
+        {showScrollToTop ? <AgentSessionScrollToTopButton onClick={handleScrollToTop} /> : null}
       </SessionDetailPreviewLayout>
     </StandaloneFilePreviewProvider>
   );
