@@ -94,6 +94,7 @@ export const AnalyticsEvents = {
     TAB_CHANGED: 'trueforge.agent_details.tab_changed',
     SESSIONS_REFRESHED: 'trueforge.agent_details.sessions_refreshed',
     SESSION_DETAIL_REFRESHED: 'trueforge.agent_details.session_detail_refreshed',
+    SESSION_SCROLL_TO_TOP: 'trueforge.agent_details.session_scroll_to_top',
   },
   SessionsBrowser: {
     OPENED: 'trueforge.sessions_browser.opened',
@@ -147,6 +148,8 @@ export const AnalyticsEvents = {
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',
     FOLDER_FILE_SELECTED: 'trueforge.file_preview.folder_file_selected',
+    TAB_SELECTED: 'trueforge.file_preview.tab_selected',
+    TAB_CLOSED: 'trueforge.file_preview.tab_closed',
   },
   Sdk: {
     HTTP_TIMEOUT: 'trueforge.sdk.http_timeout',
