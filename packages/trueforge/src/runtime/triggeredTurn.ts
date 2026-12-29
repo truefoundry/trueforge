@@ -11,6 +11,5 @@ export interface TriggeredTurn<TTransaction> {
   previous_turn_id: 'none' | 'auto';
   /** Recorded as the turn's user. */
   userRef: string;
-  /** Set when nobody can be prompted, as in a channel. Omit to pause for the user. */
   userInputPolicy?: UserInputPolicy;
 }
