@@ -15,6 +15,7 @@ import { largeToolResponse } from '../core/capabilities/builtins/LargeToolRespon
 import { openUI } from '../core/capabilities/builtins/OpenUI';
 import { webSearch } from '../core/capabilities/builtins/WebSearch';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
+import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
@@ -29,9 +30,11 @@ export function builtinsFromSpec(input: {
   webSearchProvider: IWebSearchProvider | undefined;
   artifactsProvider: IArtifactsProvider | undefined;
   channelAdapter: IChannelAdapter | undefined;
+  userInputPolicy: UserInputPolicy | undefined;
   logger: Logger;
 }): AgentCapability[] {
   const { spec, isChild, sandbox, tracing, webSearchProvider, artifactsProvider, channelAdapter, logger } = input;
+  const canAskUser = input.userInputPolicy?.askUserQuestions ?? true;
   const config = spec.config;
   const capabilities: AgentCapability[] = [currentDateTime({ tracing })];
 
@@ -43,7 +46,7 @@ export function builtinsFromSpec(input: {
     );
   }
 
-  if (!isChild && config.ask_user_questions.enabled) {
+  if (!isChild && config.ask_user_questions.enabled && canAskUser) {
     capabilities.push(askUserQuestion());
   }
 

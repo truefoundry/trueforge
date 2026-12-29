@@ -111,6 +111,7 @@ export {
   TOOLS_SELECTOR_TAGS,
 } from './mcp/toolSelectors';
 export { ToolSet, type ApprovalAutoResponse } from './mcp/ToolSet';
+export type { UserInputPolicy } from './runtime/UserInputPolicy';
 
 // LLM contracts
 export type { ILLM, LLMCreateParams, LLMCreateParamsStreaming } from './llm/ILLM';
@@ -361,12 +362,7 @@ export {
 
 // Channels
 export type { ChannelAttachment, ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
-export {
-  CHANNEL_APPROVAL_AUTO_RESPONSE,
-  type ChannelDownload,
-  type ChannelDownloadedFile,
-  type IChannelAdapter,
-} from './channels/ChannelAdapter';
+export type { ChannelDownload, ChannelDownloadedFile, IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

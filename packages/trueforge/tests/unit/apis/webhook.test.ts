@@ -1,10 +1,9 @@
 import { AgentSpecSchema, Sessions, type TurnStreamingEvent } from '@truefoundry/trueforge-core/agent-session';
-import { CHANNEL_APPROVAL_AUTO_RESPONSE } from '@truefoundry/trueforge-core/core';
 import type { Context } from 'hono';
 import { createHmac } from 'node:crypto';
 import { createLogger } from 'winston';
 import { startTurnInProcess } from '../../../src/apis/turns';
-import { createSlackWebhookRouter } from '../../../src/apis/webhook';
+import { CHANNEL_USER_INPUT_POLICY, createSlackWebhookRouter } from '../../../src/apis/webhook';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { slackUserName } from '../../../src/channels/slack/api';
 import configuration from '../../../src/config';
@@ -228,7 +227,7 @@ describe('slack webhook', () => {
         ],
         previous_turn_id: 'auto',
         userRef: agent.id,
-        approvalAutoResponse: CHANNEL_APPROVAL_AUTO_RESPONSE,
+        userInputPolicy: CHANNEL_USER_INPUT_POLICY,
       }),
     );
     const sessionId = mockedStartTurn.mock.calls[0]?.[0].session.session_id;

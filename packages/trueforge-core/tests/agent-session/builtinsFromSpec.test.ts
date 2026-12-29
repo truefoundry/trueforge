@@ -21,6 +21,7 @@ import {
   buildWebSearchInstruction,
 } from '../../src/core/capabilities/builtins/WebSearch';
 import type { IChannelAdapter } from '../../src/core/channels/ChannelAdapter';
+import type { UserInputPolicy } from '../../src/core/runtime/UserInputPolicy';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { WebSearchProviders, type IWebSearchProvider } from '../../src/core/web-search/WebSearchProvider';
 import { makeSilentLogger, makeStubPublicSandbox } from '../core/harnessMocks';
@@ -32,6 +33,7 @@ function runBuiltins(input: {
   sandbox?: Parameters<typeof builtinsFromSpec>[0]['sandbox'];
   artifactsProvider?: IArtifactsProvider;
   channelAdapter?: IChannelAdapter;
+  userInputPolicy?: UserInputPolicy;
 }): ReturnType<typeof builtinsFromSpec> {
   return builtinsFromSpec({
     spec: input.spec,
@@ -41,6 +43,7 @@ function runBuiltins(input: {
     webSearchProvider: input.webSearchProvider,
     artifactsProvider: input.artifactsProvider,
     channelAdapter: input.channelAdapter,
+    userInputPolicy: input.userInputPolicy,
     logger: makeSilentLogger(),
   });
 }
@@ -213,6 +216,22 @@ describe('builtinsFromSpec artifacts', () => {
       LIST_ARTIFACTS_TOOL_NAME,
       UPDATE_ARTIFACT_TOOL_NAME,
     ]);
+  });
+});
+
+describe('builtinsFromSpec ask_user_questions', () => {
+  it('omits the tool when the turn cannot ask the user', () => {
+    const spec = AgentSpecSchema.parse({ model: { type: 'fixed', name: 'provider/model' } });
+    const hasAskUser = (capabilities: ReturnType<typeof builtinsFromSpec>) =>
+      capabilities.some(cap => cap.systemToolSets?.some(ts => ts.name === 'ask-user-question'));
+
+    expect(hasAskUser(runBuiltins({ spec }))).toBe(true);
+    const userInputPolicy: UserInputPolicy = {
+      approvalAutoResponse: { status: 'deny', reason: 'nobody to ask' },
+      mcpAuthRequiredMessage: 'nobody to ask',
+      askUserQuestions: false,
+    };
+    expect(hasAskUser(runBuiltins({ spec, userInputPolicy }))).toBe(false);
   });
 });
 

@@ -1,13 +1,4 @@
 import type { ChannelDestination, ChannelMessagesPage } from '../capabilities/builtins/ChannelTools';
-import type { ApprovalAutoResponse } from '../mcp/ToolSet';
-
-/** A channel cannot show an approval request, so calls that need one are denied. */
-export const CHANNEL_APPROVAL_AUTO_RESPONSE: ApprovalAutoResponse = {
-  status: 'deny',
-  reason:
-    'This tool needs human approval, which cannot be requested in a channel. It was not run. ' +
-    'Do not retry it; continue without it or tell the user it needs approval.',
-};
 
 /** A downloaded attachment, ready to place in the sandbox. */
 export interface ChannelDownloadedFile {

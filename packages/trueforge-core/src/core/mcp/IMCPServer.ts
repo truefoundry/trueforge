@@ -21,11 +21,22 @@ export interface AgentToolSchema extends ToolSchema {
   preload: boolean;
 }
 
+/** From a {@link ToolSource}: the server needs OAuth. */
 export interface AuthRequiredResponse {
   authRequired: MCPAuthRequired;
 }
 
-export function isAuthRequired(response: ListToolsResponse | CallToolResponse): response is AuthRequiredResponse {
+/** From an {@link IToolSet}: also says what a tool call does about it. */
+export interface ToolSetAuthRequiredResponse extends AuthRequiredResponse {
+  /** The tool result the model gets for the call. */
+  modelMessage: string;
+  /** Whether the turn pauses to ask the user to authenticate. */
+  askUser: boolean;
+}
+
+export function isAuthRequired(
+  response: ListToolsResponse | CallToolResponse | AuthRequiredResponse,
+): response is AuthRequiredResponse {
   return 'authRequired' in response;
 }
 
@@ -35,7 +46,7 @@ export interface ListToolsResolvedResponse {
   newConnectionInfo: MCPServerInitInfo | undefined;
 }
 
-export type ListToolsResponse = ListToolsResolvedResponse | AuthRequiredResponse;
+export type ListToolsResponse = ListToolsResolvedResponse | ToolSetAuthRequiredResponse;
 
 export interface CallToolResolvedResponse {
   result: CallToolResult;
@@ -48,7 +59,7 @@ export interface CallToolResolvedResponse {
   events?: readonly RegisteredPassthroughEvent[] | undefined;
 }
 
-export type CallToolResultResponse = CallToolResolvedResponse | AuthRequiredResponse;
+export type CallToolResultResponse = CallToolResolvedResponse | ToolSetAuthRequiredResponse;
 
 export interface CallToolCreateSubAgentResponse {
   createSubAgent: AgentInfo;
@@ -152,7 +163,10 @@ export interface ToolSource {
 
   listTools(): Promise<ListToolsResolvedResponse | AuthRequiredResponse>;
 
-  callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse>;
+  callTool(
+    params: CallToolRequest['params'],
+    context?: ToolCallContext,
+  ): Promise<CallToolResponse | AuthRequiredResponse>;
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
 }

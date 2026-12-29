@@ -234,14 +234,16 @@ export async function executeToolCalls({
     }
 
     if (isAuthRequired(response)) {
-      authRequirementInfo.push(response.authRequired);
+      if (response.askUser) {
+        authRequirementInfo.push(response.authRequired);
+      }
       // Must still emit a tool result so every tool_call in the assistant message has a
       // matching tool_result in context; otherwise the LLM API rejects the conversation.
       toolMessages.push({
         message: {
           role: 'tool',
           tool_call_id: toolCall.id,
-          content: 'Waiting for user to authenticate. Please try again 1 time.',
+          content: response.modelMessage,
         },
         failure: true,
         info: toolInfo,

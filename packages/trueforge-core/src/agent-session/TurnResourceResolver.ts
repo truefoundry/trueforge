@@ -16,7 +16,7 @@ import {
   DEFAULT_PRELOAD_TOOLS,
   DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS,
 } from '../core/mcp/toolSelectors';
-import { ToolSet, type ApprovalAutoResponse } from '../core/mcp/ToolSet';
+import { ToolSet } from '../core/mcp/ToolSet';
 import {
   createModelRouter,
   type ModelRouterDeps,
@@ -25,6 +25,7 @@ import {
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
+import type { UserInputPolicy } from '../core/runtime/UserInputPolicy';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
@@ -141,8 +142,8 @@ export class TurnResourceResolver<
       artifactsProvider?: IArtifactsProvider | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
-      /** Answers this turn's approval requests instead of pausing it; omit to ask. */
-      approvalAutoResponse?: ApprovalAutoResponse | undefined;
+      /** Set when this turn cannot pause for the user; omit to pause. */
+      userInputPolicy?: UserInputPolicy | undefined;
       /**
        * Main-thread capabilities. Called once per root resolve, so each call gets fresh instances.
        * A child thread passes `agent_info` and does not receive these. A subclass that replaces
@@ -176,6 +177,10 @@ export class TurnResourceResolver<
 
   get channelAdapter(): IChannelAdapter | undefined {
     return this.deps.channelAdapter;
+  }
+
+  get userInputPolicy(): UserInputPolicy | undefined {
+    return this.deps.userInputPolicy;
   }
 
   get logger(): Logger {
@@ -328,7 +333,8 @@ export class TurnResourceResolver<
           selectors: toSelectors(entry),
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
-          approvalAutoResponse: this.deps.approvalAutoResponse,
+          approvalAutoResponse: this.deps.userInputPolicy?.approvalAutoResponse,
+          mcpAuthRequiredMessage: this.deps.userInputPolicy?.mcpAuthRequiredMessage,
         });
       }),
     );
@@ -479,7 +485,8 @@ export class TurnResourceResolver<
       selectors: TRUEFORGE_MCP_SELECTORS,
       preload: false,
       approvalPolicies: input.approvalPolicies,
-      approvalAutoResponse: this.deps.approvalAutoResponse,
+      approvalAutoResponse: this.deps.userInputPolicy?.approvalAutoResponse,
+      mcpAuthRequiredMessage: this.deps.userInputPolicy?.mcpAuthRequiredMessage,
     });
   }
 
