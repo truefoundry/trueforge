@@ -246,13 +246,12 @@ function downloadAttachmentsTool({
           failed.push(download);
           return;
         }
-        const { id, filename, mime, content } = download;
+        const { id, filename, content } = download;
         try {
           const uploaded = await sandbox.uploadFile({
             id,
             name: filename,
-            mime,
-            source: { type: 'content', content },
+            source: { type: 'bytes', content },
           });
           sandboxInfo ??= uploaded.sandboxCreated;
           files.push({ id, path: uploaded.filePath });

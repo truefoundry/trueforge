@@ -228,8 +228,7 @@ export async function processAgentUserInput(
         sandbox.uploadFile({
           id: ulid().toLowerCase(),
           name: file.filename,
-          mime: file.mime,
-          source: { type: 'content', content: file.buffer },
+          source: { type: 'bytes', content: file.buffer },
         }),
       ),
     );

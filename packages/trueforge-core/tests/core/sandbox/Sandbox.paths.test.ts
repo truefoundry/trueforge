@@ -70,8 +70,7 @@ describe('Sandbox provider-owned paths', () => {
     const stored = await sandbox.uploadFile({
       id: 'f1',
       name: 'notes.txt',
-      mime: 'text/plain',
-      source: { type: 'content', content: Buffer.from('hi') },
+      source: { type: 'bytes', content: Buffer.from('hi') },
     });
     expect(stored.filePath).toBe('/prov/uploads/f1-notes.txt');
     expect(uploadFile).toHaveBeenCalledWith({
@@ -93,7 +92,6 @@ describe('Sandbox provider-owned paths', () => {
     const stored = await sandbox.uploadFile({
       id: 'f1',
       name: '../a:b.txt',
-      mime: 'text/plain',
       source: { type: 'url', url },
     });
 
@@ -116,8 +114,7 @@ describe('Sandbox provider-owned paths', () => {
     await sandbox.uploadFile({
       id: 'f1',
       name: 'notes.txt',
-      mime: 'text/plain',
-      source: { type: 'content', content: Buffer.from('hi') },
+      source: { type: 'bytes', content: Buffer.from('hi') },
     });
 
     expect(execCalls.find(call => call.command.startsWith('mkdir -p '))?.command).toBe(
@@ -158,8 +155,7 @@ describe('Sandbox provider-owned paths', () => {
     await sandbox.uploadFile({
       id: 'f1',
       name: 'notes.txt',
-      mime: 'text/plain',
-      source: { type: 'content', content: Buffer.from('hi') },
+      source: { type: 'bytes', content: Buffer.from('hi') },
     });
 
     const skillsUpload = uploadFile.mock.calls

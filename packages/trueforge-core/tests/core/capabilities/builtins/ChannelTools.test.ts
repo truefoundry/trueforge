@@ -180,8 +180,7 @@ describe('channelTools', () => {
     expect(uploadFile).toHaveBeenCalledWith({
       id: 'F1',
       name: 'shot.png',
-      mime: 'image/png',
-      source: { type: 'content', content: Buffer.from('png') },
+      source: { type: 'bytes', content: Buffer.from('png') },
     });
   });
 

@@ -300,16 +300,14 @@ describe('a stopped sandbox handle', () => {
     await sandbox.uploadFile({
       id: 'f1',
       name: 'warm.txt',
-      mime: 'text/plain',
-      source: { type: 'content', content: Buffer.from('w') },
+      source: { type: 'bytes', content: Buffer.from('w') },
     });
     phase = 'ready';
 
     const work = sandbox.uploadFile({
       id: 'f2',
       name: 'late.txt',
-      mime: 'text/plain',
-      source: { type: 'content', content: Buffer.from('x') },
+      source: { type: 'bytes', content: Buffer.from('x') },
     });
     await enteredUserUpload.opened;
     await sandbox.stop();
