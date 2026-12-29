@@ -62,6 +62,8 @@ export function useStickyBottomScroll({
 
   const sync = useCallback(() => {
     if (el == null) return;
+    // When content changes while a scroll-to-top is still near the bottom, we stay unpinned so it is not undone.
+    if (leavingBottomRef.current) return;
     if (autoFollow) {
       if (pinnedRef.current) scrollToBottom();
     } else {
@@ -70,6 +72,7 @@ export function useStickyBottomScroll({
   }, [autoFollow, el, scrollToBottom, updatePinned]);
 
   useLayoutEffect(() => {
+    leavingBottomRef.current = false;
     if (el == null || !enabled) return;
     updatePinned(isNearBottom(el));
     lastTopRef.current = el.scrollTop;
