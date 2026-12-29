@@ -7,6 +7,7 @@ import { formatFileSize } from '../utils/formatFileSize.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Avatar, AvatarFallback, AvatarImage } from './primitives/Avatar.js';
+import { Skeleton } from './primitives/Skeleton.js';
 import { Tooltip } from './primitives/Tooltip.js';
 
 export { USER_MESSAGE_ATTACHMENT_PREVIEW_REM };
@@ -17,6 +18,8 @@ export type AttachmentCardProps = {
   name: string;
   /** Shown in place of `name` (e.g. a content snippet for pasted text); `name` stays the tooltip. */
   label?: string;
+  /** Shows a placeholder while `label` is being loaded. */
+  labelLoading?: boolean;
   contentType?: string;
   sizeBytes?: number;
   previewSrc?: string;
@@ -55,6 +58,7 @@ export function getAttachmentFileIconName(name: string): string {
 export function AttachmentCard({
   name,
   label,
+  labelLoading = false,
   sizeBytes,
   previewSrc,
   isImage = false,
@@ -96,7 +100,11 @@ export function AttachmentCard({
       <Icon name={fileIcon} size="1.5rem" className="text-text-secondary shrink-0" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <Tooltip content={name} side="top" triggerClassName="min-w-0">
-          <span className="text-text-primary min-w-0 truncate text-sm font-medium">{label ?? name}</span>
+          {labelLoading ? (
+            <Skeleton aria-label="Loading pasted text" className="bg-primary-button-bg/20 my-0.5 h-4 w-20" />
+          ) : (
+            <span className="text-text-primary min-w-0 truncate text-sm font-medium">{label ?? name}</span>
+          )}
         </Tooltip>
         {metaLabel != null ? <span className="text-text-secondary truncate text-xs">{metaLabel}</span> : null}
       </div>

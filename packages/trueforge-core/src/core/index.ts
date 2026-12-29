@@ -33,7 +33,12 @@ export type {
 } from './runtime/AgentThread.types';
 export { AgentThreadOrchestrator, DEFAULT_MAX_PARALLEL_SUB_AGENTS } from './runtime/AgentThreadOrchestrator';
 export type { CreateDynamicSubAgentThread } from './runtime/CreateDynamicSubAgentThread';
-export { isAgentUserMessage, isEmptyMessageContent } from './runtime/UserInputMessage';
+export {
+  decodeFileContentPart,
+  isAgentUserMessage,
+  isEmptyMessageContent,
+  isInlineMime,
+} from './runtime/UserInputMessage';
 export type { UserMessage } from './runtime/UserInputMessage';
 
 // Capability contracts
@@ -175,7 +180,9 @@ export {
 } from './events/schema';
 export type {
   AgentOutputEvent,
+  ArtifactContentPart,
   CompactionTrigger,
+  FileContentPart,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
   MCPServerInitInfo,
@@ -357,7 +364,11 @@ export {
   type IArtifactsProvider,
   type IObjectStore,
   type ObjectStoreEntry,
+  type ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
+
+// Files
+export type { FileRefContentPart, IFileReader, StoredFile } from './files/fileRefSchema';
 
 // Channels
 export type { ChannelAttachment, ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';

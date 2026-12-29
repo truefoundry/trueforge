@@ -15,6 +15,7 @@ import {
   toolCallsRequiredAssistantStatus,
 } from './assistantMessageStatus.js';
 import type {
+  FileRefContent,
   McpAuthRequiredEvent,
   PersistedTurnEvent,
   SessionEventItem,
@@ -940,6 +941,27 @@ function fileContentToAttachment(file: FileContent, attachmentId: string): Compl
   };
 }
 
+const PREVIEW_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+
+/** `content` stays empty: the UI loads it by `fileId` when it is shown. */
+function fileRefToAttachment(
+  file: FileRefContent,
+  attachmentId: string,
+  options?: ProjectSessionMessagesOptions,
+): CompleteAttachment & { fileId: string; fileSessionId: string | undefined; sizeBytes: number } {
+  return {
+    id: attachmentId,
+    type: PREVIEW_IMAGE_TYPES.has(file.mimeType.toLowerCase()) ? 'image' : 'file',
+    name: file.name,
+    contentType: file.mimeType,
+    status: { type: 'complete' },
+    content: [],
+    fileId: file.id,
+    fileSessionId: options?.sessionId,
+    sizeBytes: file.sizeBytes,
+  };
+}
+
 /** Projects gateway turn input onto an assistant-ui user message (text + attachments). */
 export function buildUserMessageFromTurnInput(
   turnId: string,
@@ -973,6 +995,9 @@ export function buildUserMessageFromTurnInput(
           break;
         case 'file':
           attachments.push(fileContentToAttachment(part, `${turnId}-file-${String(attachments.length)}`));
+          break;
+        case 'file_ref':
+          attachments.push(fileRefToAttachment(part, `${turnId}-file-${String(attachments.length)}`, options));
           break;
         case 'artifact':
           attachments.push(artifactPartToAttachment(part, `${turnId}-artifact-${String(attachments.length)}`));
@@ -1979,7 +2004,7 @@ export async function convertTurnsToThreadMessages(
   sessionId: string,
 ): Promise<ConvertTurnsResult> {
   const snapshot = await buildSnapshotFromSession(server, sessionId);
-  const messages = projectSessionMessages(snapshot);
+  const messages = projectSessionMessages(snapshot, { sessionId });
 
   return {
     messages,
@@ -2159,7 +2184,7 @@ export function buildEditedUserMessageContent(
       continue;
     }
     for (const part of content) {
-      if (part.type === 'file' || part.type === 'artifact') {
+      if (part.type === 'file' || part.type === 'file_ref' || part.type === 'artifact') {
         attachedParts.push(part);
       }
     }

@@ -7,11 +7,13 @@
 // TODO(agent): At this point, we can write the types from scratch. No point in keeping the old OpenAI baggage.
 import { z } from '@hono/zod-openapi';
 import type { ChatCompletionChunk } from 'openai/resources/chat';
+import { FileRefContentPartSchema } from '../files/fileRefSchema';
 import {
   ChatCompletionAssistantMessageParamSchema,
   ChatCompletionChunkDeltaSchema,
   ChatCompletionChunkDeltaToolCallSchema,
   ChatCompletionChunkFinishReasonSchema,
+  ChatCompletionContentPartSchema,
   ChatCompletionMessageToolCallSchema,
   ChatCompletionToolMessageParamSchema,
   ChatCompletionUserMessageParamSchema,
@@ -140,10 +142,17 @@ export const ExtendedChunkDeltaSchema = ChatCompletionChunkDeltaSchema.omit({ to
   })
   .openapi('ExtendedChunkDelta');
 
-export const LLMUserMessageSchema = ChatCompletionUserMessageParamSchema.pick({
-  role: true,
-  content: true,
-}).openapi('LLMUserMessage');
+export const LLMUserMessageSchema = z
+  .object({
+    role: ChatCompletionUserMessageParamSchema.shape.role,
+    content: z
+      .union([
+        z.string(),
+        z.array(z.discriminatedUnion('type', [...ChatCompletionContentPartSchema.options, FileRefContentPartSchema])),
+      ])
+      .describe('User message content; stored files are loaded before each model call.'),
+  })
+  .openapi('LLMUserMessage');
 
 export const LLMToolMessageSchema = ChatCompletionToolMessageParamSchema.omit({ content: true })
   .extend({

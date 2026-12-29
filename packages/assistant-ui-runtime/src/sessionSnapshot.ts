@@ -114,6 +114,8 @@ export interface SessionSnapshot {
 
 export interface ProjectSessionMessagesOptions {
   getCreatedAt?: (messageId: string, fallback: Date, replace?: boolean) => Date;
+  /** Session that saved files are loaded from. */
+  sessionId?: string;
 }
 
 export function emptyRequiredActionsOverlay(): RequiredActionsOverlay {

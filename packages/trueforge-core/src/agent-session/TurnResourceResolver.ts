@@ -4,6 +4,7 @@ import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
+import type { IFileReader } from '../core/files/fileRefSchema';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
@@ -139,6 +140,8 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
+      /** Loads `file_ref` parts for this turn. */
+      fileReader?: IFileReader | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**
@@ -170,6 +173,10 @@ export class TurnResourceResolver<
 
   get artifactsProvider(): IArtifactsProvider | undefined {
     return this.deps.artifactsProvider;
+  }
+
+  get fileReader(): IFileReader | undefined {
+    return this.deps.fileReader;
   }
 
   get channelAdapter(): IChannelAdapter | undefined {

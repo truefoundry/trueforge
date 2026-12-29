@@ -73,6 +73,9 @@ function toOpenAIUserContent(content: LLMUserMessage['content']): string | ChatC
       });
       continue;
     }
+    if (part.type === 'file_ref') {
+      throw new Error(`File ${part.id} was not loaded before the model call`);
+    }
     parts.push({
       type: 'file',
       file: {

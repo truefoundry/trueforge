@@ -36,6 +36,7 @@ import type { AccessGrantRecord, IAccessControlStore } from '../db/accessControl
 import type { AgentRecord, IAgentStore } from '../db/agentStore';
 import type { IArtifactStore } from '../db/artifactStore';
 import type { IConfigurationStore } from '../db/configurationStore';
+import type { IFileStore } from '../db/fileStore';
 import type { IMcpServerStore } from '../db/mcpServerStore';
 import type { IMemoryProviderStore } from '../db/memoryProviderStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
@@ -105,6 +106,7 @@ export interface SessionsRouterDeps<TTransaction = never> {
   activeTurns: ActiveTurnRegistry<TTransaction>;
   artifactStore: IArtifactStore;
   authorizer: Authorizer;
+  fileStore: Pick<IFileStore<TTransaction>, 'listSessionFileIds' | 'deleteUnreferencedFiles'>;
   logger: Logger;
   /**
    * Publishes to another executor:
@@ -599,9 +601,14 @@ export function createSessionsRouter<TTransaction>(deps: SessionsRouterDeps<TTra
     ) {
       return c.json({ error: { message: FORBIDDEN_SESSION_ACCESS } }, 403);
     }
-    await deps.sessionStore.deleteSession({
-      tenant_id: requestContext.tenant_id,
-      session_id: sessionId,
+    const { tenant_id } = requestContext;
+    // Objects in the object store (i.e. S3) are kept on purpose. Only the database records are deleted.
+    // TODO: Once we implement any worker of queue system in our codebase then we can think of deleting the files from object store asynchronously.
+    await deps.withTransaction(async transaction => {
+      // Read first: the links are deleted with the session.
+      const ids = await deps.fileStore.listSessionFileIds({ tenant_id, session_id: sessionId }, transaction);
+      await deps.sessionStore.deleteSession({ tenant_id, session_id: sessionId }, transaction);
+      await deps.fileStore.deleteUnreferencedFiles({ tenant_id, ids }, transaction);
     });
     return c.body(null, 204);
   };

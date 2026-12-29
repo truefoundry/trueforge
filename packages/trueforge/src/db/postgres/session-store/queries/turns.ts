@@ -51,6 +51,7 @@ import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runti
 import { getEmptyCurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { SandboxInfo } from '@truefoundry/trueforge-core/core/sandbox/Sandbox';
 import { sql, type Kysely, type QueryCreator, type RawBuilder, type Transaction } from 'kysely';
+import { fileRefIds } from '../../../fileStore';
 import { isUniqueViolation } from '../../client';
 import { json, jsonbSet, jsonbSetTurnMetrics } from '../../sqlExpressions';
 import type { Database, TurnCheckpoint, TurnThreadCheckpoint } from '../../types';
@@ -537,7 +538,7 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
       // step1: lock session tip, bump. Two statements on purpose — see PROVEN-UNSAFE-CTE note above.
       const locked = await trx
         .selectFrom('session')
-        .select(['session_id'])
+        .select(['session_id', 'tenant_id'])
         .where('session_id', '=', input.session_id)
         .forUpdate()
         .executeTakeFirst();
@@ -653,6 +654,22 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
         updated_at: now,
       };
       await trx.insertInto('turn').values(turnValues).execute();
+
+      // Link files in the same transaction so a saved turn always has access to its files.
+      const fileIds = fileRefIds(input.turn.input);
+      if (fileIds.length > 0) {
+        await trx
+          .insertInto('session_file')
+          .values(
+            fileIds.map(file_id => ({
+              tenant_id: locked.tenant_id,
+              file_id,
+              session_id: input.session_id,
+              turn_id: input.turn.turn_id,
+            })),
+          )
+          .execute();
+      }
 
       // step4: new_context_appends bodies; RETURNING feeds the arrays app-side.
       const logRows: LogInsertRow[] = [];

@@ -141,6 +141,8 @@ The server contract also accepts and preserves `user.tool_approval_policy` event
 
 `trueForgeAttachmentAdapter` converts assistant-ui attachment input into TrueForge user-message content. Hosts can override it through the runtime `adapters` option.
 
+New files are sent as data URIs. The server saves them and returns `file_ref` parts, whose content is loaded with `listFiles`. Edit and rerun send the `file_ref` back instead of the content.
+
 ## Package exports
 
 - `@truefoundry/trueforge-assistant-ui-runtime`

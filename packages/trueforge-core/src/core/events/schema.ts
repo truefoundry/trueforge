@@ -1,6 +1,7 @@
 // Harness wire-format event schemas (OpenAPI-decorated Zod).
 import { z } from '@hono/zod-openapi';
 import { monotonicFactory } from 'ulid';
+import { FileRefContentPartSchema } from '../files/fileRefSchema';
 import {
   CompletionUsageSchema,
   EnrichedAssistantMessageSchema,
@@ -236,7 +237,12 @@ export const ArtifactContentPartSchema = z
 export type ArtifactContentPart = z.infer<typeof ArtifactContentPartSchema>;
 
 export const UserContentPartSchema = z
-  .discriminatedUnion('type', [TextContentPartSchema, FileContentPartSchema, ArtifactContentPartSchema])
+  .discriminatedUnion('type', [
+    TextContentPartSchema,
+    FileContentPartSchema,
+    FileRefContentPartSchema,
+    ArtifactContentPartSchema,
+  ])
   .openapi('UserMessageContentItem');
 export type UserContentPart = z.infer<typeof UserContentPartSchema>;
 

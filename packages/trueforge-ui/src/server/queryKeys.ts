@@ -65,6 +65,11 @@ export const queryKeys = {
     events: ({ sessionId, version }: { sessionId: string; version: string }) =>
       key('sessions', 'events', sessionId, version),
   },
+  /** Content of saved files; kept outside `sessions` so session invalidation does not load it again. */
+  files: {
+    src: ({ sessionId, fileId }: { sessionId: string; fileId: string }) => key('files', 'src', sessionId, fileId),
+    label: ({ sessionId, fileId }: { sessionId: string; fileId: string }) => key('files', 'label', sessionId, fileId),
+  },
   /** Chat history pages; kept outside `sessions` so session-list invalidation does not evict them. */
   sessionHistory: {
     session: (sessionId: string) => key('session-history', sessionId),

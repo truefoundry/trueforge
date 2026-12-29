@@ -154,6 +154,14 @@ export const TurnSchema = z
   })
   .openapi('Turn');
 
+/** Only the id is read; the stored name, type and size win over anything else the caller sends. */
+const AttachFileRefContentPartSchema = z
+  .object({
+    type: z.literal('file_ref').describe('Type for file reference content part.'),
+    id: z.string().min(1).describe('Id of the file.'),
+  })
+  .openapi('AttachFileRefContent');
+
 const AttachArtifactContentPartSchema = z
   .object({
     type: z.literal('artifact').describe('Artifact content part.'),
@@ -180,6 +188,7 @@ export const CreateTurnRequestSchema = z
                 z.discriminatedUnion('type', [
                   TextContentPartSchema,
                   FileContentPartSchema,
+                  AttachFileRefContentPartSchema,
                   AttachArtifactContentPartSchema,
                 ]),
               ),

@@ -17,6 +17,7 @@ import { createCapabilitiesRouter } from './apis/capabilities';
 import { createCatalogRouter, type ListModelProviderCatalog } from './apis/catalog';
 import { createChannelsRouter } from './apis/channels';
 import { createConfigurationRouter } from './apis/configuration';
+import { createFilesRouter } from './apis/files';
 import { createMcpOAuthRouter } from './apis/mcpOAuth';
 import { createMcpServersRouter } from './apis/mcpServers';
 import { createModelProvidersRouter } from './apis/modelProviders';
@@ -56,6 +57,7 @@ import type { IArtifactStore } from './db/artifactStore';
 import type { IChannelStore } from './db/channelStore';
 import type { IConfigurationStore } from './db/configurationStore';
 import type { IDecisionModelStore } from './db/decisionModelStore';
+import type { IFileStore } from './db/fileStore';
 import type { IMcpServerWithAuthStore } from './db/mcpServerStore';
 import type { IMemoryProviderStore } from './db/memoryProviderStore';
 import type { IModelProviderStore } from './db/modelProviderStore';
@@ -356,6 +358,7 @@ export interface ServerDeps<TTransaction> {
   scheduleStore: IScheduleStore<TTransaction>;
   channelStore: IChannelStore<TTransaction>;
   artifactStore: IArtifactStore;
+  fileStore: IFileStore<TTransaction>;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
@@ -557,6 +560,8 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
     channelStore: deps.channelStore,
+    fileStore: deps.fileStore,
+    resolveObjectStore: deps.resolveObjectStore,
     redis: deps.redis,
   };
   app.route(
@@ -611,6 +616,21 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         teamStore: deps.teamStore,
         resolveObjectStore: deps.resolveObjectStore,
         resolveRequestContext,
+      }),
+      authMiddleware,
+    ),
+  );
+  app.route(
+    '/api/v1/files',
+    withAuth(
+      createFilesRouter({
+        accessControlStore: deps.accessControlStore,
+        authorizer: deps.authorizer,
+        fileStore: deps.fileStore,
+        resolveAgentStore: resolveHttpAgentStore,
+        resolveObjectStore: deps.resolveObjectStore,
+        resolveRequestContext,
+        sessionStore: deps.sessionStore,
       }),
       authMiddleware,
     ),
@@ -745,6 +765,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       accessControlStore: deps.accessControlStore,
       activeTurns: deps.activeTurns,
       artifactStore: deps.artifactStore,
+      fileStore: deps.fileStore,
       authorizer: deps.authorizer,
       resolveModelRouting: deps.resolveModelRouting,
       eventSubscriptions: deps.eventSubscriptions,
@@ -771,6 +792,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
         accessControlStore: deps.accessControlStore,
         activeTurns: deps.activeTurns,
         artifactStore: deps.artifactStore,
+        fileStore: deps.fileStore,
         authorizer: deps.authorizer,
         logger: deps.logger,
         redis: deps.redis,

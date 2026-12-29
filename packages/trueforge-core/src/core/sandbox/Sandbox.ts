@@ -901,6 +901,22 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     );
   }
 
+  /** Downloads a user file from its URL, inside the sandbox, into `{fileId}` under the uploads dir. */
+  async downloadUserFile(input: { fileId: string; fileName: string; url: string }): Promise<SandboxStoredFile> {
+    validateNoPathTraversal(input.fileName);
+    const { sandboxInfo, sandboxCreated } = await this.ensureReadySandbox();
+    const sandboxId = this.providerSandboxId(sandboxInfo.sandbox_id);
+    const filePath = join(this.provider.getFileUploadsDir(sandboxId), input.fileId, input.fileName);
+    ensureExecSuccess(
+      await this.execOnProvider({
+        sandboxId,
+        command: `curl -fsSL --retry 1 --create-dirs -o ${shellEscape(filePath)} ${shellEscape(input.url)}`,
+        timeoutSeconds: ARTIFACT_DOWNLOAD_EXEC_TIMEOUT_SECONDS,
+      }),
+    );
+    return { filePath, ...(sandboxCreated && { sandboxCreated }) };
+  }
+
   async writeToolResultDump(input: {
     fileName: string;
     content: Buffer;

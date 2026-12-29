@@ -2,7 +2,13 @@
 
 import { isPastedTextAttachmentName } from '@/utils/attachments.js';
 import { useAuiState } from '@assistant-ui/react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+
+import { useServerQueryClient } from '../server/queryClient.js';
+import { queryKeys } from '../server/queryKeys.js';
+import type { FileObject } from '../server/types.js';
+import { useStoredFile } from './useStoredFile.js';
 
 const LABEL_CHARS = 10;
 // This is kept to limit the amount of data we read from the bytes64 data, otherwise if we read the whole file, it will be too slow.
@@ -38,8 +44,21 @@ function readFilePrefix(file: File): Promise<string> {
   });
 }
 
-/** Content snippet for pasted text attachments (staged File or sent data URI); undefined for other files. */
-export function usePastedTextLabel(): string | undefined {
+async function readStoredFilePrefix(file: FileObject): Promise<string | undefined> {
+  if (file.type === 'inline') return decodeDataUriPrefix(file.data);
+  const response = await fetch(file.url, { headers: { Range: `bytes=0-${String(READ_BYTES - 1)}` } });
+  if (!response.ok) throw new Error(`Couldn't load the pasted text (${String(response.status)})`);
+  return response.text();
+}
+
+export interface PastedTextLabel {
+  /** Undefined for other files, or when the text could not be loaded. */
+  label: string | undefined;
+  loading: boolean;
+}
+
+/** Content snippet for pasted text attachments (staged File, sent data URI or saved file). */
+export function usePastedTextLabel(): PastedTextLabel {
   const name = useAuiState(s => s.attachment.name);
   const file = useAuiState(s => ('file' in s.attachment ? s.attachment.file : undefined));
   const data = useAuiState(s => {
@@ -48,6 +67,19 @@ export function usePastedTextLabel(): string | undefined {
   });
   const isPasted = isPastedTextAttachmentName(name);
   const [fileLabel, setFileLabel] = useState<string | undefined>(undefined);
+  const storedFile = useStoredFile();
+  const loadsStored = isPasted && storedFile !== undefined;
+  const { data: storedLabel, isPending } = useQuery(
+    {
+      queryKey: queryKeys.files.label({ sessionId: storedFile?.sessionId ?? '', fileId: storedFile?.fileId ?? '' }),
+      queryFn: loadsStored
+        ? async () => toLabel((await readStoredFilePrefix(await storedFile.load())) ?? '') ?? null
+        : skipToken,
+      // Saved files never change.
+      staleTime: Infinity,
+    },
+    useServerQueryClient(),
+  );
 
   useEffect(() => {
     if (!isPasted || !file) {
@@ -67,7 +99,8 @@ export function usePastedTextLabel(): string | undefined {
     };
   }, [file, isPasted]);
 
-  if (!isPasted) return undefined;
+  if (!isPasted) return { label: undefined, loading: false };
+  if (loadsStored) return { label: storedLabel ?? undefined, loading: isPending };
   const decoded = data == null ? undefined : decodeDataUriPrefix(data);
-  return fileLabel ?? (decoded == null ? undefined : toLabel(decoded));
+  return { label: fileLabel ?? (decoded == null ? undefined : toLabel(decoded)), loading: false };
 }

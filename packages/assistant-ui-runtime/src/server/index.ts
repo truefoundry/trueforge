@@ -84,6 +84,8 @@ export type {
   DecisionModelType,
   DefinedSkill,
   DirectoryUser,
+  FileObject,
+  FileRefContent,
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,

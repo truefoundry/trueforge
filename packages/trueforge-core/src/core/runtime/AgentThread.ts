@@ -42,6 +42,7 @@ import {
   type UserToolResponseEvent,
   type UserToolResponseMessage,
 } from '../events/schema';
+import type { IFileReader } from '../files/fileRefSchema';
 import { InstructionBuilder, ROOT_AGENT_IDENTITY } from '../InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {
@@ -85,6 +86,7 @@ import {
   type InternalChildThreadDoneEvent,
   type InternalMCPAuthRequiredEvent,
   type InternalThreadDoneEvent,
+  type LLMContextMessage,
   type SubAgentCompletion,
   type ThreadContextAppend,
 } from './AgentThread.types';
@@ -111,6 +113,7 @@ import {
 } from './contextUtils';
 import { CALL_TOOL_NAME, DeferredTool } from './DeferredTool';
 import { finishReasonErrorMessage } from './finishReasonError';
+import { materializeFiles } from './materializeFiles';
 import { createEmptyAgentThreadMetrics, updateMetricsFromUsage, type AgentThreadMetrics } from './metrics';
 import { getClosableOpenToolCallIds, OpenToolCallCloser } from './OpenToolCallCloser';
 import { isEmptyMessageContent, processAgentUserInput, type UserMessage } from './UserInputMessage';
@@ -525,6 +528,7 @@ export class AgentThread {
   private convertedTools: ConvertToolsResult | undefined;
   private pendingSandboxCreatedEvents: SandboxCreatedEvent[] = [];
   private sandbox?: HarnessSandbox | undefined;
+  private readonly fileReader: IFileReader | undefined;
   private readonly tracing: AgentTracing;
   private readonly logger: Logger;
 
@@ -557,7 +561,7 @@ export class AgentThread {
     this.preComputedCompletion = input.preComputedCompletion;
     this.pendingMCPAuth = input.pendingMCPAuth ?? false;
     this.sandbox = input.sandbox;
-
+    this.fileReader = input.fileReader;
     const capabilities = input.capabilities ?? [];
     this.systemToolSets = capabilities.flatMap(c => c.systemToolSets ?? []);
     this.preLLMContextProcessors = capabilities.flatMap(c => c.preLLMProcessors ?? []);
@@ -638,7 +642,7 @@ export class AgentThread {
     const sandboxCreatedEvents: SandboxCreatedEvent[] = [];
     const artifactToolsMounted = this.systemToolSets.some(toolSet => toolSet.name === ARTIFACTS_SERVER_ID);
     for (const message of messages) {
-      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted);
+      const result = await processAgentUserInput(message, this.sandbox, artifactToolsMounted, this.fileReader);
       contextMessages.push(result.message);
       if (result.sandboxCreated) {
         sandboxCreatedEvents.push(buildSandboxCreatedEvent(result.sandboxCreated));
@@ -1046,7 +1050,16 @@ export class AgentThread {
     this.iterations = 0;
   }
 
-  private transformToLLMRequest(tools: ChatCompletionTool[]): LLMCreateParamsStreaming {
+  /** The model-visible context with file bytes loaded. Throws if a file cannot be read. */
+  materializeContext(): Promise<LLMContextMessage[]> {
+    const definitionMessages = this.definition.messages?.filter(isLLMContextMessage) ?? [];
+    return materializeFiles({
+      messages: [...definitionMessages, ...this.context.filter(isLLMContextMessage)],
+      fileReader: this.fileReader,
+    });
+  }
+
+  private async transformToLLMRequest(tools: ChatCompletionTool[]): Promise<LLMCreateParamsStreaming> {
     let messages: ChatCompletionMessageParam[] = [];
 
     if (this.instruction) {
@@ -1056,17 +1069,10 @@ export class AgentThread {
       });
     }
 
-    if (this.definition.messages) {
-      for (const msg of this.definition.messages) {
-        if (isLLMContextMessage(msg)) {
-          messages.push(toOpenAIChatMessage(msg));
-        }
-      }
-    }
-
     // NOTE: all this code-golf is to remove `tool_info` before sending the message to Gateway
     // ApprovalDecisionMessage rows are persisted in context but must not be sent to the LLM.
-    const contextMessages = this.context.filter(isLLMContextMessage).map(msg => toOpenAIChatMessage(msg));
+    const materializedContext = await this.materializeContext();
+    const contextMessages = materializedContext.map(msg => toOpenAIChatMessage(msg));
 
     messages.push(...contextMessages);
 
@@ -1387,7 +1393,7 @@ export class AgentThread {
       yield event;
     }
 
-    const requestBody = this.transformToLLMRequest(tools);
+    const requestBody = await this.transformToLLMRequest(tools);
     // Duration includes the provider stream and each delta's drain. appendToContext stays outside.
     const requestStartedMs = performance.now();
     const { model, autoRouted } = this.requireResolved();

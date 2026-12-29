@@ -47,6 +47,8 @@ function textOf(content: MessageContent): string {
     let piece = '';
     if (part.type === 'text') {
       piece = part.text.startsWith(SYSTEM_TAG_START) ? textFromInternal(part.text) : part.text;
+    } else if (part.type === 'file_ref') {
+      piece = attachedFileNote(part.name, part.mime_type);
     } else if (part.type === 'file' && 'name' in part) {
       piece = attachedFileNote(part.name, parseMimeFromDataUri(part.data));
     } else if (part.type === 'file') {

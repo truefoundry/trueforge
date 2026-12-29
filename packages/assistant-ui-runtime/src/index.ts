@@ -192,6 +192,8 @@ export type {
   DecisionModelChoiceProbability,
   DecisionModelType,
   DefinedSkill,
+  FileObject,
+  FileRefContent,
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,

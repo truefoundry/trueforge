@@ -2,6 +2,8 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   ListObjectsV2Command,
+  NoSuchKey,
+  NotFound,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -11,10 +13,23 @@ import {
   type IObjectStore,
   OBJECT_STORE_ERROR,
   type ObjectStoreEntry,
+  type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
 
 const DELETE_OBJECTS_MAX_KEYS = 1000;
+
+/** Must see the raw S3 error, so apply it before `labelS3Error`. */
+async function undefinedIfNotFound<T>(call: Promise<T>): Promise<T | undefined> {
+  try {
+    return await call;
+  } catch (error) {
+    if (error instanceof NotFound || error instanceof NoSuchKey) {
+      return undefined;
+    }
+    throw error;
+  }
+}
 
 async function labelS3Error<T>(call: Promise<T>): Promise<T> {
   try {
@@ -59,6 +74,37 @@ export class S3ObjectStore implements IObjectStore {
   async presignGet({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
     const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) });
     return labelS3Error(getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds }));
+  }
+
+  async putObject({ relative_path, size_bytes, sha256_b64, content, content_type }: ObjectStorePutInput) {
+    await labelS3Error(
+      this.#client.send(
+        new PutObjectCommand({
+          Bucket: this.#bucket,
+          Key: this.#key(relative_path),
+          Body: content,
+          ContentLength: size_bytes,
+          ContentType: content_type,
+          ChecksumSHA256: sha256_b64,
+          IfNoneMatch: '*',
+        }),
+      ),
+    );
+  }
+
+  async getObject({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
+    const response = await labelS3Error(
+      undefinedIfNotFound(
+        this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
+      ),
+    );
+    if (response === undefined) {
+      return undefined;
+    }
+    if (response.Body === undefined) {
+      throw new Error(`${OBJECT_STORE_ERROR}: response did not include a body`);
+    }
+    return labelS3Error(response.Body.transformToByteArray());
   }
 
   async listObjects({ prefix, single_level }: { prefix: string; single_level: boolean }) {

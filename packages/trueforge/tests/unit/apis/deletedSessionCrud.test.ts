@@ -16,6 +16,7 @@ import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/Sqlit
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteFileStore } from '../../../src/db/sqlite/file-store/SqliteFileStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../../../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -57,6 +58,7 @@ describe('public CRUD after session deletion', () => {
     app.route(
       '/',
       createSessionsRouter({
+        fileStore: new SqliteFileStore(db),
         resolveModelRouting: noModelRouting,
         accessControlStore: new SqliteAccessControlStore(db),
         activeTurns,
@@ -84,6 +86,7 @@ describe('public CRUD after session deletion', () => {
     app.route(
       '/',
       createTurnsRouter({
+        fileStore: new SqliteFileStore(db),
         resolveModelRouting: noModelRouting,
         activeTurns,
         authorizer: new TrueForgeAuthorizer(),

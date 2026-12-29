@@ -14,6 +14,7 @@ import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgent
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../../../src/db/sqlite/configuration-store/SqliteConfigurationStore';
+import { SqliteFileStore } from '../../../src/db/sqlite/file-store/SqliteFileStore';
 import { SqliteMcpServerStore } from '../../../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteModelProviderStore } from '../../../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
 import { SqliteSandboxEnvironmentStore } from '../../../src/db/sqlite/sandbox-environment-store/SqliteSandboxEnvironmentStore';
@@ -141,6 +142,7 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
   });
   const resolveModelProviderStore = jest.fn((_input: { c: Context; runAsAgent?: AgentRecord }) => modelProviderStore);
   const router = createSlackWebhookRouter({
+    fileStore: new SqliteFileStore(db),
     activeTurns: new ActiveTurnRegistry({ logger }),
     agentStore,
     resolveModelRouting: noModelRouting,

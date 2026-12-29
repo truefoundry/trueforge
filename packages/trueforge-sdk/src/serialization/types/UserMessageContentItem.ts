@@ -5,13 +5,14 @@ import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { ArtifactContent } from "./ArtifactContent.js";
 import { FileContent } from "./FileContent.js";
+import { FileRefContent } from "./FileRefContent.js";
 import { TextContent } from "./TextContent.js";
 
 export const UserMessageContentItem: core.serialization.Schema<
     serializers.UserMessageContentItem.Raw,
     TrueForge.UserMessageContentItem
-> = core.serialization.undiscriminatedUnion([ArtifactContent, FileContent, TextContent]);
+> = core.serialization.undiscriminatedUnion([ArtifactContent, FileContent, FileRefContent, TextContent]);
 
 export declare namespace UserMessageContentItem {
-    export type Raw = ArtifactContent.Raw | FileContent.Raw | TextContent.Raw;
+    export type Raw = ArtifactContent.Raw | FileContent.Raw | FileRefContent.Raw | TextContent.Raw;
 }

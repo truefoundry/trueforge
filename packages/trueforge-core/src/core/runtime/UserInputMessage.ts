@@ -1,6 +1,10 @@
-import type { ChatCompletionContentPart } from 'openai/resources/chat';
 import { ulid } from 'ulid';
-import { AgentSandboxRequiredError, InvalidAgentSendInputError, InvalidFileInputError } from '../errors';
+import {
+  AgentSandboxRequiredError,
+  FileDownloadError,
+  InvalidAgentSendInputError,
+  InvalidFileInputError,
+} from '../errors';
 import {
   type ArtifactContentPart,
   EventType,
@@ -10,6 +14,7 @@ import {
   type UserContentPart,
   type UserMessage,
 } from '../events/schema';
+import type { FileRefContentPart, IFileReader, StoredFile } from '../files/fileRefSchema';
 import type { LLMUserMessage } from '../llm/LLMTypes';
 import type { HarnessSandbox, SandboxInfo } from '../sandbox/Sandbox';
 import { isSafeFileName } from '../util/fileName';
@@ -35,7 +40,8 @@ export function isEmptyMessageContent(content: AgentUserMessageContent): boolean
 
 const INLINE_MIME_PREFIXES = ['image/', 'application/pdf'];
 
-function isInlineMime(mime: string): boolean {
+/** Images and PDFs go to the model directly; every other file goes to the sandbox. */
+export function isInlineMime(mime: string): boolean {
   return INLINE_MIME_PREFIXES.some(prefix => mime.startsWith(prefix));
 }
 
@@ -76,6 +82,12 @@ function validatePublicFilename(filename: string): void {
       `File name must be a single file name without control, bidi, or / \\ : * ? " < > | characters: ${filename}`,
     );
   }
+}
+
+/** Validates an inline `file` part and decodes its bytes. */
+export function decodeFileContentPart(part: FileContentPart): { mime_type: string; content: Buffer } {
+  validatePublicFilename(part.name.replace(/^\/+/, ''));
+  return { mime_type: parseMimeFromFileData(part.data), content: extractBase64(part.data) };
 }
 
 export function buildUploadedFilesAnnouncement(
@@ -142,16 +154,20 @@ export function extractAttachedArtifactNamesInAnnouncement(text: string): string
 
 function partitionContent(parts: readonly AgentUserContentPart[]): {
   fileParts: FileContentPart[];
+  fileRefParts: FileRefContentPart[];
   textParts: TextContentPart[];
   artifactParts: ArtifactContentPart[];
 } {
   const fileParts: FileContentPart[] = [];
+  const fileRefParts: FileRefContentPart[] = [];
   const textParts: TextContentPart[] = [];
   const artifactParts: ArtifactContentPart[] = [];
 
   for (const part of parts) {
     if (isFileContentPart(part)) {
       fileParts.push(part);
+    } else if (part.type === 'file_ref') {
+      fileRefParts.push(part);
     } else if (part.type === 'artifact') {
       artifactParts.push(part);
     } else {
@@ -159,7 +175,7 @@ function partitionContent(parts: readonly AgentUserContentPart[]): {
     }
   }
 
-  return { fileParts, textParts, artifactParts };
+  return { fileParts, fileRefParts, textParts, artifactParts };
 }
 
 export interface ProcessAgentUserInputResult {
@@ -171,14 +187,15 @@ export async function processAgentUserInput(
   msg: UserMessage,
   sandbox: HarnessSandbox | undefined,
   artifactToolsMounted: boolean,
+  fileReader?: IFileReader,
 ): Promise<ProcessAgentUserInputResult> {
   if (typeof msg.content === 'string') {
     return { message: { role: 'user', content: msg.content }, sandboxCreated: undefined };
   }
 
-  const { fileParts, textParts, artifactParts } = partitionContent(msg.content);
+  const { fileParts, fileRefParts, textParts, artifactParts } = partitionContent(msg.content);
 
-  if (fileParts.length === 0 && artifactParts.length === 0) {
+  if (fileParts.length === 0 && fileRefParts.length === 0 && artifactParts.length === 0) {
     return { message: { role: 'user', content: textParts }, sandboxCreated: undefined };
   }
 
@@ -189,7 +206,7 @@ export async function processAgentUserInput(
     );
   }
 
-  const modelParts: ChatCompletionContentPart[] = [];
+  const modelParts: Exclude<LLMUserMessage['content'], string> = [];
   const filesToUploadToSandbox: { filename: string; buffer: Buffer; mime: string }[] = [];
 
   for (const filePart of fileParts) {
@@ -214,9 +231,32 @@ export async function processAgentUserInput(
     }
   }
 
+  const sandboxRefParts: FileRefContentPart[] = [];
+  for (const part of fileRefParts) {
+    const name = part.name.replace(/^\/+/, '');
+    validatePublicFilename(name);
+    (isInlineMime(part.mime_type) ? modelParts : sandboxRefParts).push({ ...part, name });
+  }
+  const filesToDownloadToSandbox: { part: FileRefContentPart; file: Extract<StoredFile, { type: 'url' }> }[] = [];
+  if (sandboxRefParts.length > 0) {
+    const files = await fileReader?.getFiles(sandboxRefParts.map(part => part.id));
+    for (const part of sandboxRefParts) {
+      const file = files?.get(part.id);
+      if (file === undefined) {
+        throw new FileDownloadError(part.name, { cause: new Error(`File ${part.id} was not found`) });
+      }
+      if (file.type === 'url') {
+        filesToDownloadToSandbox.push({ part, file });
+      } else {
+        const buffer = Buffer.from(await file.getContent());
+        filesToUploadToSandbox.push({ filename: part.name, buffer, mime: part.mime_type });
+      }
+    }
+  }
+
   let sandboxCreated: SandboxInfo | undefined;
 
-  if (filesToUploadToSandbox.length > 0) {
+  if (filesToUploadToSandbox.length > 0 || filesToDownloadToSandbox.length > 0) {
     if (!sandbox) {
       throw new AgentSandboxRequiredError(
         'File uploads requiring sandbox are not supported: no sandbox configured for this agent',
@@ -252,6 +292,24 @@ export async function processAgentUserInput(
         });
       } else {
         throw result.reason;
+      }
+    }
+    for (const { part, file } of filesToDownloadToSandbox) {
+      try {
+        const downloaded = await sandbox.downloadUserFile({
+          fileId: part.id,
+          fileName: part.name,
+          url: await file.getUrl(),
+        });
+        sandboxCreated = downloaded.sandboxCreated ?? sandboxCreated;
+        uploadedFiles.push({
+          filename: part.name,
+          path: downloaded.filePath,
+          mime: part.mime_type,
+          size: part.size_bytes,
+        });
+      } catch (error) {
+        throw new FileDownloadError(part.name, { cause: error });
       }
     }
     if (uploadedFiles.length > 0) {

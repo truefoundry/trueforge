@@ -153,6 +153,7 @@ const JSON_RESULT_COLUMNS = new Set([
   'created_by_subject',
   'files_metadata',
   'latest_file_metadata',
+  'file_metadata',
   'source',
   // sandbox_environment ↔ version join aliases
   'ver_manifest',

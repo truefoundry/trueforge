@@ -334,11 +334,30 @@ export const TOOL_APPROVAL_POLICY_ACTION_TYPE = {
 // Turn input / state — what runtime sends and reads
 // ---------------------------------------------------------------------------
 
+/** A file saved by the server. Its content is loaded with `listFiles`. */
+export interface FileRefContent {
+  type: 'file_ref';
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+interface FileObjectBase {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+/** `data` is a data URI; `url` is a short-lived download URL. */
+export type FileObject = FileObjectBase & ({ type: 'inline'; data: string } | { type: 'url'; url: string });
+
 export type UserMessageContent =
   | string
   | (
       | { type: 'text'; text: string }
       | { type: 'file'; name: string; data: string }
+      | FileRefContent
       | { type: 'artifact'; name: string; artifactId: string }
     )[];
 
@@ -534,6 +553,8 @@ export interface AgentChatServer<
     order?: ListSessionsOrder;
   }): Promise<ListResult<TTurn>>;
   getTurn(req: { sessionId: string; turnId: string }): Promise<TTurn>;
+  /** Content of files used in the session. When omitted, saved files show as plain chips. */
+  listFiles?(req: { sessionId: string; ids: string[] }): Promise<FileObject[]>;
   listEvents(req: {
     sessionId: string;
     pageToken?: string;

@@ -31,6 +31,7 @@ import { SqliteChannelStore } from '../src/db/sqlite/channel-store/SqliteChannel
 import { createSqliteDb } from '../src/db/sqlite/client';
 import { SqliteConfigurationStore } from '../src/db/sqlite/configuration-store/SqliteConfigurationStore';
 import { SqliteDecisionModelStore } from '../src/db/sqlite/decision-model-store/SqliteDecisionModelStore';
+import { SqliteFileStore } from '../src/db/sqlite/file-store/SqliteFileStore';
 import { SqliteMcpServerStore } from '../src/db/sqlite/mcp-server-store/SqliteMcpServerStore';
 import { SqliteMemoryProviderStore } from '../src/db/sqlite/memory-provider-store/SqliteMemoryProviderStore';
 import { SqliteModelProviderStore } from '../src/db/sqlite/model-provider-store/SqliteModelProviderStore';
@@ -120,6 +121,7 @@ const app = createServerApp({
   scheduleStore: new SqliteScheduleStore(db),
   channelStore: new SqliteChannelStore(db),
   artifactStore: new SqliteArtifactStore(db),
+  fileStore: new SqliteFileStore(db),
   tokenStore,
   sessionStore,
   accessControlStore: new SqliteAccessControlStore(db),

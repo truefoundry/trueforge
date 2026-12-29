@@ -469,6 +469,8 @@ export type {
   DecisionModelCatalogServer,
   DecisionModelType,
   DefinedSkill,
+  FileObject,
+  FileRefContent,
   FixedModel,
   GithubSkill,
   ImportGithubSkillRequest,

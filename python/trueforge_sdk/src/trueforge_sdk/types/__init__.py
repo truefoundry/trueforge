@@ -33,6 +33,7 @@ if typing.TYPE_CHECKING:
     from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .attach_artifact_content import AttachArtifactContent
+    from .attach_file_ref_content import AttachFileRefContent
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -124,6 +125,8 @@ if typing.TYPE_CHECKING:
     from .dynamic_sub_agents_config import DynamicSubAgentsConfig
     from .extended_chunk_delta_tool_call import ExtendedChunkDeltaToolCall
     from .file_content import FileContent
+    from .file_object import FileObject
+    from .file_ref_content import FileRefContent
     from .finish_reason import FinishReason
     from .fireworks_model_provider_input import FireworksModelProviderInput
     from .fireworks_model_provider_output import FireworksModelProviderOutput
@@ -163,6 +166,7 @@ if typing.TYPE_CHECKING:
     from .google_gemini_model_provider_input import GoogleGeminiModelProviderInput
     from .google_gemini_model_provider_output import GoogleGeminiModelProviderOutput
     from .initial_user_message import InitialUserMessage
+    from .inline_file import InlineFile
     from .input_tokens_compaction_trigger import InputTokensCompactionTrigger
     from .large_tool_response_config import LargeToolResponseConfig
     from .legacy_model import LegacyModel
@@ -175,6 +179,7 @@ if typing.TYPE_CHECKING:
     from .list_available_skills_response import ListAvailableSkillsResponse
     from .list_channels_response import ListChannelsResponse
     from .list_decision_models_response import ListDecisionModelsResponse
+    from .list_files_response import ListFilesResponse
     from .list_mcp_server_tools_response import ListMcpServerToolsResponse
     from .list_mcp_servers_response import ListMcpServersResponse
     from .list_model_providers_response import ListModelProvidersResponse
@@ -377,6 +382,7 @@ if typing.TYPE_CHECKING:
     from .update_role_assignments_request_grant import UpdateRoleAssignmentsRequestGrant
     from .update_role_assignments_request_revocation import UpdateRoleAssignmentsRequestRevocation
     from .update_role_assignments_response import UpdateRoleAssignmentsResponse
+    from .url_file import UrlFile
     from .user import User
     from .user_mcp_auth_continue_event import UserMcpAuthContinueEvent
     from .user_mcp_auth_continue_input_event import UserMcpAuthContinueInputEvent
@@ -424,6 +430,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AttachArtifactContent": ".attach_artifact_content",
+    "AttachFileRefContent": ".attach_file_ref_content",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -515,6 +522,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DynamicSubAgentsConfig": ".dynamic_sub_agents_config",
     "ExtendedChunkDeltaToolCall": ".extended_chunk_delta_tool_call",
     "FileContent": ".file_content",
+    "FileObject": ".file_object",
+    "FileRefContent": ".file_ref_content",
     "FinishReason": ".finish_reason",
     "FireworksModelProviderInput": ".fireworks_model_provider_input",
     "FireworksModelProviderOutput": ".fireworks_model_provider_output",
@@ -554,6 +563,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "GoogleGeminiModelProviderInput": ".google_gemini_model_provider_input",
     "GoogleGeminiModelProviderOutput": ".google_gemini_model_provider_output",
     "InitialUserMessage": ".initial_user_message",
+    "InlineFile": ".inline_file",
     "InputTokensCompactionTrigger": ".input_tokens_compaction_trigger",
     "LargeToolResponseConfig": ".large_tool_response_config",
     "LegacyModel": ".legacy_model",
@@ -566,6 +576,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListAvailableSkillsResponse": ".list_available_skills_response",
     "ListChannelsResponse": ".list_channels_response",
     "ListDecisionModelsResponse": ".list_decision_models_response",
+    "ListFilesResponse": ".list_files_response",
     "ListMcpServerToolsResponse": ".list_mcp_server_tools_response",
     "ListMcpServersResponse": ".list_mcp_servers_response",
     "ListModelProvidersResponse": ".list_model_providers_response",
@@ -768,6 +779,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "UpdateRoleAssignmentsRequestGrant": ".update_role_assignments_request_grant",
     "UpdateRoleAssignmentsRequestRevocation": ".update_role_assignments_request_revocation",
     "UpdateRoleAssignmentsResponse": ".update_role_assignments_response",
+    "UrlFile": ".url_file",
     "User": ".user",
     "UserMcpAuthContinueEvent": ".user_mcp_auth_continue_event",
     "UserMcpAuthContinueInputEvent": ".user_mcp_auth_continue_input_event",
@@ -839,6 +851,7 @@ __all__ = [
     "ArtifactsConfig",
     "AskUserQuestionsConfig",
     "AttachArtifactContent",
+    "AttachFileRefContent",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
@@ -930,6 +943,8 @@ __all__ = [
     "DynamicSubAgentsConfig",
     "ExtendedChunkDeltaToolCall",
     "FileContent",
+    "FileObject",
+    "FileRefContent",
     "FinishReason",
     "FireworksModelProviderInput",
     "FireworksModelProviderOutput",
@@ -969,6 +984,7 @@ __all__ = [
     "GoogleGeminiModelProviderInput",
     "GoogleGeminiModelProviderOutput",
     "InitialUserMessage",
+    "InlineFile",
     "InputTokensCompactionTrigger",
     "LargeToolResponseConfig",
     "LegacyModel",
@@ -981,6 +997,7 @@ __all__ = [
     "ListAvailableSkillsResponse",
     "ListChannelsResponse",
     "ListDecisionModelsResponse",
+    "ListFilesResponse",
     "ListMcpServerToolsResponse",
     "ListMcpServersResponse",
     "ListModelProvidersResponse",
@@ -1183,6 +1200,7 @@ __all__ = [
     "UpdateRoleAssignmentsRequestGrant",
     "UpdateRoleAssignmentsRequestRevocation",
     "UpdateRoleAssignmentsResponse",
+    "UrlFile",
     "User",
     "UserMcpAuthContinueEvent",
     "UserMcpAuthContinueInputEvent",

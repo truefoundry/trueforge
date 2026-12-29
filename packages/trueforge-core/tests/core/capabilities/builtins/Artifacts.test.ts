@@ -111,6 +111,8 @@ function setup(
       presignPut: input =>
         Promise.resolve({ url: `https://s3.test/${input.relative_path}`, headers: { 'content-length': '1' } }),
       presignGet: ({ relative_path }) => Promise.resolve(`https://s3.test/${relative_path}`),
+      putObject: () => Promise.reject(new Error('unused')),
+      getObject: () => Promise.reject(new Error('unused')),
       listObjects: ({ prefix }) => {
         listedPrefixes.push(prefix);
         return Promise.resolve((options.stored ?? storedFiles)(prefix));

@@ -21,6 +21,9 @@ function base64DataUriByteSize(data: string): number | undefined {
 
 function useAttachmentSizeBytes(): number | undefined {
   const isArtifact = useAuiState(s => isArtifactAttachment(s.attachment));
+  const storedSize = useAuiState(s =>
+    'sizeBytes' in s.attachment && typeof s.attachment.sizeBytes === 'number' ? s.attachment.sizeBytes : undefined,
+  );
   const fileSize = useAuiState(s => ('file' in s.attachment ? s.attachment.file?.size : undefined));
   const data = useAuiState(s => {
     const filePart = s.attachment.content?.find(part => part.type === 'file');
@@ -28,7 +31,7 @@ function useAttachmentSizeBytes(): number | undefined {
   });
   // Artifact ids are not file payloads; skip the data-URI byte-size estimate.
   if (isArtifact) return undefined;
-  return fileSize ?? (data == null ? undefined : base64DataUriByteSize(data));
+  return storedSize ?? fileSize ?? (data == null ? undefined : base64DataUriByteSize(data));
 }
 
 function ComposerAttachmentItem() {
@@ -44,7 +47,7 @@ function ComposerAttachmentItem() {
   const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
-  const label = usePastedTextLabel();
+  const { label, loading: labelLoading } = usePastedTextLabel();
   const onOpen = usePastedTextPreview();
 
   return (
@@ -52,6 +55,7 @@ function ComposerAttachmentItem() {
       <AttachmentCard
         name={name}
         label={label}
+        labelLoading={labelLoading}
         contentType={contentType}
         sizeBytes={sizeBytes}
         previewSrc={previewSrc}
@@ -77,7 +81,7 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
   const isImage = !isArtifact && isImageAttachment(type, contentType);
   const previewSrc = useAttachmentPreviewSrc();
   const sizeBytes = useAttachmentSizeBytes();
-  const label = usePastedTextLabel();
+  const { label, loading: labelLoading } = usePastedTextLabel();
   const onOpen = usePastedTextPreview();
   const isPreview = isImage && previewSrc != null;
 
@@ -87,6 +91,7 @@ function MessageAttachmentItem({ kind }: { kind: 'image' | 'file' }) {
     <AttachmentCard
       name={name}
       label={label}
+      labelLoading={labelLoading}
       contentType={contentType}
       sizeBytes={sizeBytes}
       previewSrc={previewSrc}
