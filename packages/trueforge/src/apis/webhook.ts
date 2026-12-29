@@ -4,7 +4,7 @@
  * authenticates. Not part of the OpenAPI document.
  */
 import type { Sessions } from '@truefoundry/trueforge-core/agent-session';
-import { extractErrorLogFields } from '@truefoundry/trueforge-core/core';
+import { CHANNEL_APPROVAL_AUTO_RESPONSE, extractErrorLogFields } from '@truefoundry/trueforge-core/core';
 import { Hono } from 'hono';
 import type { Logger } from 'winston';
 import { z } from 'zod';
@@ -156,7 +156,11 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
           sessions: deps.sessions,
           channelStore,
         });
-        const started = await startTurnInProcess({ ...turn, deps: execution });
+        const started = await startTurnInProcess({
+          ...turn,
+          approvalAutoResponse: CHANNEL_APPROVAL_AUTO_RESPONSE,
+          deps: execution,
+        });
         logger.info('Slack webhook: turn started', {
           ...messageLog,
           session_id: turn.session.session_id,

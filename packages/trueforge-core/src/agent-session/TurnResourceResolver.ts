@@ -16,7 +16,7 @@ import {
   DEFAULT_PRELOAD_TOOLS,
   DEFAULT_REQUIRE_APPROVAL_FOR_TOOLS,
 } from '../core/mcp/toolSelectors';
-import { ToolSet } from '../core/mcp/ToolSet';
+import { ToolSet, type ApprovalAutoResponse } from '../core/mcp/ToolSet';
 import {
   createModelRouter,
   type ModelRouterDeps,
@@ -141,6 +141,8 @@ export class TurnResourceResolver<
       artifactsProvider?: IArtifactsProvider | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
+      /** Answers this turn's approval requests instead of pausing it; omit to ask. */
+      approvalAutoResponse?: ApprovalAutoResponse | undefined;
       /**
        * Main-thread capabilities. Called once per root resolve, so each call gets fresh instances.
        * A child thread passes `agent_info` and does not receive these. A subclass that replaces
@@ -326,6 +328,7 @@ export class TurnResourceResolver<
           selectors: toSelectors(entry),
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
+          approvalAutoResponse: this.deps.approvalAutoResponse,
         });
       }),
     );
@@ -476,6 +479,7 @@ export class TurnResourceResolver<
       selectors: TRUEFORGE_MCP_SELECTORS,
       preload: false,
       approvalPolicies: input.approvalPolicies,
+      approvalAutoResponse: this.deps.approvalAutoResponse,
     });
   }
 
