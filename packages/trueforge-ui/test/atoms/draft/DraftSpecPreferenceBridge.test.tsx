@@ -193,6 +193,25 @@ describe('newDraftCapabilityDefaultsPending', () => {
     expect(newDraftCapabilityDefaultsPending({ ...args, previousMemoryEnabled: true })).toBe(false);
   });
 
+  it('stays pending until New Chat gets the memory default', () => {
+    const base = {
+      capabilities: { ...capabilities, memory: { enabled: true } },
+      capabilitiesSettled: true,
+      preferenceKind: 'chat' as const,
+    };
+    const spec = {
+      model: { type: 'fixed' as const, name: 'model' },
+      config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+    };
+    expect(newDraftCapabilityDefaultsPending({ ...base, agentSpec: spec })).toBe(true);
+    expect(
+      newDraftCapabilityDefaultsPending({
+        ...base,
+        agentSpec: { ...spec, config: { ...spec.config, memory: { enabled: true } } },
+      }),
+    ).toBe(false);
+  });
+
   it('does not block New Chat after a logout clear while the model is fixed', () => {
     clearDraftSpecPreferences();
     expect(

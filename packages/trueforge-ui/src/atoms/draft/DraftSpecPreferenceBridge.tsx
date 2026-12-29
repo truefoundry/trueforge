@@ -246,16 +246,14 @@ export function newDraftCapabilityDefaultsPending({
   });
   if (Object.keys(webSearchUpdate).length > 0) return true;
 
-  if (preferenceKind === 'agent') {
-    const memoryEnabled = capabilities.memory?.enabled ?? false;
-    const memoryUpdate = reconcileDraftMemory({
-      agentSpec,
-      memoryEnabled,
-      previousMemoryEnabled,
-      explicitOff: persistedMemoryEnabled() === false,
-    });
-    if (Object.keys(memoryUpdate).length > 0) return true;
-  }
+  // Same inputs as the bridge's memory effect: only New Agent has a stored memory choice to honor.
+  const memoryUpdate = reconcileDraftMemory({
+    agentSpec,
+    memoryEnabled: capabilities.memory?.enabled ?? false,
+    previousMemoryEnabled,
+    explicitOff: preferenceKind === 'agent' && persistedMemoryEnabled() === false,
+  });
+  if (Object.keys(memoryUpdate).length > 0) return true;
 
   return (
     preferenceKind === 'chat' &&

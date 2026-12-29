@@ -4,7 +4,11 @@ import { useTrueForgeAgentSpec, useTrueForgeUpdateAgentSpec } from '@truefoundry
 import { useEffect, useMemo, useState } from 'react';
 
 import { isSettingsSectionEnabled } from '../../server/serverChrome.js';
-import { useOptionalCatalogServer, useServerCapabilities } from '../../server/ServerContext.js';
+import {
+  useOptionalCatalogServer,
+  useServerCapabilities,
+  useServerCapabilitiesSettled,
+} from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { ConnectorState } from '../../server/types.js';
 import { WEB_SEARCH_ONE_WAY_OFF_HINT, WEB_SEARCH_UNAVAILABLE_HINT, webSearchGate } from './agentCapabilities.js';
@@ -41,6 +45,8 @@ export type DraftConnectorsPanelProps = {
   onClose: () => void;
 };
 
+const CAPABILITIES_LOADING_HINT = 'Loading capabilities…';
+
 export function DraftConnectorsPanel({
   selected,
   onToggleConnector,
@@ -49,6 +55,7 @@ export function DraftConnectorsPanel({
 }: DraftConnectorsPanelProps) {
   const { connectors, connectorLogos, loading, ensureLoaded, refreshConnectors } = useDraftCatalog();
   const capabilities = useServerCapabilities();
+  const capabilitiesPending = !useServerCapabilitiesSettled();
   const settingsCatalog = useOptionalCatalogServer();
   const shell = useOptionalShellMode();
   const { agentSpec } = useTrueForgeAgentSpec();
@@ -62,7 +69,9 @@ export function DraftConnectorsPanel({
     ensureLoaded();
   }, [ensureLoaded]);
 
-  const webSearchDisabledReason = capabilities?.webSearch?.reason ?? WEB_SEARCH_UNAVAILABLE_HINT;
+  const webSearchDisabledReason = capabilitiesPending
+    ? CAPABILITIES_LOADING_HINT
+    : (capabilities?.webSearch?.reason ?? WEB_SEARCH_UNAVAILABLE_HINT);
   const webSearchEnabled = isWebSearchEnabled({ config: agentSpec?.config, capabilities });
   // A chat that already searches the web keeps it until the user turns it off; only
   // turning it back on needs the capability.
@@ -70,7 +79,9 @@ export function DraftConnectorsPanel({
     capabilities,
     enabled: webSearchEnabled,
   });
-  const canToggleWebSearch = !webSearchLocked;
+  // When the user toggles before capabilities land, the draft can keep web search on for a tenant
+  // without a provider and the first send fails with a 422, so the row waits for the answer.
+  const canToggleWebSearch = !webSearchLocked && !capabilitiesPending;
   const trueforgeEnabled = isTrueforgeEnabled(agentSpec?.config);
   const canConfigureConnectors =
     isSettingsSectionEnabled({ settings: capabilities?.settings, section: 'mcpServers' }) &&
@@ -203,10 +214,11 @@ export function DraftConnectorsPanel({
                   fallbackIcon="searchGlobe"
                   checked={webSearchEnabled}
                   disabled={!canToggleWebSearch}
+                  loading={capabilitiesPending}
                   disabledReason={webSearchDisabledReason}
                   onToggle={toggleWebSearch}
                 />
-                {canToggleWebSearch ? null : <RowNote>{webSearchDisabledReason}</RowNote>}
+                {canToggleWebSearch || capabilitiesPending ? null : <RowNote>{webSearchDisabledReason}</RowNote>}
                 {webSearchOffIsFinal ? <RowNote icon="info">{WEB_SEARCH_ONE_WAY_OFF_HINT}</RowNote> : null}
               </>
             ) : null}

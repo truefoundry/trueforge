@@ -10,6 +10,7 @@ import { auiInputClass } from '../lib/inputClasses.js';
 import { Button } from '../primitives/Button.js';
 import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Checkbox } from '../primitives/Checkbox.js';
+import { Spinner } from '../primitives/Spinner.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 
 export type CatalogBulkToggle = {
@@ -97,6 +98,7 @@ export function CatalogRow({
   checked,
   disabled = false,
   disabledReason,
+  loading = false,
   selectionControl = 'checkbox',
   onToggle,
   onActivate,
@@ -112,6 +114,8 @@ export function CatalogRow({
   disabled?: boolean;
   /** Shown on hover when `disabled` — e.g. host capability unavailable. */
   disabledReason?: string;
+  /** When the row's availability is still resolving, a spinner replaces the checkbox so it is not mistaken for unchecked. */
+  loading?: boolean;
   selectionControl?: 'checkbox' | 'radio';
   onToggle: () => void;
   onActivate?: () => void;
@@ -158,20 +162,21 @@ export function CatalogRow({
     </>
   );
 
-  const control =
-    selectionControl === 'radio' ? (
-      <span
-        className={cn(
-          'flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
-          checked ? 'border-primary-button-bg bg-primary-button-bg' : 'border-text-secondary/60 bg-input-box-bg',
-        )}
-        aria-hidden
-      >
-        {checked ? <span className="size-1.5 rounded-full bg-primary-button-text" /> : null}
-      </span>
-    ) : (
-      <Checkbox checked={checked} />
-    );
+  const control = loading ? (
+    <Spinner size={16} className="text-text-secondary" />
+  ) : selectionControl === 'radio' ? (
+    <span
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
+        checked ? 'border-primary-button-bg bg-primary-button-bg' : 'border-text-secondary/60 bg-input-box-bg',
+      )}
+      aria-hidden
+    >
+      {checked ? <span className="size-1.5 rounded-full bg-primary-button-text" /> : null}
+    </span>
+  ) : (
+    <Checkbox checked={checked} />
+  );
 
   const role = selectionControl === 'radio' ? 'menuitemradio' : 'menuitemcheckbox';
   const controlButton = (

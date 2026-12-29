@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AnalyticsProvider } from '@/analytics/AnalyticsProvider.js';
@@ -975,6 +975,42 @@ describe('DraftCompositeSelector', () => {
       },
       'chat',
     );
+  });
+
+  it('shows a spinner and a tooltip on Web search until capabilities load', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    renderSelector({
+      getCapabilities: async () => {
+        await gate;
+        return {
+          data: {
+            sandbox: { enabled: true, environments: { enabled: true } },
+            skill: { enabled: true },
+            autoModelRouting: { status: 'not_supported' },
+            sessionSharing: tenantSessionSharing,
+            webSearch: { enabled: true },
+          },
+        };
+      },
+    });
+
+    openAddMenu();
+    openSubmenu(/Connectors/);
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Web search/ });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(within(row).getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+    const toggle = screen.getByRole('checkbox', { name: /Select Web search/ });
+    fireEvent.mouseEnter(toggle.parentElement!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Loading capabilities…');
+    fireEvent.mouseLeave(toggle.parentElement!);
+
+    release();
+    await waitFor(() => {
+      expect(screen.getByRole('menuitemcheckbox', { name: /Web search/ })).not.toHaveAttribute('aria-disabled');
+    });
   });
 
   it('keeps Web search disabled with a tooltip when the capability is off', async () => {
