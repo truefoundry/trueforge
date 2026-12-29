@@ -17,7 +17,7 @@ export const ListFilesRequestQuerySchema = z
   .openapi('ListFilesRequestQuery');
 
 export const InlineFileSchema = FileMetadataSchema.extend({
-  type: z.literal('inline').describe('The file content is in `data`.'),
+  type: z.literal('inline').describe('The file content is raw base64 for this type.'),
   id: z.string().describe('File identifier.'),
   data: z.string().describe('File content as a base64 `data:` URI.'),
 })
@@ -25,7 +25,7 @@ export const InlineFileSchema = FileMetadataSchema.extend({
   .openapi('InlineFile');
 
 export const UrlFileSchema = FileMetadataSchema.extend({
-  type: z.literal('url').describe('The file content can be downloaded from `url`.'),
+  type: z.literal('url').describe('The file is downloaded from the url for this type.'),
   id: z.string().describe('File identifier.'),
   url: z.string().describe('Short-lived download URL.'),
 })

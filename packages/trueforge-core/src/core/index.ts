@@ -364,8 +364,6 @@ export {
   type IArtifactsProvider,
   type IObjectStore,
   type ObjectStoreEntry,
-  type ObjectStoreGetInput,
-  type ObjectStoreObject,
   type ObjectStorePutInput,
 } from './artifacts/ArtifactsProvider';
 

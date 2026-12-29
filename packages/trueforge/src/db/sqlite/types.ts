@@ -544,14 +544,14 @@ export interface ArtifactVersionTable {
 }
 
 /**
- * PRIMARY KEY (id). Rows never change. Exactly one of `content` and `object_key` is set.
+ * PRIMARY KEY (id). Rows never change. Exactly one of `content` and `file_path` is set.
  */
 export interface FileTable {
   id: string;
   tenant_id: string;
   content: Buffer | null;
   /** Relative to the configured bucket and prefix. */
-  object_key: string | null;
+  file_path: string | null;
   file_metadata: JsonbColumn<FileMetadata>;
   created_by_subject: JsonbColumn<Subject>;
   created_at: string;

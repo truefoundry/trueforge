@@ -29,7 +29,7 @@ export class PostgresFileStore implements IFileStore<Transaction<Database>> {
           id: file.id,
           tenant_id: input.tenant_id,
           content: file.content,
-          object_key: file.object_key,
+          file_path: file.file_path,
           file_metadata: json(file.file_metadata),
           created_by_subject: json(input.created_by_subject),
           created_at: now(),
@@ -44,7 +44,7 @@ export class PostgresFileStore implements IFileStore<Transaction<Database>> {
     }
     const rows = await this.#db
       .selectFrom('file')
-      .select(['file.id', 'file.content', 'file.object_key', 'file.file_metadata'])
+      .select(['file.id', 'file.content', 'file.file_path', 'file.file_metadata'])
       .where('file.tenant_id', '=', input.tenant_id)
       .where('file.id', 'in', [...input.ids])
       .where(eb =>

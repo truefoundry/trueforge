@@ -30,7 +30,7 @@ export class SqliteFileStore implements IFileStore<Transaction<Database>> {
           id: file.id,
           tenant_id: input.tenant_id,
           content: file.content,
-          object_key: file.object_key,
+          file_path: file.file_path,
           file_metadata: jsonbBind(file.file_metadata),
           created_by_subject: jsonbBind(input.created_by_subject),
           created_at: nowIso(),
@@ -48,7 +48,7 @@ export class SqliteFileStore implements IFileStore<Transaction<Database>> {
       .select([
         'file.id',
         'file.content',
-        'file.object_key',
+        'file.file_path',
         jsonText<FileMetadata>(sql.ref('file.file_metadata')).as('file_metadata'),
       ])
       .where('file.tenant_id', '=', input.tenant_id)

@@ -25,7 +25,9 @@ const REQUEST_CONTEXT: RequestContext = {
 };
 const OBJECT_STORE: IObjectStore = {
   presignPut: () => Promise.resolve({ url: 'https://s3.test/a', headers: {} }),
-  presignGet: () => Promise.resolve({ url: 'https://s3.test/a', object: undefined }),
+  presignGet: () => Promise.resolve('https://s3.test/a'),
+  putObject: () => Promise.reject(new Error('unused')),
+  getObject: () => Promise.reject(new Error('unused')),
   listObjects: () => Promise.resolve([]),
   deleteObjects: () => Promise.resolve(),
 };

@@ -8,11 +8,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('id', 'text', col => col.primaryKey())
     .addColumn('tenant_id', 'text', col => col.notNull())
     .addColumn('content', 'bytea')
-    .addColumn('object_key', 'text')
+    .addColumn('file_path', 'text')
     .addColumn('file_metadata', 'jsonb', col => col.notNull())
     .addColumn('created_by_subject', 'jsonb', col => col.notNull())
     .addColumn('created_at', 'timestamptz', col => col.notNull())
-    .addCheckConstraint('file_content_or_object_key_check', sql`(content IS NULL) <> (object_key IS NULL)`)
+    .addCheckConstraint('file_content_or_file_path_check', sql`(content IS NULL) <> (file_path IS NULL)`)
     .execute();
   // The primary key starts with file_id so it also serves the foreign key check when a file is deleted.
   await db.schema

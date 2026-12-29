@@ -12,23 +12,9 @@ export interface ArtifactFile {
   sha256_b64: string;
 }
 
-export interface ObjectStorePutInput {
-  relative_path: string;
-  size_bytes: number;
-  sha256_b64: string;
-  /** When set, the backend uploads these bytes itself, without replacing an existing object. */
-  file_content?: Uint8Array | undefined;
-  /** Stored with `file_content`; ignored when only presigning. */
-  content_type?: string | undefined;
-}
-
-export interface ObjectStoreGetInput {
-  relative_path: string;
-  download?: boolean | undefined;
-}
-
-export interface ObjectStoreObject {
-  body: Uint8Array;
+export interface ObjectStorePutInput extends ArtifactFile {
+  content: Uint8Array;
+  content_type: string;
 }
 
 /** Starts the message of every object store failure. Production alerts count log lines with this text. */
@@ -37,10 +23,14 @@ export const OBJECT_STORE_ERROR = 'Object store error';
 // TODO: make this generic enough for a local file system store.
 /** Object storage used through backend operations and direct client presigned URLs. */
 export interface IObjectStore {
-  /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. Upload file directly if `file_content` is set */
-  presignPut(input: ObjectStorePutInput): Promise<{ url: string; headers: Record<string, string> }>;
-  /** Short-lived GET URL for the file. `object` is set only when `download` is true and the file exists. */
-  presignGet(input: ObjectStoreGetInput): Promise<{ url: string; object: ObjectStoreObject | undefined }>;
+  /** PUT URL signed to the file's size and sha256; `headers` must be sent unchanged. */
+  presignPut(file: ArtifactFile): Promise<{ url: string; headers: Record<string, string> }>;
+  /** Short-lived GET URL for the file. */
+  presignGet(file: Pick<ArtifactFile, 'relative_path'>): Promise<string>;
+  /** Uploads the content from the backend; rejects when the file already exists. */
+  putObject(input: ObjectStorePutInput): Promise<void>;
+  /** Downloads the content to the backend; undefined when the file does not exist. */
+  getObject(file: Pick<ArtifactFile, 'relative_path'>): Promise<Uint8Array | undefined>;
   /**
    * Every file whose path starts with `prefix`, or with `single_level` only the immediate children of the
    * `prefix` directory (ending with `/`): files, then sub-directories (ending with `/`).

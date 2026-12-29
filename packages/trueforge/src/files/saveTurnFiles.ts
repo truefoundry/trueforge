@@ -58,8 +58,8 @@ export async function saveTurnFiles(input: {
     const base = { id, file_metadata: { name: part.name, mime_type, size_bytes: content.byteLength } };
     const record: FileRecord =
       uploadTo === undefined
-        ? { ...base, content, object_key: null }
-        : { ...base, content: null, object_key: `files/${tenant_id}/${id}` };
+        ? { ...base, content, file_path: null }
+        : { ...base, content: null, file_path: `files/${tenant_id}/${id}` };
     return { part, content, record };
   });
   if (uploadTo !== undefined) {
@@ -67,12 +67,12 @@ export async function saveTurnFiles(input: {
     await Promise.all(
       created.map(({ record, content }) =>
         uploadSlots.runExclusive(async () => {
-          if (record.object_key !== null) {
-            await uploadTo.presignPut({
-              relative_path: record.object_key,
+          if (record.file_path !== null) {
+            await uploadTo.putObject({
+              relative_path: record.file_path,
               size_bytes: content.byteLength,
               sha256_b64: createHash('sha256').update(content).digest('base64'),
-              file_content: content,
+              content,
               content_type: record.file_metadata.mime_type,
             });
           }

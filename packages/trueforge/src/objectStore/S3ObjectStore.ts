@@ -9,11 +9,10 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
+  type ArtifactFile,
   type IObjectStore,
   OBJECT_STORE_ERROR,
   type ObjectStoreEntry,
-  type ObjectStoreGetInput,
-  type ObjectStoreObject,
   type ObjectStorePutInput,
 } from '@truefoundry/trueforge-core/core';
 import type { S3Config } from '../config';
@@ -54,42 +53,13 @@ export class S3ObjectStore implements IObjectStore {
     this.#presignTtlSeconds = input.presignTtlSeconds;
   }
 
-  async #download({ relative_path }: { relative_path: string }): Promise<ObjectStoreObject | undefined> {
-    const response = await labelS3Error(
-      undefinedIfNotFound(
-        this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
-      ),
-    );
-    if (response === undefined) {
-      return undefined;
-    }
-    if (response.Body === undefined) {
-      throw new Error(`${OBJECT_STORE_ERROR}: response did not include a body`);
-    }
-    const body = await labelS3Error(response.Body.transformToByteArray());
-    return { body };
-  }
-
-  async presignPut({ relative_path, size_bytes, sha256_b64, file_content, content_type }: ObjectStorePutInput) {
-    const input = {
+  async presignPut({ relative_path, size_bytes, sha256_b64 }: ArtifactFile) {
+    const command = new PutObjectCommand({
       Bucket: this.#bucket,
       Key: this.#key(relative_path),
       ContentLength: size_bytes,
       ChecksumSHA256: sha256_b64,
-    };
-    if (file_content) {
-      await labelS3Error(
-        this.#client.send(
-          new PutObjectCommand({
-            ...input,
-            Body: file_content,
-            ContentType: content_type,
-            IfNoneMatch: '*',
-          }),
-        ),
-      );
-    }
-    const command = new PutObjectCommand(input);
+    });
     // Keeps the checksum a signed header, so S3 rejects a body that does not match it.
     const url = await labelS3Error(
       getSignedUrl(this.#client, command, {
@@ -101,11 +71,40 @@ export class S3ObjectStore implements IObjectStore {
     return { url, headers: { 'content-length': String(size_bytes), 'x-amz-checksum-sha256': sha256_b64 } };
   }
 
-  async presignGet(input: ObjectStoreGetInput) {
-    const object = input.download === true ? await this.#download(input) : undefined;
-    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(input.relative_path) });
-    const url = await labelS3Error(getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds }));
-    return { url, object };
+  async presignGet({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
+    const command = new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) });
+    return labelS3Error(getSignedUrl(this.#client, command, { expiresIn: this.#presignTtlSeconds }));
+  }
+
+  async putObject({ relative_path, size_bytes, sha256_b64, content, content_type }: ObjectStorePutInput) {
+    await labelS3Error(
+      this.#client.send(
+        new PutObjectCommand({
+          Bucket: this.#bucket,
+          Key: this.#key(relative_path),
+          Body: content,
+          ContentLength: size_bytes,
+          ContentType: content_type,
+          ChecksumSHA256: sha256_b64,
+          IfNoneMatch: '*',
+        }),
+      ),
+    );
+  }
+
+  async getObject({ relative_path }: Pick<ArtifactFile, 'relative_path'>) {
+    const response = await labelS3Error(
+      undefinedIfNotFound(
+        this.#client.send(new GetObjectCommand({ Bucket: this.#bucket, Key: this.#key(relative_path) })),
+      ),
+    );
+    if (response === undefined) {
+      return undefined;
+    }
+    if (response.Body === undefined) {
+      throw new Error(`${OBJECT_STORE_ERROR}: response did not include a body`);
+    }
+    return labelS3Error(response.Body.transformToByteArray());
   }
 
   async listObjects({ prefix, single_level }: { prefix: string; single_level: boolean }) {

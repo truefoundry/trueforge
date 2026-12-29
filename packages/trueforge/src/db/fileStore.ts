@@ -13,14 +13,14 @@ interface FileRecordBase {
 /** The bytes are in the database. */
 export interface DatabaseFileRecord extends FileRecordBase {
   content: Buffer;
-  object_key: null;
+  file_path: null;
 }
 
 /** The bytes are in the object store. */
 export interface ObjectStoreFileRecord extends FileRecordBase {
   content: null;
   /** Relative to the configured bucket and prefix. */
-  object_key: string;
+  file_path: string;
 }
 
 export type FileRecord = DatabaseFileRecord | ObjectStoreFileRecord;
@@ -60,17 +60,17 @@ export interface IFileStore<TTransaction = never> {
 export function toFileRecord(row: {
   id: string;
   content: Buffer | null;
-  object_key: string | null;
+  file_path: string | null;
   file_metadata: unknown;
 }): FileRecord {
   const base = { id: row.id, file_metadata: FileMetadataSchema.parse(row.file_metadata) };
   if (row.content !== null) {
-    return { ...base, content: row.content, object_key: null };
+    return { ...base, content: row.content, file_path: null };
   }
-  if (row.object_key !== null) {
-    return { ...base, content: null, object_key: row.object_key };
+  if (row.file_path !== null) {
+    return { ...base, content: null, file_path: row.file_path };
   }
-  throw new Error(`File ${row.id} has neither content nor an object key`);
+  throw new Error(`File ${row.id} has neither content nor a file path`);
 }
 
 /** Distinct file ids used by a turn's input. */

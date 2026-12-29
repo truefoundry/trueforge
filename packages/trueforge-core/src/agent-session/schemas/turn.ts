@@ -157,8 +157,8 @@ export const TurnSchema = z
 /** Only the id is read; the stored name, type and size win over anything else the caller sends. */
 const AttachFileRefContentPartSchema = z
   .object({
-    type: z.literal('file_ref').describe('Stored file content part.'),
-    id: z.string().min(1).describe('Id of a file already used in this session.'),
+    type: z.literal('file_ref').describe('Type for file reference content part.'),
+    id: z.string().min(1).describe('Id of the file.'),
   })
   .openapi('AttachFileRefContent');
 

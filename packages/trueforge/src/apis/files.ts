@@ -32,7 +32,7 @@ async function toFileObject(record: FileRecord, objectStore: IObjectStore | unde
   if (objectStore === undefined) {
     throw new HTTPException(500, { message: `File ${id} is in the object store, but no object store is configured.` });
   }
-  const { url } = await objectStore.presignGet({ relative_path: record.object_key });
+  const url = await objectStore.presignGet({ relative_path: record.file_path });
   return { type: 'url', id, ...file_metadata, url };
 }
 

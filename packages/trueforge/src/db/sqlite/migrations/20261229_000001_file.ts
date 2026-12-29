@@ -8,11 +8,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         id TEXT NOT NULL PRIMARY KEY,
         tenant_id TEXT NOT NULL,
         content BLOB,
-        object_key TEXT,
+        file_path TEXT,
         file_metadata BLOB NOT NULL,
         created_by_subject BLOB NOT NULL,
         created_at TEXT NOT NULL,
-        CHECK ((content IS NULL) <> (object_key IS NULL))
+        CONSTRAINT file_content_or_file_path_check CHECK ((content IS NULL) <> (file_path IS NULL))
       ) STRICT
     `.execute(trx);
     await sql`

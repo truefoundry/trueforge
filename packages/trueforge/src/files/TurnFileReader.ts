@@ -64,7 +64,7 @@ export class TurnFileReader implements IFileReader {
     return result;
   }
 
-  #objectStoreFile({ id, object_key }: ObjectStoreFileRecord, content: Uint8Array | undefined): StoredFile {
+  #objectStoreFile({ id, file_path }: ObjectStoreFileRecord, content: Uint8Array | undefined): StoredFile {
     const requireObjectStore = (): IObjectStore => {
       if (this.#objectStore === undefined) {
         throw new Error(`File ${id} is in the object store, but no object store is configured`);
@@ -77,11 +77,11 @@ export class TurnFileReader implements IFileReader {
       getContent: () => {
         download ??= this.#downloadSlots
           .runExclusive(async () => {
-            const { object } = await requireObjectStore().presignGet({ relative_path: object_key, download: true });
-            if (object === undefined) {
+            const stored = await requireObjectStore().getObject({ relative_path: file_path });
+            if (stored === undefined) {
               throw new Error(`File ${id} does not exist in the object store`);
             }
-            return object.body;
+            return stored;
           })
           .catch((error: unknown) => {
             // Drop the failed download so a later call retries.
@@ -90,7 +90,7 @@ export class TurnFileReader implements IFileReader {
           });
         return download;
       },
-      getUrl: async () => (await requireObjectStore().presignGet({ relative_path: object_key })).url,
+      getUrl: async () => requireObjectStore().presignGet({ relative_path: file_path }),
     };
   }
 }
