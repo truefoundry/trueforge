@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.191.1
+
+### Patch Changes
+
+- 2033fa4: Set `memory.enabled: true` on New Chat drafts when tenant memory is available so session specs reflect active memory.
+- 30b3d6b: Security: refresh the lockfile so `axios` resolves to 1.23.0 (GHSA-6746-99mh-37fc) and every `zod` 4.x copy resolves to 4.6.7 (GHSA-mrhx-c7xc-m3w5). No manifest changes.
+
 ## 0.191.0
 
 ### Patch Changes
