@@ -376,7 +376,7 @@ describe('session grants API', () => {
     });
   });
 
-  /** Statuses for get session, list events, list turns, get turn, list turn events. */
+  /** Statuses for get session, list events, list turns, get turn, list turn events, subscribe. */
   async function readStatuses(caller: string): Promise<number[]> {
     const paths = [
       `/${SESSION_ID}`,
@@ -384,6 +384,7 @@ describe('session grants API', () => {
       `/${SESSION_ID}/turns`,
       `/${SESSION_ID}/turns/missing`,
       `/${SESSION_ID}/turns/missing/events`,
+      `/${SESSION_ID}/turns/missing/subscribe`,
     ];
     const statuses: number[] = [];
     for (const path of paths) {
@@ -392,8 +393,8 @@ describe('session grants API', () => {
     return statuses;
   }
 
-  const CAN_READ = [200, 200, 200, 404, 404];
-  const CANNOT_READ = [403, 403, 403, 403, 403];
+  const CAN_READ = [200, 200, 200, 404, 404, 404];
+  const CANNOT_READ = [403, 403, 403, 403, 403, 403];
 
   /** Neither session response exposes the removed sharing flag. */
   async function sharedFlag(): Promise<{ get: boolean; list: boolean[] }> {
@@ -421,7 +422,6 @@ describe('session grants API', () => {
           )
         ).status,
       ).toBe(403);
-      expect((await app.request(`/${SESSION_ID}/turns/missing/subscribe`, asCaller('alice'))).status).toBe(403);
       expect((await app.request(download, asCaller('alice'))).status).toBe(403);
       expect((await app.request(`/${SESSION_ID}/grants`, asCaller('alice'))).status).toBe(403);
 

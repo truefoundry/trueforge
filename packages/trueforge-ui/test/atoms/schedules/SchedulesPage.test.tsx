@@ -126,7 +126,11 @@ describe('SchedulesPage', () => {
     expect(screen.getByRole('columnheader', { name: 'Task' })).toBeInTheDocument();
     const task = screen.getByText('summarize');
     fireEvent.mouseEnter(task);
-    expect(await screen.findByRole('tooltip', { name: 'summarize' })).toBeInTheDocument();
+    const taskTooltip = await screen.findByRole('tooltip', { name: 'summarize' });
+    expect(within(taskTooltip).getByText('summarize')).toHaveClass(
+      'max-h-[min(16rem,calc(100dvh-2rem))]',
+      'overflow-y-auto',
+    );
     const scheduleNameCell = screen.getByText('daily-digest').closest('td');
     if (scheduleNameCell == null) throw new Error('expected schedule name table cell');
     expect(within(scheduleNameCell).getByText('demo-agent')).toBeInTheDocument();

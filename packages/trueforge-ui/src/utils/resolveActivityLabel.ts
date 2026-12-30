@@ -4,8 +4,10 @@ import {
   hasPendingToolApproval,
   parseMcpToolArgs,
   parseSandboxArgs,
+  parseWebSearchSummary,
   SANDBOX_TOOL_NAMES,
   SUB_AGENT_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAMES,
 } from './toolCallParsing.js';
 
 export const DEFAULT_ACTIVITY_LABEL = 'Working...';
@@ -52,12 +54,20 @@ function isRunningSummarization(part: ActivityPart): boolean {
   );
 }
 
+function formatToolDetail({ detail, toolName }: { detail: string; toolName: string }): string {
+  const truncated = detail.length > MAX_INTENT_LENGTH ? `${detail.slice(0, MAX_INTENT_LENGTH)}…` : detail;
+  return `${truncated} · ${toolName}`;
+}
+
 function toolLabel(part: ActivityPart): string {
   const toolName = part.toolName ?? 'tool';
   if (SANDBOX_TOOL_NAMES.has(toolName)) {
     const intent = trimTrailingEllipsis(parseSandboxArgs(part.argsText).intent?.trim() ?? '');
-    if (!intent) return 'Running command...';
-    return `${intent.length > MAX_INTENT_LENGTH ? `${intent.slice(0, MAX_INTENT_LENGTH)}…` : intent} · ${toolName}`;
+    return intent ? formatToolDetail({ detail: intent, toolName }) : 'Running command...';
+  }
+  if (WEB_SEARCH_TOOL_NAMES.has(toolName)) {
+    const summary = trimTrailingEllipsis(parseWebSearchSummary({ toolName, argsText: part.argsText }) ?? '');
+    if (summary) return formatToolDetail({ detail: summary, toolName });
   }
   const { innerToolName } = parseMcpToolArgs(part.argsText);
   return `Running ${innerToolName ?? toolName}...`;

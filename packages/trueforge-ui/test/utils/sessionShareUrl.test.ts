@@ -19,7 +19,7 @@ describe('sessionShareUrl', () => {
       tab: null,
       view: null,
       timeRange: null,
-      createdByMe: false,
+      createdByMe: true,
     });
     assert.deepEqual(readSessionShareSearch(''), {
       sessionId: null,
@@ -27,7 +27,7 @@ describe('sessionShareUrl', () => {
       tab: null,
       view: null,
       timeRange: null,
-      createdByMe: false,
+      createdByMe: true,
     });
   });
 
@@ -53,19 +53,22 @@ describe('sessionShareUrl', () => {
       tab: null,
       view: null,
       timeRange: { startTs: 1000, endTs: 2000 },
-      createdByMe: false,
+      createdByMe: true,
     });
   });
 
-  it('reads and clears createdByMe without touching other share params', () => {
+  it('defaults createdByMe to true and stores only the false choice', () => {
     assert.equal(readSessionShareSearch('?createdByMe=true&agentId=agent-1').createdByMe, true);
     assert.equal(readSessionShareSearch('?createdByMe=false').createdByMe, false);
     const params = new URLSearchParams('agentId=agent-1&createdByMe=true');
     writeSessionShareSearch(params, { createdByMe: false });
-    assert.equal(params.get('createdByMe'), null);
+    assert.equal(params.get('createdByMe'), 'false');
     assert.equal(params.get('agentId'), 'agent-1');
     writeSessionShareSearch(params, { createdByMe: true });
-    assert.equal(params.get('createdByMe'), 'true');
+    assert.equal(params.get('createdByMe'), null);
+    writeSessionShareSearch(params, { createdByMe: false });
+    writeSessionShareSearch(params, { createdByMe: null });
+    assert.equal(params.get('createdByMe'), null);
   });
 
   it('writes and clears share params without dropping host query keys', () => {
