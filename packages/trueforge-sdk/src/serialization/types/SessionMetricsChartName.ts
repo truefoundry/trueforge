@@ -7,8 +7,8 @@ import type * as serializers from "../index.js";
 export const SessionMetricsChartName: core.serialization.Schema<
     serializers.SessionMetricsChartName.Raw,
     TrueForge.SessionMetricsChartName
-> = core.serialization.enum_(["sessions_over_time", "sessions_cost_over_time", "turns_over_time"]);
+> = core.serialization.enum_(["sessions_over_time", "sessions_cost_over_time", "turns_over_time", "sessions_by_user"]);
 
 export declare namespace SessionMetricsChartName {
-    export type Raw = "sessions_over_time" | "sessions_cost_over_time" | "turns_over_time";
+    export type Raw = "sessions_over_time" | "sessions_cost_over_time" | "turns_over_time" | "sessions_by_user";
 }

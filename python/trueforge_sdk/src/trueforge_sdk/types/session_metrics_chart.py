@@ -6,10 +6,11 @@ import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
 from .session_metrics_chart_name import SessionMetricsChartName
+from .session_metrics_chart_type import SessionMetricsChartType
 
 
 class SessionMetricsChart(UncheckedBaseModel):
-    chart_type: typing.Literal["line"] = "line"
+    chart_type: SessionMetricsChartType
     description: str
     display_name: str
     name: SessionMetricsChartName

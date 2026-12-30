@@ -16,6 +16,7 @@ class SessionMetricsMeterName(enum.StrEnum):
     MIN_TURNS_PER_SESSION = "min_turns_per_session"
     MAX_TURNS_PER_SESSION = "max_turns_per_session"
     MEDIAN_TURNS_PER_SESSION = "median_turns_per_session"
+    TOTAL_SESSION_DURATION_MS = "total_session_duration_ms"
     MIN_SESSION_DURATION_MS = "min_session_duration_ms"
     MAX_SESSION_DURATION_MS = "max_session_duration_ms"
     MEDIAN_SESSION_DURATION_MS = "median_session_duration_ms"
@@ -41,6 +42,7 @@ class SessionMetricsMeterName(enum.StrEnum):
         min_turns_per_session: typing.Callable[[], T_Result],
         max_turns_per_session: typing.Callable[[], T_Result],
         median_turns_per_session: typing.Callable[[], T_Result],
+        total_session_duration_ms: typing.Callable[[], T_Result],
         min_session_duration_ms: typing.Callable[[], T_Result],
         max_session_duration_ms: typing.Callable[[], T_Result],
         median_session_duration_ms: typing.Callable[[], T_Result],
@@ -63,6 +65,8 @@ class SessionMetricsMeterName(enum.StrEnum):
             return max_turns_per_session()
         if self is SessionMetricsMeterName.MEDIAN_TURNS_PER_SESSION:
             return median_turns_per_session()
+        if self is SessionMetricsMeterName.TOTAL_SESSION_DURATION_MS:
+            return total_session_duration_ms()
         if self is SessionMetricsMeterName.MIN_SESSION_DURATION_MS:
             return min_session_duration_ms()
         if self is SessionMetricsMeterName.MAX_SESSION_DURATION_MS:

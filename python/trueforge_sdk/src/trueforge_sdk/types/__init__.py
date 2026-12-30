@@ -306,6 +306,7 @@ if typing.TYPE_CHECKING:
     from .session_metrics_chart_data_response import SessionMetricsChartDataResponse
     from .session_metrics_chart_name import SessionMetricsChartName
     from .session_metrics_chart_response import SessionMetricsChartResponse
+    from .session_metrics_chart_type import SessionMetricsChartType
     from .session_metrics_graph import SessionMetricsGraph
     from .session_metrics_graph_line import SessionMetricsGraphLine
     from .session_metrics_meter import SessionMetricsMeter
@@ -697,6 +698,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "SessionMetricsChartDataResponse": ".session_metrics_chart_data_response",
     "SessionMetricsChartName": ".session_metrics_chart_name",
     "SessionMetricsChartResponse": ".session_metrics_chart_response",
+    "SessionMetricsChartType": ".session_metrics_chart_type",
     "SessionMetricsGraph": ".session_metrics_graph",
     "SessionMetricsGraphLine": ".session_metrics_graph_line",
     "SessionMetricsMeter": ".session_metrics_meter",
@@ -1112,6 +1114,7 @@ __all__ = [
     "SessionMetricsChartDataResponse",
     "SessionMetricsChartName",
     "SessionMetricsChartResponse",
+    "SessionMetricsChartType",
     "SessionMetricsGraph",
     "SessionMetricsGraphLine",
     "SessionMetricsMeter",

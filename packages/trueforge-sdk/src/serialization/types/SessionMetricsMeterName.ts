@@ -16,6 +16,7 @@ export const SessionMetricsMeterName: core.serialization.Schema<
     "min_turns_per_session",
     "max_turns_per_session",
     "median_turns_per_session",
+    "total_session_duration_ms",
     "min_session_duration_ms",
     "max_session_duration_ms",
     "median_session_duration_ms",
@@ -32,6 +33,7 @@ export declare namespace SessionMetricsMeterName {
         | "min_turns_per_session"
         | "max_turns_per_session"
         | "median_turns_per_session"
+        | "total_session_duration_ms"
         | "min_session_duration_ms"
         | "max_session_duration_ms"
         | "median_session_duration_ms"
