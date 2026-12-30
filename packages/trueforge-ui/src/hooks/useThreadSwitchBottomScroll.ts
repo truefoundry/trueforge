@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const AT_BOTTOM_TOLERANCE_PX = 2;
+const RESTORE_TOLERANCE_PX = 1;
 const TOUCH_SCROLL_UP_THRESHOLD_PX = 4;
 
 type SavedScrollPosition = {
@@ -17,8 +18,10 @@ function isAtBottom(el: HTMLElement): boolean {
 /**
  * Manages scroll position across session switches on the shared thread viewport:
  * - First visit to a session (or returning to one left at the bottom) pins to the latest events.
- * - Returning to a visited session with an active running turn pins back to the bottom.
- * - Returning to a visited non-running session where the user had scrolled up restores that scroll position.
+ * - Returning to a visited session with an active running turn pins back to the bottom,
+ *   including when `isRunning` becomes true after the revisit finishes reloading.
+ * - Returning to a visited non-running session where the user had scrolled up restores that
+ *   offset (reapplying as async content grows if initially clamped).
  */
 export function useThreadSwitchBottomScroll({
   threadId,
@@ -35,8 +38,10 @@ export function useThreadSwitchBottomScroll({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const pinnedRef = useRef(true);
   const pendingRestoreTopRef = useRef<number | null>(null);
+  const userInteractedInVisitRef = useRef(false);
   const lastScrollTopRef = useRef(0);
   const activeThreadIdRef = useRef(threadId);
+  const enabledRef = useRef(enabled);
   const pinToBottomOnRevisitRef = useRef(pinToBottomOnRevisit);
   const savedPositionsRef = useRef(new Map<string, SavedScrollPosition>());
 
@@ -48,6 +53,7 @@ export function useThreadSwitchBottomScroll({
   const unpin = useCallback(() => {
     pinnedRef.current = false;
     pendingRestoreTopRef.current = null;
+    userInteractedInVisitRef.current = true;
   }, []);
 
   const pinToBottom = useCallback(() => {
@@ -61,13 +67,33 @@ export function useThreadSwitchBottomScroll({
     });
   }, []);
 
+  const applyPendingRestore = useCallback(() => {
+    const el = viewportElRef.current;
+    const targetTop = pendingRestoreTopRef.current;
+    if (el == null || targetTop == null) return false;
+    el.scrollTop = targetTop;
+    lastScrollTopRef.current = el.scrollTop;
+    // Keep the restore target armed if content has not grown tall enough yet so
+    // ResizeObserver can finish restoring without overwriting the saved position.
+    if (Math.abs(el.scrollTop - targetTop) <= RESTORE_TOLERANCE_PX) {
+      pendingRestoreTopRef.current = null;
+      savedPositionsRef.current.set(activeThreadIdRef.current, {
+        scrollTop: el.scrollTop,
+        atBottom: isAtBottom(el),
+      });
+    }
+    return true;
+  }, []);
+
   useLayoutEffect(() => {
     activeThreadIdRef.current = threadId;
+    enabledRef.current = enabled;
     pinToBottomOnRevisitRef.current = pinToBottomOnRevisit;
-  }, [threadId, pinToBottomOnRevisit]);
+  }, [threadId, enabled, pinToBottomOnRevisit]);
 
   // Decide scroll target on thread switch before layout/effect observers run.
   useLayoutEffect(() => {
+    userInteractedInVisitRef.current = false;
     const saved = savedPositionsRef.current.get(threadId);
     if (saved == null || saved.atBottom || pinToBottomOnRevisitRef.current) {
       pinnedRef.current = true;
@@ -78,41 +104,55 @@ export function useThreadSwitchBottomScroll({
     }
   }, [threadId]);
 
+  // A revisited running session can briefly report isRunning=false while load() re-subscribes;
+  // pin once the active run is discovered unless the user already interacted during this visit.
   useLayoutEffect(() => {
-    const el = viewportElRef.current;
-    if (!enabled || el == null) return;
-    if (pendingRestoreTopRef.current != null) {
-      const targetTop = pendingRestoreTopRef.current;
-      pendingRestoreTopRef.current = null;
-      el.scrollTop = targetTop;
-      lastScrollTopRef.current = el.scrollTop;
-      savedPositionsRef.current.set(threadId, {
-        scrollTop: el.scrollTop,
-        atBottom: isAtBottom(el),
-      });
-      return;
-    }
+    if (!enabled || !pinToBottomOnRevisit || userInteractedInVisitRef.current) return;
+    pinnedRef.current = true;
+    pendingRestoreTopRef.current = null;
     pinToBottom();
-  }, [viewport, threadId, enabled, contentKey, pinToBottom]);
+  }, [enabled, pinToBottomOnRevisit, pinToBottom]);
+
+  useLayoutEffect(() => {
+    if (!enabled || viewportElRef.current == null) return;
+    if (applyPendingRestore()) return;
+    pinToBottom();
+  }, [viewport, threadId, enabled, contentKey, applyPendingRestore, pinToBottom]);
 
   useEffect(() => {
     if (viewport == null || !enabled) return;
 
     const handleScroll = () => {
+      // Ignore queued scroll events from a prior thread after activeThreadIdRef switched in layout phase.
+      if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
       const currentTop = viewport.scrollTop;
       const atBottom = isAtBottom(viewport);
+      if (pendingRestoreTopRef.current != null) {
+        // Ignore the browser's own scroll event from our programmatic restore; only clear on user movement.
+        if (Math.abs(currentTop - lastScrollTopRef.current) <= RESTORE_TOLERANCE_PX) return;
+        pendingRestoreTopRef.current = null;
+        userInteractedInVisitRef.current = true;
+      }
       // Content growth never decreases scrollTop and shrinking clamps at the bottom, so a
       // non-bottom decrease means the user (or approval focus) scrolled away from the bottom.
       if (!atBottom && currentTop < lastScrollTopRef.current - 1) {
         pinnedRef.current = false;
+      }
+      if (Math.abs(currentTop - lastScrollTopRef.current) > RESTORE_TOLERANCE_PX) {
+        userInteractedInVisitRef.current = true;
       }
       lastScrollTopRef.current = currentTop;
       savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
     };
 
     const handleWheel = (event: WheelEvent) => {
+      if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
       if (event.deltaY < 0) {
         pinnedRef.current = false;
+      }
+      if (event.deltaY !== 0) {
+        pendingRestoreTopRef.current = null;
+        userInteractedInVisitRef.current = true;
       }
     };
 
@@ -121,8 +161,14 @@ export function useThreadSwitchBottomScroll({
       touchStartY = event.touches[0]?.clientY ?? null;
     };
     const handleTouchMove = (event: TouchEvent) => {
+      if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
       const currentY = event.touches[0]?.clientY;
-      if (touchStartY != null && currentY != null && currentY > touchStartY + TOUCH_SCROLL_UP_THRESHOLD_PX) {
+      if (touchStartY == null || currentY == null) return;
+      if (Math.abs(currentY - touchStartY) > TOUCH_SCROLL_UP_THRESHOLD_PX) {
+        pendingRestoreTopRef.current = null;
+        userInteractedInVisitRef.current = true;
+      }
+      if (currentY > touchStartY + TOUCH_SCROLL_UP_THRESHOLD_PX) {
         pinnedRef.current = false;
       }
     };
@@ -136,6 +182,8 @@ export function useThreadSwitchBottomScroll({
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(() => {
+            if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
+            if (applyPendingRestore()) return;
             pinToBottom();
           });
     if (observer != null) {
@@ -156,7 +204,7 @@ export function useThreadSwitchBottomScroll({
       viewport.removeEventListener('touchmove', handleTouchMove);
       observer?.disconnect();
     };
-  }, [viewport, enabled, threadId, pinToBottom]);
+  }, [viewport, enabled, threadId, applyPendingRestore, pinToBottom]);
 
   return { viewportRef, unpin };
 }

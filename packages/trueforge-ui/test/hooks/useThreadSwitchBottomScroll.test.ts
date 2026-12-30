@@ -193,4 +193,113 @@ describe('useThreadSwitchBottomScroll', () => {
     });
     expect(viewport.scrollTop).toBe(1100);
   });
+
+  it('reapplies a clamped idle-revisit scroll offset once async content finishes growing', () => {
+    const resizeCallbacks: Array<() => void> = [];
+
+    class ResizeObserverStub {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 3000, clientHeight: 500 });
+    const { result, rerender } = renderHook(
+      (props: { threadId: string; enabled: boolean; pinToBottomOnRevisit?: boolean; contentKey: string }) =>
+        useThreadSwitchBottomScroll(props),
+      { initialProps: { threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' } },
+    );
+
+    act(() => result.current.viewportRef(viewport));
+    viewport.scrollTop = 1800;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+
+    // Switch away to session B.
+    setScrollHeight(2200);
+    rerender({ threadId: 'session-b', enabled: true, pinToBottomOnRevisit: false, contentKey: '2:msg-2' });
+    expect(viewport.scrollTop).toBe(1700);
+
+    // Revisit session A before async markdown/images reach full height (browser clamps 1800 -> 700).
+    setScrollHeight(1200);
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' });
+    expect(viewport.scrollTop).toBe(700);
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+
+    // Once content finishes expanding to 3000, ResizeObserver reapplies the full saved 1800 offset.
+    setScrollHeight(3000);
+    act(() => {
+      resizeCallbacks.forEach(cb => cb());
+    });
+    expect(viewport.scrollTop).toBe(1800);
+  });
+
+  it('pins to bottom when a revisited session discovers a running turn after the switch', () => {
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2400, clientHeight: 500 });
+    const { result, rerender } = renderHook(
+      (props: { threadId: string; enabled: boolean; pinToBottomOnRevisit?: boolean; contentKey: string }) =>
+        useThreadSwitchBottomScroll(props),
+      { initialProps: { threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' } },
+    );
+
+    act(() => result.current.viewportRef(viewport));
+    viewport.scrollTop = 600;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+
+    // Switch to session B, then back to session A while background reload has isRunning=false initially.
+    setScrollHeight(2000);
+    rerender({ threadId: 'session-b', enabled: true, pinToBottomOnRevisit: false, contentKey: '2:msg-2' });
+    setScrollHeight(2400);
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' });
+    expect(viewport.scrollTop).toBe(600);
+
+    // Background reload finishes and discovers the running turn — switches to bottom pinning.
+    setScrollHeight(2800);
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: true, contentKey: '5:msg-5' });
+    expect(viewport.scrollTop).toBe(2300);
+  });
+
+  it('ignores queued scroll events on a stale listener from a previous thread after switch', () => {
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2400, clientHeight: 500 });
+    const addSpy = vi.spyOn(viewport, 'addEventListener');
+
+    const { result, rerender } = renderHook(
+      (props: { threadId: string; enabled: boolean; contentKey: string }) => useThreadSwitchBottomScroll(props),
+      { initialProps: { threadId: 'session-a', enabled: true, contentKey: '5:msg-5' } },
+    );
+
+    act(() => result.current.viewportRef(viewport));
+    viewport.scrollTop = 600;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+    const staleListener = addSpy.mock.calls.find(([type]) => type === 'scroll')?.[1];
+    expect(staleListener).toBeDefined();
+
+    // Switch to session B (jumps viewport.scrollTop to 2500).
+    setScrollHeight(3000);
+    rerender({ threadId: 'session-b', enabled: true, contentKey: '8:msg-8' });
+    expect(viewport.scrollTop).toBe(2500);
+
+    // Simulate a queued scroll event invoking session A's stale listener with session B's scrollTop.
+    act(() => {
+      if (typeof staleListener === 'function') {
+        staleListener(new Event('scroll'));
+      }
+    });
+
+    // Returning to idle session A must still restore 600, not session B's bottom.
+    setScrollHeight(2400);
+    rerender({ threadId: 'session-a', enabled: true, contentKey: '5:msg-5' });
+    expect(viewport.scrollTop).toBe(600);
+  });
 });
