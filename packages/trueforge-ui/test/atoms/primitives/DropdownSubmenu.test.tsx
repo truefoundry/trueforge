@@ -30,6 +30,30 @@ describe('DropdownSubmenu', () => {
     expect(panel).toHaveStyle({ left: '304px' });
   });
 
+  it('keeps the submenu gap when opened during the parent menu scale-in animation', () => {
+    // Parent menu resting box is x 100-300 (offsetWidth 200), scaled at 0.96 around center -> x 104-296 (width 192).
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' && this.contains(screen.getByRole('menuitem', { name: 'Skills' }))
+        ? 200
+        : 0;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'menu') return new DOMRect(104, 202, 192, 96);
+      return new DOMRect(116, 202, 168, 30);
+    });
+
+    render(
+      <div role="menu">
+        <DropdownSubmenu open trigger={<DropdownMenuItem>Skills</DropdownMenuItem>}>
+          <div>Skills body</div>
+        </DropdownSubmenu>
+      </div>,
+    );
+
+    const panel = screen.getByText('Skills body').closest('[role="menu"]');
+    expect(panel).toHaveStyle({ left: '304px' });
+  });
+
   it('moves focus into the panel when the keyboard opens it', () => {
     render(
       <DropdownSubmenu trigger={<DropdownMenuItem>Connectors</DropdownMenuItem>}>

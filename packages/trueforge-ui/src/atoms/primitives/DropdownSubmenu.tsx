@@ -40,6 +40,28 @@ function clamp({ value, min, max }: { value: number; min: number; max: number })
   return Math.min(Math.max(value, min), max);
 }
 
+function unscaledSubmenuAnchor({ triggerEl, menuEl }: { triggerEl: HTMLElement; menuEl: HTMLElement | null }): {
+  top: number;
+  left: number;
+  right: number;
+} {
+  const triggerRect = triggerEl.getBoundingClientRect();
+  if (menuEl == null) {
+    return { top: triggerRect.top, left: triggerRect.left, right: triggerRect.right };
+  }
+  const menuRect = menuEl.getBoundingClientRect();
+  // When a submenu mounts on the same frame as its parent menu, `aui-popup-enter` scales the
+  // parent around its center (`scale: 0.96`), pulling `menuRect.right` inward and erasing the gap.
+  const halfDeltaX = menuEl.offsetWidth > 0 ? (menuEl.offsetWidth - menuRect.width) / 2 : 0;
+  const scaleY = menuEl.offsetHeight > 0 && menuRect.height > 0 ? menuRect.height / menuEl.offsetHeight : 1;
+  const menuCenterY = menuRect.top + menuRect.height / 2;
+  return {
+    top: scaleY === 1 ? triggerRect.top : menuCenterY + (triggerRect.top - menuCenterY) / scaleY,
+    left: menuRect.left - halfDeltaX,
+    right: menuRect.right + halfDeltaX,
+  };
+}
+
 function resolvePanelPosition({
   anchor,
   panelWidth,
@@ -130,14 +152,13 @@ export function DropdownSubmenu({
   const updatePosition = useCallback(() => {
     const el = rootRef.current;
     if (!el) return;
-    const triggerRect = el.getBoundingClientRect();
-    const menuRect = el.closest('[role="menu"]')?.getBoundingClientRect() ?? triggerRect;
+    const parentMenu = el.closest<HTMLElement>('[role="menu"]');
     const panel = panelRef.current;
     const panelWidth = panel?.offsetWidth || ESTIMATED_PANEL_WIDTH_PX;
     const panelHeight = panel?.offsetHeight || ESTIMATED_PANEL_HEIGHT_PX;
     setPos(
       resolvePanelPosition({
-        anchor: { top: triggerRect.top, left: menuRect.left, right: menuRect.right },
+        anchor: unscaledSubmenuAnchor({ triggerEl: el, menuEl: parentMenu }),
         panelWidth,
         panelHeight,
         preferredSide: side,
@@ -152,9 +173,12 @@ export function DropdownSubmenu({
     }
 
     updatePosition();
+    const parentMenu = rootRef.current?.closest<HTMLElement>('[role="menu"]');
+    parentMenu?.addEventListener('animationend', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
     window.addEventListener('resize', updatePosition);
     return () => {
+      parentMenu?.removeEventListener('animationend', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
       window.removeEventListener('resize', updatePosition);
     };
