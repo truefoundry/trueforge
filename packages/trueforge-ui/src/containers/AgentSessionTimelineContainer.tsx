@@ -21,9 +21,6 @@ import { aggregateSessionTurnBand, buildSessionTurnViews, type SessionTurnView }
 import { FilePreviewHost } from './FilePreviewHost.js';
 import { isSessionTurnListItemVisible, SessionTurnList } from './SessionTurnList.js';
 
-/** Replay mounts a runtime per turn; window turns once the session exceeds this many total messages. */
-const VIRTUALIZE_TURN_MESSAGE_THRESHOLD = 20;
-
 /** Side preview for session detail; Thread's host is unmounted while this page is open. */
 function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
   return (
@@ -280,10 +277,6 @@ export function AgentSessionTimelineContainer({
       })
       .filter(isSessionTurnListItemVisible);
   }, [allTurnViews, liveBand, liveTurn, messages, renderableTurnViews]);
-  // Long replays mount every turn's runtime and markdown at once, so window them past the chat threshold.
-  const virtualizeTurns =
-    turnListItems.length > 1 &&
-    turnListItems.reduce((total, item) => total + item.messages.length, 0) >= VIRTUALIZE_TURN_MESSAGE_THRESHOLD;
 
   const handleSectionMount = useCallback((turnNumber: number, node: HTMLElement | null) => {
     if (node == null) sectionRefs.current.delete(turnNumber - 1);
@@ -291,19 +284,20 @@ export function AgentSessionTimelineContainer({
   }, []);
 
   // Keep handleSelectTurn stable so message updates do not re-trigger the chart timeline component.
-  const turnSelectionRef = useRef({ turnListItems, virtualizeTurns, unpin });
-  turnSelectionRef.current = { turnListItems, virtualizeTurns, unpin };
+  const turnSelectionRef = useRef({ turnListItems, unpin });
+  turnSelectionRef.current = { turnListItems, unpin };
 
   const handleSelectTurn = useCallback((index: number) => {
-    const { turnListItems: items, virtualizeTurns: isVirtualized, unpin: unpinScroll } = turnSelectionRef.current;
+    const { turnListItems: items, unpin: unpinScroll } = turnSelectionRef.current;
     unpinScroll();
-    if (isVirtualized) {
-      // The target section may be unmounted, so scroll by list position rather than by element.
-      const itemIndex = items.findIndex(item => item.turn.turnNumber - 1 === index);
-      if (itemIndex >= 0) turnListRef.current?.scrollToIndex(itemIndex, { align: 'start', behavior: 'smooth' });
+    const mounted = sectionRefs.current.get(index);
+    if (mounted != null) {
+      mounted.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Target turn is outside the virtual window, so scroll by list position so it mounts.
+    const itemIndex = items.findIndex(item => item.turn.turnNumber - 1 === index);
+    if (itemIndex >= 0) turnListRef.current?.scrollToIndex(itemIndex, { align: 'start', behavior: 'smooth' });
   }, []);
 
   const updateScrollToTopVisibility = useCallback(() => {
@@ -384,12 +378,7 @@ export function AgentSessionTimelineContainer({
             className="pb-4"
             {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
           >
-            <SessionTurnList
-              items={turnListItems}
-              virtualized={virtualizeTurns}
-              handleRef={turnListRef}
-              onSectionMount={handleSectionMount}
-            />
+            <SessionTurnList items={turnListItems} handleRef={turnListRef} onSectionMount={handleSectionMount} />
           </ThreadViewportShell>
         </div>
         {showScrollToBottom ? (

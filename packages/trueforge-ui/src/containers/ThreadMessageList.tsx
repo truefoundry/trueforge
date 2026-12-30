@@ -1,14 +1,7 @@
 'use client';
 
-import { useActionBarCopy, useMessageError, useThreadIsRunning } from '@assistant-ui/core/react';
 import { MessagePrimitive, ThreadPrimitive, useAuiState, type DataMessagePartProps } from '@assistant-ui/react';
-import {
-  CANCELLATION_REASON_CUSTOM_KEY,
-  CONTEXT_COMPACTION_DATA_NAME,
-  EVENT_TYPE,
-  TURN_CANCELLATION_REASON,
-  useTrueForgeResumeUnavailable,
-} from '@truefoundry/trueforge-assistant-ui-runtime';
+import { CONTEXT_COMPACTION_DATA_NAME, EVENT_TYPE } from '@truefoundry/trueforge-assistant-ui-runtime';
 import {
   createContext,
   memo,
@@ -21,26 +14,16 @@ import {
   type ReactNode,
 } from 'react';
 
-import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
-import { AnalyticsEvents } from '../analytics/events.js';
-import { withSessionProps } from '../analytics/sessionProps.js';
 import { cn } from '../atoms/lib/cn.js';
 import { VirtualList, type VirtualListHandle } from '../atoms/primitives/VirtualList.js';
 import { THREAD_VIEWPORT_SELECTOR } from '../atoms/ThreadShell.js';
-import { useSlowActivityLabel } from '../hooks/useSlowActivityLabel.js';
-import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
-import {
-  agentStepsDurationMs,
-  agentStepsGroupIsLive,
-  readAgentStepReasoningTimes,
-} from '../utils/agentStepsDuration.js';
 import type { ApprovalLocation } from '../utils/findApprovalAncestors.js';
-import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
 import { createThreadRowsBuilder, findRowTargetForApproval, type TrueForgeThreadRow } from '../utils/threadRows.js';
-import { formatDuration, savedPushArtifacts } from '../utils/toolCallParsing.js';
+import { savedPushArtifacts } from '../utils/toolCallParsing.js';
+import { useAgentStepsDurationText } from './AgentStepsContainer.js';
 import { useOptionalApprovalFocus } from './approvalFocus.js';
-import { AssistantMessageContainer, cancellationLabel } from './AssistantMessageContainer.js';
+import { AssistantMessageContainer, useAssistantMessageChrome } from './AssistantMessageContainer.js';
 import { AssistantTextContainer } from './AssistantTextContainer.js';
 import { CodeModeGroupContainer } from './CodeModeGroupContainer.js';
 import { ContextCompactionContainer } from './ContextCompactionContainer.js';
@@ -139,33 +122,7 @@ function AgentStepsHeaderRow({
   onToggle: (stepsKey: string, nextExpanded: boolean) => void;
 }) {
   const AgentStepsCard = useSlot('AgentStepsCard');
-  const parts = useAuiState(s => s.message.parts);
-  const custom = useAuiState(s => s.message.metadata.custom);
-  const messageStatus = useAuiState(s => s.message.status);
-  const createdAt = useAuiState(s => s.message.createdAt);
-
-  const messageRunning = messageStatus?.type === 'running';
-  const interrupted =
-    messageStatus?.type === 'incomplete' && (messageStatus.reason === 'cancelled' || messageStatus.reason === 'error');
-  const live = agentStepsGroupIsLive({ parts, indices: row.partIndices, running: messageRunning });
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!live) return undefined;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [live]);
-
-  const createdAtMs = createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt));
-  const durationMs = agentStepsDurationMs({
-    parts,
-    indices: row.partIndices,
-    reasoningStartedAtMs: readAgentStepReasoningTimes(custom),
-    running: live,
-    nowMs,
-    ...(interrupted && Number.isFinite(createdAtMs) ? { fallbackEndedAtMs: createdAtMs } : {}),
-  });
+  const durationText = useAgentStepsDurationText(row.partIndices);
 
   const handleToggle = useCallback(() => {
     onToggle(row.stepsKey, !row.expanded);
@@ -175,7 +132,7 @@ function AgentStepsHeaderRow({
     <AgentStepsCard
       toolCount={row.toolCount}
       thinkingCount={row.thinkingCount}
-      durationText={durationMs === undefined ? undefined : formatDuration(durationMs)}
+      durationText={durationText}
       expanded={row.expanded}
       detachedBody
       onToggle={handleToggle}
@@ -203,56 +160,27 @@ function AssistantFooterRow({ messageId }: { messageId: string }) {
   const MessageErrorBanner = useSlot('MessageErrorBanner');
   const MessageCancelledBanner = useSlot('MessageCancelledBanner');
   const MessageIndicator = useSlot('MessageIndicator');
-  const isThreadRunning = useThreadIsRunning();
-  const resumeUnavailable = useTrueForgeResumeUnavailable();
-  const error = useMessageError();
-  const createdAt = useAuiState(s => s.message.createdAt);
-  const sessionId = useAuiState(s => s.threadListItem.remoteId);
-  const isMessageRunning = useAuiState(s => s.message.status?.type === 'running');
-  const messageStatus = useAuiState(s => s.message.status);
-  const cancellationReason = useAuiState(s => {
-    const value = s.message.metadata?.custom?.[CANCELLATION_REASON_CUSTOM_KEY];
-    return typeof value === 'string' ? value : undefined;
-  });
-  const parts = useAuiState(s => s.message.parts);
-  const isSessionReplay = useSessionReplay();
-  const track = useTrackAnalytics();
-  const shell = useOptionalShellMode();
-  const shellAgentId = shell?.mode.status === 'active' ? shell.mode.agentId : undefined;
-  const shellAgentName = shell?.mode.status === 'active' ? shell.mode.agentName : undefined;
+  const {
+    error,
+    createdAt,
+    isThreadRunning,
+    isMessageRunning,
+    isSessionReplay,
+    cancelledBanner,
+    showIndicator,
+    loaderLabel,
+    isCopied,
+    onCopy,
+    hasSavedPushes,
+  } = useAssistantMessageChrome();
 
-  const { copy, isCopied } = useActionBarCopy({
-    copyToClipboard: text => navigator.clipboard.writeText(text),
-  });
-  const handleCopy = useCallback(() => {
-    const shellAgent =
-      shellAgentId !== undefined || shellAgentName !== undefined
-        ? { agentId: shellAgentId, agentName: shellAgentName }
-        : {};
-    track(AnalyticsEvents.Message.COPIED, withSessionProps({ role: 'assistant' }, { sessionId, ...shellAgent }));
-    copy();
-  }, [copy, sessionId, shellAgentId, shellAgentName, track]);
-
-  const isCancelled = messageStatus?.type === 'incomplete' && messageStatus.reason === 'cancelled';
-  const hideCancelled =
-    isCancelled && !isSessionReplay && cancellationReason === TURN_CANCELLATION_REASON.CANCELLED_FOR_NEXT_TURN;
-  const cancelledBanner = isCancelled && !hideCancelled ? cancellationLabel(cancellationReason) : undefined;
-
-  const showIndicator =
-    isMessageRunning && isThreadRunning && !resumeUnavailable && parts[parts.length - 1]?.type !== 'text';
-  const loaderLabel = useSlowActivityLabel({
-    label: resolveLoaderLabel(parts),
-    activityKey: showIndicator ? loaderActivityKey(parts) : null,
-    progressKey: showIndicator ? loaderActivityProgress(parts) : null,
-  });
-
-  const hasSavedPushes = savedPushArtifacts(parts).length > 0;
   const actionBar =
     isThreadRunning && isMessageRunning ? undefined : (
-      <MessageActionBar isCopied={isCopied} onCopy={handleCopy} createdAt={createdAt} />
+      <MessageActionBar isCopied={isCopied} onCopy={onCopy} createdAt={createdAt} />
     );
 
   if (
+    !isSessionReplay &&
     !hasSavedPushes &&
     !showIndicator &&
     error === undefined &&
@@ -379,7 +307,7 @@ const ThreadRowItem = memo(function ThreadRowItem({
  * agent steps, assistant body parts, and message footers) so both long sessions
  * and single coding turns with many tool calls stay responsive.
  */
-export function ThreadMessageList() {
+export function ThreadMessageList({ scrollSelector = THREAD_VIEWPORT_SELECTOR }: { scrollSelector?: string } = {}) {
   const messages = useAuiState(s => s.thread.messages);
   const isSessionReplay = useSessionReplay();
   const approvalFocus = useOptionalApprovalFocus();
@@ -452,7 +380,7 @@ export function ThreadMessageList() {
         items={rows}
         getKey={getRowKey}
         renderItem={renderItem}
-        scrollSelector={THREAD_VIEWPORT_SELECTOR}
+        scrollSelector={scrollSelector}
         estimateSizeRem={ESTIMATED_ROW_HEIGHT_REM}
         overscan={ROW_OVERSCAN}
         pinBottomGuard

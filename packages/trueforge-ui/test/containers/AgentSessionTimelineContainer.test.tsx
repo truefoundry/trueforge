@@ -1175,7 +1175,7 @@ describe('AgentSessionTimelineContainer', () => {
 
       expect(await screen.findByText('request 0')).toBeInTheDocument();
       expect(screen.queryByText('response 29')).not.toBeInTheDocument();
-      expect(container.querySelectorAll('[data-slot="virtual-list"] > [data-index]').length).toBeLessThan(10);
+      expect(container.querySelectorAll('section[id^="session-turn-"]').length).toBeLessThan(10);
 
       const scrollRoot = container.querySelector<HTMLElement>('[data-slot="agent-session-scroll"]');
       if (scrollRoot == null) throw new Error('scroll root missing');

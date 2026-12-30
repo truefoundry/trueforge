@@ -20,6 +20,18 @@ type ThreadPushArtifactCoverageValue = {
 
 const ThreadPushArtifactCoverageContext = createContext<ThreadPushArtifactCoverageValue | null>(null);
 
+function computeHideSandboxArtifacts(
+  hasSavedPushes: boolean,
+  entries: ReadonlyMap<string, PushArtifactStatus> | undefined,
+): boolean {
+  if (!hasSavedPushes) return false;
+  // Optimistic hide while chips mount so the happy path does not flash both UIs.
+  if (entries == null || entries.size === 0) return true;
+  return [...entries.values()].some(
+    status => status === PushArtifactStatus.Ready || status === PushArtifactStatus.Loading,
+  );
+}
+
 /**
  * Thread-scoped coverage store for row-virtualized threads where an assistant message's
  * text body and footer push-artifact chips render as separate virtual rows.
@@ -90,11 +102,7 @@ export function MessagePushArtifactCoverageBoundary({
   );
 
   const hideSandboxArtifacts = useMemo(() => {
-    if (!hasSavedPushes) return false;
-    if (messageEntries == null || messageEntries.size === 0) return true;
-    return [...messageEntries.values()].some(
-      status => status === PushArtifactStatus.Ready || status === PushArtifactStatus.Loading,
-    );
+    return computeHideSandboxArtifacts(hasSavedPushes, messageEntries);
   }, [hasSavedPushes, messageEntries]);
 
   const value = useMemo(() => ({ report, hideSandboxArtifacts }), [report, hideSandboxArtifacts]);
@@ -137,12 +145,7 @@ export function PushArtifactSandboxCoverageProvider({
   }, []);
 
   const hideSandboxArtifacts = useMemo(() => {
-    if (!hasSavedPushes) return false;
-    // Optimistic hide while chips mount so the happy path does not flash both UIs.
-    if (byId.size === 0) return true;
-    return [...byId.values()].some(
-      status => status === PushArtifactStatus.Ready || status === PushArtifactStatus.Loading,
-    );
+    return computeHideSandboxArtifacts(hasSavedPushes, byId);
   }, [hasSavedPushes, byId]);
 
   const value = useMemo(() => ({ report, hideSandboxArtifacts }), [report, hideSandboxArtifacts]);

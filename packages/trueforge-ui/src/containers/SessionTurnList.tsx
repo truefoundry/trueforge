@@ -1,15 +1,19 @@
 'use client';
 
 import { ThreadPrimitive, type ThreadMessageLike } from '@assistant-ui/react';
-import { Fragment, useCallback, type Ref } from 'react';
+import { useCallback, type Ref } from 'react';
 
 import { VirtualList, type VirtualListHandle } from '../atoms/primitives/VirtualList.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import type { SessionTurnView } from '../utils/sessionTurnViews.js';
-import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { ReadOnlySessionTurnRuntime } from './ReadOnlySessionTurnRuntime.js';
 import { READ_ONLY_SLOT_OVERRIDES } from './readOnlySlotOverrides.js';
-import { UserMessageContainer } from './UserMessageContainer.js';
+import { ThreadMessageList } from './ThreadMessageList.js';
+
+const SESSION_SCROLL_SELECTOR = '[data-slot="agent-session-scroll"]';
+const ESTIMATED_TURN_HEIGHT_REM = 20;
+const TURN_GAP_REM = 1;
+const TURN_OVERSCAN = 2;
 
 function SessionTurnSection({
   turn,
@@ -45,9 +49,7 @@ function SessionTurnSection({
         >
           <ThreadPrimitive.Root asChild>
             <div className="aui-root aui-thread-root flex w-full flex-col">
-              <ThreadPrimitive.Messages>
-                {({ message }) => (message.role === 'user' ? <UserMessageContainer /> : <AssistantMessageContainer />)}
-              </ThreadPrimitive.Messages>
+              <ThreadMessageList scrollSelector={SESSION_SCROLL_SELECTOR} />
             </div>
           </ThreadPrimitive.Root>
         </ReadOnlySessionTurnRuntime>
@@ -75,24 +77,17 @@ export function isSessionTurnListItemVisible({ turn, messages, live }: SessionTu
   return turn.showHeader || messages.length > 0 || turn.done == null || live != null;
 }
 
-const SESSION_SCROLL_SELECTOR = '[data-slot="agent-session-scroll"]';
-const ESTIMATED_TURN_HEIGHT_REM = 20;
-const TURN_GAP_REM = 1;
-const TURN_OVERSCAN = 2;
-
 function getTurnKey({ turn }: SessionTurnListItem): string {
   return turn.turnId;
 }
 
 export type SessionTurnListProps = {
   items: readonly SessionTurnListItem[];
-  /** Window the turns when the session is long enough that mounting every turn slows the page. */
-  virtualized: boolean;
   handleRef?: Ref<VirtualListHandle>;
   onSectionMount: (turnNumber: number, node: HTMLElement | null) => void;
 };
 
-export function SessionTurnList({ items, virtualized, handleRef, onSectionMount }: SessionTurnListProps) {
+export function SessionTurnList({ items, handleRef, onSectionMount }: SessionTurnListProps) {
   const renderSection = useCallback(
     (item: SessionTurnListItem) => (
       <SessionTurnSection
@@ -105,26 +100,16 @@ export function SessionTurnList({ items, virtualized, handleRef, onSectionMount 
     [onSectionMount],
   );
 
-  if (virtualized) {
-    return (
-      <VirtualList
-        handleRef={handleRef}
-        items={items}
-        getKey={getTurnKey}
-        renderItem={renderSection}
-        scrollSelector={SESSION_SCROLL_SELECTOR}
-        estimateSizeRem={ESTIMATED_TURN_HEIGHT_REM}
-        gapRem={TURN_GAP_REM}
-        overscan={TURN_OVERSCAN}
-      />
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-4">
-      {items.map(item => (
-        <Fragment key={getTurnKey(item)}>{renderSection(item)}</Fragment>
-      ))}
-    </div>
+    <VirtualList
+      handleRef={handleRef}
+      items={items}
+      getKey={getTurnKey}
+      renderItem={renderSection}
+      scrollSelector={SESSION_SCROLL_SELECTOR}
+      estimateSizeRem={ESTIMATED_TURN_HEIGHT_REM}
+      gapRem={TURN_GAP_REM}
+      overscan={TURN_OVERSCAN}
+    />
   );
 }
