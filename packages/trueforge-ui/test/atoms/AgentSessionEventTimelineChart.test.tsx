@@ -161,7 +161,7 @@ describe('AgentSessionEventTimelineChart', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('shows created time and omits completed time while the hovered turn is running', async () => {
+  it('shows created time and omits duration and completed time while the hovered turn is running', async () => {
     const { container } = render(
       <AgentSessionEventTimelineChart
         turns={turns}
@@ -197,6 +197,7 @@ describe('AgentSessionEventTimelineChart', () => {
       `Created At${formatAbsoluteDateTime(new Date('2026-01-01T00:00:00.000Z'), { seconds: true })}`,
     );
     expect(tooltip).not.toHaveTextContent('Completed At');
+    expect(tooltip).toHaveTextContent('Turn 1Created At');
   });
 
   it('shows completed time from turn.done completedAt', () => {
@@ -221,6 +222,7 @@ describe('AgentSessionEventTimelineChart', () => {
     );
 
     expect(screen.getByText(formatAbsoluteDateTime(new Date(completedAt), { seconds: true }))).toBeInTheDocument();
+    expect(screen.getByText('31s')).toBeInTheDocument();
   });
 
   it('grows wider than the pane and scrolls when short turns would otherwise collapse', async () => {

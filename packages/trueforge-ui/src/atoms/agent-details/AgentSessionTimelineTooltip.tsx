@@ -136,7 +136,10 @@ export function SessionTurnTooltip({
     <div className="max-h-72 w-72 max-w-full overflow-auto text-xs text-text-primary">
       <div className="flex items-center justify-between gap-3">
         <span className="font-semibold">{`Turn ${turnNumber}`}</span>
-        <span className="tabular-nums text-text-secondary">{formatReadableDurationMs(durationMs)}</span>
+        {/* When a turn is still running, its events are a partial snapshot, so we hide the duration until it ends. */}
+        {turn.done != null ? (
+          <span className="tabular-nums text-text-secondary">{formatReadableDurationMs(durationMs)}</span>
+        ) : null}
       </div>
       <div className="mt-1 flex flex-col text-text-secondary">
         {turn.totalCostInUsd != null ? <span>{`Cost: ${formatCostUsd(turn.totalCostInUsd)}`}</span> : null}
