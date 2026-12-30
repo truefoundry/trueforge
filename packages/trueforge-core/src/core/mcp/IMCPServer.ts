@@ -26,6 +26,14 @@ export interface AuthRequiredResponse {
   authRequired: MCPAuthRequired;
 }
 
+// NOTE: For preload: true, for us is this not simply validation error
+// Or we let the LLM know that we cannot enable this MCP Server, and it continues.
+// AuthRequiredResponse | AuthDisabledResponse
+// AuthDisabledResponse -> Maybe raise an exception?
+//                         Fail the turn in case of list tool.
+// Model is in the hot path for us to communicate with Slack.
+// We should be able to independently access as well.
+
 /** From an {@link IToolSet}: also says what a tool call does about it. */
 export interface ToolSetAuthRequiredResponse extends AuthRequiredResponse {
   /** The tool result the model gets for the call. */

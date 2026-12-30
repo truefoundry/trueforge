@@ -327,6 +327,9 @@ export class TurnResourceResolver<
           selectors: toSelectors(entry),
           preload: entry.preload,
           approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
+
+          // NOTE: Ensure we do not carry them forward. Create a seperate section in code for all fields
+          // That are kept here to resume from pod failure later.
           approvalAutoResponse: input.userInputPolicy.approval_auto_response ?? undefined,
           mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response ?? undefined,
         });

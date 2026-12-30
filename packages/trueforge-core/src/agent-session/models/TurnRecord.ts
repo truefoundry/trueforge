@@ -26,6 +26,8 @@ export interface TurnSnapshot extends TurnMetricsCheckpoint {
   threads: Record<string, AgentThreadSnapshot>;
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
+  // NOTE: Ensure we do not carry them forward. Create a seperate section in code for all fields
+  // That are kept here to resume from pod failure later.
   approval_auto_response: ApprovalDecisionDeny | null;
   mcp_auth_auto_response: ApprovalDecisionDeny | null;
   ask_user_questions: boolean | null;
