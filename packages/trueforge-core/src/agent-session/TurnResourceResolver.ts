@@ -119,6 +119,8 @@ export class TurnResourceResolver<
       llm: (model: string) => Promise<ResolvedModel>;
       /**
        * MCP id → connection. Spec servers use their name as the id.
+       * {@link TRUEFORGE_MCP_ID} is the built-in management server; return undefined when this turn
+       * should not mount it. Throw for an unknown spec server.
        */
       mcp: (id: string) => Promise<McpConnection | undefined>;
       mcpRequestTimeoutMs: number;
@@ -296,18 +298,21 @@ export class TurnResourceResolver<
   }): Promise<ResolvedAgentDefinition> {
     const { spec, agent_info: agentInfo, previousTurn, signal, tracing } = input;
     const shared = { previousTurn, userInputPolicy: input.userInputPolicy, signal, tracing };
-    const specToolSets = await Promise.all(
-      (spec.mcp_servers ?? []).map(entry =>
-        this.buildToolSet({
+    const toolSets = await Promise.all(
+      (spec.mcp_servers ?? []).map(async entry => {
+        const toolSet = await this.buildToolSet({
           ...shared,
           id: entry.name,
           selectors: toSelectors(entry),
           preload: entry.preload,
           isSystem: false,
-        }),
-      ),
+        });
+        if (toolSet === undefined) {
+          throw new Error(`Unknown MCP server "${entry.name}" — not configured`);
+        }
+        return toolSet;
+      }),
     );
-    const toolSets = specToolSets.filter(toolSet => toolSet !== undefined);
     const trueforgeToolSet = await this.buildToolSet({
       ...shared,
       id: TRUEFORGE_MCP_ID,
@@ -426,7 +431,7 @@ export class TurnResourceResolver<
     throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
   }
 
-  /** Undefined when the host returns no connection for `id`, so the server is not mounted. */
+  /** Undefined when the host returns no connection for `id`. */
   private async buildToolSet(input: {
     id: string;
     selectors: ToolSelectorConfig;

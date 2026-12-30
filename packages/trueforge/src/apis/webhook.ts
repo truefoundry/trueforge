@@ -156,10 +156,7 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
           sessions: deps.sessions,
           channelStore,
         });
-        const started = await startTurnInProcess({
-          ...turn,
-          deps: execution,
-        });
+        const started = await startTurnInProcess({ ...turn, deps: execution });
         logger.info('Slack webhook: turn started', {
           ...messageLog,
           session_id: turn.session.session_id,

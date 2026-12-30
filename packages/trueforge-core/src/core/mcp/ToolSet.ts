@@ -48,8 +48,6 @@ export class ToolSet implements IToolSet {
     selectors: ToolSelectorConfig;
     preload: boolean;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
-    // NOTE: Do we need to keep both `?` and `undefined`?
-    // Do we need allow here?
     approvalAutoResponse: ApprovalDecisionDeny | undefined;
     mcpAuthAutoResponse: ApprovalDecisionDeny | undefined;
   }) {
