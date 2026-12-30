@@ -1,23 +1,12 @@
 'use client';
 
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  memo,
-  useCallback,
-  useMemo,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from 'react';
-import { Prism as PrismHighlighter } from 'react-syntax-highlighter';
-import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { memo, useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 
 import { Icon } from '../icons/Icon.js';
 import { useOptionalContentClassNames } from '../theme/ThemeProvider.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
+import type { PrismSyntaxHighlighterProps } from './PrismSyntaxHighlighter.js';
 
 export type SyntaxHighlighterProps = {
   code: string;
@@ -32,26 +21,60 @@ export function stripTrailingNewline(code: string): string {
   return code.endsWith('\n') ? code.slice(0, -1) : code;
 }
 
-function applyLineNumberClassName(children: ReactNode, className: string | undefined): ReactNode {
-  if (!className) return children;
+function PlainCodeBlock({ displayCode, language, classNames }: PrismSyntaxHighlighterProps) {
+  return (
+    <pre
+      data-testid="aui-syntax-highlighter"
+      className={cn(
+        'max-w-full overflow-x-auto whitespace-pre-wrap break-words',
+        language ? `language-${language}` : undefined,
+        classNames.syntaxHighlighter?.pre,
+      )}
+      style={{ margin: 0, maxWidth: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+    >
+      <code className={cn('whitespace-pre-wrap break-words', classNames.syntaxHighlighter?.code)}>{displayCode}</code>
+    </pre>
+  );
+}
 
-  return Children.map(children, child => {
-    if (
-      !isValidElement<{ className?: string }>(child) ||
-      !child.props.className?.includes('react-syntax-highlighter-line-number')
-    ) {
-      return child;
-    }
+type PrismRendererComponent = ComponentType<PrismSyntaxHighlighterProps>;
 
-    return cloneElement(child, { className: cn(child.props.className, className) });
-  });
+let cachedPrismRenderer: PrismRendererComponent | undefined;
+let prismPromise: Promise<PrismRendererComponent> | undefined;
+
+function loadPrismSyntaxHighlighter(): Promise<PrismRendererComponent> {
+  if (cachedPrismRenderer) return Promise.resolve(cachedPrismRenderer);
+  prismPromise ??= import('./PrismSyntaxHighlighter.js')
+    .then(mod => {
+      cachedPrismRenderer = mod.PrismSyntaxHighlighter;
+      return mod.PrismSyntaxHighlighter;
+    })
+    .catch((err: unknown) => {
+      // Clear the failed promise so a later mount can retry while plain code stays visible now.
+      prismPromise = undefined;
+      throw err;
+    });
+  return prismPromise;
 }
 
 function SyntaxHighlighterImpl({ code, language, darkTheme, className, showLineNumbers }: SyntaxHighlighterProps) {
   const classNames = useOptionalContentClassNames();
-  const style = darkTheme ? oneDark : oneLight;
   const [copied, setCopied] = useState(false);
+  const [PrismRenderer, setPrismRenderer] = useState<PrismRendererComponent | undefined>(() => cachedPrismRenderer);
   const displayCode = useMemo(() => stripTrailingNewline(code), [code]);
+
+  useEffect(() => {
+    if (PrismRenderer) return;
+    let cancelled = false;
+    void loadPrismSyntaxHighlighter()
+      .then(renderer => {
+        if (!cancelled) setPrismRenderer(() => renderer);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [PrismRenderer]);
 
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(code).then(() => {
@@ -59,6 +82,14 @@ function SyntaxHighlighterImpl({ code, language, darkTheme, className, showLineN
       setTimeout(() => setCopied(false), 2000);
     });
   }, [code]);
+
+  const rendererProps: PrismSyntaxHighlighterProps = {
+    displayCode,
+    language,
+    darkTheme,
+    showLineNumbers,
+    classNames,
+  };
 
   return (
     <div
@@ -81,35 +112,7 @@ function SyntaxHighlighterImpl({ code, language, darkTheme, className, showLineN
       >
         <Icon name={copied ? 'check' : 'copy'} size="0.875em" />
       </button>
-      <PrismHighlighter
-        language={language}
-        style={style}
-        customStyle={{ margin: 0, maxWidth: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
-        wrapLongLines
-        showLineNumbers={showLineNumbers}
-        PreTag={({ children, className: preClass, ...rest }) => (
-          <pre
-            {...rest}
-            className={cn(
-              'max-w-full overflow-x-auto whitespace-pre-wrap break-words',
-              classNames.syntaxHighlighter?.pre,
-              preClass,
-            )}
-          >
-            {children}
-          </pre>
-        )}
-        CodeTag={({ children, className: codeClass, ...rest }) => (
-          <code
-            {...rest}
-            className={cn('whitespace-pre-wrap break-words', classNames.syntaxHighlighter?.code, codeClass)}
-          >
-            {applyLineNumberClassName(children, classNames.syntaxHighlighter?.lineNumber)}
-          </code>
-        )}
-      >
-        {displayCode}
-      </PrismHighlighter>
+      {PrismRenderer ? <PrismRenderer {...rendererProps} /> : <PlainCodeBlock {...rendererProps} />}
     </div>
   );
 }
