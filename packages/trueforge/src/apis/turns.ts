@@ -133,7 +133,7 @@ import { assertGatewayMetadataRequestHeaders, X_TFY_METADATA } from '../truefoun
 import { X_TFG_MCP, X_TFG_MODELS, X_TFG_SKILLS, X_TFG_TOOLS } from '../truefoundry/inlineResources';
 import { newId } from '../utils/id';
 import { resolveWebSearchProvider } from '../websearch/providers';
-import { canReadAgentBoundResource, canReadSession } from './agentAccess';
+import { canReadSession } from './agentAccess';
 
 const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this session';
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
@@ -2397,7 +2397,9 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
     if (!session) {
       return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
     }
-    const allowed = await canReadAgentBoundResource({
+    const allowed = await canReadSession({
+      session_id: session.record.session_id,
+      accessControlStore: deps.accessControlStore,
       store: deps.resolveAgentStore(requestContext),
       context: requestContext,
       authorizer: deps.authorizer,
