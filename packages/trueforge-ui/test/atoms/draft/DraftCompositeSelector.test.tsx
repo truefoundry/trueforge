@@ -77,6 +77,7 @@ beforeAll(() => {
 });
 
 function renderSelector({
+  disabled,
   onAttach,
   getCapabilities,
   getSkills,
@@ -87,6 +88,7 @@ function renderSelector({
   artifactsEnabled,
   track,
 }: {
+  disabled?: boolean;
   onAttach?: () => void;
   getCapabilities?: () => Promise<AgentBuilderCapabilitiesResponse>;
   getSkills?: () => Promise<AgentSkill[]>;
@@ -138,7 +140,7 @@ function renderSelector({
             })}
       >
         <DraftCatalogProvider>
-          <DraftCompositeSelector onAttach={onAttach} />
+          <DraftCompositeSelector disabled={disabled} onAttach={onAttach} />
         </DraftCatalogProvider>
       </ServerProvider>
     </RuntimeHarness>
@@ -1119,23 +1121,23 @@ describe('DraftCompositeSelector', () => {
     renderSelector();
 
     // TrueForge is on by default and counts toward the three-chip cap with connectors.
-    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Slack' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'GitHub' })).toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'Jira' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'Notion' })).not.toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '3 more tools' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Slack' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'GitHub' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jira' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Notion' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '3 more tools' })).toBeInTheDocument();
     expect(screen.getByText('2 Skills')).toBeInTheDocument();
 
-    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Slack' }));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Slack' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Slack');
 
-    fireEvent.mouseEnter(screen.getByRole('img', { name: '3 more tools' }));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '3 more tools' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Jira');
     expect(screen.getByRole('tooltip')).toHaveTextContent('Notion');
     expect(screen.getByRole('tooltip')).toHaveTextContent('Linear');
 
-    fireEvent.mouseEnter(screen.getByLabelText('Skills: Research, Writing'));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Skills: Research, Writing' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Research');
     expect(screen.getByRole('tooltip')).toHaveTextContent('Writing');
   });
@@ -1144,10 +1146,10 @@ describe('DraftCompositeSelector', () => {
     agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: { webSearch: { enabled: true } } };
     renderSelector();
 
-    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Web search' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Web search' })).toBeInTheDocument();
 
-    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Web search' }));
+    fireEvent.mouseEnter(screen.getByRole('button', { name: 'Web search' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Web search');
   });
 
@@ -1160,10 +1162,10 @@ describe('DraftCompositeSelector', () => {
     };
     renderSelector();
 
-    expect(screen.getAllByRole('img')).toHaveLength(3);
-    expect(screen.getByRole('img', { name: 'TrueForge' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Web search' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Slack' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'TrueForge' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Web search' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Slack' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /more tools/ })).not.toBeInTheDocument();
   });
 
   it('drops a built-in chip once that tool is turned off', () => {
@@ -1175,16 +1177,149 @@ describe('DraftCompositeSelector', () => {
     };
     renderSelector();
 
-    expect(screen.queryByRole('img', { name: 'TrueForge' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('img', { name: 'Web search' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'TrueForge' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Web search' })).not.toBeInTheDocument();
   });
 
   it('shows no selection chips when nothing is selected', () => {
     agentSpec = { ...agentSpec, mcpServers: [], skills: [], config: trueforgeOff() };
     renderSelector();
 
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
     expect(screen.queryByText(/Skills?$/)).not.toBeInTheDocument();
+  });
+
+  it('opens the Connectors panel directly when a tool, connector, or overflow chip is clicked', async () => {
+    const track = vi.fn();
+    agentSpec = {
+      ...agentSpec,
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+        { id: 'jira', name: 'Jira' },
+      ],
+      config: { webSearch: { enabled: true } },
+    };
+    renderSelector({ onAttach: vi.fn(), track });
+
+    const webSearchChip = screen.getByRole('button', { name: 'Web search' });
+    fireEvent.click(webSearchChip);
+
+    expect(screen.getByPlaceholderText('Search connectors...')).toHaveFocus();
+    expect(screen.queryByRole('menuitem', { name: /Connectors/ })).not.toBeInTheDocument();
+    expect(webSearchChip).toHaveAttribute('aria-expanded', 'true');
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SELECTION_CHIP_CLICKED, { panel: 'connectors' });
+
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+    fireEvent.click(webSearchChip);
+
+    expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+    expect(updateAgentSpec).toHaveBeenCalledOnce();
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'jira', name: 'Jira' },
+      ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '2 more tools' }));
+    expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
+
+    // Clicking the plus button while a chip panel is open closes the panel and opens the plus menu.
+    openAddMenu();
+    expect(webSearchChip).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Connectors/ })).toBeInTheDocument();
+  });
+
+  it('opens the Skills panel directly when the skills chip is clicked and switches cleanly between panels', async () => {
+    const track = vi.fn();
+    renderSelector({ track });
+
+    const slackChip = screen.getByRole('button', { name: 'Slack' });
+    fireEvent.click(slackChip);
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+
+    const skillsChip = screen.getByRole('button', { name: 'Skill: Research' });
+    fireEvent.click(skillsChip);
+
+    expect(updateAgentSpec).toHaveBeenCalledWith({
+      mcpServers: [
+        { id: 'slack', name: 'Slack' },
+        { id: 'github', name: 'GitHub' },
+      ],
+      skills: [{ id: 'research', name: 'Research' }],
+    });
+    expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search skills...')).toHaveFocus();
+    expect(skillsChip).toHaveAttribute('aria-expanded', 'true');
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SELECTION_CHIP_CLICKED, { panel: 'skills' });
+
+    // Unchecking the last skill removes the chip but keeps the panel open so the user can pick another.
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Research/ }));
+    expect(screen.queryByRole('button', { name: /Skill/ })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
+  });
+
+  it('closes a chip panel on Escape, outside click, and focus outside while flushing edits', async () => {
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    try {
+      renderSelector();
+      const slackChip = screen.getByRole('button', { name: 'Slack' });
+      fireEvent.click(slackChip);
+      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+      expect(slackChip).toHaveFocus();
+      expect(updateAgentSpec).toHaveBeenCalledOnce();
+
+      fireEvent.click(slackChip);
+      expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
+      fireEvent.mouseDown(outside);
+      expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+
+      fireEvent.click(slackChip);
+      expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
+      act(() => outside.focus());
+      expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it('opens a bottom sheet directly when a selection chip is clicked in compact layout', async () => {
+    renderSelector({ compact: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skill: Research' }));
+    expect(screen.getByRole('dialog', { name: 'Skills' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Research/ })).toBeInTheDocument();
+  });
+
+  it('disables selection chips when the selector is disabled or has no valid model', () => {
+    const track = vi.fn();
+    const view = renderSelector({ disabled: true, track });
+
+    const slackChip = screen.getByRole('button', { name: 'Slack' });
+    expect(slackChip).toBeDisabled();
+    fireEvent.click(slackChip);
+    expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+    expect(track).not.toHaveBeenCalled();
+
+    agentSpec = { ...agentSpec, model: { type: 'fixed', name: '  ' } };
+    view.rerender(
+      <RuntimeHarness messages={[]}>
+        <ServerProvider server={createMockAgentUIServer()}>
+          <DraftCatalogProvider>
+            <DraftCompositeSelector />
+          </DraftCatalogProvider>
+        </ServerProvider>
+      </RuntimeHarness>,
+    );
+    expect(screen.getByRole('button', { name: 'Slack' })).toBeDisabled();
   });
 
   it('tracks opening the plus menu and choosing an item', () => {
