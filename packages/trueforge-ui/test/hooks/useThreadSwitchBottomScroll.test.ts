@@ -303,7 +303,18 @@ describe('useThreadSwitchBottomScroll', () => {
     expect(viewport.scrollTop).toBe(600);
   });
 
-  it('does not treat scroll-height shifts (anchoring/clamping/prepend) as user interaction blocking delayed bottom pin', () => {
+  it('does not treat layout scroll shifts (even after ResizeObserver runs first) as user interaction blocking delayed bottom pin', () => {
+    const resizeCallbacks: Array<() => void> = [];
+    class ResizeObserverStub {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+
     const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2400, clientHeight: 500 });
     const { result, rerender } = renderHook(
       (props: { threadId: string; enabled: boolean; pinToBottomOnRevisit: boolean; contentKey: string }) =>
@@ -324,8 +335,11 @@ describe('useThreadSwitchBottomScroll', () => {
     rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' });
     expect(viewport.scrollTop).toBe(600);
 
-    // Older history prepend or browser scroll anchoring shifts both scrollHeight and scrollTop.
+    // ResizeObserver fires for the prepended history BEFORE the matching scroll event arrives.
     setScrollHeight(3400);
+    act(() => {
+      resizeCallbacks.forEach(cb => cb());
+    });
     viewport.scrollTop = 1600;
     act(() => {
       viewport.dispatchEvent(new Event('scroll'));

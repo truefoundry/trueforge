@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 const AT_BOTTOM_TOLERANCE_PX = 2;
 const RESTORE_TOLERANCE_PX = 1;
 const TOUCH_SCROLL_UP_THRESHOLD_PX = 4;
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
 type SavedScrollPosition = {
   scrollTop: number;
@@ -15,22 +16,14 @@ function isAtBottom(el: HTMLElement): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_TOLERANCE_PX;
 }
 
-function isHeightDrivenScrollShift({
-  scrollDelta,
-  heightDelta,
-  atBottom,
-}: {
-  scrollDelta: number;
-  heightDelta: number;
-  atBottom: boolean;
-}): boolean {
-  if (Math.abs(heightDelta) <= RESTORE_TOLERANCE_PX) return false;
-  if (heightDelta > 0) {
-    // Growth (history prepend / scroll anchoring) can only shift scrollTop downward by up to heightDelta.
-    return scrollDelta >= -RESTORE_TOLERANCE_PX && scrollDelta <= heightDelta + AT_BOTTOM_TOLERANCE_PX;
-  }
-  // Shrinking can only clamp scrollTop to the bottom or shift it upward by up to |heightDelta|.
-  return atBottom || (scrollDelta <= RESTORE_TOLERANCE_PX && scrollDelta >= heightDelta - AT_BOTTOM_TOLERANCE_PX);
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT'
+  );
 }
 
 /**
@@ -58,7 +51,6 @@ export function useThreadSwitchBottomScroll({
   const pendingRestoreTopRef = useRef<number | null>(null);
   const userInteractedInVisitRef = useRef(false);
   const lastScrollTopRef = useRef(0);
-  const lastScrollHeightRef = useRef(0);
   const activeThreadIdRef = useRef(threadId);
   const enabledRef = useRef(enabled);
   const pinToBottomOnRevisitRef = useRef(pinToBottomOnRevisit);
@@ -80,7 +72,6 @@ export function useThreadSwitchBottomScroll({
     if (el == null || !pinnedRef.current) return;
     el.scrollTop = el.scrollHeight;
     lastScrollTopRef.current = el.scrollTop;
-    lastScrollHeightRef.current = el.scrollHeight;
     savedPositionsRef.current.set(activeThreadIdRef.current, {
       scrollTop: el.scrollTop,
       atBottom: true,
@@ -93,7 +84,6 @@ export function useThreadSwitchBottomScroll({
     if (el == null || targetTop == null) return false;
     el.scrollTop = targetTop;
     lastScrollTopRef.current = el.scrollTop;
-    lastScrollHeightRef.current = el.scrollHeight;
     // Keep the restore target armed if content has not grown tall enough yet so
     // ResizeObserver can finish restoring without overwriting the saved position.
     if (Math.abs(el.scrollTop - targetTop) <= RESTORE_TOLERANCE_PX) {
@@ -143,44 +133,29 @@ export function useThreadSwitchBottomScroll({
   useEffect(() => {
     if (viewport == null || !enabled) return;
 
+    const markUserInteraction = () => {
+      pendingRestoreTopRef.current = null;
+      userInteractedInVisitRef.current = true;
+    };
+
     const handleScroll = () => {
       // Ignore queued scroll events from a prior thread after activeThreadIdRef switched in layout phase.
       if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
       const currentTop = viewport.scrollTop;
-      const currentHeight = viewport.scrollHeight;
       const atBottom = isAtBottom(viewport);
-      const scrollDelta = currentTop - lastScrollTopRef.current;
-      const heightDelta = currentHeight - lastScrollHeightRef.current;
-      const scrollMoved = Math.abs(scrollDelta) > RESTORE_TOLERANCE_PX;
 
-      if (isHeightDrivenScrollShift({ scrollDelta, heightDelta, atBottom })) {
-        // Shifts matching scrollHeight changes come from history prepends, browser scroll anchoring,
-        // or layout clamping rather than user scrolling — keep pending restores and delayed pins intact.
-        lastScrollTopRef.current = currentTop;
-        lastScrollHeightRef.current = currentHeight;
-        if (pendingRestoreTopRef.current == null) {
-          savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
-        }
-        return;
-      }
-
-      if (pendingRestoreTopRef.current != null) {
-        // Ignore the browser's own scroll event from our programmatic restore; only clear on user movement.
-        if (!scrollMoved) return;
-        pendingRestoreTopRef.current = null;
-        userInteractedInVisitRef.current = true;
-      }
-      // Content growth never decreases scrollTop and shrinking clamps at the bottom, so a
-      // non-bottom decrease means the user (or approval focus) scrolled away from the bottom.
-      if (!atBottom && currentTop < lastScrollTopRef.current - 1) {
+      // Content growth/anchoring/prepends never decrease scrollTop and shrinking clamps at the bottom,
+      // so a non-bottom upward scroll is always user scrolling (or approval focus). Downward layout
+      // shifts are intentionally not treated as user interaction; direct input listeners handle those.
+      if (!atBottom && currentTop < lastScrollTopRef.current - RESTORE_TOLERANCE_PX) {
         pinnedRef.current = false;
+        markUserInteraction();
       }
-      if (scrollMoved) {
-        userInteractedInVisitRef.current = true;
-      }
+
       lastScrollTopRef.current = currentTop;
-      lastScrollHeightRef.current = currentHeight;
-      savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
+      if (pendingRestoreTopRef.current == null) {
+        savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
+      }
     };
 
     const handleWheel = (event: WheelEvent) => {
@@ -189,9 +164,28 @@ export function useThreadSwitchBottomScroll({
         pinnedRef.current = false;
       }
       if (event.deltaY !== 0) {
-        pendingRestoreTopRef.current = null;
-        userInteractedInVisitRef.current = true;
+        markUserInteraction();
       }
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
+      // Clicks on the viewport's scrollbar track/thumb land outside clientWidth/clientHeight.
+      if (
+        event.target === viewport &&
+        (event.offsetX >= viewport.clientWidth || event.offsetY >= viewport.clientHeight)
+      ) {
+        markUserInteraction();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
+      if (!SCROLL_KEYS.has(event.key) || isEditableTarget(event.target)) return;
+      if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') {
+        pinnedRef.current = false;
+      }
+      markUserInteraction();
     };
 
     let touchStartY: number | null = null;
@@ -203,8 +197,7 @@ export function useThreadSwitchBottomScroll({
       const currentY = event.touches[0]?.clientY;
       if (touchStartY == null || currentY == null) return;
       if (Math.abs(currentY - touchStartY) > TOUCH_SCROLL_UP_THRESHOLD_PX) {
-        pendingRestoreTopRef.current = null;
-        userInteractedInVisitRef.current = true;
+        markUserInteraction();
       }
       if (currentY > touchStartY + TOUCH_SCROLL_UP_THRESHOLD_PX) {
         pinnedRef.current = false;
@@ -213,6 +206,8 @@ export function useThreadSwitchBottomScroll({
 
     viewport.addEventListener('scroll', handleScroll, { passive: true });
     viewport.addEventListener('wheel', handleWheel, { passive: true });
+    viewport.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    viewport.addEventListener('keydown', handleKeyDown, { passive: true });
     viewport.addEventListener('touchstart', handleTouchStart, { passive: true });
     viewport.addEventListener('touchmove', handleTouchMove, { passive: true });
 
@@ -223,8 +218,6 @@ export function useThreadSwitchBottomScroll({
             if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
             if (applyPendingRestore()) return;
             pinToBottom();
-            // Keep scrollHeight baseline fresh even when unpinned so later keyboard/scrollbar scrolls are not masked.
-            lastScrollHeightRef.current = viewport.scrollHeight;
           });
     if (observer != null) {
       const targets = new Set<Element>([viewport, ...Array.from(viewport.children)]);
@@ -240,6 +233,8 @@ export function useThreadSwitchBottomScroll({
     return () => {
       viewport.removeEventListener('scroll', handleScroll);
       viewport.removeEventListener('wheel', handleWheel);
+      viewport.removeEventListener('pointerdown', handlePointerDown);
+      viewport.removeEventListener('keydown', handleKeyDown);
       viewport.removeEventListener('touchstart', handleTouchStart);
       viewport.removeEventListener('touchmove', handleTouchMove);
       observer?.disconnect();
