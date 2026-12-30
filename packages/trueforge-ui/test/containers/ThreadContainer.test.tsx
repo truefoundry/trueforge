@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { isNewChatView, ThreadContainer } from '@/containers/ThreadContainer.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
-import { VIRTUALIZE_MESSAGE_THRESHOLD } from '@/utils/virtualizeThreshold.js';
 import { stubElementLayout } from '../stubElementLayout.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
@@ -169,18 +168,34 @@ describe('ThreadContainer', () => {
       restoreLayout();
     });
 
-    it('mounts every message below the virtualization threshold', () => {
-      renderThread(buildMessages(VIRTUALIZE_MESSAGE_THRESHOLD - 1));
-      expect(screen.getByText('message body 0')).toBeInTheDocument();
-      expect(screen.getByText(`message body ${VIRTUALIZE_MESSAGE_THRESHOLD - 2}`)).toBeInTheDocument();
-    });
-
-    it('windows the list and keeps the latest message mounted past the threshold', async () => {
+    it('windows long multi-message threads by row', async () => {
       renderThread(buildMessages(300));
 
       expect(await screen.findByText('message body 0')).toBeInTheDocument();
-      expect(screen.getByText('message body 299')).toBeInTheDocument();
       expect(screen.queryByText('message body 150')).not.toBeInTheDocument();
+      expect(document.querySelectorAll('[data-slot="virtual-list"] [data-index]').length).toBeLessThan(30);
+    });
+
+    it('windows tool calls inside a single running assistant message by row', async () => {
+      const toolCalls = Array.from({ length: 80 }, (_, index) => ({
+        type: 'tool-call' as const,
+        toolCallId: `tc-${index}`,
+        toolName: `tool_${index}`,
+        args: {},
+        argsText: '{}',
+      }));
+      renderThread([
+        { id: 'user-1', role: 'user', content: 'implement feature and open PR' },
+        {
+          id: 'asst-1',
+          role: 'assistant',
+          status: { type: 'running' },
+          content: toolCalls,
+        },
+      ]);
+
+      expect(await screen.findByText('implement feature and open PR')).toBeInTheDocument();
+      expect(screen.getByText('Agent steps')).toBeInTheDocument();
       expect(document.querySelectorAll('[data-slot="virtual-list"] [data-index]').length).toBeLessThan(30);
     });
   });

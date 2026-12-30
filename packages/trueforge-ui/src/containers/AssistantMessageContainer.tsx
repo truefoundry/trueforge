@@ -34,7 +34,7 @@ import { ReasoningContainer } from './ReasoningContainer.js';
 import { useSessionReplay } from './sessionReplayContext.js';
 import { ToolGroupContainer, type ThreadGroupPart } from './ToolGroupContainer.js';
 
-function cancellationLabel(reason: string | undefined): string {
+export function cancellationLabel(reason: string | undefined): string {
   switch (reason) {
     case undefined:
       return 'Response stopped';

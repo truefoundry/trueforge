@@ -50,20 +50,15 @@ describe('VirtualList', () => {
     expect(document.querySelectorAll('[data-index]').length).toBeLessThan(15);
   });
 
-  it('sizes the container to the full list so the scrollbar reflects every row', async () => {
+  it('uses normal-flow padding spacers to preserve total scrollable height', async () => {
     const { container } = renderList();
     await screen.findByText('item-0');
 
     const list = container.querySelector<HTMLElement>('[data-slot="virtual-list"]');
-    // 200 rows * 6.25rem estimate (rows measure 100px = 6.25rem as well).
-    expect(list?.style.height).toBe('1250rem');
-  });
-
-  it('keeps pinned rows mounted outside the visible window', async () => {
-    renderList({ pinnedIndexes: [199] });
-
-    expect(await screen.findByText('item-199')).toBeInTheDocument();
-    expect(screen.queryByText('item-120')).not.toBeInTheDocument();
+    expect(list?.style.paddingTop).toBe('0rem');
+    const paddingBottomRem = Number.parseFloat(list?.style.paddingBottom ?? '0');
+    // 200 rows * 6.25rem = 1250rem total; only ~6 rows are mounted at the top, so >1100rem sits in paddingBottom.
+    expect(paddingBottomRem).toBeGreaterThan(1100);
   });
 
   it('scrolls to a row that is not mounted through the handle', async () => {

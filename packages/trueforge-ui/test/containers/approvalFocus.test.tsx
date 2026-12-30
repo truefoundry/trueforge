@@ -108,29 +108,30 @@ describe('ApprovalFocusProvider', () => {
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 
-  it('asks a windowed list to scroll the owning message into view before focusing', () => {
+  it('asks a windowed list to scroll the owning approval row into view before focusing', () => {
     const offscreenMessages = [
-      { role: 'user', content: [] },
+      { id: 'msg-0', role: 'user', content: [] },
       {
+        id: 'msg-1',
         role: 'assistant',
         content: [{ type: 'tool-call', toolCallId: 'tool', toolName: 'call_tool', approval: { id: 'approval' } }],
       },
     ];
     useAuiState.mockReturnValue(offscreenMessages);
-    const scrollToMessage = vi.fn();
+    const scrollToApproval = vi.fn();
 
     function OffscreenTarget() {
-      const { registerScrollToMessage } = useApprovalFocus();
+      const { registerScrollToApproval } = useApprovalFocus();
       const [mounted, setMounted] = useState(false);
       const targetRef = useRef<HTMLDivElement>(null);
       useRegisterApprovalTarget('approval', targetRef);
       useEffect(
         () =>
-          registerScrollToMessage(messageIndex => {
-            scrollToMessage(messageIndex);
+          registerScrollToApproval(location => {
+            scrollToApproval(location);
             setMounted(true);
           }),
-        [registerScrollToMessage],
+        [registerScrollToApproval],
       );
 
       return mounted ? <div ref={targetRef}>approval target</div> : null;
@@ -146,7 +147,12 @@ describe('ApprovalFocusProvider', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Focus approval' }));
     act(() => vi.advanceTimersByTime(50));
 
-    expect(scrollToMessage).toHaveBeenCalledExactlyOnceWith(1);
+    expect(scrollToApproval).toHaveBeenCalledExactlyOnceWith({
+      messageIndex: 1,
+      messageId: 'msg-1',
+      toolCallId: 'tool',
+      subAgentAncestors: [],
+    });
     expect(screen.getByText('approval target')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });

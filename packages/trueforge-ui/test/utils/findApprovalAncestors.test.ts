@@ -128,10 +128,19 @@ describe('findApprovalLocation', () => {
   it('returns the root message index that holds the approval', () => {
     const messages = [
       { role: 'user', content: [] },
-      { role: 'assistant', content: [{ type: 'tool-call', approval: { id: 'appr-1' } }] },
+      {
+        id: 'msg-1',
+        role: 'assistant',
+        content: [{ type: 'tool-call', toolCallId: 'tc-1', approval: { id: 'appr-1' } }],
+      },
     ];
 
-    expect(findApprovalLocation(messages, 'appr-1')).toEqual({ messageIndex: 1, subAgentAncestors: [] });
+    expect(findApprovalLocation(messages, 'appr-1')).toEqual({
+      messageIndex: 1,
+      messageId: 'msg-1',
+      toolCallId: 'tc-1',
+      subAgentAncestors: [],
+    });
   });
 
   it('is undefined when no message holds a pending approval with that id', () => {

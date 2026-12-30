@@ -6,26 +6,40 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { THREAD_VIEWPORT_SELECTOR } from '../atoms/ThreadShell.js';
 import { useSlot } from '../theme/SlotsProvider.js';
-import { captureHistoryScrollAnchor, holdHistoryScrollAnchor } from '../utils/historyScrollAnchor.js';
 
 /** How close to the viewport top (px) before the next older page is fetched. */
 const TOP_THRESHOLD_PX = 200;
+const ROW_KEY_SELECTOR = '[data-row-key]';
 
-function waitForAnimationFrame(): Promise<void> {
-  return new Promise(resolve => {
-    requestAnimationFrame(() => {
-      resolve();
-    });
-  });
+type VisibleRowAnchor = {
+  rowKey: string;
+  offsetPx: number;
+};
+
+function captureTopVisibleRow(viewport: HTMLElement): VisibleRowAnchor | null {
+  const viewportRect = viewport.getBoundingClientRect();
+  for (const node of viewport.querySelectorAll<HTMLElement>(ROW_KEY_SELECTOR)) {
+    const rowKey = node.dataset['rowKey'];
+    if (rowKey == null || rowKey === '') continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.bottom > viewportRect.top && rect.top < viewportRect.bottom) {
+      return { rowKey, offsetPx: rect.top - viewportRect.top };
+    }
+  }
+  return null;
+}
+
+function findRowByKey(viewport: HTMLElement, rowKey: string): HTMLElement | null {
+  for (const node of viewport.querySelectorAll<HTMLElement>(ROW_KEY_SELECTOR)) {
+    if (node.dataset['rowKey'] === rowKey) return node;
+  }
+  return null;
 }
 
 /**
  * Renders `HistoryLoader` at the top of the message list and fetches
- * the next older page when the user scrolls near it. The visible message is
- * kept in place across the prepend, including while virtualized rows measure.
- *
- * Must be rendered inside `ThreadViewportShell` (it locates the scroll root
- * via the `aui_thread-viewport` data-slot on its nearest scrollable ancestor).
+ * the next older history page when the user scrolls near it. Restores the
+ * reading position across prepends and cancels pending restores on session change.
  */
 export function HistoryLoaderContainer() {
   const HistoryLoader = useSlot('HistoryLoader');
@@ -34,22 +48,15 @@ export function HistoryLoaderContainer() {
 
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const inflightRef = useRef(false);
-  const stopHoldRef = useRef<(() => void) | null>(null);
   const loadGenerationRef = useRef(0);
 
-  const abandonPendingRestore = useCallback(() => {
-    loadGenerationRef.current += 1;
-    inflightRef.current = false;
-    stopHoldRef.current?.();
-    stopHoldRef.current = null;
-  }, []);
-
   useEffect(() => {
-    // This cleanup runs on unmount and when the open session changes. The thread
-    // viewport stays mounted across those switches, so a delayed restore from the
-    // previous load must not move the new session's scroll position.
-    return () => abandonPendingRestore();
-  }, [abandonPendingRestore, remoteId]);
+    // Viewport stays mounted across session switches; invalidate any in-flight restore for the old session.
+    return () => {
+      loadGenerationRef.current += 1;
+      inflightRef.current = false;
+    };
+  }, [remoteId]);
 
   const maybeLoadOlder = useCallback(async () => {
     if (inflightRef.current) return;
@@ -59,22 +66,28 @@ export function HistoryLoaderContainer() {
     const viewport = sentinel?.closest<HTMLElement>(THREAD_VIEWPORT_SELECTOR) ?? null;
     const prevScrollHeight = viewport?.scrollHeight ?? 0;
     const prevScrollTop = viewport?.scrollTop ?? 0;
-    const anchor = viewport == null ? null : captureHistoryScrollAnchor(viewport);
+    const anchor = viewport == null ? null : captureTopVisibleRow(viewport);
 
     try {
       await loadOlderHistory();
-      // loadOlderHistory resolves after the snapshot write, before React commits
-      // the prepended rows. Two frames later those rows are in the DOM, first as
-      // virtual estimates and then at measured height.
-      await waitForAnimationFrame();
-      await waitForAnimationFrame();
-      if (generation !== loadGenerationRef.current) return;
-      if (viewport == null || !viewport.isConnected) return;
-      stopHoldRef.current?.();
-      stopHoldRef.current = holdHistoryScrollAnchor({
-        viewport,
-        anchor,
-        fallback: { prevScrollHeight, prevScrollTop },
+      // Wait for React to commit the prepended rows, then restore the visible row's
+      // offset (falling back to scrollHeight delta when that row is outside the window).
+      requestAnimationFrame(() => {
+        if (generation !== loadGenerationRef.current || viewport == null || !viewport.isConnected) return;
+        if (anchor != null) {
+          const element = findRowByKey(viewport, anchor.rowKey);
+          if (element != null) {
+            const delta = element.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offsetPx;
+            if (delta !== 0) {
+              viewport.scrollTo({ top: viewport.scrollTop + delta, behavior: 'instant' });
+            }
+            return;
+          }
+        }
+        const delta = viewport.scrollHeight - prevScrollHeight;
+        if (delta > 0) {
+          viewport.scrollTo({ top: prevScrollTop + delta, behavior: 'instant' });
+        }
       });
     } catch {
       // Runtime surfaces the error via onError; the sentinel stays retryable.

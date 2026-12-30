@@ -141,7 +141,7 @@ describe('HistoryLoaderContainer', () => {
     });
 
     const anchor = document.createElement('div');
-    anchor.dataset['messageId'] = 'visible';
+    anchor.dataset['rowKey'] = 'message:visible';
     let anchorTop = 40;
     anchor.getBoundingClientRect = () => {
       const top = anchorTop - viewport.scrollTop;

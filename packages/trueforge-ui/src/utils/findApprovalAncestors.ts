@@ -18,6 +18,7 @@ type ToolCallPart = {
 };
 
 type ThreadMessageLike = {
+  id?: string;
   role: string;
   content: readonly ToolCallPart[];
 };
@@ -26,9 +27,13 @@ function isPendingApproval(approval: ApprovalRef | undefined, approvalId: string
   return approval?.id === approvalId && approval.approved === undefined && approval.resolution === undefined;
 }
 
-type ApprovalLocation = {
+export type ApprovalLocation = {
   /** Index of the root-thread message that contains the approval. */
   messageIndex: number;
+  /** Stable id of the root-thread message, when present on the message. */
+  messageId?: string;
+  /** Root-level tool call id owning the approval (the outermost sub-agent id when nested). */
+  toolCallId?: string;
   /** `create_sub_agent` toolCallIds that must be expanded for the approval to mount. */
   subAgentAncestors: string[];
 };
@@ -39,6 +44,7 @@ export function findApprovalLocation(
   approvalId: string,
 ): ApprovalLocation | undefined {
   const path: string[] = [];
+  let rootToolCallId: string | undefined;
 
   function walk(content: readonly ToolCallPart[], ancestors: readonly string[]): boolean {
     for (const part of content) {
@@ -46,6 +52,8 @@ export function findApprovalLocation(
 
       if (isPendingApproval(part.approval, approvalId)) {
         path.push(...ancestors);
+        rootToolCallId =
+          ancestors[0] ?? (part.toolCallId != null && part.toolCallId !== '' ? part.toolCallId : undefined);
         return true;
       }
 
@@ -65,7 +73,14 @@ export function findApprovalLocation(
 
   for (const [messageIndex, message] of messages.entries()) {
     if (message.role !== 'assistant') continue;
-    if (walk(message.content, [])) return { messageIndex, subAgentAncestors: path };
+    if (walk(message.content, [])) {
+      return {
+        messageIndex,
+        ...(message.id != null && message.id !== '' ? { messageId: message.id } : {}),
+        ...(rootToolCallId !== undefined ? { toolCallId: rootToolCallId } : {}),
+        subAgentAncestors: path,
+      };
+    }
   }
   return undefined;
 }

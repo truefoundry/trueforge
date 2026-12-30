@@ -1,11 +1,13 @@
 'use client';
 
-import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import { useCallback, useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useImperativeHandle, useLayoutEffect, useState, type ReactNode, type Ref } from 'react';
 
 import { cn } from '../lib/cn.js';
 
 const DEFAULT_ROOT_FONT_PX = 16;
+const DEFAULT_INITIAL_RECT = { width: 800, height: 800 };
+const AT_BOTTOM_THRESHOLD_PX = 4;
 
 function readRootFontPx(): number {
   if (typeof document === 'undefined') return DEFAULT_ROOT_FONT_PX;
@@ -28,15 +30,15 @@ export type VirtualListProps<T> = {
   gapRem?: number;
   /** Rows rendered beyond the visible window on each side. */
   overscan?: number;
-  /** Indexes that stay mounted even when scrolled out of the window (e.g. a streaming row). */
-  pinnedIndexes?: readonly number[];
+  /** Suppress backward measurement adjustments while already pinned at the bottom of the scroll root. */
+  pinBottomGuard?: boolean;
   handleRef?: Ref<VirtualListHandle>;
   className?: string;
 };
 
 /**
- * Windowed list with measured, variable-height rows. The caller owns the scroll
- * root; this only mounts the rows near the viewport.
+ * Windowed list with measured, variable-height rows rendered in normal document
+ * flow via top and bottom padding spacers. The caller owns the scroll root.
  */
 export function VirtualList<T>({
   items,
@@ -46,7 +48,7 @@ export function VirtualList<T>({
   estimateSizeRem,
   gapRem = 0,
   overscan = 4,
-  pinnedIndexes,
+  pinBottomGuard = false,
   handleRef,
   className,
 }: VirtualListProps<T>) {
@@ -76,19 +78,6 @@ export function VirtualList<T>({
   }, [container, scrollElement]);
 
   const count = items.length;
-  const rangeExtractor = useCallback(
-    (range: Range) => {
-      const visible = defaultRangeExtractor(range);
-      if (pinnedIndexes == null || pinnedIndexes.length === 0) return visible;
-      const indexes = new Set(visible);
-      for (const index of pinnedIndexes) {
-        if (index >= 0 && index < count) indexes.add(index);
-      }
-      return [...indexes].sort((a, b) => a - b);
-    },
-    [pinnedIndexes, count],
-  );
-
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollElement,
@@ -96,7 +85,41 @@ export function VirtualList<T>({
     gap: gapRem * rootFontPx,
     overscan,
     scrollMargin,
-    rangeExtractor,
+    initialRect: DEFAULT_INITIAL_RECT,
+    observeElementRect: (instance, cb) => {
+      const el = instance.scrollElement;
+      if (el == null) return undefined;
+      const report = () => {
+        const rect = el.getBoundingClientRect();
+        const height = rect.height || el.clientHeight;
+        const width = rect.width || el.clientWidth;
+        // Keep initialRect when layout is absent (e.g. jsdom tests without layout stubs).
+        if (height > 0 || width > 0) {
+          cb({ width, height });
+        }
+      };
+      report();
+      if (typeof ResizeObserver === 'undefined') return undefined;
+      const observer = new ResizeObserver(report);
+      observer.observe(el);
+      return () => observer.disconnect();
+    },
+    scrollToFn: (offset, { adjustments = 0, behavior }, instance) => {
+      const el = instance.scrollElement;
+      if (el == null) return;
+      const top = offset + adjustments;
+      if (pinBottomGuard && adjustments !== 0) {
+        const maxScroll = el.scrollHeight - el.clientHeight;
+        if (maxScroll - el.scrollTop <= AT_BOTTOM_THRESHOLD_PX && top < maxScroll) {
+          return;
+        }
+      }
+      if (typeof el.scrollTo === 'function') {
+        el.scrollTo({ top, ...(behavior !== undefined ? { behavior } : {}) });
+      } else {
+        el.scrollTop = top;
+      }
+    },
     getItemKey: index => {
       const item = items[index];
       return item === undefined ? index : getKey(item);
@@ -111,24 +134,31 @@ export function VirtualList<T>({
     [virtualizer],
   );
 
+  const virtualItems = virtualizer.getVirtualItems();
+  const firstItem = virtualItems[0];
+  const lastItem = virtualItems[virtualItems.length - 1];
+  const paddingTopPx = firstItem == null ? 0 : Math.max(0, firstItem.start - scrollMargin);
+  const paddingBottomPx =
+    lastItem == null
+      ? virtualizer.getTotalSize()
+      : Math.max(0, virtualizer.getTotalSize() - (lastItem.end - scrollMargin));
+
   return (
     <div
       ref={setContainer}
       data-slot="virtual-list"
-      className={cn('relative w-full', className)}
-      style={{ height: `${virtualizer.getTotalSize() / rootFontPx}rem` }}
+      className={cn('flex w-full flex-col', className)}
+      style={{
+        paddingTop: `${paddingTopPx / rootFontPx}rem`,
+        paddingBottom: `${paddingBottomPx / rootFontPx}rem`,
+        ...(gapRem > 0 ? { rowGap: `${gapRem}rem` } : {}),
+      }}
     >
-      {virtualizer.getVirtualItems().map(row => {
+      {virtualItems.map(row => {
         const item = items[row.index];
         if (item === undefined) return null;
         return (
-          <div
-            key={row.key}
-            data-index={row.index}
-            ref={virtualizer.measureElement}
-            className="absolute top-0 left-0 w-full"
-            style={{ transform: `translateY(${(row.start - scrollMargin) / rootFontPx}rem)` }}
-          >
+          <div key={row.key} data-index={row.index} data-row-key={String(row.key)} ref={virtualizer.measureElement}>
             {renderItem(item, row.index)}
           </div>
         );

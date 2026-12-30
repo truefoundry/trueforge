@@ -18,9 +18,11 @@ import { buildSessionTimelineSegments, sessionHasOpenPause } from '../utils/buil
 import { createCachedListEventsBridge } from '../utils/cachedListEventsBridge.js';
 import { getTurnInputSummary } from '../utils/sessionTimelineEvents.js';
 import { aggregateSessionTurnBand, buildSessionTurnViews, type SessionTurnView } from '../utils/sessionTurnViews.js';
-import { shouldVirtualizeTurns } from '../utils/virtualizeThreshold.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
 import { isSessionTurnListItemVisible, SessionTurnList } from './SessionTurnList.js';
+
+/** Replay mounts a runtime per turn; window turns once the session exceeds this many total messages. */
+const VIRTUALIZE_TURN_MESSAGE_THRESHOLD = 20;
 
 /** Side preview for session detail; Thread's host is unmounted while this page is open. */
 function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
@@ -238,7 +240,9 @@ export function AgentSessionTimelineContainer({
       .filter(isSessionTurnListItemVisible);
   }, [allTurnViews, messages, renderableTurnViews]);
   // Long replays mount every turn's runtime and markdown at once, so window them past the chat threshold.
-  const virtualizeTurns = shouldVirtualizeTurns(turnListItems);
+  const virtualizeTurns =
+    turnListItems.length > 1 &&
+    turnListItems.reduce((total, item) => total + item.messages.length, 0) >= VIRTUALIZE_TURN_MESSAGE_THRESHOLD;
 
   const handleSectionMount = useCallback((turnNumber: number, node: HTMLElement | null) => {
     if (node == null) sectionRefs.current.delete(turnNumber - 1);

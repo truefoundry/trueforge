@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 
-import { findApprovalLocation } from '../utils/findApprovalAncestors.js';
+import { findApprovalLocation, type ApprovalLocation } from '../utils/findApprovalAncestors.js';
 
 const FLASH_MS = 2000;
 const MOUNT_RETRY_MS = 50;
@@ -22,8 +22,8 @@ const MOUNT_RETRY_MAX = 12;
 type ApprovalFocusApi = {
   registerTarget: (approvalId: string, getElement: () => HTMLElement | null) => () => void;
   registerExpand: (toolCallId: string, expand: () => void) => () => void;
-  /** A windowed message list registers this so off-screen messages can be mounted before focusing. */
-  registerScrollToMessage: (scrollToMessage: (messageIndex: number) => void) => () => void;
+  /** A windowed row list registers this so off-screen or collapsed approval rows can be mounted before focusing. */
+  registerScrollToApproval: (scrollToApproval: (location: ApprovalLocation) => void) => () => void;
   focus: (approvalId: string) => void;
   flashingApprovalId: string | null;
 };
@@ -33,10 +33,11 @@ const ApprovalFocusContext = createContext<ApprovalFocusApi | null>(null);
 export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
   const targetsRef = useRef(new Map<string, () => HTMLElement | null>());
   const expandsRef = useRef(new Map<string, () => void>());
-  const scrollToMessageRef = useRef<((messageIndex: number) => void) | null>(null);
+  const scrollToApprovalRef = useRef<((location: ApprovalLocation) => void) | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [flashingApprovalId, setFlashingApprovalId] = useState<string | null>(null);
+
   const messages = useAuiState(s => s.thread.messages);
 
   const registerTarget = useCallback((approvalId: string, getElement: () => HTMLElement | null) => {
@@ -57,11 +58,11 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const registerScrollToMessage = useCallback((scrollToMessage: (messageIndex: number) => void) => {
-    scrollToMessageRef.current = scrollToMessage;
+  const registerScrollToApproval = useCallback((scrollToApproval: (location: ApprovalLocation) => void) => {
+    scrollToApprovalRef.current = scrollToApproval;
     return () => {
-      if (scrollToMessageRef.current === scrollToMessage) {
-        scrollToMessageRef.current = null;
+      if (scrollToApprovalRef.current === scrollToApproval) {
+        scrollToApprovalRef.current = null;
       }
     };
   }, []);
@@ -70,8 +71,7 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     if (flashTimerRef.current != null) clearTimeout(flashTimerRef.current);
     setFlashingApprovalId(approvalId);
     flashTimerRef.current = setTimeout(() => {
-      setFlashingApprovalId(null);
-      flashTimerRef.current = null;
+      setFlashingApprovalId(prev => (prev === approvalId ? null : prev));
     }, FLASH_MS);
   }, []);
 
@@ -94,18 +94,18 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
         retryTimerRef.current = null;
       }
 
-      const tryFocus = (): boolean => {
-        for (const toolCallId of ancestors) {
-          expandsRef.current.get(toolCallId)?.();
+      const tryScroll = (): boolean => {
+        for (const ancestorId of ancestors) {
+          expandsRef.current.get(ancestorId)?.();
         }
 
         const el = targetsRef.current.get(approvalId)?.() ?? null;
         if (el == null) {
-          // When the owning message is outside the virtualized window it is not in the DOM,
-          // so scroll it into the window once and let the retry loop find the target after it mounts.
+          // When the owning row is collapsed or outside the virtual window it is not in the DOM,
+          // so reveal/scroll it into view once and let the retry loop find the target after it mounts.
           if (!requestedScroll && location != null) {
             requestedScroll = true;
-            scrollToMessageRef.current?.(location.messageIndex);
+            scrollToApprovalRef.current?.(location);
           }
           return false;
         }
@@ -114,12 +114,12 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
         return true;
       };
 
-      if (tryFocus()) return;
+      if (tryScroll()) return;
 
       let attempts = 0;
       retryTimerRef.current = setInterval(() => {
         attempts += 1;
-        if (tryFocus() || attempts >= MOUNT_RETRY_MAX) {
+        if (tryScroll() || attempts >= MOUNT_RETRY_MAX) {
           if (retryTimerRef.current != null) {
             clearInterval(retryTimerRef.current);
             retryTimerRef.current = null;
@@ -134,11 +134,11 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     () => ({
       registerTarget,
       registerExpand,
-      registerScrollToMessage,
+      registerScrollToApproval,
       focus,
       flashingApprovalId,
     }),
-    [registerTarget, registerExpand, registerScrollToMessage, focus, flashingApprovalId],
+    [registerTarget, registerExpand, registerScrollToApproval, focus, flashingApprovalId],
   );
 
   return <ApprovalFocusContext.Provider value={api}>{children}</ApprovalFocusContext.Provider>;

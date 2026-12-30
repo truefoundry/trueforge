@@ -3,4 +3,4 @@
 '@truefoundry/trueforge': patch
 ---
 
-Virtualize long session message lists so only messages near the viewport are mounted, keeping the live chat thread and the Agent Session details replay responsive on long sessions. Browser find-in-page only matches messages currently mounted.
+Virtualize live chat threads per row (user messages, individual agent steps, body parts, and footers) as well as long Agent Session details replay timelines so both long sessions and single coding turns with many tool calls stay responsive. Browser find-in-page only matches currently mounted rows.
