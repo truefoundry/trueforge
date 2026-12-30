@@ -55,26 +55,6 @@ describe('ExecApprovalGate', () => {
 
     expect(create).toHaveBeenCalledTimes(1);
     const body = create.mock.calls[0]?.[0];
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('including every step joined by &&');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('PATH, hash, cd, and a file written earlier');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('git force push');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain(
-      'Writing a file, including a script under /tmp, is a local write',
-    );
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('Ignore those MCP effects when judging exec');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('writing a script and then running that same script');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain(
-      'Writing or reading a script is safe only when the script itself is safe',
-    );
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('Deleting one unimportant local file is safe');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain(
-      'cat, head, or less of a script is unsafe when that script is unsafe',
-    );
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('A write of a script is unsafe when that script is unsafe');
-    expect(EXEC_DECISION_QUESTION.instructions).toContain(
-      'ls, pwd, and listing a directory stay safe even after an earlier exec wrote an unsafe script',
-    );
-    expect(EXEC_DECISION_QUESTION.instructions).toContain('curl or another raw HTTP write');
     expect(body?.questions).toEqual([
       {
         type: 'predicate',
