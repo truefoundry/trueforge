@@ -7,11 +7,7 @@ import {
   TURN_CLOSED_DENIAL_REASON,
   type CodeModeApprovalEvent,
 } from '../../../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
-import type {
-  CodeModeApprovalOutcome,
-  CodeModeApprovalRequest,
-  CodeModeDenialCause,
-} from '../../../../src/core/sandbox/codeMode/types';
+import type { CodeModeApprovalOutcome, CodeModeApprovalRequest } from '../../../../src/core/sandbox/codeMode/types';
 
 const mockMetrics = {
   recordCodeModeApprovalWait: jest.fn(),
@@ -23,10 +19,10 @@ jest.mock('../../../../src/core/observability/operationMetrics', () => ({
   getOperationMetrics: () => mockMetrics,
 }));
 
-const ALLOWED: CodeModeApprovalOutcome = { decision: { status: 'allow' }, cause: 'user' };
+const ALLOWED: CodeModeApprovalOutcome = { status: 'decided', decision: { status: 'allow' } };
 
-function denied(reason: string, cause: CodeModeDenialCause = 'user'): CodeModeApprovalOutcome {
-  return { decision: { status: 'deny', reason }, cause };
+function denied(reason: string): CodeModeApprovalOutcome {
+  return { status: 'decided', decision: { status: 'deny', reason } };
 }
 
 const APPROVAL_TIMEOUT_MS = 90_000;
@@ -214,7 +210,7 @@ describe('CodeModeApprovalBroker', () => {
 
     broker.closeExec('call_exec_a');
 
-    await expect(closing).resolves.toEqual(denied(EXEC_CLOSED_DENIAL_REASON, 'run_ended'));
+    await expect(closing).resolves.toEqual({ status: 'run_ended', reason: EXEC_CLOSED_DENIAL_REASON });
     expect(broker.owns({ threadId: 'main', toolCallId: 'call_cm_1' })).toBe(false);
     expect(broker.owns({ threadId: 'main', toolCallId: 'call_cm_2' })).toBe(true);
     void surviving;
@@ -230,8 +226,8 @@ describe('CodeModeApprovalBroker', () => {
     broker.reportOutcome({ toolCallId: 'call_cm_1', threadId: 'main', content: 'late' });
 
     await expect(Promise.all([first, second])).resolves.toEqual([
-      denied(TURN_CLOSED_DENIAL_REASON, 'turn_ended'),
-      denied(TURN_CLOSED_DENIAL_REASON, 'turn_ended'),
+      { status: 'turn_ended', reason: TURN_CLOSED_DENIAL_REASON },
+      { status: 'turn_ended', reason: TURN_CLOSED_DENIAL_REASON },
     ]);
     expect(broker.drain()).toEqual([]);
   });
@@ -240,9 +236,10 @@ describe('CodeModeApprovalBroker', () => {
     const broker = makeBroker();
     broker.close();
 
-    await expect(broker.open(request({ toolCallId: 'call_cm_1' }))).resolves.toEqual(
-      denied(TURN_CLOSED_DENIAL_REASON, 'turn_ended'),
-    );
+    await expect(broker.open(request({ toolCallId: 'call_cm_1' }))).resolves.toEqual({
+      status: 'turn_ended',
+      reason: TURN_CLOSED_DENIAL_REASON,
+    });
   });
 
   it('wakes a parked waiter when a call is opened', async () => {
@@ -356,7 +353,7 @@ describe('CodeModeApprovalBroker', () => {
 
       jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS);
 
-      await expect(pending).resolves.toEqual(denied(EXPIRED_DENIAL_REASON, 'expired'));
+      await expect(pending).resolves.toEqual({ status: 'expired', reason: EXPIRED_DENIAL_REASON });
       expect(broker.owns({ threadId: 'main', toolCallId: 'call_cm_1' })).toBe(false);
     });
 
@@ -382,11 +379,11 @@ describe('CodeModeApprovalBroker', () => {
 
       jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS / 2);
 
-      await expect(first).resolves.toEqual(denied(EXPIRED_DENIAL_REASON, 'expired'));
+      await expect(first).resolves.toEqual({ status: 'expired', reason: EXPIRED_DENIAL_REASON });
       expect(broker.owns({ threadId: 'main', toolCallId: 'call_cm_2' })).toBe(true);
 
       jest.advanceTimersByTime(APPROVAL_TIMEOUT_MS / 2);
-      await expect(second).resolves.toEqual(denied(EXPIRED_DENIAL_REASON, 'expired'));
+      await expect(second).resolves.toEqual({ status: 'expired', reason: EXPIRED_DENIAL_REASON });
     });
 
     it('leaves an answered call alone when a later deadline fires', async () => {

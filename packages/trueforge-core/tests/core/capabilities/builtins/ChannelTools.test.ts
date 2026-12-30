@@ -101,7 +101,7 @@ describe('channelTools', () => {
     const { channel } = makeChannel();
     const { capability, toolSet } = toolSetFor(channel, sandbox);
     const listed = await toolSet.listTools();
-    if ('authRequired' in listed) {
+    if (!('result' in listed)) {
       throw new Error('expected listTools result');
     }
     const builder = new InstructionBuilder('capabilities');

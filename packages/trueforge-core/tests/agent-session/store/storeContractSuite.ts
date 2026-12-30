@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { MAIN_THREAD_ID, type UserInputPolicy } from '../../../src/agent-session/models/TurnRecord';
+import type { UserInputPolicy } from '../../../src/agent-session/ITurnResourceResolver';
+import { MAIN_THREAD_ID } from '../../../src/agent-session/models/TurnRecord';
 import type { PersistedTurnEvent } from '../../../src/agent-session/schemas/events';
 import { EventType } from '../../../src/agent-session/schemas/events';
 import {

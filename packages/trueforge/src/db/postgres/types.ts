@@ -65,7 +65,7 @@ export interface TurnCheckpoint extends TurnMetricsCheckpoint {
   sandbox_info: SandboxInfo | null;
   approval_auto_response: ApprovalDecisionDeny | null;
   mcp_auth_auto_response: ApprovalDecisionDeny | null;
-  ask_user_questions: boolean | null;
+  ask_user_questions: false | null;
 }
 
 /**

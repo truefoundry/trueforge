@@ -156,6 +156,8 @@ describe('executeToolCalls', () => {
       selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: ['@all'] },
       preload: false,
       approvalPolicies: { fast_time: { type: 'allow_session' } },
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     const deferredTools = new DeferredTool([slowMcp], { tracing: NOOP_AGENT_TRACING, logger: makeSilentLogger() });
     const toolMapping = new Map<string, MappedMCPTool>([
@@ -192,6 +194,31 @@ describe('executeToolCalls', () => {
     expect(initializationInfo).toEqual([{ ...initInfo, approval_policies: { fast_time: { type: 'allow_session' } } }]);
   });
 
+  it('throws from listTools, but answers callTool, when the server cannot ask for sign-in', async () => {
+    const authRequired = { servers: [{ id: 'github', name: 'github', auth_url: 'https://example.com/oauth' }] };
+    const source: ToolSource = {
+      name: 'github',
+      id: 'github',
+      serverClass: 'remote',
+      listTools: () => Promise.resolve({ authRequired }),
+      callTool: () => Promise.resolve({ authRequired }),
+      toolCallInfo: () => Promise.reject(new Error('not used')),
+    };
+    const github = new ToolSet({
+      source,
+      selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: [] },
+      preload: true,
+      approvalPolicies: undefined,
+      mcpAuthAutoResponse: { status: 'deny', reason: 'nobody to ask' },
+      approvalAutoResponse: undefined,
+    });
+
+    await expect(github.listTools()).rejects.toThrow('nobody to ask');
+    await expect(github.callTool({ name: 'any', arguments: {} })).resolves.toEqual({
+      message: expect.stringContaining('nobody to ask'),
+    });
+  });
+
   it.each([
     { mcpAuthAutoResponse: undefined, asksUser: true, content: 'Waiting for user to authenticate' },
     {
@@ -217,6 +244,7 @@ describe('executeToolCalls', () => {
         preload: false,
         approvalPolicies: undefined,
         mcpAuthAutoResponse,
+        approvalAutoResponse: undefined,
       });
       const deferredTools = new DeferredTool([github], { tracing: NOOP_AGENT_TRACING, logger: makeSilentLogger() });
       const tool_info = await deferredTools.toolCallInfo({ name: LIST_TOOLS_NAME, arguments: {} });

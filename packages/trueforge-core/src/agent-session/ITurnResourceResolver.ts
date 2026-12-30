@@ -2,14 +2,25 @@ import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
+import type { ApprovalDecisionDeny } from '../core/events/schema';
 import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
 import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
-import type { TurnRecord, UserInputPolicy } from './models/TurnRecord';
+import type { TurnRecord } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
+/** What a turn does where it would otherwise pause for the user. A null field pauses. `TurnSnapshot` stores each field. */
+export interface UserInputPolicy {
+  /** Denies an approval request without asking anyone. */
+  approval_auto_response: ApprovalDecisionDeny | null;
+  /** Denies a call to an MCP server that needs OAuth, without asking anyone to sign in. */
+  mcp_auth_auto_response: ApprovalDecisionDeny | null;
+  /** `false` withholds the `ask_user_question` tool; `null` follows the agent spec. */
+  ask_user_questions: false | null;
+}
+
 /** Result of {@link ITurnResourceResolver.resolveAgentDefinition}. */
 export interface ResolvedAgentDefinition {
   definition: AgentDefinition;
@@ -70,7 +81,7 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
     spec: AgentSpec;
     agent_info?: AgentInfo | undefined;
     previousTurn?: TurnRecord<TTurnCustom> | undefined;
-    userInputPolicy: UserInputPolicy;
+    userInputPolicy: UserInputPolicy | undefined;
     signal: AbortSignal;
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition>;

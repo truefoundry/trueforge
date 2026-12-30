@@ -18,7 +18,9 @@ import { InternalEventType } from '../runtime/AgentThread.types';
 import type { SandboxInfo } from '../sandbox/Sandbox';
 import type { MappedMCPTool } from './convertMCPServers';
 import {
+  isApprovalDenied,
   isApprovalRequiredResponse,
+  isAuthDisabled,
   isAuthRequired,
   isCallToolResponseCreateSubAgent,
   isCallToolResponseResult,
@@ -81,11 +83,14 @@ function parseToolCallArguments(
 
 /** `isError` is a tool failure. Approval and client-side waits are pauses. A thrown call is `thrown`. */
 function toolCallOutcome(response: CallToolResponse): ToolCallOutcome {
-  if (isAuthRequired(response)) {
+  if (isAuthRequired(response) || isAuthDisabled(response)) {
     return 'auth_required';
   }
   if (isApprovalRequiredResponse(response) || isClientSideToolRequiredResponse(response)) {
     return 'paused';
+  }
+  if (isApprovalDenied(response)) {
+    return 'denied';
   }
   if (isCallToolResponseResult(response) && response.result.isError === true) {
     return 'tool_error';
@@ -234,18 +239,44 @@ export async function executeToolCalls({
     }
 
     if (isAuthRequired(response)) {
-      if (response.askUser) {
-        authRequirementInfo.push(response.authRequired);
-      }
+      authRequirementInfo.push(response.authRequired);
       // Must still emit a tool result so every tool_call in the assistant message has a
       // matching tool_result in context; otherwise the LLM API rejects the conversation.
       toolMessages.push({
         message: {
           role: 'tool',
           tool_call_id: toolCall.id,
-          content: response.modelMessage,
+          content: 'Waiting for user to authenticate. Please try again 1 time.',
         },
         failure: true,
+        info: toolInfo,
+        isStructuredContent: false,
+        completedAt,
+      });
+      continue;
+    }
+
+    if (isAuthDisabled(response)) {
+      toolMessages.push({
+        message: { role: 'tool', tool_call_id: toolCall.id, content: response.message },
+        failure: true,
+        info: toolInfo,
+        isStructuredContent: false,
+        completedAt,
+      });
+      continue;
+    }
+
+    if (isApprovalDenied(response)) {
+      // Worded like a tool error, which is how saved conversations already record a denial.
+      const text = JSON.stringify({ error: response.approvalDenied.reason ?? 'no reason provided' });
+      toolMessages.push({
+        message: {
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: JSON.stringify({ error: [{ type: 'text', text }] }),
+        },
+        failure,
         info: toolInfo,
         isStructuredContent: false,
         completedAt,

@@ -269,7 +269,7 @@ export function makeCreateTurnInput(input: {
     capability_states: input.capability_states ?? [{ thread_id: MAIN_THREAD_ID, capability_state: null }],
     update_session_title_if_not_exist: input.update_session_title_if_not_exist ?? null,
     main_thread_model: input.main_thread_model ?? null,
-    user_input_policy: {},
+    user_input_policy: undefined,
   };
 }
 

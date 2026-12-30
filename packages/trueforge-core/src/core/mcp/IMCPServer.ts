@@ -3,6 +3,7 @@ import type { RegisteredPassthroughEvent } from '../events/PassthroughEvents';
 import type {
   AgentInfo,
   ApprovalDecision,
+  ApprovalDecisionDeny,
   MCPServerAuthInfo,
   MCPServerInitInfo,
   ToolApprovalPolicy,
@@ -21,31 +22,22 @@ export interface AgentToolSchema extends ToolSchema {
   preload: boolean;
 }
 
-/** From a {@link ToolSource}: the server needs OAuth. */
 export interface AuthRequiredResponse {
   authRequired: MCPAuthRequired;
 }
 
-// NOTE: For preload: true, for us is this not simply validation error
-// Or we let the LLM know that we cannot enable this MCP Server, and it continues.
-// AuthRequiredResponse | AuthDisabledResponse
-// AuthDisabledResponse -> Maybe raise an exception?
-//                         Fail the turn in case of list tool.
-// Model is in the hot path for us to communicate with Slack.
-// We should be able to independently access as well.
-
-/** From an {@link IToolSet}: also says what a tool call does about it. */
-export interface ToolSetAuthRequiredResponse extends AuthRequiredResponse {
-  /** The tool result the model gets for the call. */
-  modelMessage: string;
-  /** Whether the turn pauses to ask the user to authenticate. */
-  askUser: boolean;
+/** From {@link IToolSet.callTool}: the server needs OAuth, and this turn does not ask the user to sign in. */
+export interface AuthDisabledResponse {
+  /** The tool result the model gets. */
+  message: string;
 }
 
-export function isAuthRequired(
-  response: ListToolsResponse | CallToolResponse | AuthRequiredResponse,
-): response is AuthRequiredResponse {
+export function isAuthRequired(response: ListToolsResponse | CallToolResponse): response is AuthRequiredResponse {
   return 'authRequired' in response;
+}
+
+export function isAuthDisabled(response: CallToolResponse): response is AuthDisabledResponse {
+  return 'message' in response;
 }
 
 export interface ListToolsResolvedResponse {
@@ -54,7 +46,7 @@ export interface ListToolsResolvedResponse {
   newConnectionInfo: MCPServerInitInfo | undefined;
 }
 
-export type ListToolsResponse = ListToolsResolvedResponse | ToolSetAuthRequiredResponse;
+export type ListToolsResponse = ListToolsResolvedResponse | AuthRequiredResponse;
 
 export interface CallToolResolvedResponse {
   result: CallToolResult;
@@ -67,7 +59,7 @@ export interface CallToolResolvedResponse {
   events?: readonly RegisteredPassthroughEvent[] | undefined;
 }
 
-export type CallToolResultResponse = CallToolResolvedResponse | ToolSetAuthRequiredResponse;
+export type CallToolResultResponse = CallToolResolvedResponse | AuthRequiredResponse | AuthDisabledResponse;
 
 export interface CallToolCreateSubAgentResponse {
   createSubAgent: AgentInfo;
@@ -81,6 +73,15 @@ export function isApprovalRequiredResponse(response: CallToolResponse): response
   return 'approvalRequired' in response;
 }
 
+/** Approval was denied, by the user or by the turn's auto response, so the tool never ran. */
+export interface ApprovalDeniedResponse {
+  approvalDenied: ApprovalDecisionDeny;
+}
+
+export function isApprovalDenied(response: CallToolResponse): response is ApprovalDeniedResponse {
+  return 'approvalDenied' in response;
+}
+
 export interface ClientSideToolRequiredResponse {
   clientSideToolRequired: { tool_info: InternalToolCallInfo };
 }
@@ -92,7 +93,11 @@ export function isClientSideToolRequiredResponse(
 }
 
 export type CallToolResponse =
-  CallToolResultResponse | CallToolCreateSubAgentResponse | ApprovalRequiredResponse | ClientSideToolRequiredResponse;
+  | CallToolResultResponse
+  | CallToolCreateSubAgentResponse
+  | ApprovalRequiredResponse
+  | ApprovalDeniedResponse
+  | ClientSideToolRequiredResponse;
 
 export function isCallToolResponseCreateSubAgent(
   response: CallToolResponse,
@@ -171,10 +176,7 @@ export interface ToolSource {
 
   listTools(): Promise<ListToolsResolvedResponse | AuthRequiredResponse>;
 
-  callTool(
-    params: CallToolRequest['params'],
-    context?: ToolCallContext,
-  ): Promise<CallToolResponse | AuthRequiredResponse>;
+  callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse>;
 
   toolCallInfo(params: CallToolRequest['params'], resolveUnderlyingTool?: boolean): Promise<InternalToolCallInfo>;
 }

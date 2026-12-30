@@ -99,6 +99,7 @@ async function startTurn(input: { llmCreate: () => LlmStream }) {
   const session = await createSession();
   const controller = new AbortController();
   const turn = await session.createTurn({
+    user_input_policy: undefined,
     turn_id: 'turn-1',
     active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
     input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],

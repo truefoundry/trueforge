@@ -81,9 +81,11 @@ export {
 // MCP contracts
 export type { ApprovalDecision } from './events/schema';
 export { ClientSideTool } from './mcp/ClientSideTool';
-export { isAuthRequired, toolResultResponse } from './mcp/IMCPServer';
+export { isApprovalDenied, isAuthDisabled, isAuthRequired, toolResultResponse } from './mcp/IMCPServer';
 export type {
   AgentToolSchema,
+  ApprovalDeniedResponse,
+  AuthDisabledResponse,
   AuthRequiredResponse,
   CallToolResponse,
   IToolSet,

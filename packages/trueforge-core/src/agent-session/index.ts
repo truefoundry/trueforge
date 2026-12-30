@@ -79,7 +79,7 @@ export type { TokenPagination } from './schemas/pagination';
 
 export type { SessionRecord } from './models/SessionRecord';
 export { MAIN_THREAD_ID } from './models/TurnRecord';
-export type { TurnRecord, TurnSnapshot, UserInputPolicy } from './models/TurnRecord';
+export type { TurnRecord, TurnSnapshot } from './models/TurnRecord';
 
 export { assertCreateTurnThreadDelta } from './store/assertCreateTurnThreadDelta';
 export { InMemorySessionStore } from './store/InMemorySessionStore';
@@ -133,7 +133,7 @@ export {
   TurnOwnershipLostError,
 } from './store/SessionStoreErrors';
 
-export type { ITurnResourceResolver } from './ITurnResourceResolver';
+export type { ITurnResourceResolver, UserInputPolicy } from './ITurnResourceResolver';
 export { TRUEFORGE_MCP_ID, TurnResourceResolver } from './TurnResourceResolver';
 export type { TurnSandboxFactory } from './TurnResourceResolver';
 

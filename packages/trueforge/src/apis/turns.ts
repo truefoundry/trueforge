@@ -1005,7 +1005,7 @@ export async function beginTurnExecution<TTransaction>(
     abortController,
     previous_turn_id: previousTurnId,
     input: resolvedInput,
-    ...(userInputPolicy === undefined ? {} : { user_input_policy: userInputPolicy }),
+    user_input_policy: userInputPolicy,
     update_session_title_if_not_exist: title,
   });
 

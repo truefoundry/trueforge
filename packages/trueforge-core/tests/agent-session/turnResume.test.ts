@@ -2,7 +2,8 @@
  * End-to-end same-turn resume tests at the agent-session level. Exercises the
  * TurnHandle.send → orchestrator resume seam the POST /events handler drives in production.
  */
-import { MAIN_THREAD_ID, type UserInputPolicy } from '../../src/agent-session/models/TurnRecord';
+import type { UserInputPolicy } from '../../src/agent-session/ITurnResourceResolver';
+import { MAIN_THREAD_ID } from '../../src/agent-session/models/TurnRecord';
 import { EventType } from '../../src/agent-session/schemas/events';
 import { CancellationReason } from '../../src/agent-session/schemas/turn';
 import { Sessions } from '../../src/agent-session/Sessions';
@@ -67,6 +68,8 @@ function makeApprovalGatedCapability(): { capability: AgentCapability; callTool:
     },
     preload: true,
     approvalPolicies: undefined,
+    approvalAutoResponse: undefined,
+    mcpAuthAutoResponse: undefined,
   });
   return { capability: { systemToolSets: [toolSet] }, callTool };
 }
@@ -80,8 +83,6 @@ function makeAuthCapability() {
         authRequired: {
           servers: [{ id: 'oauth-server', name: 'oauth-server', auth_url: 'https://auth.example' }],
         },
-        modelMessage: 'sign in',
-        askUser: true,
       });
     }
     return Promise.resolve({ result: { tools: [] }, newConnectionInfo: undefined });
@@ -156,6 +157,8 @@ function makeToolExecutionAuthCapability() {
     },
     preload: true,
     approvalPolicies: undefined,
+    approvalAutoResponse: undefined,
+    mcpAuthAutoResponse: undefined,
   });
   return { capability: { systemToolSets: [toolSet] } satisfies AgentCapability, listTools, callTool };
 }
@@ -188,6 +191,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const controller = new AbortController();
 
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -261,6 +265,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
       .mockImplementation(() => textReplyStream(ROOT_FINAL));
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -321,6 +326,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const { capability, callTool } = makeApprovalGatedCapability();
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -395,6 +401,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const { capability } = makeApprovalGatedCapability();
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -450,6 +457,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     });
     const { capability, authorize, listTools } = makeAuthCapability();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -521,6 +529,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     });
     const { capability, authorize, listTools } = makeAuthCapability();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -646,6 +655,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
 
     // The next turn does not inherit it.
     const followUp = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'again' }],
@@ -671,6 +681,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       .mockImplementationOnce(() => writeNoteToolCallStream())
       .mockImplementation(() => textReplyStream('continued after auth'));
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -721,6 +732,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       external_id: null,
     });
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],

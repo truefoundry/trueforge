@@ -3,7 +3,6 @@ import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
 import { AgentHarnessError } from '../core/errors';
-import type { ToolApprovalPolicy } from '../core/events/schema';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
@@ -30,8 +29,8 @@ import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
 import { onSignalAbort } from '../core/util/abort';
 import type { IWebSearchProvider } from '../core/web-search/WebSearchProvider';
-import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
-import { MAIN_THREAD_ID, type TurnRecord, type UserInputPolicy } from './models/TurnRecord';
+import type { ITurnResourceResolver, ResolvedAgentDefinition, UserInputPolicy } from './ITurnResourceResolver';
+import { MAIN_THREAD_ID, type TurnRecord } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
 import { CancellationReason } from './schemas/turn';
 import { isTurnOffloadReason } from './TurnHandle';
@@ -120,8 +119,6 @@ export class TurnResourceResolver<
       llm: (model: string) => Promise<ResolvedModel>;
       /**
        * MCP id → connection. Spec servers use their name as the id.
-       * {@link TRUEFORGE_MCP_ID} is the built-in management server; return undefined when this turn
-       * should not mount it. Throw for an unknown spec server. Called once per distinct id per turn.
        */
       mcp: (id: string) => Promise<McpConnection | undefined>;
       mcpRequestTimeoutMs: number;
@@ -293,53 +290,30 @@ export class TurnResourceResolver<
     spec: AgentSpec;
     agent_info?: AgentInfo | undefined;
     previousTurn?: TurnRecord<TTurnCustom> | undefined;
-    userInputPolicy: UserInputPolicy;
+    userInputPolicy: UserInputPolicy | undefined;
     signal: AbortSignal;
     tracing: AgentTracing;
   }): Promise<ResolvedAgentDefinition> {
     const { spec, agent_info: agentInfo, previousTurn, signal, tracing } = input;
-    const toolSets = await Promise.all(
-      (spec.mcp_servers ?? []).map(async entry => {
-        const source = await this.getOrCreateToolSource({
+    const shared = { previousTurn, userInputPolicy: input.userInputPolicy, signal, tracing };
+    const specToolSets = await Promise.all(
+      (spec.mcp_servers ?? []).map(entry =>
+        this.buildToolSet({
+          ...shared,
           id: entry.name,
-          create: async () => {
-            const connection = await this.deps.mcp(entry.name);
-            if (connection === undefined) {
-              throw new Error(`Unknown MCP server "${entry.name}" — not configured`);
-            }
-            return new RemoteMCP({
-              id: entry.name,
-              connection,
-              sessionId: previousTurn?.snapshot.mcp_servers?.[entry.name]?.session_id,
-              requestTimeoutMs: this.deps.mcpRequestTimeoutMs,
-              connectTimeoutMs: this.deps.mcpConnectTimeoutMs,
-              ...(this.deps.mcpMaxResponseBytes !== undefined
-                ? { maxResponseBytes: this.deps.mcpMaxResponseBytes }
-                : {}),
-              logger: this.deps.logger,
-              tracing,
-              signal,
-            });
-          },
-        });
-        return new ToolSet({
-          source,
           selectors: toSelectors(entry),
           preload: entry.preload,
-          approvalPolicies: previousTurn?.snapshot.mcp_servers?.[entry.name]?.approval_policies,
-
-          // NOTE: Ensure we do not carry them forward. Create a seperate section in code for all fields
-          // That are kept here to resume from pod failure later.
-          approvalAutoResponse: input.userInputPolicy.approval_auto_response ?? undefined,
-          mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response ?? undefined,
-        });
-      }),
+          isSystem: false,
+        }),
+      ),
     );
-    const trueforgeToolSet = await this.trueforgeToolSet({
-      userInputPolicy: input.userInputPolicy,
-      signal,
-      tracing,
-      approvalPolicies: previousTurn?.snapshot.mcp_servers?.[TRUEFORGE_MCP_ID]?.approval_policies,
+    const toolSets = specToolSets.filter(toolSet => toolSet !== undefined);
+    const trueforgeToolSet = await this.buildToolSet({
+      ...shared,
+      id: TRUEFORGE_MCP_ID,
+      selectors: TRUEFORGE_MCP_SELECTORS,
+      preload: false,
+      isSystem: true,
     });
     const extraCapabilities = [
       ...(trueforgeToolSet === undefined ? [] : [{ systemToolSets: [trueforgeToolSet] }]),
@@ -452,40 +426,54 @@ export class TurnResourceResolver<
     throw new AgentHarnessError('auto_model_unavailable', 'Auto model selection could not choose a model');
   }
 
-  private async trueforgeToolSet(input: {
-    userInputPolicy: UserInputPolicy;
+  /** Undefined when the host returns no connection for `id`, so the server is not mounted. */
+  private async buildToolSet(input: {
+    id: string;
+    selectors: ToolSelectorConfig;
+    preload: boolean;
+    isSystem: boolean;
+    previousTurn: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | undefined;
     signal: AbortSignal;
     tracing: AgentTracing;
-    approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
   }): Promise<ToolSet | undefined> {
-    const connection = await this.deps.mcp(TRUEFORGE_MCP_ID);
-    if (connection === undefined) {
-      return undefined;
+    const { id } = input;
+    const previous = input.previousTurn?.snapshot.mcp_servers?.[id];
+    let pending = this.#sources.get(id);
+    if (pending === undefined) {
+      const connection = await this.deps.mcp(id);
+      if (connection === undefined) {
+        return undefined;
+      }
+      pending = this.getOrCreateToolSource({
+        id,
+        create: () =>
+          Promise.resolve(
+            new RemoteMCP({
+              id,
+              connection,
+              sessionId: previous?.session_id,
+              requestTimeoutMs: this.deps.mcpRequestTimeoutMs,
+              connectTimeoutMs: this.deps.mcpConnectTimeoutMs,
+              ...(this.deps.mcpMaxResponseBytes !== undefined
+                ? { maxResponseBytes: this.deps.mcpMaxResponseBytes }
+                : {}),
+              logger: this.deps.logger,
+              tracing: input.tracing,
+              signal: input.signal,
+              isSystem: input.isSystem,
+            }),
+          ),
+      });
     }
-    const source = await this.getOrCreateToolSource({
-      id: TRUEFORGE_MCP_ID,
-      create: () =>
-        Promise.resolve(
-          new RemoteMCP({
-            id: TRUEFORGE_MCP_ID,
-            connection,
-            requestTimeoutMs: this.deps.mcpRequestTimeoutMs,
-            connectTimeoutMs: this.deps.mcpConnectTimeoutMs,
-            ...(this.deps.mcpMaxResponseBytes !== undefined ? { maxResponseBytes: this.deps.mcpMaxResponseBytes } : {}),
-            logger: this.deps.logger,
-            tracing: input.tracing,
-            signal: input.signal,
-            isSystem: true,
-          }),
-        ),
-    });
+    const source = await pending;
     return new ToolSet({
       source,
-      selectors: TRUEFORGE_MCP_SELECTORS,
-      preload: false,
-      approvalPolicies: input.approvalPolicies,
-      approvalAutoResponse: input.userInputPolicy.approval_auto_response ?? undefined,
-      mcpAuthAutoResponse: input.userInputPolicy.mcp_auth_auto_response ?? undefined,
+      selectors: input.selectors,
+      preload: input.preload,
+      approvalPolicies: previous?.approval_policies,
+      approvalAutoResponse: input.userInputPolicy?.approval_auto_response ?? undefined,
+      mcpAuthAutoResponse: input.userInputPolicy?.mcp_auth_auto_response ?? undefined,
     });
   }
 

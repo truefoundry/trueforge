@@ -5,21 +5,18 @@ import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import {
   isAuthRequired,
   isCallToolResponseResult,
-  toolResultResponse,
   type AgentToolSchema,
+  type AuthDisabledResponse,
   type AuthRequiredResponse,
   type CallToolResponse,
   type IToolSet,
   type ListToolsResponse,
   type ToolCallContext,
-  type ToolSetAuthRequiredResponse,
   type ToolSource,
 } from './IMCPServer';
 import { ToolSelectorPolicy, type ToolSelectorConfig } from './ToolSelectorPolicy';
 
-const DEFAULT_MCP_AUTH_REQUIRED_MESSAGE = 'Waiting for user to authenticate. Please try again 1 time.';
-
-type ApprovalOutcome = { status: 'allow' } | { status: 'ask' } | { status: 'deny'; error: string };
+type ApprovalOutcome = { status: 'allow' } | { status: 'ask' } | ApprovalDecisionDeny;
 
 /**
  * Per-agent {@link IToolSet} view over a shared, policy-free {@link ToolSource}, applying the
@@ -39,7 +36,7 @@ export class ToolSet implements IToolSet {
   private readonly toolSelectorPolicy: ToolSelectorPolicy;
   readonly supportsApprovals = true;
   private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
-  private readonly approvalAutoResponse: ApprovalDecision | undefined;
+  private readonly approvalAutoResponse: ApprovalDecisionDeny | undefined;
   private readonly mcpAuthAutoResponse: ApprovalDecisionDeny | undefined;
 
   static isPolicyApplicable(policy: ToolApprovalPolicy, asOf: Date): boolean {
@@ -53,8 +50,8 @@ export class ToolSet implements IToolSet {
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
     // NOTE: Do we need to keep both `?` and `undefined`?
     // Do we need allow here?
-    approvalAutoResponse?: ApprovalDecision | undefined;
-    mcpAuthAutoResponse?: ApprovalDecisionDeny | undefined;
+    approvalAutoResponse: ApprovalDecisionDeny | undefined;
+    mcpAuthAutoResponse: ApprovalDecisionDeny | undefined;
   }) {
     this.source = params.source;
     this.approvalAutoResponse = params.approvalAutoResponse;
@@ -99,7 +96,10 @@ export class ToolSet implements IToolSet {
   async listTools(): Promise<ListToolsResponse> {
     const response = await this.source.listTools();
     if (isAuthRequired(response)) {
-      return this.toAuthRequired(response);
+      if (this.mcpAuthAutoResponse === undefined) {
+        return response;
+      }
+      throw new McpConnectionError(this.authDisabledMessage(this.mcpAuthAutoResponse), 401);
     }
 
     const tools = response.result.tools;
@@ -122,7 +122,7 @@ export class ToolSet implements IToolSet {
     // (which would otherwise see missing annotations and wrongly 403).
     const listResponse = await this.source.listTools();
     if (isAuthRequired(listResponse)) {
-      return this.toAuthRequired(listResponse);
+      return this.onCallAuthRequired(listResponse);
     }
     const annotations = findAnnotations(listResponse.result.tools, params.name);
 
@@ -138,12 +138,12 @@ export class ToolSet implements IToolSet {
       return { approvalRequired: { tool_info: { ...toolInfo, is_approval_required: true } } };
     }
     if (approval.status === 'deny') {
-      return toolResultResponse({ text: JSON.stringify({ error: approval.error }), isError: true });
+      return { approvalDenied: approval };
     }
 
     const response = await this.source.callTool(params, context);
     if (isAuthRequired(response)) {
-      return this.toAuthRequired(response);
+      return this.onCallAuthRequired(response);
     }
     // Approval, client-side and sub-agent responses carry no connection record to relay.
     if (!isCallToolResponseResult(response)) {
@@ -186,7 +186,7 @@ export class ToolSet implements IToolSet {
   }): ApprovalOutcome {
     const { toolName, annotations, userDecision } = params;
     if (userDecision?.status === 'deny') {
-      return { status: 'deny', error: `User denied tool call: ${userDecision.reason ?? 'no reason provided'}` };
+      return { status: 'deny', reason: `User denied tool call: ${userDecision.reason ?? 'no reason provided'}` };
     }
     if (
       userDecision?.status === 'allow' ||
@@ -198,19 +198,19 @@ export class ToolSet implements IToolSet {
     switch (this.approvalAutoResponse?.status) {
       case undefined:
         return { status: 'ask' };
-      case 'allow':
-        return { status: 'allow' };
       case 'deny':
-        return { status: 'deny', error: this.approvalAutoResponse.reason ?? 'Tool call denied: it needs approval' };
+        return { status: 'deny', reason: this.approvalAutoResponse.reason ?? 'Tool call denied: it needs approval' };
     }
   }
 
-  private toAuthRequired({ authRequired }: AuthRequiredResponse): ToolSetAuthRequiredResponse {
-    if (this.mcpAuthAutoResponse === undefined) {
-      return { authRequired, modelMessage: DEFAULT_MCP_AUTH_REQUIRED_MESSAGE, askUser: true };
-    }
-    const error = this.mcpAuthAutoResponse.reason ?? 'This MCP server is not authenticated';
-    return { authRequired, modelMessage: JSON.stringify({ error }), askUser: false };
+  private onCallAuthRequired(response: AuthRequiredResponse): AuthRequiredResponse | AuthDisabledResponse {
+    return this.mcpAuthAutoResponse === undefined
+      ? response
+      : { message: this.authDisabledMessage(this.mcpAuthAutoResponse) };
+  }
+
+  private authDisabledMessage(autoResponse: ApprovalDecisionDeny): string {
+    return `MCP server ${this.name} requires authentication: ${autoResponse.reason ?? 'sign-in is not available in this turn'}`;
   }
 
   // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the

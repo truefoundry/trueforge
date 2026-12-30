@@ -90,8 +90,6 @@ describe('convertMCPServersToTools initialization aggregation', () => {
           authRequired: {
             servers: [{ id: 'oauth-server', name: 'oauth-server', auth_url: 'https://auth.example' }],
           },
-          modelMessage: 'sign in',
-          askUser: true,
         }),
       ),
       callTool: jest.fn(),

@@ -1,8 +1,7 @@
 import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
-import type { ApprovalDecision, MCPServerInitInfo, ToolApprovalPolicy } from '../../../src/core/events/schema';
+import type { ApprovalDecisionDeny, MCPServerInitInfo, ToolApprovalPolicy } from '../../../src/core/events/schema';
 import type { InternalToolCallInfo } from '../../../src/core/llm/LLMTypes';
 import {
-  isAuthRequired,
   isCallToolResponseResult,
   toolResultResponse,
   type CallToolResponse,
@@ -28,7 +27,7 @@ const INIT_INFO: MCPServerInitInfo = {
 };
 
 const SESSION_POLICY: ToolApprovalPolicy = { type: 'allow_session' };
-const AUTO_DENY: ApprovalDecision = { status: 'deny', reason: 'nobody to ask' };
+const AUTO_DENY: ApprovalDecisionDeny = { status: 'deny', reason: 'nobody to ask' };
 
 function makeSource(params: {
   listInit?: MCPServerInitInfo | undefined;
@@ -59,7 +58,7 @@ function makeToolSet(params: {
   source: ToolSource;
   requireApprovalForTools?: string[] | undefined;
   approvalPolicies?: Record<string, ToolApprovalPolicy> | undefined;
-  approvalAutoResponse?: ApprovalDecision | undefined;
+  approvalAutoResponse?: ApprovalDecisionDeny;
 }): ToolSet {
   return new ToolSet({
     source: params.source,
@@ -67,6 +66,7 @@ function makeToolSet(params: {
     preload: false,
     approvalPolicies: params.approvalPolicies,
     approvalAutoResponse: params.approvalAutoResponse,
+    mcpAuthAutoResponse: undefined,
   });
 }
 
@@ -75,7 +75,7 @@ function initInfoOf(response: CallToolResponse): MCPServerInitInfo | undefined {
 }
 
 function initInfoOfList(response: ListToolsResponse): MCPServerInitInfo | undefined {
-  return isAuthRequired(response) ? undefined : response.newConnectionInfo;
+  return 'result' in response ? response.newConnectionInfo : undefined;
 }
 
 describe('ToolSet', () => {
@@ -154,24 +154,8 @@ describe('ToolSet', () => {
     const response = await toolSet.callTool({ name: 'fast_time', arguments: {} });
 
     expect(info.is_approval_required).toBe(false);
-    expect(response).toMatchObject({
-      result: { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: 'nobody to ask' }) }] },
-    });
+    expect(response).toEqual({ approvalDenied: { status: 'deny', reason: 'nobody to ask' } });
     expect(callTool).not.toHaveBeenCalled();
-  });
-
-  it('auto-allows a gated call without asking', async () => {
-    const source = makeSource({});
-    const callTool = jest.spyOn(source, 'callTool');
-    const toolSet = makeToolSet({
-      source,
-      requireApprovalForTools: ['fast_time'],
-      approvalAutoResponse: { status: 'allow' },
-    });
-
-    await toolSet.callTool({ name: 'fast_time', arguments: {} });
-
-    expect(callTool).toHaveBeenCalledTimes(1);
   });
 
   it('runs a tool that needs no approval when an auto response is set', async () => {

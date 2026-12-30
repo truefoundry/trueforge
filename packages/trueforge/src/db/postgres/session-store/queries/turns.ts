@@ -3,12 +3,12 @@ import {
   type LegacyTurnInputItem,
   type SessionLastTurnDetails,
   type SessionMetrics,
+  type UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session';
 import {
   MAIN_THREAD_ID,
   type TurnRecord,
   type TurnSnapshot,
-  type UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session/models/TurnRecord';
 import {
   isNonTerminalTurnState,
@@ -125,7 +125,7 @@ export interface CreateTurnInput {
   last_activity_timestamp_ms: number;
   update_session_title_if_not_exist: string | null;
   main_thread_model: ModelSnapshot | null;
-  user_input_policy: UserInputPolicy;
+  user_input_policy: UserInputPolicy | undefined;
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
 }
@@ -633,9 +633,9 @@ export async function createTurn(db: Kysely<Database>, input: CreateTurnInput): 
       const checkpoint: TurnCheckpoint = {
         mcp_servers: input.mcp_servers ?? prevCheckpoint?.mcp_servers ?? null,
         sandbox_info: input.sandbox_info ?? prevCheckpoint?.sandbox_info ?? null,
-        approval_auto_response: input.user_input_policy.approval_auto_response ?? null,
-        mcp_auth_auto_response: input.user_input_policy.mcp_auth_auto_response ?? null,
-        ask_user_questions: input.user_input_policy.ask_user_questions ?? null,
+        approval_auto_response: input.user_input_policy?.approval_auto_response ?? null,
+        mcp_auth_auto_response: input.user_input_policy?.mcp_auth_auto_response ?? null,
+        ask_user_questions: input.user_input_policy?.ask_user_questions ?? null,
         ...createInitialTurnMetricsCheckpoint(now.toISOString()),
       };
 

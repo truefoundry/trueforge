@@ -1,7 +1,8 @@
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../../../../src/core/errors';
 import { EventType, type ApprovalDecision } from '../../../../src/core/events/schema';
-import type { CallToolResponse, IToolSet, ListToolsResponse } from '../../../../src/core/mcp/IMCPServer';
+import type { CallToolResponse, IToolSet, ListToolsResponse, ToolSource } from '../../../../src/core/mcp/IMCPServer';
+import { ToolSet } from '../../../../src/core/mcp/ToolSet';
 import {
   CodeModeApprovalBroker,
   EXEC_CLOSED_DENIAL_REASON,
@@ -198,8 +199,6 @@ describe('CodeModeDispatcher', () => {
     const server = makeMockIMCPServer({ name: 'github', preload: true });
     jest.mocked(server.listTools).mockResolvedValue({
       authRequired: { servers: [{ id: 'github', name: 'github', auth_url: 'https://example.com/oauth' }] },
-      modelMessage: 'sign in',
-      askUser: true,
     } satisfies ListToolsResponse);
 
     const dispatcher = makeDispatcher([server]);
@@ -377,6 +376,38 @@ describe('CodeModeDispatcher', () => {
     await expect(reply).resolves.toMatchObject({
       result: { approval_denied: { cause: 'user', reason: 'no reason provided' } },
     });
+  });
+
+  it('a call the auto response refuses reads as a denial, without asking anyone', async () => {
+    const callTool = jest.fn<ReturnType<ToolSource['callTool']>, Parameters<ToolSource['callTool']>>();
+    const source: ToolSource = {
+      name: 'github',
+      id: 'github',
+      serverClass: 'remote',
+      listTools: () =>
+        Promise.resolve({
+          result: { tools: [{ name: 'tool_a', inputSchema: OBJECT_INPUT_SCHEMA, preload: false }] },
+          newConnectionInfo: undefined,
+        }),
+      callTool,
+      toolCallInfo: () => Promise.reject(new Error('not used')),
+    };
+    const github = new ToolSet({
+      source,
+      selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: ['tool_a'] },
+      preload: false,
+      approvalPolicies: undefined,
+      approvalAutoResponse: { status: 'deny', reason: 'nobody to ask' },
+      mcpAuthAutoResponse: undefined,
+    });
+    const { dispatcher, approvals } = makeApprovingDispatcher([github]);
+
+    await expect(gatedCall(dispatcher)).resolves.toEqual({
+      ok: true,
+      result: { approval_denied: { cause: 'auto_response', reason: 'nobody to ask' } },
+    });
+    expect(approvals.pendingIdsForTool({ serverName: 'github', toolName: 'tool_a' })).toEqual([]);
+    expect(callTool).not.toHaveBeenCalled();
   });
 
   it('an unanswered approval reports a timeout rather than a refusal', async () => {
