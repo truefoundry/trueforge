@@ -40,9 +40,9 @@ import {
   type ArtifactUploadRequest,
   type ArtifactUploadResult,
 } from './artifacts/artifactTransfer';
-import { CodeModeApprovalBroker } from './codeMode/CodeModeApprovalBroker';
 import { CodeModeDispatcher } from './codeMode/CodeModeDispatcher';
 import { type CodeModeClientInstall, type CodeModeTransport } from './codeMode/CodeModeTransport';
+import { type CodeModeApprovalHandle } from './codeMode/types';
 import {
   ensureExecSuccess,
   shellEscape,
@@ -320,11 +320,12 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Pre-resolved credential-store file content (null = clear / no git auth).
   private readonly resolvedGitCredentialsContent: string | null;
   private codeModeDispatcher: CodeModeDispatcher | undefined;
-  /**
-   * Present once Code Mode is configured. Sandbox owns construction/close;
-   * the orchestrator holds the same reference to drain, settle, and cancel.
-   */
-  codeModeApprovalBroker: CodeModeApprovalBroker | undefined = undefined;
+  codeModeApprovals: CodeModeApprovalHandle | undefined = undefined;
+
+  /** Injects the turn's approval coordinator so Code Mode execs park gated calls on it. */
+  setCodeModeApprovals(approvals: CodeModeApprovalHandle): void {
+    this.codeModeApprovals = approvals;
+  }
   private codeModeTransport: CodeModeTransport | undefined;
   /** Cached from transport.getClientInstall after sandbox init (when Code Mode is configured). */
   private mcpClientInstall: CodeModeClientInstall | undefined;
@@ -394,7 +395,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     return this.codeModeDispatcher !== undefined;
   }
 
-  /** Mounts Code Mode for this turn, together with the approval broker gated calls wait on. */
+  /** Mounts Code Mode for this turn. Gated calls park on the approval coordinator set later. */
   configureCodeMode(servers: readonly IToolSet[]): void {
     if (!servers.length) {
       return;
@@ -403,7 +404,6 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
       throw new Error('Code Mode is already configured for this Sandbox');
     }
     this.codeExecToolSets = servers;
-    this.codeModeApprovalBroker = new CodeModeApprovalBroker({ approvalTimeoutMs: this.codeModeApprovalTimeoutMs });
     this.codeModeDispatcher = new CodeModeDispatcher({
       toolSets: servers,
       logger: this.logger,
@@ -754,7 +754,7 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
     this.codeModeDispatcher?.beginExec({
       sandboxToolCallId,
       threadId,
-      approvals: this.codeModeApprovalBroker ?? null,
+      approvals: this.codeModeApprovals ?? null,
     });
     try {
       return await this.handleExec(input, sandboxToolCallId);
@@ -1227,8 +1227,9 @@ export class Sandbox<TEnvironment = undefined> extends LocalToolMCP {
   // Tears down per-Sandbox Code Mode resources. Dispatcher close first (in-flight requests get
   // source: transport), then transport.stop() — always safe whether start succeeded, failed, or never ran.
   async close(): Promise<void> {
-    this.codeModeApprovalBroker?.close();
-    this.codeModeApprovalBroker = undefined;
+    // The orchestrator owns the approval coordinator's lifecycle (it closes it when the turn ends);
+    // the sandbox only drops its reference.
+    this.codeModeApprovals = undefined;
     this.codeModeDispatcher?.close();
     this.codeModeDispatcher = undefined;
     const transport = this.codeModeTransport;

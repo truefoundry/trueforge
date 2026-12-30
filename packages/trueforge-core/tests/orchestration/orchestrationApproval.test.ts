@@ -6,10 +6,9 @@ import { ToolSet } from '../../src/core/mcp/ToolSet';
 import { AgentThread } from '../../src/core/runtime/AgentThread';
 import { InternalEventType, type AgentThreadConstructorInput } from '../../src/core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../../src/core/runtime/AgentThreadOrchestrator';
-import {
-  CodeModeApprovalBroker,
-  TURN_CLOSED_DENIAL_REASON,
-} from '../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
+import { CodeModeApprovalSource } from '../../src/core/runtime/approvals/CodeModeApprovalSource';
+import { TURN_CLOSED_DENIAL_REASON } from '../../src/core/sandbox/codeMode/CodeModeApprovalBroker';
+import type { CodeModeApprovalHost } from '../../src/core/sandbox/codeMode/types';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { makeMockIMCPServer, makeSilentLogger, TEST_MODEL_NAME } from '../core/harnessMocks';
 import {
@@ -23,6 +22,23 @@ import {
   WRITE_NOTE_TOOL_NAME,
   writeNoteToolCallStream,
 } from './helpers/helpers';
+
+/**
+ * A sandbox stand-in giving a Code Mode source its deadline. `isCodeModeConfigured` is unused here
+ * (the test always builds the source explicitly); these tests drive Code Mode by calling its `open()`.
+ */
+function codeModeHostStub(approvalTimeoutMs: number): CodeModeApprovalHost {
+  return {
+    isCodeModeConfigured: false,
+    codeModeApprovalTimeoutMs: approvalTimeoutMs,
+    setCodeModeApprovals: () => {},
+  };
+}
+
+/** A Code Mode approval source wired to a stub sandbox host with the given deadline. */
+function makeCodeModeSource(approvalTimeoutMs: number): CodeModeApprovalSource {
+  return new CodeModeApprovalSource({ host: codeModeHostStub(approvalTimeoutMs) });
+}
 
 /** notes MCP server exposing an approval-gated write_note tool. */
 function makeWriteNoteSource(callTool: ToolSource['callTool']): ToolSource {
@@ -782,7 +798,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
 
   const makeOrchestrator = (
     policyToolSet: IToolSet,
-    codeModeApprovalBroker?: CodeModeApprovalBroker,
+    approvalSources: CodeModeApprovalSource[] = [],
   ): AgentThreadOrchestrator => {
     const thread = new AgentThread({
       lastUsedModel: null,
@@ -826,12 +842,13 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      ...(codeModeApprovalBroker === undefined ? {} : { codeModeApprovalBroker }),
+      approvalSources,
     });
   };
 
   beforeEach(() => {
     toolSet = makeApprovalGatedWriteNoteToolSet().toolSet;
+    // No Code Mode source: a policy stays deferred until execute() drains it.
     orchestrator = makeOrchestrator(toolSet);
   });
 
@@ -855,8 +872,8 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   });
 
   it('a remembered allow settles a parked Code Mode call without waiting for the drain', async () => {
-    const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
-    const codeModeOrchestrator = makeOrchestrator(toolSet, approvals);
+    const approvals = makeCodeModeSource(90_000);
+    const codeModeOrchestrator = makeOrchestrator(toolSet, [approvals]);
     const parked = approvals.open({
       threadId: ROOT_ID,
       toolCallId: 'call_cm_1',
@@ -895,8 +912,8 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   });
 
   it('an expired allow_session policy does not settle a parked Code Mode call', async () => {
-    const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
-    const codeModeOrchestrator = makeOrchestrator(toolSet, approvals);
+    const approvals = makeCodeModeSource(90_000);
+    const codeModeOrchestrator = makeOrchestrator(toolSet, [approvals]);
     const settled = jest.fn();
     void approvals
       .open({
@@ -940,8 +957,8 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
   });
 
   it('applies last-write-wins within a single policy batch before resolving Code Mode calls', async () => {
-    const approvals = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
-    const codeModeOrchestrator = makeOrchestrator(toolSet, approvals);
+    const approvals = makeCodeModeSource(90_000);
+    const codeModeOrchestrator = makeOrchestrator(toolSet, [approvals]);
     const settled = jest.fn();
     const parked = approvals.open({
       threadId: ROOT_ID,
@@ -1337,7 +1354,6 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     });
-    const handle = new CodeModeApprovalBroker({ approvalTimeoutMs: 600_000 });
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads: new Map([[thread.threadId, thread]]),
       createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent')),
@@ -1345,8 +1361,9 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      codeModeApprovalBroker: handle,
     });
+    const handle = makeCodeModeSource(600_000);
+    orchestrator.approvals.register(handle);
 
     let parkedOutcome: unknown;
     let notifyParked: (() => void) | undefined;
@@ -1378,7 +1395,6 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
 
   it('barge-in user message batch immediately closes a parked Code Mode approval', async () => {
     const rootThread = makeStaticThread({ threadId: ROOT_ID });
-    const handle = new CodeModeApprovalBroker({ approvalTimeoutMs: 600_000 });
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads: new Map([[rootThread.threadId, rootThread]]),
       createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent')),
@@ -1386,8 +1402,9 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      codeModeApprovalBroker: handle,
     });
+    const handle = makeCodeModeSource(600_000);
+    orchestrator.approvals.register(handle);
 
     const parked = handle.open(makeCodeModeCallRequest({ toolCallId: 'call_cm_barge' }));
     await drain(orchestrator.send([{ type: EventType.USER_MESSAGE, content: 'stop and do this instead' }]));
@@ -1404,7 +1421,6 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       threadId: 'sub_1',
       parent: { thread_id: ROOT_ID, tool_call_id: 'call_sub_1' },
     });
-    const handle = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads: new Map([
         [rootThread.threadId, rootThread],
@@ -1415,8 +1431,9 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      codeModeApprovalBroker: handle,
     });
+    const handle = makeCodeModeSource(600_000);
+    orchestrator.approvals.register(handle);
     const parked = handle.open(makeCodeModeCallRequest({ threadId: ROOT_ID, toolCallId: 'call_cm_val' }));
 
     // 1. Unknown thread_id is rejected even when tool_call_id is owned by the broker.
@@ -1509,7 +1526,6 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
 
   it('does not poison pendingTurnEvents when a Code Mode call settles while send() yields for persistence', async () => {
     const rootThread = makeStaticThread({ threadId: ROOT_ID });
-    const handle = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads: new Map([[rootThread.threadId, rootThread]]),
       createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent')),
@@ -1517,8 +1533,9 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      codeModeApprovalBroker: handle,
     });
+    const handle = makeCodeModeSource(600_000);
+    orchestrator.approvals.register(handle);
 
     const first = handle.open(
       makeCodeModeCallRequest({ threadId: ROOT_ID, toolCallId: 'call_cm_race_1', execId: 'exec_race_1' }),
@@ -1611,7 +1628,6 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     });
-    const handle = new CodeModeApprovalBroker({ approvalTimeoutMs: 90_000 });
     const orchestrator = new AgentThreadOrchestrator({
       agentThreads: new Map([[thread.threadId, thread]]),
       createDynamicSubAgentThread: () => Promise.reject(new Error('unexpected sub-agent')),
@@ -1619,8 +1635,9 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       logger: makeSilentLogger(),
       pendingTurnEvents: [],
       mcpServers: [],
-      codeModeApprovalBroker: handle,
     });
+    const handle = makeCodeModeSource(600_000);
+    orchestrator.approvals.register(handle);
 
     callTool.mockImplementation(async () => {
       const openPromise = handle.open(makeCodeModeCallRequest({ toolCallId: 'call_cm_flush' }));

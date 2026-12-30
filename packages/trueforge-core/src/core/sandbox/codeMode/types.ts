@@ -62,6 +62,17 @@ export interface CodeModeApprovalHandle {
 }
 
 /**
+ * The sandbox seam the approval owner wires itself into. It reads the exec approval deadline and,
+ * when Code Mode is actually mounted, registers the owner as the {@link CodeModeApprovalHandle} that
+ * exec routes park gated calls on — so no caller has to flip a flag or inject the handle by hand.
+ */
+export interface CodeModeApprovalHost {
+  readonly isCodeModeConfigured: boolean;
+  readonly codeModeApprovalTimeoutMs: number;
+  setCodeModeApprovals(approvals: CodeModeApprovalHandle): void;
+}
+
+/**
  * Reply once the decision on a gated call was "no". The tool never ran, which is an answer and
  * not a failure, so this is a successful reply the client hands back rather than raising.
  */
