@@ -6,9 +6,10 @@ import { useCallback, type Ref } from 'react';
 import { VirtualList, type VirtualListHandle } from '../atoms/primitives/VirtualList.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import type { SessionTurnView } from '../utils/sessionTurnViews.js';
+import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { ReadOnlySessionTurnRuntime } from './ReadOnlySessionTurnRuntime.js';
 import { READ_ONLY_SLOT_OVERRIDES } from './readOnlySlotOverrides.js';
-import { ThreadMessageList } from './ThreadMessageList.js';
+import { UserMessageContainer } from './UserMessageContainer.js';
 
 const SESSION_SCROLL_SELECTOR = '[data-slot="agent-session-scroll"]';
 const ESTIMATED_TURN_HEIGHT_REM = 20;
@@ -49,7 +50,9 @@ function SessionTurnSection({
         >
           <ThreadPrimitive.Root asChild>
             <div className="aui-root aui-thread-root flex w-full flex-col">
-              <ThreadMessageList scrollSelector={SESSION_SCROLL_SELECTOR} />
+              <ThreadPrimitive.Messages>
+                {({ message }) => (message.role === 'user' ? <UserMessageContainer /> : <AssistantMessageContainer />)}
+              </ThreadPrimitive.Messages>
             </div>
           </ThreadPrimitive.Root>
         </ReadOnlySessionTurnRuntime>
@@ -87,6 +90,10 @@ export type SessionTurnListProps = {
   onSectionMount: (turnNumber: number, node: HTMLElement | null) => void;
 };
 
+/**
+ * Always-virtualized turn list for read-only session replay. Keeps a single
+ * `VirtualList` on `agent-session-scroll` so nested virtualizers never fight over `scrollTop`.
+ */
 export function SessionTurnList({ items, handleRef, onSectionMount }: SessionTurnListProps) {
   const renderSection = useCallback(
     (item: SessionTurnListItem) => (

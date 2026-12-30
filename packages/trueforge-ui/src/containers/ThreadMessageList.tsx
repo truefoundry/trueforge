@@ -307,7 +307,7 @@ const ThreadRowItem = memo(function ThreadRowItem({
  * agent steps, assistant body parts, and message footers) so both long sessions
  * and single coding turns with many tool calls stay responsive.
  */
-export function ThreadMessageList({ scrollSelector = THREAD_VIEWPORT_SELECTOR }: { scrollSelector?: string } = {}) {
+export function ThreadMessageList() {
   const messages = useAuiState(s => s.thread.messages);
   const isSessionReplay = useSessionReplay();
   const approvalFocus = useOptionalApprovalFocus();
@@ -380,7 +380,7 @@ export function ThreadMessageList({ scrollSelector = THREAD_VIEWPORT_SELECTOR }:
         items={rows}
         getKey={getRowKey}
         renderItem={renderItem}
-        scrollSelector={scrollSelector}
+        scrollSelector={THREAD_VIEWPORT_SELECTOR}
         estimateSizeRem={ESTIMATED_ROW_HEIGHT_REM}
         overscan={ROW_OVERSCAN}
         pinBottomGuard
