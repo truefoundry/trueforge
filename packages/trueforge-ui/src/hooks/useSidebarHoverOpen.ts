@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
 const HOVER_CLOSE_DELAY_MS = 150;
 const OPEN_POPUP_SELECTOR = 'dialog[open], [aria-modal="true"], [aria-haspopup][aria-expanded="true"]';
@@ -25,6 +25,8 @@ export function useSidebarHoverOpen(collapsed: boolean) {
   const [openDeferred, setOpenDeferred] = useState(false);
   const railRef = useRef<HTMLElement | null>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const openDeferredRef = useRef(false);
+  const pointerPressedRef = useRef(false);
 
   const handlePointerEnter = (event: PointerEvent<HTMLElement>) => {
     if (!isHoverPointer(event)) return;
@@ -34,19 +36,37 @@ export function useSidebarHoverOpen(collapsed: boolean) {
     setPointerInside(true);
     if (!collapsed || hoverOpen) return;
     // When the collapsed chat-history flyout is already open, we wait for it to close so that flyout stays usable.
-    if (hasOpenPopup(rail)) setOpenDeferred(true);
-    else setHoverOpen(true);
+    if (hasOpenPopup(rail)) {
+      openDeferredRef.current = true;
+      setOpenDeferred(true);
+    } else {
+      setHoverOpen(true);
+    }
   };
 
   const handlePointerLeave = (event: PointerEvent<HTMLElement>) => {
     if (!isHoverPointer(event)) return;
     pointerRef.current = { x: event.clientX, y: event.clientY };
+    openDeferredRef.current = false;
+    pointerPressedRef.current = false;
     setPointerInside(false);
     setOpenDeferred(false);
   };
 
+  // When a click begins on the rail before the deferred-open effect attaches, mark the press so expansion waits for click.
+  const handlePressStartCapture = (event: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>) => {
+    if (!openDeferredRef.current) return;
+    if ('pointerType' in event) {
+      if (!isHoverPointer(event)) return;
+      pointerRef.current = { x: event.clientX, y: event.clientY };
+    }
+    pointerPressedRef.current = true;
+  };
+
   useEffect(() => {
     if (collapsed) return;
+    openDeferredRef.current = false;
+    pointerPressedRef.current = false;
     setHoverOpen(false);
     setOpenDeferred(false);
   }, [collapsed]);
@@ -55,16 +75,46 @@ export function useSidebarHoverOpen(collapsed: boolean) {
     const rail = railRef.current;
     if (!openDeferred || rail == null) return;
 
-    const trackPointer = (event: globalThis.PointerEvent) => {
-      if (isHoverPointer(event)) pointerRef.current = { x: event.clientX, y: event.clientY };
-    };
+    let releaseTimer: number | undefined;
+
     const expandIfReady = () => {
-      if (hasOpenPopup(rail)) return;
+      if (pointerPressedRef.current || hasOpenPopup(rail)) return;
+      openDeferredRef.current = false;
       setOpenDeferred(false);
       // When the flyout closes under the pointer outside the rail, no leave event fires, so we check the position.
       const inside = pointerRef.current != null && isPointerOverRail({ rail, pointer: pointerRef.current });
       setPointerInside(inside);
       if (inside) setHoverOpen(true);
+    };
+
+    const trackPointerMove = (event: globalThis.PointerEvent) => {
+      if (!isHoverPointer(event)) return;
+      pointerRef.current = { x: event.clientX, y: event.clientY };
+      if (pointerPressedRef.current && releaseTimer === undefined && event.buttons === 0) {
+        pointerPressedRef.current = false;
+        expandIfReady();
+      }
+    };
+
+    // When clicking another rail control dismisses the flyout on mousedown, defer expansion until after click so compact controls stay mounted.
+    const handlePressStart = (event: globalThis.PointerEvent | globalThis.MouseEvent) => {
+      if ('pointerType' in event) {
+        if (!isHoverPointer(event)) return;
+        pointerRef.current = { x: event.clientX, y: event.clientY };
+      }
+      pointerPressedRef.current = true;
+      window.clearTimeout(releaseTimer);
+      releaseTimer = undefined;
+    };
+
+    const handlePressEnd = () => {
+      if (!pointerPressedRef.current) return;
+      window.clearTimeout(releaseTimer);
+      releaseTimer = window.setTimeout(() => {
+        releaseTimer = undefined;
+        pointerPressedRef.current = false;
+        expandIfReady();
+      }, 0);
     };
 
     const observer = new MutationObserver(expandIfReady);
@@ -74,14 +124,25 @@ export function useSidebarHoverOpen(collapsed: boolean) {
       attributes: true,
       attributeFilter: ['open', 'aria-expanded', 'aria-modal'],
     });
-    document.addEventListener('pointermove', trackPointer, true);
-    document.addEventListener('pointerdown', trackPointer, true);
+    document.addEventListener('pointermove', trackPointerMove, true);
+    document.addEventListener('pointerdown', handlePressStart, true);
+    document.addEventListener('mousedown', handlePressStart, true);
+    window.addEventListener('pointerup', handlePressEnd, true);
+    window.addEventListener('mouseup', handlePressEnd, true);
+    window.addEventListener('pointercancel', handlePressEnd, true);
+    window.addEventListener('blur', handlePressEnd);
     expandIfReady();
 
     return () => {
+      window.clearTimeout(releaseTimer);
       observer.disconnect();
-      document.removeEventListener('pointermove', trackPointer, true);
-      document.removeEventListener('pointerdown', trackPointer, true);
+      document.removeEventListener('pointermove', trackPointerMove, true);
+      document.removeEventListener('pointerdown', handlePressStart, true);
+      document.removeEventListener('mousedown', handlePressStart, true);
+      window.removeEventListener('pointerup', handlePressEnd, true);
+      window.removeEventListener('mouseup', handlePressEnd, true);
+      window.removeEventListener('pointercancel', handlePressEnd, true);
+      window.removeEventListener('blur', handlePressEnd);
     };
   }, [openDeferred]);
 
@@ -134,6 +195,11 @@ export function useSidebarHoverOpen(collapsed: boolean) {
 
   return {
     hoverOpen: collapsed && hoverOpen,
-    hoverHandlers: { onPointerEnter: handlePointerEnter, onPointerLeave: handlePointerLeave },
+    hoverHandlers: {
+      onPointerEnter: handlePointerEnter,
+      onPointerLeave: handlePointerLeave,
+      onPointerDownCapture: handlePressStartCapture,
+      onMouseDownCapture: handlePressStartCapture,
+    },
   };
 }

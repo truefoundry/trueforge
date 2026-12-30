@@ -147,7 +147,7 @@ function firePointer({
   x = 0,
 }: {
   target: Element;
-  type: 'pointerover' | 'pointerout';
+  type: 'pointerover' | 'pointerout' | 'pointerdown' | 'pointerup';
   pointerType?: string;
   x?: number;
 }) {
@@ -223,6 +223,57 @@ describe('SidebarLayout hover', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(rail).toHaveAttribute('data-collapsed', 'false'));
+  });
+
+  it('keeps compact controls mounted across mousedown when pinning from the rail while the flyout is open', async () => {
+    const rail = renderCollapsedRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat history' }));
+    firePointer({ target: rail, type: 'pointerover' });
+
+    const expandButton = screen.getByRole('button', { name: 'Expand sidebar' });
+    firePointer({ target: expandButton, type: 'pointerdown' });
+    fireEvent.mouseDown(expandButton);
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(screen.queryByRole('dialog', { name: 'Chat History' })).not.toBeInTheDocument();
+    expect(rail).toHaveAttribute('data-collapsed', 'true');
+    expect(expandButton).toBeInTheDocument();
+
+    firePointer({ target: expandButton, type: 'pointerup' });
+    fireEvent.mouseUp(expandButton);
+    fireEvent.click(expandButton);
+
+    expect(window.localStorage.getItem('aui-sidebar-collapsed')).toBe('0');
+    expect(rail).toHaveAttribute('data-collapsed', 'false');
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
+  });
+
+  it('delivers the click to a compact rail control after flyout dismissal before hover-opening', async () => {
+    const rail = renderCollapsedRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat history' }));
+    firePointer({ target: rail, type: 'pointerover' });
+
+    const newChatControl = screen.getByLabelText('Start new chat');
+    let clicked = false;
+    newChatControl.addEventListener('click', () => {
+      clicked = true;
+    });
+
+    firePointer({ target: newChatControl, type: 'pointerdown' });
+    fireEvent.mouseDown(newChatControl);
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(screen.queryByRole('dialog', { name: 'Chat History' })).not.toBeInTheDocument();
+    expect(rail).toHaveAttribute('data-collapsed', 'true');
+    expect(newChatControl).toBeInTheDocument();
+
+    firePointer({ target: newChatControl, type: 'pointerup' });
+    fireEvent.mouseUp(newChatControl);
+    fireEvent.click(newChatControl);
+    expect(clicked).toBe(true);
+
+    await waitFor(() => expect(rail).toHaveAttribute('data-collapsed', 'false'));
+    expect(window.localStorage.getItem('aui-sidebar-collapsed')).toBe('1');
   });
 
   it('ignores touch input', () => {
