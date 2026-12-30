@@ -40,7 +40,7 @@ const EnvironmentsPage = lazy(() =>
 type SettingsSectionItem = {
   id: SettingsSection;
   label: string;
-  icon: 'type' | 'cpu' | 'plug' | 'lightbulb' | 'cube' | 'monitor' | 'search' | 'brain';
+  icon: 'type' | 'cpu' | 'plug' | 'lightbulb' | 'cube' | 'monitor' | 'searchGlobe' | 'brain';
   /** Client-only / non-settings-capability sections omit a capability and stay visible when mounted. */
   capability?: keyof SettingsCapability | undefined;
 };
@@ -131,7 +131,7 @@ const TruefoundrySettingsBuilder = ({ headerStart }: { headerStart?: ReactNode }
       mounted.push({ id: 'environments', label: 'Environments', icon: 'monitor' });
     }
     if (hasWebSearch) {
-      mounted.push({ id: 'web-search', label: 'Web search', icon: 'search', capability: 'webSearch' });
+      mounted.push({ id: 'web-search', label: 'Web search', icon: 'searchGlobe', capability: 'webSearch' });
     }
     if (hasMemory) {
       mounted.push({ id: 'memory', label: 'Memory', icon: 'brain', capability: 'memoryProviders' });

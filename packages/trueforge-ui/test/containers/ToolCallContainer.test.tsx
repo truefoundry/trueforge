@@ -871,7 +871,7 @@ describe('ToolCallContainer', () => {
     expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
         toolName: 'Find Depot docs on pnpm cache mounts',
-        icon: 'search',
+        icon: 'searchGlobe',
         iconVariant: 'primary',
         awaiting: false,
         status: 'success',
@@ -881,7 +881,7 @@ describe('ToolCallContainer', () => {
     expect(ToolCallCard.mock.calls[1]?.[0]).toEqual(
       expect.objectContaining({
         toolName: 'Extract pnpm mount flags from Depot docs',
-        icon: 'search',
+        icon: 'searchGlobe',
         iconVariant: 'primary',
         awaiting: false,
         status: 'success',
@@ -891,7 +891,7 @@ describe('ToolCallContainer', () => {
     expect(ToolCallCard.mock.calls[2]?.[0]).toEqual(
       expect.objectContaining({
         toolName: 'buildkit shared cache',
-        icon: 'search',
+        icon: 'searchGlobe',
         iconVariant: 'primary',
       }),
     );
@@ -924,7 +924,7 @@ describe('ToolCallContainer', () => {
     expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
         toolName: 'Check pnpm 11 store path',
-        icon: 'search',
+        icon: 'searchGlobe',
         awaiting: true,
         awaitingText: 'Searching…',
         finishedText: undefined,
