@@ -413,11 +413,8 @@ function isJsonObject(value: JSONValue | undefined): value is JSONObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isClaudeModel(model: string): boolean {
-  return model.toLowerCase().includes('claude');
-}
-
-function trueFoundryClaudeThinking(rawBody: unknown): JSONValue {
+/** Gateway strips `block_binding` for unsupported targets, so send it unconditionally. */
+function trueFoundryThinkingWithDropBlock(rawBody: unknown): JSONValue {
   const thinking = readBodyField({ rawBody, key: 'thinking' });
   if (isJsonObject(thinking)) {
     if (thinking['type'] === 'disabled') {
@@ -607,12 +604,11 @@ export function buildProviderOptions({
     // Prompt caching defaults on for the TFY gateway. Callers can override.
     const cache_control = readBodyField({ rawBody, key: 'cache_control' }) ?? { type: 'ephemeral' };
     const compatible = compatibleProviderOptions({ strictJsonSchema, reasoningEffort, rawBody }) ?? {};
-    const thinking = isClaudeModel(config.model.id) ? trueFoundryClaudeThinking(rawBody) : undefined;
     return {
       truefoundry: {
         ...compatible,
         cache_control,
-        ...(thinking !== undefined ? { thinking } : {}),
+        thinking: trueFoundryThinkingWithDropBlock(rawBody),
       },
     };
   } else {

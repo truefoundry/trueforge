@@ -389,7 +389,12 @@ describe('buildProviderOptions', () => {
         structuredOutputSpec: textSpec,
         rawBody: {},
       });
-      expect(opts).toEqual({ truefoundry: { cache_control: { type: 'ephemeral' } } });
+      expect(opts).toEqual({
+        truefoundry: {
+          cache_control: { type: 'ephemeral' },
+          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        },
+      });
     });
 
     it('forwards a caller-supplied cache_control', () => {
@@ -399,10 +404,15 @@ describe('buildProviderOptions', () => {
         structuredOutputSpec: textSpec,
         rawBody: { cache_control: { type: 'ephemeral', ttl: '1h' } },
       });
-      expect(opts).toEqual({ truefoundry: { cache_control: { type: 'ephemeral', ttl: '1h' } } });
+      expect(opts).toEqual({
+        truefoundry: {
+          cache_control: { type: 'ephemeral', ttl: '1h' },
+          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        },
+      });
     });
 
-    it('adds thinking.block_binding drop_block for Claude models', () => {
+    it('adds thinking.block_binding drop_block for TrueFoundry models', () => {
       const claudeConfig = makeConfig({
         provider: 'truefoundry',
         baseUrl: 'https://gateway.example/v1',
@@ -422,7 +432,7 @@ describe('buildProviderOptions', () => {
       });
     });
 
-    it('merges thinking.block_binding with caller-supplied thinking on Claude models', () => {
+    it('merges thinking.block_binding with caller-supplied thinking', () => {
       const claudeConfig = makeConfig({
         provider: 'truefoundry',
         baseUrl: 'https://gateway.example/v1',
@@ -446,7 +456,7 @@ describe('buildProviderOptions', () => {
       });
     });
 
-    it('skips block_binding when thinking is disabled on a Claude model', () => {
+    it('skips block_binding when thinking is disabled', () => {
       const claudeConfig = makeConfig({
         provider: 'truefoundry',
         baseUrl: 'https://gateway.example/v1',
@@ -462,26 +472,6 @@ describe('buildProviderOptions', () => {
         truefoundry: {
           cache_control: { type: 'ephemeral' },
           thinking: { type: 'disabled' },
-        },
-      });
-    });
-
-    it('adds thinking.block_binding on Claude < 4.7 models (gateway strips it)', () => {
-      const claude46Config = makeConfig({
-        provider: 'truefoundry',
-        baseUrl: 'https://gateway.example/v1',
-        model: { id: 'tfy-ai-anthropic/claude-sonnet-4-6', name: 'claude-sonnet-4-6' },
-      });
-      const opts = buildProviderOptions({
-        config: claude46Config,
-        reasoningEffort: 'high',
-        structuredOutputSpec: textSpec,
-        rawBody: {},
-      });
-      expect(opts).toEqual({
-        truefoundry: {
-          cache_control: { type: 'ephemeral' },
-          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
         },
       });
     });
