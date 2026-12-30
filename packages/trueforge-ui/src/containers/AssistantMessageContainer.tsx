@@ -7,6 +7,7 @@ import {
   TURN_CANCELLATION_REASON,
   useTrueForgeResumeUnavailable,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
+import { useCallback, useMemo } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -109,29 +110,45 @@ export function AssistantMessageContainer() {
     progressKey: showIndicator ? loaderActivityProgress(parts) : null,
   });
 
-  const groupBy = (part: PartState, _context: GroupByContext): readonly `group-${string}`[] | null => {
-    const index = parts.findIndex(p => p === part);
-    if (index === -1) return null;
-
-    if (part.type === 'text' && index >= cutIndex) {
-      return null;
-    }
-
-    if (index < cutIndex) {
-      // Ask-user stays outside Agent steps. Answered cards stay visible; a pending
-      // question is owned by the composer and must not count as an empty tool call.
-      if (isAskUserTool(part)) return null;
-      if (part.type === 'reasoning') {
-        return ['group-agentSteps', 'group-reasoning'];
+  const partIndexMap = useMemo(() => {
+    const map = new Map<PartState, number>();
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i];
+      if (part != null) {
+        map.set(part, i);
       }
-      // When a tool call was requested alongside others in one response, we nest it in a parallel group inside
-      // agent steps so the batch renders as one "N tool calls in parallel" row. Calls a Code Mode script made
-      // nest one level further, under the sandbox exec that ran them.
-      return ['group-agentSteps', ...toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents })];
     }
+    return map;
+  }, [parts]);
 
-    return null;
-  };
+  // Keep groupBy referentially stable between parts/cutIndex changes so
+  // MessagePrimitive.GroupedParts preserves its memoized group tree and idKeys.
+  const groupBy = useCallback(
+    (part: PartState, _context: GroupByContext): readonly `group-${string}`[] | null => {
+      const index = partIndexMap.get(part);
+      if (index === undefined) return null;
+
+      if (part.type === 'text' && index >= cutIndex) {
+        return null;
+      }
+
+      if (index < cutIndex) {
+        // Ask-user stays outside Agent steps. Answered cards stay visible; a pending
+        // question is owned by the composer and must not count as an empty tool call.
+        if (isAskUserTool(part)) return null;
+        if (part.type === 'reasoning') {
+          return ['group-agentSteps', 'group-reasoning'];
+        }
+        // When a tool call was requested alongside others in one response, we nest it in a parallel group inside
+        // agent steps so the batch renders as one "N tool calls in parallel" row. Calls a Code Mode script made
+        // nest one level further, under the sandbox exec that ran them.
+        return ['group-agentSteps', ...toolCallGroupKeysForPart({ part, parts, parallelToolGroups, codeModeParents })];
+      }
+
+      return null;
+    },
+    [codeModeParents, cutIndex, parallelToolGroups, partIndexMap, parts],
+  );
 
   if (hideCancelled && parts.length === 0 && error === undefined) {
     return null;
@@ -170,7 +187,7 @@ export function AssistantMessageContainer() {
                 case 'group-reasoning':
                   return <ReasoningContainer group={part as ThreadGroupPart} />;
                 case 'text': {
-                  const index = parts.findIndex(p => p === part);
+                  const index = partIndexMap.get(part) ?? -1;
                   // Intermediate text inside Agent steps: muted + indented vs final answer
                   if (index >= 0 && index < cutIndex) {
                     return (

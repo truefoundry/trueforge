@@ -61,7 +61,7 @@ export function ComposerAssistantAgentsPickerContainer() {
     if (selection.kind === 'assistant') return;
     track(AnalyticsEvents.Composer.ASSISTANT_SELECTED);
     // Agent selection remounts the chat runtime; keep the typed draft across that reset.
-    stashComposerDraftHandoff(aui.composer().getState().text);
+    stashComposerDraftHandoff(aui.composer.getState().text);
     shell.openDraft();
   };
 
@@ -74,7 +74,7 @@ export function ComposerAssistantAgentsPickerContainer() {
       agent_name: agent.name,
     });
     // Agent selection remounts the chat runtime; keep the typed draft across that reset.
-    stashComposerDraftHandoff(aui.composer().getState().text);
+    stashComposerDraftHandoff(aui.composer.getState().text);
     // Same path as the library Try button: shell sets history filter, route sync writes ?try_agent_name=.
     shell.selectLibraryAgent({
       isMutable: false,

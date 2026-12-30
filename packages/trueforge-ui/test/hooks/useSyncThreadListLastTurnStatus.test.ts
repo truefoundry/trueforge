@@ -9,7 +9,7 @@ const getState = vi.fn(() => ({ custom: { isMutable: true } as Record<string, un
 const getSession = vi.fn();
 const useOptionalServer = vi.fn((): { getSession: typeof getSession } | null => null);
 const aui = {
-  threadListItem: () => ({ updateCustom, getState }),
+  threadListItem: { updateCustom, getState },
 };
 
 vi.mock('@assistant-ui/core/react', () => ({

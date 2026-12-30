@@ -59,7 +59,7 @@ function ComposerAttachmentItem() {
         iconName={isArtifact ? artifactIconName : undefined}
         size="chip"
         {...(onOpen && { onOpen })}
-        onRemove={() => void aui.attachment().remove()}
+        onRemove={() => void aui.attachment.remove()}
       />
     </AttachmentPreviewDialog>
   );

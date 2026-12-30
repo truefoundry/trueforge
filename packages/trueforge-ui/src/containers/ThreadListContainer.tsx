@@ -55,9 +55,9 @@ import { useToasterOptional } from './ToasterContainer.js';
  * Simplified relative to the reference: renders threads in a single flat list
  * rather than grouping them by Today/Yesterday/Earlier.
  *
- * Delete asks for confirmation, then calls `aui.threadListItem().delete()`
+ * Delete asks for confirmation, then calls `aui.threadListItem.delete()`
  * (adapter.delete → server.deleteSession). Rename opens RenameSessionModal via
- * aui.threadListItem().rename (adapter.rename → server.renameSession) when
+ * aui.threadListItem.rename (adapter.rename → server.renameSession) when
  * `renameSession` is implemented. Mobile/compact keeps a BottomSheet chrome.
  */
 export type ThreadListContainerProps = {
@@ -256,7 +256,7 @@ function ThreadListItemRow({
     }
     setRenameSaving(true);
     try {
-      await aui.threadListItem().rename(trimmed);
+      await aui.threadListItem.rename(trimmed);
       track(AnalyticsEvents.Session.RENAMED, withSessionProps(undefined, { sessionId: remoteId, agentName }));
       setRenameOpen(false);
     } catch (caught) {
@@ -296,7 +296,7 @@ function ThreadListItemRow({
 
     // An access-error pane must go through openHistorySession so the error clears.
     if ((sameImmutable || sameMutable) && remoteId != null && shell?.sessionAccessError == null) {
-      void Promise.resolve(aui.threads().switchToThread(id)).catch(() => undefined);
+      void Promise.resolve(aui.threads.switchToThread(id)).catch(() => undefined);
       return;
     }
     if (remoteId != null) {
@@ -308,7 +308,7 @@ function ThreadListItemRow({
       });
       return;
     }
-    void Promise.resolve(aui.threads().switchToThread(id)).catch(() => undefined);
+    void Promise.resolve(aui.threads.switchToThread(id)).catch(() => undefined);
   };
 
   return (
@@ -387,7 +387,7 @@ function ThreadListItemRow({
           onCancel={() => setDeleteOpen(false)}
           onConfirm={() => {
             setDeleteOpen(false);
-            void Promise.resolve(aui.threadListItem().delete()).then(
+            void Promise.resolve(aui.threadListItem.delete()).then(
               () => {
                 track(AnalyticsEvents.Session.DELETED, withSessionProps(undefined, { sessionId: remoteId, agentName }));
               },
@@ -637,7 +637,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
               [session.id, { status: session.lastTurnDetails?.state.status, updatedAt: session.updatedAt }] as const,
           ),
         );
-        const threadsState = auiRef.current.threads().getState();
+        const threadsState = auiRef.current.threads.getState();
         const mainThreadId = threadsState.mainThreadId;
         for (const item of threadsState.threadItems) {
           // Sync owns the main row for the live turn (and for any poll that began during it).
@@ -651,8 +651,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
           const prevStatus = readThreadLastTurnStatus(item.custom);
           const prevActivity = readThreadLastActivityAt(item.custom) ?? item.lastMessageAt;
           if (polled.status === prevStatus && !isNewerActivityAt(polled.updatedAt, prevActivity)) continue;
-          void auiRef.current
-            .threads()
+          void auiRef.current.threads
             .item({ id: item.id })
             .updateCustom(threadCustomWithLastTurnStatus(item.custom, polled.status ?? null, polled.updatedAt));
         }
@@ -680,7 +679,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
       const remaining = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
       if (viewport.scrollHeight > viewport.clientHeight && remaining > LOAD_MORE_BOTTOM_PX) return;
 
-      void auiRef.current.threads().loadMore();
+      void auiRef.current.threads.loadMore();
     };
 
     viewport.addEventListener('scroll', tryLoadMore, { passive: true });
@@ -724,7 +723,7 @@ export function ThreadListContainer({ onThreadOpen, variant = 'default' }: Threa
     shell?.setSchedulesOpen(false);
     shell?.setEnvironmentsOpen(false);
     shell?.setArtifactsOpen(false);
-    void Promise.resolve(aui.threads().switchToNewThread()).catch(() => undefined);
+    void Promise.resolve(aui.threads.switchToNewThread()).catch(() => undefined);
   };
 
   let listBody: ReactNode;

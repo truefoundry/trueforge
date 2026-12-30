@@ -59,9 +59,6 @@ export function createTrueForgeOwnedSessionsThreadListAdapter(options: {
     archive() {
       return Promise.resolve();
     },
-    unarchive() {
-      return Promise.resolve();
-    },
     async delete(remoteId) {
       if (typeof server.deleteSession !== 'function') {
         return;

@@ -38,11 +38,11 @@ vi.mock('@assistant-ui/core/react', () => ({
 
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({
-    threads: () => ({
+    threads: {
       loadMore,
       switchToThread: vi.fn(),
       switchToNewThread: vi.fn(),
-    }),
+    },
   }),
   useAuiState: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({

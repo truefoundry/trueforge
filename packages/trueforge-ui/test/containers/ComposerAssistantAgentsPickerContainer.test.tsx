@@ -20,9 +20,9 @@ const useAuiState = vi.hoisted(() => vi.fn());
 const composerText = vi.hoisted(() => ({ value: '' }));
 const useAui = vi.hoisted(() =>
   vi.fn(() => ({
-    composer: () => ({
+    composer: {
       getState: () => ({ text: composerText.value }),
-    }),
+    },
   })),
 );
 

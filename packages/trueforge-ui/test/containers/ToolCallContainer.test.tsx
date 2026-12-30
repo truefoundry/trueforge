@@ -523,6 +523,7 @@ describe('ToolCallContainer', () => {
           toolCallId: 'sub-agent-1',
           toolName: 'create_sub_agent',
           args: {},
+          result: 'Nested agent response',
           messages: [nestedMessage],
         },
       ],

@@ -14,7 +14,7 @@ export function HistorySessionSwitchBridge() {
 
   useEffect(() => {
     if (pendingSessionId == null || shell?.sessionAccessError != null) return;
-    void Promise.resolve(aui.threads().switchToThread(pendingSessionId)).catch(() => undefined);
+    void Promise.resolve(aui.threads.switchToThread(pendingSessionId)).catch(() => undefined);
   }, [aui, pendingSessionId, pendingSessionEpoch, shell?.sessionAccessError]);
 
   return null;

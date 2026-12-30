@@ -1,7 +1,17 @@
 'use client';
 
 import { useThreadIsRunning } from '@assistant-ui/core/react';
-import { createContext, createElement, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 export type ComposerBusyState = {
   /** True while submitting or while the turn stream is active. */
@@ -14,22 +24,61 @@ export type ComposerBusyState = {
 
 const ComposerBusyContext = createContext<ComposerBusyState | null>(null);
 
+type FailureBus = {
+  subscribe: (listener: () => void) => () => void;
+  notify: () => void;
+};
+
+function createFailureBus(): FailureBus {
+  const listeners = new Set<() => void>();
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notify() {
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+  };
+}
+
 /**
- * `aui.composer().send()` returns void and swallows `onNew` rejections, so the
+ * `aui.composer.send()` returns void and swallows `onNew` rejections, so the
  * optimistic submitting flag cannot clear via Promise.catch. First-message
  * failures (e.g. createSession) also never flip `useThreadIsRunning()`. Chat
  * runtime `onError` calls this so the Cancel/spinner state does not stick.
  */
-const busyFailureListeners = new Set<() => void>();
+const defaultFailureBus = createFailureBus();
+const ComposerBusyFailureBusContext = createContext<FailureBus | null>(null);
 
 export function notifyComposerBusyFailure(): void {
-  for (const listener of busyFailureListeners) {
-    listener();
+  defaultFailureBus.notify();
+}
+
+export function useComposerBusyFailureNotifier(): {
+  Provider: ({ children }: { children: ReactNode }) => ReactNode;
+  notify: () => void;
+} {
+  const busRef = useRef<FailureBus | null>(null);
+  if (busRef.current == null) {
+    busRef.current = createFailureBus();
   }
+  const bus = busRef.current;
+  const Provider = useCallback(
+    ({ children }: { children: ReactNode }) =>
+      createElement(ComposerBusyFailureBusContext.Provider, { value: bus }, children),
+    [bus],
+  );
+  return useMemo(() => ({ Provider, notify: bus.notify }), [Provider, bus.notify]);
 }
 
 function useComposerBusyStateValue(): ComposerBusyState {
   const isRunning = useThreadIsRunning();
+  const scopedBus = useContext(ComposerBusyFailureBusContext);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -42,11 +91,9 @@ function useComposerBusyStateValue(): ComposerBusyState {
     const clearSubmitting = () => {
       setIsSubmitting(false);
     };
-    busyFailureListeners.add(clearSubmitting);
-    return () => {
-      busyFailureListeners.delete(clearSubmitting);
-    };
-  }, []);
+    const bus = scopedBus ?? defaultFailureBus;
+    return bus.subscribe(clearSubmitting);
+  }, [scopedBus]);
 
   const isBusy = isRunning || isSubmitting;
 
@@ -68,7 +115,10 @@ function useComposerBusyStateValue(): ComposerBusyState {
     }
   }, []);
 
-  return { isBusy, isRunning, isSubmitting, send, resetBusy };
+  return useMemo(
+    () => ({ isBusy, isRunning, isSubmitting, send, resetBusy }),
+    [isBusy, isRunning, isSubmitting, resetBusy, send],
+  );
 }
 
 export function ComposerBusyProvider({ children }: { children: ReactNode }) {

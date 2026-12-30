@@ -10,7 +10,7 @@ import {
 import { useCallback, useMemo, type ReactNode } from 'react';
 
 import { UI_SESSION_SOURCE_METADATA } from '../atoms/lib/sessionSource.js';
-import { notifyComposerBusyFailure } from '../hooks/useComposerBusyState.js';
+import { useComposerBusyFailureNotifier } from '../hooks/useComposerBusyState.js';
 import { ActiveSessionPermissionsProvider } from '../hooks/useResourcePermissions.js';
 import { useSyncSessionTitle } from '../hooks/useSyncSessionTitle.js';
 import type { AgentUIServer } from '../server/types.js';
@@ -104,24 +104,25 @@ function ChatRuntimeScope({
 }) {
   const { showError } = useToaster();
   const reportError = onError ?? showError;
+  const { Provider: ComposerBusyFailureProvider, notify: notifyBusyFailure } = useComposerBusyFailureNotifier();
   const localSessionState = useMemo(() => ({ server, ids: new Set<string>() }), [server]);
   const locallyCreatedSessionIds = localSessionState.ids;
   const historyServer = useMemo(
     () => runtimeServer({ server, locallyCreatedSessionIds }),
     [locallyCreatedSessionIds, server],
   );
-  // composer().send() is void and swallows onNew rejections; clear optimistic
+  // composer.send() is void and swallows onNew rejections; clear optimistic
   // busy when the runtime reports a pre-stream failure (e.g. createSession).
   const resolvedOnError = useCallback(
     (error: unknown) => {
-      notifyComposerBusyFailure();
+      notifyBusyFailure();
       reportError(error);
     },
-    [reportError],
+    [notifyBusyFailure, reportError],
   );
 
   const runtime = useTrueForgeAgentRuntime({
-    server: historyServer as never,
+    server: historyServer,
     agent,
     agentName,
     listSessionsAgentId,
@@ -135,12 +136,14 @@ function ChatRuntimeScope({
   });
 
   return (
-    <AssistantRuntimeProvider runtime={runtime as never}>
-      <SessionTitleSync />
-      <ActiveSessionPermissionScope locallyCreatedSessionIds={locallyCreatedSessionIds}>
-        {children}
-      </ActiveSessionPermissionScope>
-    </AssistantRuntimeProvider>
+    <ComposerBusyFailureProvider>
+      <AssistantRuntimeProvider runtime={runtime}>
+        <SessionTitleSync />
+        <ActiveSessionPermissionScope locallyCreatedSessionIds={locallyCreatedSessionIds}>
+          {children}
+        </ActiveSessionPermissionScope>
+      </AssistantRuntimeProvider>
+    </ComposerBusyFailureProvider>
   );
 }
 
@@ -151,12 +154,10 @@ function ChatRuntimeScope({
 export function TrueForgeChatProvider(props: TrueForgeChatProviderProps) {
   const { server, initialSessionId, adapters, onError, children, agent, agentName, listSessionsAgentId } = props;
 
-  const stableServer = useMemo(() => server, [server]);
-
   return (
     <ToasterProvider>
       <ChatRuntimeScope
-        server={stableServer}
+        server={server}
         agent={agent}
         agentName={agentName}
         listSessionsAgentId={listSessionsAgentId}

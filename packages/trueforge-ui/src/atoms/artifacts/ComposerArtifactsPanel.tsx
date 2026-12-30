@@ -110,12 +110,11 @@ export function ComposerArtifactsPanel(_props: ComposerArtifactsPanelProps) {
       pendingToggleIdsRef.current.delete(artifact.id);
     };
     if (existing != null) {
-      void aui.composer().attachment({ id: existing.id }).remove().finally(clearPending);
+      void aui.composer.attachment({ id: existing.id }).remove().finally(clearPending);
       return;
     }
     track(AnalyticsEvents.Attachment.ARTIFACT_ATTACHED, { artifact_id: artifact.id });
-    void aui
-      .composer()
+    void aui.composer
       .addAttachment(
         createArtifactAttachment({
           artifactId: artifact.id,

@@ -9,7 +9,12 @@ vi.mock('@assistant-ui/core/react', () => ({
   useThreadIsRunning: () => useThreadIsRunning(),
 }));
 
-import { ComposerBusyProvider, notifyComposerBusyFailure, useComposerBusyState } from '@/hooks/useComposerBusyState.js';
+import {
+  ComposerBusyProvider,
+  notifyComposerBusyFailure,
+  useComposerBusyFailureNotifier,
+  useComposerBusyState,
+} from '@/hooks/useComposerBusyState.js';
 
 function wrapper({ children }: { children: ReactNode }) {
   return createElement(ComposerBusyProvider, null, children);
@@ -102,7 +107,7 @@ describe('useComposerBusyState', () => {
     const { result } = renderHook(() => useComposerBusyState(), { wrapper });
 
     act(() => {
-      // Matches aui.composer().send(): void return, rejection swallowed upstream.
+      // Matches aui.composer.send(): void return, rejection swallowed upstream.
       result.current.send(() => undefined);
     });
     expect(result.current.isBusy).toBe(true);
@@ -120,5 +125,42 @@ describe('useComposerBusyState', () => {
     expect(() => renderHook(() => useComposerBusyState())).toThrow(
       'useComposerBusyState must be used within ComposerBusyProvider',
     );
+  });
+
+  it('isolates failure notifications between scoped providers', () => {
+    let notifyA: () => void = () => {};
+    let notifyB: () => void = () => {};
+
+    function ScopedA({ children }: { children: ReactNode }) {
+      const { Provider, notify } = useComposerBusyFailureNotifier();
+      notifyA = notify;
+      return createElement(Provider, null, createElement(ComposerBusyProvider, null, children));
+    }
+    function ScopedB({ children }: { children: ReactNode }) {
+      const { Provider, notify } = useComposerBusyFailureNotifier();
+      notifyB = notify;
+      return createElement(Provider, null, createElement(ComposerBusyProvider, null, children));
+    }
+
+    const a = renderHook(() => useComposerBusyState(), { wrapper: ScopedA });
+    const b = renderHook(() => useComposerBusyState(), { wrapper: ScopedB });
+
+    act(() => {
+      a.result.current.send(() => undefined);
+      b.result.current.send(() => undefined);
+    });
+    expect(a.result.current.isSubmitting).toBe(true);
+    expect(b.result.current.isSubmitting).toBe(true);
+
+    act(() => {
+      notifyA();
+    });
+    expect(a.result.current.isSubmitting).toBe(false);
+    expect(b.result.current.isSubmitting).toBe(true);
+
+    act(() => {
+      notifyB();
+    });
+    expect(b.result.current.isSubmitting).toBe(false);
   });
 });

@@ -80,7 +80,7 @@ export function useThreadListItemSelect({
 
     // An access-error pane must go through openHistorySession so the error clears.
     if ((sameImmutable || sameMutable) && remoteId != null && shell?.sessionAccessError == null) {
-      void Promise.resolve(aui.threads().switchToThread(id)).catch(() => undefined);
+      void Promise.resolve(aui.threads.switchToThread(id)).catch(() => undefined);
       return;
     }
     if (remoteId != null) {
@@ -92,7 +92,7 @@ export function useThreadListItemSelect({
       });
       return;
     }
-    void Promise.resolve(aui.threads().switchToThread(id)).catch(() => undefined);
+    void Promise.resolve(aui.threads.switchToThread(id)).catch(() => undefined);
   };
 
   const select = (): Promise<void> => {

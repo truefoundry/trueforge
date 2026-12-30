@@ -33,7 +33,7 @@ export function useSaveArtifactPrompt({ path }: { path: string }): {
   const onSave = useCallback(() => {
     if (!showSave || saveDisabled || path.length === 0) return;
     track(AnalyticsEvents.Artifact.SAVE_REQUESTED);
-    aui.thread().append(saveArtifactPrompt({ path }));
+    aui.thread.append(saveArtifactPrompt({ path }));
   }, [aui, path, saveDisabled, showSave, track]);
 
   return { onSave, saveDisabled, showSave };

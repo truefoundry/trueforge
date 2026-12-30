@@ -218,7 +218,7 @@ describe('ComposerContainer', () => {
     if (dropzone === null) {
       throw new Error('Expected attachment dropzone');
     }
-    fireEvent.dragEnter(dropzone);
+    fireEvent.dragEnter(dropzone, { dataTransfer: { types: ['Files'] } });
     expect(dropzone).toHaveAttribute('data-dragging', 'true');
   });
 
@@ -332,6 +332,7 @@ describe('ComposerContainer', () => {
 
     fireEvent.drop(dropzone, {
       dataTransfer: {
+        types: ['Files'],
         files: [new File(['hello'], 'note.txt', { type: 'text/plain' })],
         items: {
           length: 0,
@@ -372,6 +373,7 @@ describe('ComposerContainer', () => {
     };
     fireEvent.drop(dropzone, {
       dataTransfer: {
+        types: ['Files'],
         files: [new File([], 'docs')],
         items: {
           length: 1,

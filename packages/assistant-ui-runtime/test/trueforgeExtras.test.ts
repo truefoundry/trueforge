@@ -89,6 +89,39 @@ describe('tryGetTrueForgeExtras', () => {
     expect(tryGetTrueForgeExtras(clientWithExtras(undefined))).toBeUndefined();
   });
 
+  it('reads root extras from threads.main when thread is shadowed by ReadonlyThreadProvider', () => {
+    const extras = trueForgeExtras.provide({
+      pendingApprovals: [],
+      pendingToolResponses: [],
+      pendingMcpAuth: null,
+      resumeUnavailable: false,
+      sandboxId: 'sb-1',
+      respondToToolApproval: vi.fn(),
+      respondToToolResponse: vi.fn(),
+      continueMcpAuth: vi.fn(),
+      downloadSandboxFile: vi.fn(),
+      cancel: vi.fn(),
+      resetFromTurn: vi.fn(),
+      reload: vi.fn(),
+      hasOlderHistory: false,
+      isLoadingOlderHistory: false,
+      loadOlderHistory: vi.fn(),
+      draft: null,
+      lastUsedModel: undefined,
+    } satisfies TrueForgeRuntimeExtras);
+
+    const shadowedClient = {
+      thread: {
+        getState: () => ({ extras: undefined }),
+      },
+      threads: {
+        getState: () => ({ main: { extras } }),
+      },
+    } as unknown as AssistantClient;
+
+    expect(tryGetTrueForgeExtras(shadowedClient)).toBe(extras);
+  });
+
   it('survives RootAssistantClient-style proxies that throw on missing accessors', () => {
     const extras = trueForgeExtras.provide({
       pendingApprovals: [],

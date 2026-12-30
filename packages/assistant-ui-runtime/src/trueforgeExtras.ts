@@ -1,8 +1,8 @@
 'use client';
 
-import type { AssistantClient } from '@assistant-ui/store';
-import { useAui } from '@assistant-ui/store';
-import { useCallback, useSyncExternalStore } from 'react';
+import '@assistant-ui/core';
+import type { AssistantClient, AssistantState } from '@assistant-ui/store';
+import { useAuiState } from '@assistant-ui/store';
 import type { McpAuthRequiredEvent, ModelMessageEvent } from './server/index.js';
 
 import type { PendingApproval, PendingToolResponse } from './collectPending.js';
@@ -82,77 +82,103 @@ export const EMPTY_DRAFT_EXTRAS: TrueForgeDraftRuntimeExtras = {
   },
 };
 
-type SubscribeFn = (onStoreChange: () => void) => () => void;
-
-function isThreadAccessor(value: unknown): value is (this: object) => unknown {
+function isCallable(value: unknown): value is (this: object, ...args: unknown[]) => unknown {
   return typeof value === 'function';
 }
 
-function isGetState(value: unknown): value is (this: object) => unknown {
-  return typeof value === 'function';
-}
-
-function isSubscribe(value: unknown): value is (this: object, onStoreChange: () => void) => unknown {
-  return typeof value === 'function';
-}
-
-/**
- * Walk `Object.create(parent)` AUI clients. Stops before leaving the chain.
- * Callers must try/catch RootAssistantClient proxy gets (it throws on any
- * missing accessor such as `subscribe` / `thread`).
- */
-function walkAssistantClientAncestors(client: AssistantClient, visit: (current: object) => 'continue' | 'stop'): void {
-  let current: object | null = client;
-  const seen = new Set<object>();
-  while (!seen.has(current)) {
-    seen.add(current);
-    if (visit(current) === 'stop') {
-      return;
-    }
-    const parent = Reflect.getPrototypeOf(current);
-    if (parent == null || parent === Object.prototype) {
-      return;
-    }
-    current = parent;
+function readExtrasFromThreadClient(threadClient: unknown): TrueForgeRuntimeExtras | undefined {
+  if (threadClient == null || (typeof threadClient !== 'object' && typeof threadClient !== 'function')) {
+    return undefined;
   }
+  const getState: unknown = Reflect.get(threadClient, 'getState');
+  if (!isCallable(getState)) {
+    return undefined;
+  }
+  const state: unknown = Reflect.apply(getState, threadClient, []);
+  if (state == null || typeof state !== 'object') {
+    return undefined;
+  }
+  return extrasBrand.tryGet(Reflect.get(state, 'extras'));
+}
+
+function resolveScopeClient(container: object, key: string): unknown {
+  const accessor: unknown = Reflect.get(container, key);
+  if (accessor == null) {
+    return undefined;
+  }
+  // v0.15+ scope accessors expose methods as properties (and remain callable).
+  if (typeof accessor === 'object' || typeof accessor === 'function') {
+    if (isCallable(Reflect.get(accessor, 'getState'))) {
+      return accessor;
+    }
+    if (isCallable(accessor)) {
+      return Reflect.apply(accessor, container, []);
+    }
+  }
+  return undefined;
+}
+
+function readMainThreadExtrasFromThreads(container: object): TrueForgeRuntimeExtras | undefined {
+  const threadsClient = resolveScopeClient(container, 'threads');
+  if (threadsClient == null || (typeof threadsClient !== 'object' && typeof threadsClient !== 'function')) {
+    return undefined;
+  }
+  const getState: unknown = Reflect.get(threadsClient, 'getState');
+  if (!isCallable(getState)) {
+    return undefined;
+  }
+  const threadsState: unknown = Reflect.apply(getState, threadsClient, []);
+  if (threadsState == null || typeof threadsState !== 'object') {
+    return undefined;
+  }
+  const mainThread: unknown = Reflect.get(threadsState, 'main');
+  if (mainThread == null || typeof mainThread !== 'object') {
+    return undefined;
+  }
+  return extrasBrand.tryGet(Reflect.get(mainThread, 'extras'));
 }
 
 /**
- * `PartPrimitive.Messages` wraps sub-agent threads in `ReadonlyThreadProvider`,
- * which shadows `thread` (and therefore `thread.extras`) with a readonly client
- * that has no TrueForge extras. Nested AUI clients are `Object.create(parent)`,
- * so walk the prototype chain to reach the root runtime extras.
+ * Resolves TrueForge extras from the current thread or, inside nested readonly
+ * sub-agent threads (`ReadonlyThreadProvider`, which shadows `thread` but not
+ * `threads`), from `threads.main`. Falls back to prototype ancestors for
+ * synthetic test clients that shadow `thread` via `Object.create(parent)`.
  */
 export function tryGetTrueForgeExtras(client: AssistantClient): TrueForgeRuntimeExtras | undefined {
-  let found: TrueForgeRuntimeExtras | undefined;
-  walkAssistantClientAncestors(client, current => {
+  try {
+    const direct = readExtrasFromThreadClient(resolveScopeClient(client, 'thread'));
+    if (direct != null) {
+      return direct;
+    }
+  } catch {
+    // Missing thread scope on root or partial clients.
+  }
+
+  try {
+    const fromMain = readMainThreadExtrasFromThreads(client);
+    if (fromMain != null) {
+      return fromMain;
+    }
+  } catch {
+    // Standalone thread clients without a thread list have no `threads` scope.
+  }
+
+  let current: object | null = Reflect.getPrototypeOf(client);
+  const seen = new Set<object>([client]);
+  while (current != null && current !== Object.prototype && !seen.has(current)) {
+    seen.add(current);
     try {
-      const thread: unknown = Reflect.get(current, 'thread');
-      if (isThreadAccessor(thread)) {
-        const threadClient: unknown = Reflect.apply(thread, current, []);
-        if (threadClient == null || typeof threadClient !== 'object') {
-          return 'continue';
-        }
-        const getState: unknown = Reflect.get(threadClient, 'getState');
-        if (!isGetState(getState)) {
-          return 'continue';
-        }
-        const state: unknown = Reflect.apply(getState, threadClient, []);
-        const extras = extrasBrand.tryGet(
-          state != null && typeof state === 'object' ? Reflect.get(state, 'extras') : undefined,
-        );
-        if (extras != null) {
-          found = extras;
-          return 'stop';
-        }
+      const fromAncestor = readExtrasFromThreadClient(resolveScopeClient(current, 'thread'));
+      if (fromAncestor != null) {
+        return fromAncestor;
       }
     } catch {
-      // Nested/readonly clients may lack thread; RootAssistantClient proxy
-      // throws on missing scope accessors ("thread" / "subscribe").
+      // RootAssistantClient proxies throw on missing scope accessors.
     }
-    return 'continue';
-  });
-  return found;
+    current = Reflect.getPrototypeOf(current);
+  }
+
+  return undefined;
 }
 
 export function getTrueForgeExtras(client: AssistantClient): TrueForgeRuntimeExtras {
@@ -163,62 +189,46 @@ export function getTrueForgeExtras(client: AssistantClient): TrueForgeRuntimeExt
   return extras;
 }
 
-function subscribeClientChain(client: AssistantClient): SubscribeFn {
-  return onStoreChange => {
-    const unsubs: (() => void)[] = [];
-    walkAssistantClientAncestors(client, current => {
-      try {
-        const subscribe: unknown = Reflect.get(current, 'subscribe');
-        if (isSubscribe(subscribe)) {
-          const unsubscribe: unknown = Reflect.apply(subscribe, current, [onStoreChange]);
-          if (typeof unsubscribe === 'function') {
-            unsubs.push(() => {
-              Reflect.apply(unsubscribe, undefined, []);
-            });
-          }
-        }
-        return 'continue';
-      } catch {
-        // RootAssistantClient proxy — no further usable ancestors.
-        return 'stop';
-      }
-    });
-    return () => {
-      for (const unsub of unsubs) {
-        unsub();
-      }
-    };
-  };
+function resolveExtrasFromState(state: AssistantState): TrueForgeRuntimeExtras | undefined {
+  return extrasBrand.tryGet(state.optional.thread?.extras) ?? extrasBrand.tryGet(state.optional.threads?.main.extras);
 }
 
 /**
- * Resolves TrueForge extras from the nearest ancestor runtime, including
+ * Selects a slice of TrueForge extras through `useAuiState` so callers only
+ * re-render when their selected value changes, including inside nested readonly
+ * sub-agent threads where `thread` is shadowed but `threads.main` points to the root.
+ */
+export function useTrueForgeRuntimeExtrasSelector<S>(select: (extras: TrueForgeRuntimeExtras | undefined) => S): S {
+  return useAuiState(state => select(resolveExtrasFromState(state)));
+}
+
+/**
+ * Resolves TrueForge extras from the active thread or root thread list, including
  * inside nested readonly sub-agent renderers (`PartPrimitive.Messages`).
  */
 export function useTrueForgeRuntimeExtras(): TrueForgeRuntimeExtras | undefined {
-  const aui = useAui();
-  const subscribe = useCallback(subscribeClientChain(aui), [aui]);
-  const getSnapshot = useCallback(() => tryGetTrueForgeExtras(aui), [aui]);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useAuiState(resolveExtrasFromState);
 }
 
 function useTrueForgeExtrasApi(): TrueForgeRuntimeExtras;
 function useTrueForgeExtrasApi<S>(select: (extras: TrueForgeRuntimeExtras) => S, fallback?: S): S;
 function useTrueForgeExtrasApi<S>(select?: (extras: TrueForgeRuntimeExtras) => S, fallback?: S): unknown {
-  const extras = useTrueForgeRuntimeExtras();
   const hasFallback = arguments.length >= 2;
-  if (extras == null) {
-    if (hasFallback) {
-      return fallback;
+  return useAuiState(state => {
+    const extras = resolveExtrasFromState(state);
+    if (extras == null) {
+      if (hasFallback) {
+        return fallback;
+      }
+      throw new Error('The current thread is not backed by the useTrueForgeAgentRuntime runtime.');
     }
-    throw new Error('The current thread is not backed by the useTrueForgeAgentRuntime runtime.');
-  }
-  return select != null ? select(extras) : extras;
+    return select != null ? select(extras) : extras;
+  });
 }
 
 /**
- * Brand + provide/tryGet from assistant-ui; get/use walk ancestor AUI clients so
- * nested readonly sub-agent threads still resolve root TrueForge extras.
+ * Brand + provide/tryGet from assistant-ui; get/use resolve root TrueForge extras
+ * even inside nested readonly sub-agent threads.
  */
 export const trueForgeExtras = {
   provide: extrasBrand.provide,

@@ -248,7 +248,7 @@ function SidebarNav({ compact = false }: { compact?: boolean }): ReactNode {
     shell?.setSettingsOpen(false);
     shell?.setSchedulesOpen(false);
     shell?.setArtifactsOpen(false);
-    void Promise.resolve(aui.threads().switchToNewThread()).catch(() => undefined);
+    void Promise.resolve(aui.threads.switchToNewThread()).catch(() => undefined);
   };
 
   const handleNewAgent = () => {
