@@ -10,6 +10,7 @@ import configuration from '../../../src/config';
 import type { AgentRecord } from '../../../src/db/agentStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { PlainSecretStore, type ISecretStore } from '../../../src/db/secretStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -101,7 +102,10 @@ function signedPost({
   };
 }
 
-async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {}) {
+async function setup({
+  status = 'active',
+  secretStore = new PlainSecretStore(),
+}: { status?: 'active' | 'paused'; secretStore?: ISecretStore } = {}) {
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
   const agentStore = new SqliteAgentStore(db);
@@ -155,6 +159,7 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
     webSearchProviderStore: new SqliteWebSearchProviderStore(db),
     configurationStore: new SqliteConfigurationStore(db),
     channelStore,
+    secretStore,
     sessions: new Sessions({ sessionStore }),
   });
   /** Posts to the webhook, then lets the turn it prepares and starts after answering run. */
@@ -284,6 +289,15 @@ describe('slack webhook', () => {
     const unsigned = await paused.send(signedPost({ body: eventCallback(), secret: 'wrong-secret' }));
     expect(unsigned.status).toBe(401);
     expect(paused.info).not.toHaveBeenCalledWith('Slack webhook: channel paused', expect.anything());
+    expect(mockedStartTurn).not.toHaveBeenCalled();
+  });
+
+  it('asks Slack to retry when the signing secret cannot be read', async () => {
+    const secretStore = new PlainSecretStore();
+    jest.spyOn(secretStore, 'getSecretValue').mockRejectedValue(new Error('secret store is down'));
+    const { send } = await setup({ secretStore });
+    const response = await send(signedPost({ body: eventCallback() }));
+    expect(response.status).toBe(503);
     expect(mockedStartTurn).not.toHaveBeenCalled();
   });
 

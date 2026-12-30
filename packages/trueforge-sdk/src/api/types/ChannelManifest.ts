@@ -3,13 +3,13 @@
 export interface ChannelManifest {
     /** Slack app id (`api_app_id`). A Slack app can back one channel. */
     appId: string;
-    /** Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
+    /** Slack bot token (xoxb-…). A `tfy-secret://` reference in TrueFoundry mode, otherwise the value itself. Values are redacted in responses; on PUT, a redacted value keeps the stored secret. */
     botToken: string;
     /** After the agent is mentioned in a thread, keep listening to that thread and reply without being mentioned again when a message is meant for it. */
     continuesConversation?: boolean;
     /** Subscribes to responses on threads started by the agent. */
     selfSubscribe?: boolean;
-    /** Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret. */
+    /** Slack signing secret. A `tfy-secret://` reference in TrueFoundry mode, otherwise the value itself. Values are redacted in responses; on PUT, a redacted value keeps the stored secret. */
     signingSecret: string;
     /** Slack workspace id (`T…`) the app is installed in. */
     teamId: string;

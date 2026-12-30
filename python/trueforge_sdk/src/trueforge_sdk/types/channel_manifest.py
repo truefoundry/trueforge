@@ -15,7 +15,7 @@ class ChannelManifest(UncheckedBaseModel):
 
     bot_token: str = pydantic.Field()
     """
-    Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.
+    Slack bot token (xoxb-…). A `tfy-secret://` reference in TrueFoundry mode, otherwise the value itself. Values are redacted in responses; on PUT, a redacted value keeps the stored secret.
     """
 
     continues_conversation: typing.Optional[bool] = pydantic.Field(default=True)
@@ -30,7 +30,7 @@ class ChannelManifest(UncheckedBaseModel):
 
     signing_secret: str = pydantic.Field()
     """
-    Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.
+    Slack signing secret. A `tfy-secret://` reference in TrueFoundry mode, otherwise the value itself. Values are redacted in responses; on PUT, a redacted value keeps the stored secret.
     """
 
     team_id: str = pydantic.Field()

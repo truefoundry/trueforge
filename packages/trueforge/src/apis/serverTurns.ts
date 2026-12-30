@@ -11,6 +11,7 @@ import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
+import type { ISecretStore } from '../db/secretStore';
 import type { ISkillStore } from '../db/skillStore';
 import type { IWebSearchProviderStore } from '../db/webSearchProviderStore';
 import type { ActiveTurnRegistry } from '../runtime/activeTurns';
@@ -39,6 +40,7 @@ export interface ServerTurnExecutionDeps<TTransaction> {
   webSearchProviderStore: IWebSearchProviderStore<TTransaction>;
   configurationStore: IConfigurationStore;
   channelStore: IChannelStore<TTransaction>;
+  secretStore: Pick<ISecretStore, 'getSecretValue'>;
   /** Cancels a previous turn running on another replica. Unset in standalone. */
   redis?: RedisClient | undefined;
 }
@@ -71,6 +73,7 @@ export function serverTurnExecutionDeps<TTransaction>({
     capabilitiesStore: new EmptyCapabilitiesStore(),
     memory: undefined,
     channelStore: deps.channelStore,
+    secretStore: deps.secretStore,
     logger: deps.logger,
     sessionStore: deps.sessionStore,
     redis: deps.redis,

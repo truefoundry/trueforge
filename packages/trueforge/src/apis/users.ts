@@ -1,29 +1,13 @@
 /** Tenant users API (mounted at /api/v1/users). */
 import { OpenAPIHono, type RouteHandler } from '@hono/zod-openapi';
-import { InvalidPageTokenError } from '@truefoundry/trueforge-core/agent-session';
-import {
-  decodeOffsetPageToken,
-  encodeOffsetPageToken,
-} from '@truefoundry/trueforge-core/agent-session/store/OffsetPageToken';
-import { HTTPException } from 'hono/http-exception';
 import type { ResolveRequestContext } from '../auth/identity';
 import type { IUserStore } from '../db/userStore';
 import { listUsersRoute } from '../routes/userRoutes';
+import { decodeOffset, offsetPagination } from './offsetPagination';
 
 export interface UsersRouterDeps {
   userStore: IUserStore;
   resolveRequestContext: ResolveRequestContext;
-}
-
-function decodeOffset(pageToken: string | undefined): number {
-  try {
-    return decodeOffsetPageToken(pageToken);
-  } catch (error) {
-    if (error instanceof InvalidPageTokenError) {
-      throw new HTTPException(400, { message: error.message, cause: error });
-    }
-    throw error;
-  }
 }
 
 export function createUsersRouter(deps: UsersRouterDeps): OpenAPIHono {
@@ -41,18 +25,7 @@ export function createUsersRouter(deps: UsersRouterDeps): OpenAPIHono {
       limit,
       offset,
     });
-    const nextOffset = offset + data.length;
-    return c.json(
-      {
-        data,
-        pagination: {
-          limit,
-          ...(data.length > 0 && nextOffset < total ? { next_page_token: encodeOffsetPageToken(nextOffset) } : {}),
-          ...(offset > 0 ? { previous_page_token: encodeOffsetPageToken(Math.max(0, offset - limit)) } : {}),
-        },
-      },
-      200,
-    );
+    return c.json({ data, pagination: offsetPagination({ limit, offset, count: data.length, total }) }, 200);
   };
 
   const router = new OpenAPIHono();

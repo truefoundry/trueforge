@@ -9,6 +9,7 @@ import { createLogger } from 'winston';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../../src/auth/identity';
 import { SlackChannelAdapter } from '../../../../src/channels/slack/slackChannelAdapter';
 import type { ChannelRecord, ChannelSubscriptionRecord } from '../../../../src/db/channelStore';
+import { PlainSecretStore } from '../../../../src/db/secretStore';
 
 const THREAD_TS = '1765371234.000100';
 const THREAD_REF = `slack:C0ENG:${THREAD_TS}`;
@@ -104,6 +105,7 @@ function adapter({
     channel: { ...CHANNEL, manifest: { ...CHANNEL.manifest, self_subscribe: selfSubscribe } },
     sessionId: SESSION_ID,
     channelStore,
+    secretStore: new PlainSecretStore(),
     logger,
   });
 }

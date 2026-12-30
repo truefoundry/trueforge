@@ -9,6 +9,7 @@ import {
 } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import type { ChannelRecord, IChannelStore } from '../../db/channelStore';
+import type { ISecretStore } from '../../db/secretStore';
 import { downloadSlackFile, slackBotUserId, slackUserName, slackWebClient } from './api';
 import { slackAttachments, slackSender, type SlackFile } from './inbound';
 
@@ -60,10 +61,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     IChannelStore<TTransaction>,
     'getChannelSubscription' | 'getOrCreateChannelSubscription'
   >;
-  readonly #botToken: string;
-  readonly #slack: WebClient;
-  /** Sends each call once, so a retry cannot post or react twice. */
-  readonly #slackWrite: WebClient;
+  readonly #secretStore: Pick<ISecretStore, 'getSecretValue'>;
   readonly #logger: Logger;
   readonly #userNames = new Map<string, Promise<string>>();
   #botUserId: Promise<string | undefined> | undefined;
@@ -74,25 +72,27 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     channel,
     sessionId,
     channelStore,
+    secretStore,
     logger,
   }: {
     channel: ChannelRecord;
     sessionId: string;
     channelStore: Pick<IChannelStore<TTransaction>, 'getChannelSubscription' | 'getOrCreateChannelSubscription'>;
+    secretStore: Pick<ISecretStore, 'getSecretValue'>;
     logger: Logger;
   }) {
     this.#channel = channel;
     this.#sessionId = sessionId;
     this.#channelStore = channelStore;
-    this.#botToken = channel.manifest.bot_token;
-    this.#slack = slackWebClient(this.#botToken);
-    this.#slackWrite = slackWebClient(this.#botToken, { retries: 0 });
+    this.#secretStore = secretStore;
     this.#logger = logger;
   }
 
   async reply({ thread_ref, markdown }: { thread_ref: string; markdown: string }): Promise<void> {
     const { channel, threadTs } = await this.#followedThread(thread_ref);
-    await this.#slackWrite.chat.postMessage({
+    await (
+      await this.#slackWrite()
+    ).chat.postMessage({
       channel,
       markdown_text: markdown,
       ...(threadTs === '' ? {} : { thread_ts: threadTs }),
@@ -101,7 +101,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
 
   async react({ thread_ref, message_id, emoji }: { thread_ref: string; message_id: string; emoji: string }) {
     const { channel } = await this.#followedThread(thread_ref);
-    await this.#slackWrite.reactions.add({ channel, timestamp: message_id, name: emoji });
+    await (await this.#slackWrite()).reactions.add({ channel, timestamp: message_id, name: emoji });
   }
 
   async fetchMessages({
@@ -139,7 +139,9 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     const destinations: ChannelDestination[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.#slack.users.conversations({
+      const page = await (
+        await this.#slack()
+      ).users.conversations({
         types: 'public_channel,private_channel',
         exclude_archived: true,
         limit: SLACK_MAX_PAGE_SIZE,
@@ -163,7 +165,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     if (!listed.some(listedDestination => listedDestination.id === destination)) {
       throw new Error(`${destination} is not a listed destination.`);
     }
-    const posted = await this.#slackWrite.chat.postMessage({ channel: destination, markdown_text: markdown });
+    const posted = await (await this.#slackWrite()).chat.postMessage({ channel: destination, markdown_text: markdown });
     if (posted.ts === undefined) {
       throw new Error('Slack did not return the posted message.');
     }
@@ -189,7 +191,7 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     const { channel, threadTs } = await this.#followedThread(thread_ref);
     const download = async (fileId: string): Promise<ChannelDownload> => {
       try {
-        return await downloadSlackFile({ botToken: this.#botToken, fileId, channel, threadTs });
+        return await downloadSlackFile({ botToken: await this.#botToken(), fileId, channel, threadTs });
       } catch (error) {
         return { id: fileId, error: error instanceof Error ? error.message : String(error) };
       }
@@ -200,6 +202,23 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
       pending.delete(finished.id);
       yield finished;
     }
+  }
+
+  /** Read for each Slack call: most turns make none, and a long turn picks up a rotated token. */
+  #botToken(): Promise<string> {
+    return this.#secretStore.getSecretValue({
+      tenant_id: this.#channel.tenant_id,
+      field: this.#channel.manifest.bot_token,
+    });
+  }
+
+  async #slack(): Promise<WebClient> {
+    return slackWebClient(await this.#botToken());
+  }
+
+  /** Sends each call once, so a retry cannot post or react twice. */
+  async #slackWrite(): Promise<WebClient> {
+    return slackWebClient(await this.#botToken(), { retries: 0 });
   }
 
   async #followedThread(threadRef: string): Promise<{ channel: string; threadTs: string }> {
@@ -217,10 +236,12 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
 
   /** Undefined when Slack cannot say, so no message is marked as the agent's. */
   #ownUserId(): Promise<string | undefined> {
-    this.#botUserId ??= slackBotUserId(this.#botToken).catch((error: unknown) => {
-      this.#logger.warn('Slack: could not look up the bot user', { ...extractErrorLogFields(error) });
-      return undefined;
-    });
+    this.#botUserId ??= this.#botToken()
+      .then(slackBotUserId)
+      .catch((error: unknown) => {
+        this.#logger.warn('Slack: could not look up the bot user', { ...extractErrorLogFields(error) });
+        return undefined;
+      });
     return this.#botUserId;
   }
 
@@ -240,7 +261,9 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     let kept: SlackMessage[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.#slack.conversations.replies({
+      const page = await (
+        await this.#slack()
+      ).conversations.replies({
         channel,
         ts: threadTs,
         limit: SLACK_MAX_PAGE_SIZE,
@@ -271,7 +294,9 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     before: string | undefined;
     limit: number;
   }): Promise<SlackMessagePage> {
-    const { messages, has_more } = await this.#slack.conversations.history({
+    const { messages, has_more } = await (
+      await this.#slack()
+    ).conversations.history({
       channel,
       limit,
       inclusive: false,
@@ -291,10 +316,12 @@ export class SlackChannelAdapter<TTransaction> implements IChannelAdapter {
     if (cached !== undefined) {
       return cached;
     }
-    const name = slackUserName({ botToken: this.#botToken, userId }).catch((error: unknown) => {
-      this.#logger.warn('Slack: could not look up a thread author', { ...extractErrorLogFields(error) });
-      return userId;
-    });
+    const name = this.#botToken()
+      .then(botToken => slackUserName({ botToken, userId }))
+      .catch((error: unknown) => {
+        this.#logger.warn('Slack: could not look up a thread author', { ...extractErrorLogFields(error) });
+        return userId;
+      });
     this.#userNames.set(userId, name);
     return name;
   }

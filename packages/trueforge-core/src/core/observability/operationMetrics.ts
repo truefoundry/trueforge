@@ -96,7 +96,8 @@ export type ServiceFoundryOperation =
   | 'tenant_permissions'
   | 'users'
   | 'teams'
-  | 'virtual_accounts';
+  | 'virtual_accounts'
+  | 'secrets';
 
 export type ServiceFoundryOutcome = 'success' | 'error' | 'timeout';
 

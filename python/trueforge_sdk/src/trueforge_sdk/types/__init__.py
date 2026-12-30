@@ -187,6 +187,7 @@ if typing.TYPE_CHECKING:
     from .list_sandbox_environments_response import ListSandboxEnvironmentsResponse
     from .list_schedule_runs_response import ListScheduleRunsResponse
     from .list_schedules_response import ListSchedulesResponse
+    from .list_secrets_response import ListSecretsResponse
     from .list_session_artifacts_response import ListSessionArtifactsResponse
     from .list_session_events_response import ListSessionEventsResponse
     from .list_session_grants_response import ListSessionGrantsResponse
@@ -286,6 +287,9 @@ if typing.TYPE_CHECKING:
     from .schedule_run import ScheduleRun
     from .schedule_run_status import ScheduleRunStatus
     from .schedule_status import ScheduleStatus
+    from .secret import Secret
+    from .secret_provider import SecretProvider
+    from .secret_provider_type import SecretProviderType
     from .session import Session
     from .session_agent import SessionAgent
     from .session_agent_inline import SessionAgentInline
@@ -578,6 +582,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ListSandboxEnvironmentsResponse": ".list_sandbox_environments_response",
     "ListScheduleRunsResponse": ".list_schedule_runs_response",
     "ListSchedulesResponse": ".list_schedules_response",
+    "ListSecretsResponse": ".list_secrets_response",
     "ListSessionArtifactsResponse": ".list_session_artifacts_response",
     "ListSessionEventsResponse": ".list_session_events_response",
     "ListSessionGrantsResponse": ".list_session_grants_response",
@@ -677,6 +682,9 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ScheduleRun": ".schedule_run",
     "ScheduleRunStatus": ".schedule_run_status",
     "ScheduleStatus": ".schedule_status",
+    "Secret": ".secret",
+    "SecretProvider": ".secret_provider",
+    "SecretProviderType": ".secret_provider_type",
     "Session": ".session",
     "SessionAgent": ".session_agent",
     "SessionAgentInline": ".session_agent_inline",
@@ -993,6 +1001,7 @@ __all__ = [
     "ListSandboxEnvironmentsResponse",
     "ListScheduleRunsResponse",
     "ListSchedulesResponse",
+    "ListSecretsResponse",
     "ListSessionArtifactsResponse",
     "ListSessionEventsResponse",
     "ListSessionGrantsResponse",
@@ -1092,6 +1101,9 @@ __all__ = [
     "ScheduleRun",
     "ScheduleRunStatus",
     "ScheduleStatus",
+    "Secret",
+    "SecretProvider",
+    "SecretProviderType",
     "Session",
     "SessionAgent",
     "SessionAgentInline",

@@ -17,6 +17,7 @@ import {
   type ChannelRecord,
   type IChannelStore,
 } from '../db/channelStore';
+import { isSecretRef, SecretRejectedError, type ISecretStore } from '../db/secretStore';
 import type { WithTransaction } from '../db/transaction';
 import {
   createChannelRoute,
@@ -26,16 +27,12 @@ import {
   updateChannelRoute,
 } from '../routes/channelRoutes';
 import type { Channel, ChannelManifest } from '../schemas/channel';
-import {
-  isRedactedSecretValue,
-  MissingStoredSecretError,
-  resolveStoredSecretValue,
-  toRedactedSecretValue,
-} from '../utils/secretRedaction';
+import { isRedactedSecretValue, MissingStoredSecretError, resolveStoredSecretValue } from '../utils/secretRedaction';
 import { agentIfAccessible, resolveManagedAgentIds } from './agentAccess';
 
 export interface ChannelsRouterDeps<TTransaction> {
   channelStore: IChannelStore<TTransaction>;
+  secretStore: ISecretStore;
   resolveAgentStore: (c: Context) => IAgentStore<TTransaction>;
   withTransaction: WithTransaction<TTransaction>;
   resolveRequestContext: ResolveRequestContext;
@@ -67,23 +64,21 @@ async function verifyManifestCredentials(manifest: Pick<ChannelManifest, 'app_id
   }
 }
 
-function toWireChannel(record: ChannelRecord): Channel {
-  return {
+export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTransaction>) {
+  const toWireChannel = (record: ChannelRecord): Channel => ({
     id: record.id,
     agent_name: record.agent_name,
     status: record.status,
     manifest: {
       ...record.manifest,
-      signing_secret: toRedactedSecretValue(record.manifest.signing_secret),
-      bot_token: toRedactedSecretValue(record.manifest.bot_token),
+      signing_secret: deps.secretStore.toWireSecret(record.manifest.signing_secret),
+      bot_token: deps.secretStore.toWireSecret(record.manifest.bot_token),
     },
     created_by_subject: record.created_by_subject,
     created_at: record.created_at,
     updated_at: record.updated_at,
-  };
-}
+  });
 
-export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTransaction>) {
   /** The channel only when the caller may manage its agent, so missing and forbidden both answer 404. */
   const managedChannel = async (c: Context, id: string): Promise<ChannelRecord | undefined> => {
     const requestContext = deps.resolveRequestContext(c);
@@ -98,6 +93,20 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
       agent: await deps.resolveAgentStore(c).getAgent({ tenant_id: requestContext.tenant_id, id: record.agent_id }),
     });
     return agent === undefined ? undefined : record;
+  };
+
+  /** The value behind a secret field the caller sends; 400 when they may not use it. */
+  const callerSecretValue = async ({ c, field }: { c: Context; field: string }): Promise<string> => {
+    const context = deps.resolveRequestContext(c);
+    try {
+      await deps.secretStore.getSecret({ context, field });
+      return await deps.secretStore.getSecretValue({ tenant_id: context.tenant_id, field });
+    } catch (error) {
+      if (error instanceof SecretRejectedError) {
+        throw new HTTPException(400, { message: error.message, cause: error });
+      }
+      throw error;
+    }
   };
 
   const listHandler: RouteHandler<typeof listChannelsRoute> = async c => {
@@ -155,7 +164,11 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
     if (isRedactedSecretValue(body.manifest.signing_secret) || isRedactedSecretValue(body.manifest.bot_token)) {
       return c.json({ error: { message: MISSING_SLACK_SECRETS } }, 400);
     }
-    await verifyManifestCredentials(body.manifest);
+    const [botToken] = await Promise.all([
+      callerSecretValue({ c, field: body.manifest.bot_token }),
+      callerSecretValue({ c, field: body.manifest.signing_secret }),
+    ]);
+    await verifyManifestCredentials({ ...body.manifest, bot_token: botToken });
     try {
       const record = await deps.withTransaction(transaction =>
         deps.channelStore.createChannel(
@@ -197,12 +210,28 @@ export function createChannelsRouter<TTransaction>(deps: ChannelsRouterDeps<TTra
       incoming: body.manifest.bot_token,
       existing: existing.manifest.bot_token,
     });
+    const incomingSigningSecret = resolveStoredSecretValue({
+      incoming: body.manifest.signing_secret,
+      existing: existing.manifest.signing_secret,
+    });
+    const tokenChanged = incomingToken !== existing.manifest.bot_token;
+    // Every reference is checked, kept or new. Kept raw values predate references and stay as they are.
+    const fields = [
+      { value: incomingToken, stored: existing.manifest.bot_token },
+      { value: incomingSigningSecret, stored: existing.manifest.signing_secret },
+    ]
+      .filter(({ value, stored }) => isSecretRef(value) || value !== stored)
+      .map(({ value }) => value);
+    const values = await Promise.all(fields.map(field => callerSecretValue({ c, field })));
     if (
-      incomingToken !== existing.manifest.bot_token ||
+      tokenChanged ||
       body.manifest.app_id !== existing.manifest.app_id ||
       body.manifest.team_id !== existing.manifest.team_id
     ) {
-      await verifyManifestCredentials({ ...body.manifest, bot_token: incomingToken });
+      const botToken =
+        values[fields.indexOf(incomingToken)] ??
+        (await deps.secretStore.getSecretValue({ tenant_id: requestContext.tenant_id, field: incomingToken }));
+      await verifyManifestCredentials({ ...body.manifest, bot_token: botToken });
     }
 
     try {

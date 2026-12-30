@@ -20,6 +20,7 @@ if typing.TYPE_CHECKING:
     from .role_assignments.client import AsyncRoleAssignmentsClient, RoleAssignmentsClient
     from .sandbox_environments.client import AsyncSandboxEnvironmentsClient, SandboxEnvironmentsClient
     from .schedules.client import AsyncSchedulesClient, SchedulesClient
+    from .secrets.client import AsyncSecretsClient, SecretsClient
     from .server.client import AsyncServerClient, ServerClient
     from .sessions.client import AsyncSessionsClient, SessionsClient
     from .settings.client import AsyncSettingsClient, SettingsClient
@@ -113,6 +114,7 @@ class BaseTrueForge:
         self._role_assignments: typing.Optional[RoleAssignmentsClient] = None
         self._sandbox_environments: typing.Optional[SandboxEnvironmentsClient] = None
         self._schedules: typing.Optional[SchedulesClient] = None
+        self._secrets: typing.Optional[SecretsClient] = None
         self._sessions: typing.Optional[SessionsClient] = None
         self._skills: typing.Optional[SkillsClient] = None
         self._users: typing.Optional[UsersClient] = None
@@ -206,6 +208,14 @@ class BaseTrueForge:
 
             self._schedules = SchedulesClient(client_wrapper=self._client_wrapper)
         return self._schedules
+
+    @property
+    def secrets(self):
+        if self._secrets is None:
+            from .secrets.client import SecretsClient  # noqa: E402
+
+            self._secrets = SecretsClient(client_wrapper=self._client_wrapper)
+        return self._secrets
 
     @property
     def sessions(self):
@@ -355,6 +365,7 @@ class AsyncBaseTrueForge:
         self._role_assignments: typing.Optional[AsyncRoleAssignmentsClient] = None
         self._sandbox_environments: typing.Optional[AsyncSandboxEnvironmentsClient] = None
         self._schedules: typing.Optional[AsyncSchedulesClient] = None
+        self._secrets: typing.Optional[AsyncSecretsClient] = None
         self._sessions: typing.Optional[AsyncSessionsClient] = None
         self._skills: typing.Optional[AsyncSkillsClient] = None
         self._users: typing.Optional[AsyncUsersClient] = None
@@ -448,6 +459,14 @@ class AsyncBaseTrueForge:
 
             self._schedules = AsyncSchedulesClient(client_wrapper=self._client_wrapper)
         return self._schedules
+
+    @property
+    def secrets(self):
+        if self._secrets is None:
+            from .secrets.client import AsyncSecretsClient  # noqa: E402
+
+            self._secrets = AsyncSecretsClient(client_wrapper=self._client_wrapper)
+        return self._secrets
 
     @property
     def sessions(self):

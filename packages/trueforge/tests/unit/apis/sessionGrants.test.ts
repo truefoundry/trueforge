@@ -13,6 +13,7 @@ import type { RequestContext } from '../../../src/auth/identity';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { PlainSecretStore } from '../../../src/db/secretStore';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
@@ -135,6 +136,7 @@ function buildApp(input: { db: Kysely<Database>; sessionStore: SqliteSessionStor
       sessions,
       sessionStore,
       channelStore: new SqliteChannelStore(db),
+      secretStore: new PlainSecretStore(),
     }),
   );
   app.route(

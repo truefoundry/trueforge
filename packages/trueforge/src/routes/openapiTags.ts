@@ -14,6 +14,7 @@ export enum OpenApiTag {
   AGENTS = 'Agents',
   SCHEDULES = 'Schedules',
   CHANNELS = 'Channels',
+  SECRETS = 'Secrets',
   AGENT_SESSIONS = 'Agent Sessions',
   ARTIFACTS = 'Artifacts',
 }
@@ -34,6 +35,7 @@ export const OPENAPI_DOCUMENT_TAGS: { name: OpenApiTag }[] = [
   { name: OpenApiTag.AGENTS },
   { name: OpenApiTag.SCHEDULES },
   { name: OpenApiTag.CHANNELS },
+  { name: OpenApiTag.SECRETS },
   { name: OpenApiTag.AGENT_SESSIONS },
   { name: OpenApiTag.ARTIFACTS },
 ];

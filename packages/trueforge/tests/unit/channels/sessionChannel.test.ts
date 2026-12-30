@@ -4,6 +4,7 @@ import { createLogger } from 'winston';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { sessionChannelAdapter } from '../../../src/channels/sessionChannel';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { PlainSecretStore } from '../../../src/db/secretStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -77,7 +78,13 @@ async function setup({ status = 'active' }: { status?: 'active' | 'paused' } = {
     session_id: session.session_id,
   });
   const adapterFor = () =>
-    sessionChannelAdapter({ session, agentStore, channelStore, logger: createLogger({ silent: true }) });
+    sessionChannelAdapter({
+      session,
+      agentStore,
+      channelStore,
+      secretStore: new PlainSecretStore(),
+      logger: createLogger({ silent: true }),
+    });
   return { channel, channelStore, adapterFor };
 }
 

@@ -28,6 +28,9 @@ const INSTALLATIONS_PATH = 'v1/llm-gateway/installations';
 const MCP_SERVERS_PATH = 'v1/mcp';
 const TFG_AGENTS_PATH = 'internal/tfg/agents';
 const TFG_AGENT_SKILL_VERSIONS_RESOLVE_PATH = 'internal/tfg/agent-skill-versions/resolve';
+const TFG_SECRETS_PATH = 'internal/tfg/secrets';
+const SECRETS_PATH = 'v1/secrets';
+const SECRET_GROUPS_PATH = 'v1/secret-groups';
 const AGENT_SKILLS_PATH = 'v1/agent-skills';
 const AGENT_SKILL_VERSIONS_PATH = 'v1/agent-skill-versions';
 const SESSION_PATH = 'v1/session';
@@ -41,6 +44,9 @@ export const PEEK_IDS_CHUNK_SIZE = 50;
 const AGENT_SKILLS_PAGE_SIZE = 100;
 /** SFY resolve `@ArrayMaxSize(50)` — chunk larger AgentSpec skill lists. */
 const AGENT_SKILL_RESOLVE_CHUNK_SIZE = 50;
+
+/** Slack waits 3s for a webhook reply, and its signature cannot be checked without the secret. */
+const SECRET_VALUES_TIMEOUT_MS = 2_000;
 
 /**
  * Fields required to build RequestContext from ServiceFoundry `GET /v1/session`.
@@ -124,6 +130,9 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   readonly peekUsers: ServiceFoundryOperation;
   readonly peekTeams: ServiceFoundryOperation;
   readonly peekVirtualAccounts: ServiceFoundryOperation;
+  readonly listSecretFqns: ServiceFoundryOperation;
+  readonly canReadSecrets: ServiceFoundryOperation;
+  readonly getSecretValues: ServiceFoundryOperation;
 } = {
   listProviderIntegrations: 'model_providers',
   listGatewayInstallations: 'gateway_installations',
@@ -147,6 +156,9 @@ const SERVICE_FOUNDRY_OPERATIONS: {
   peekUsers: 'users',
   peekTeams: 'teams',
   peekVirtualAccounts: 'virtual_accounts',
+  listSecretFqns: 'secrets',
+  canReadSecrets: 'secrets',
+  getSecretValues: 'secrets',
 };
 
 const ServiceFoundryErrorSchema = z.object({
@@ -207,6 +219,14 @@ const PeekTeamsResponseSchema = z.object({
 
 const PeekVirtualAccountsResponseSchema = z.object({
   virtualAccounts: z.array(PeekNamedSubjectSchema),
+});
+
+const SecretGroupsResponseSchema = z.object({
+  data: z.array(z.object({ associatedSecrets: z.array(z.object({ fqn: z.string().min(1) })) })),
+});
+
+const SecretValuesResponseSchema = z.object({
+  secrets: z.array(z.object({ fqn: z.string(), value: z.string().min(1) })),
 });
 
 export type PeekNamedSubject = z.infer<typeof PeekNamedSubjectSchema>;
@@ -882,6 +902,77 @@ export class TrueFoundryServiceFoundryServerClient {
   }
 
   /**
+   * `GET v1/secret-groups` with the caller's token: `tenant:group:key` of every secret in groups the caller can see.
+   * Without a `limit` ServiceFoundry returns every group. Some may be listed whose value the caller cannot read.
+   */
+  async listSecretFqns(input: { accessToken: string }): Promise<string[]> {
+    const payload = await this.#requestJson({
+      operation: SERVICE_FOUNDRY_OPERATIONS.listSecretFqns,
+      url: this.#url(SECRET_GROUPS_PATH, { secretGroupAttributes: 'id,fqn', secretAttributes: 'id,fqn' }),
+      accessToken: input.accessToken,
+      method: 'GET',
+    });
+    const { data } = this.#parseSecretsResponse({ payload, schema: SecretGroupsResponseSchema });
+    return data.flatMap(group => group.associatedSecrets.map(secret => secret.fqn));
+  }
+
+  /** `POST v1/secrets` with the caller's token. ServiceFoundry answers 404 unless the caller can read every one. */
+  async canReadSecrets(input: { accessToken: string; fqns: readonly string[] }): Promise<boolean> {
+    const payload = await this.#requestJson({
+      operation: SERVICE_FOUNDRY_OPERATIONS.canReadSecrets,
+      url: this.#url(SECRETS_PATH),
+      accessToken: input.accessToken,
+      method: 'POST',
+      body: { secretFqns: input.fqns, withValue: false },
+      notFoundOk: true,
+    });
+    return payload !== undefined;
+  }
+
+  /**
+   * `POST internal/tfg/secrets` (up to 5 refs) with the service API key, so it reads any secret in the tenant: check
+   * the caller first. Values in request order; undefined when one does not exist or has no value.
+   */
+  async getSecretValues(input: { tenantName: string; refs: readonly string[] }): Promise<string[] | undefined> {
+    const payload = await this.#requestJson({
+      operation: SERVICE_FOUNDRY_OPERATIONS.getSecretValues,
+      url: this.#url(TFG_SECRETS_PATH),
+      accessToken: this.#apiKey,
+      method: 'POST',
+      body: { tenant_name: input.tenantName, fqns: input.refs },
+      timeoutMs: SECRET_VALUES_TIMEOUT_MS,
+      notFoundOk: true,
+    });
+    if (payload === undefined) {
+      return undefined;
+    }
+    const { secrets } = this.#parseSecretsResponse({
+      payload,
+      schema: SecretValuesResponseSchema.refine(
+        response =>
+          response.secrets.length === input.refs.length &&
+          response.secrets.every((secret, index) => secret.fqn === input.refs[index]),
+        'Secrets do not match the requested refs',
+      ),
+    });
+    return secrets.map(secret => secret.value);
+  }
+
+  #parseSecretsResponse<T>({ payload, schema }: { payload: unknown; schema: z.ZodType<T> }): T {
+    const parsed = schema.safeParse(payload);
+    if (!parsed.success) {
+      this.#logger.error('TrueFoundry ServiceFoundry secrets response was malformed', {
+        ...extractErrorLogFields(parsed.error),
+      });
+      throw new HTTPException(424, {
+        message: 'TrueFoundry ServiceFoundry secrets response was malformed',
+        cause: parsed.error,
+      });
+    }
+    return parsed.data;
+  }
+
+  /**
    * Exchange a TrueFoundry API key for dual agent-scoped tokens.
    * Wire `actorToken` is the agent identity. Wire `subjectToken` is the user with the agent in `act`.
    * Without a `subject` (the agent acting on its own), both are the agent identity's token.
@@ -956,7 +1047,7 @@ export class TrueFoundryServiceFoundryServerClient {
     headers?: Record<string, string>;
     body?: unknown;
     timeoutMs?: number;
-    /** Treat HTTP 404 as success (idempotent DELETE). */
+    /** Resolve to undefined on HTTP 404 instead of throwing. */
     notFoundOk?: boolean;
     onResponse?: (response: Awaited<ReturnType<typeof undiciFetch>>) => void;
   }): Promise<unknown> {
