@@ -74,6 +74,8 @@ function makeApprovalGatedWriteNoteToolSet(): {
       selectors: GATED_WRITE_NOTE_SELECTORS,
       preload: true,
       approvalPolicies: undefined,
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     }),
     callTool,
   };
@@ -689,6 +691,8 @@ describe('orchestration: a policy that lands while the root is finishing', () =>
       selectors: { ...GATED_WRITE_NOTE_SELECTORS, requireApprovalForTools: [] },
       preload: true,
       approvalPolicies: undefined,
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     const thread = new AgentThread({
       lastUsedModel: null,
@@ -889,7 +893,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
 
     // The script is blocked inside its exec, so the batch never settles and the mailbox never
     // drains. Waiting for it would leave the call parked until the exec timeout killed it.
-    await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
+    await expect(parked).resolves.toEqual({ status: 'decided', decision: { status: 'allow' } });
     // The gate the script hits next is the tool set's own policy, so the grant has to land here too.
     expect(toolSet.getApprovalPolicies()).toEqual({ [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } });
   });
@@ -1000,7 +1004,7 @@ describe('AgentThreadOrchestrator.send: approval policy validation', () => {
         },
       ]),
     );
-    await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
+    await expect(parked).resolves.toEqual({ status: 'decided', decision: { status: 'allow' } });
   });
 
   it('rejects an unknown server name and enqueues nothing (fail-closed)', async () => {
@@ -1078,6 +1082,8 @@ describe('ToolSet: policy-aware is_approval_required', () => {
       selectors: GATED_WRITE_NOTE_SELECTORS,
       preload: true,
       approvalPolicies: { [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session' } },
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     const info = await toolSet.toolCallInfo(writeNoteParams);
     expect(info.is_approval_required).toBe(false);
@@ -1089,6 +1095,8 @@ describe('ToolSet: policy-aware is_approval_required', () => {
       selectors: GATED_WRITE_NOTE_SELECTORS,
       preload: true,
       approvalPolicies: { [WRITE_NOTE_TOOL_NAME]: { type: 'allow_session', expire_at: '2000-01-01T00:00:00.000Z' } },
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     // Pruned at seed, so it is neither exposed nor auto-allowing.
     expect(toolSet.getApprovalPolicies()).toEqual({});
@@ -1298,6 +1306,8 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       selectors: { ...GATED_WRITE_NOTE_SELECTORS, requireApprovalForTools: [] },
       preload: true,
       approvalPolicies: undefined,
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     const thread = new AgentThread({
       lastUsedModel: null,
@@ -1371,8 +1381,8 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
     const result = await execution;
     expect(result.kind).toBe('done');
     expect(parkedOutcome).toEqual({
-      decision: { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
-      cause: 'turn_ended',
+      status: 'turn_ended',
+      reason: TURN_CLOSED_DENIAL_REASON,
     });
   });
 
@@ -1393,8 +1403,8 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
     await drain(orchestrator.send([{ type: EventType.USER_MESSAGE, content: 'stop and do this instead' }]));
 
     await expect(parked).resolves.toEqual({
-      decision: { status: 'deny', reason: 'Canceled because user sent a new message.' },
-      cause: 'turn_ended',
+      status: 'turn_ended',
+      reason: 'Canceled because user sent a new message.',
     });
   });
 
@@ -1504,7 +1514,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
         },
       ]),
     );
-    await expect(parked).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
+    await expect(parked).resolves.toEqual({ status: 'decided', decision: { status: 'allow' } });
   });
 
   it('does not poison pendingTurnEvents when a Code Mode call settles while send() yields for persistence', async () => {
@@ -1540,7 +1550,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
 
     // The script exits while DB persistence is in flight, settling `call_cm_race_1`.
     handle.closeExec('exec_race_1');
-    await expect(first).resolves.toMatchObject({ cause: 'run_ended' });
+    await expect(first).resolves.toMatchObject({ status: 'run_ended' });
 
     // Finish `send()`. Previously, `resolveCodeModeApproval` returned false and pushed
     // `call_cm_race_1` onto `pendingTurnEvents`, breaking later sends on `ROOT_ID`.
@@ -1562,7 +1572,7 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
         },
       ]),
     );
-    await expect(second).resolves.toEqual({ decision: { status: 'allow' }, cause: 'user' });
+    await expect(second).resolves.toEqual({ status: 'decided', decision: { status: 'allow' } });
   });
 
   it('flushes buffered Code Mode outcome events before turn completion', async () => {
@@ -1572,6 +1582,8 @@ describe('AgentThreadOrchestrator: Code Mode approval lifecycle & validation', (
       selectors: { ...GATED_WRITE_NOTE_SELECTORS, requireApprovalForTools: [] },
       preload: true,
       approvalPolicies: undefined,
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     const thread = new AgentThread({
       lastUsedModel: null,

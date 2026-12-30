@@ -266,9 +266,8 @@ const CODE_MODE_APPROVAL_GUIDANCE = dedent`
 
     A refused call is an answer, not a failure: it returns a \`ToolCallDenied\` instead of
     raising, the tool never ran, and the rest of the script still works. The Agent MUST check
-    for it before using a result from an approval-gated call, and MUST report what the user
-    declined rather than retrying it or treating it as a broken tool. \`cause\` may be "user",
-    "expired", "run_ended", or "turn_ended"; scripts can ignore it and only check the type.
+    for it before using a result from an approval-gated call, and MUST report what was
+    refused and why, rather than retrying it or treating it as a broken tool.
 
        Code:  from mcp_client import call_tool, ToolCallDenied
               result = await call_tool("{server}", "{tool_a}", body={"param1": "value1"})

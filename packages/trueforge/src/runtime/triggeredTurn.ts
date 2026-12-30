@@ -1,4 +1,4 @@
-import type { SessionHandle, UserMessage } from '@truefoundry/trueforge-core/agent-session';
+import type { SessionHandle, UserInputPolicy, UserMessage } from '@truefoundry/trueforge-core/agent-session';
 
 /**
  * A turn triggered by an automation rather than a client: a schedule run or a message on the agent's channel.
@@ -11,4 +11,5 @@ export interface TriggeredTurn<TTransaction> {
   previous_turn_id: 'none' | 'auto';
   /** Recorded as the turn's user. */
   userRef: string;
+  userInputPolicy?: UserInputPolicy;
 }

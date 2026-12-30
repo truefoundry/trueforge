@@ -50,8 +50,9 @@ export type HarnessLimit =
   | 'context_compaction'
   | 'context_compaction_error';
 
-/** Tool-call result. `paused` is approval or a client-side tool, not a failure. */
-export type ToolCallOutcome = 'success' | 'tool_error' | 'thrown' | 'auth_required' | 'unknown_tool' | 'paused';
+/** Tool-call result. `paused` (approval or a client-side tool) and `denied` (approval refused) are not failures. */
+export type ToolCallOutcome =
+  'success' | 'tool_error' | 'thrown' | 'auth_required' | 'unknown_tool' | 'paused' | 'denied';
 
 /** MCP server class, plus `unknown` when the model names a tool that is not registered. */
 export type ToolCallServerClass = McpServerClass | 'unknown';

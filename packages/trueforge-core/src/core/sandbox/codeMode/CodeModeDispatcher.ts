@@ -6,7 +6,9 @@ import { McpConnectionError } from '../../errors';
 import type { InternalToolCallInfo } from '../../llm/LLMTypes';
 import {
   type CallToolResponse,
+  isApprovalDenied,
   isApprovalRequiredResponse,
+  isAuthDisabled,
   isAuthRequired,
   isCallToolResponseCreateSubAgent,
   isCallToolResponseResult,
@@ -18,7 +20,6 @@ import { extractErrorLogFields } from '../../util/errorLogFields';
 import type {
   CodeModeApprovalDenied,
   CodeModeApprovalHandle,
-  CodeModeDenialCause,
   CodeModeErrorSource,
   CodeModeReply,
   CodeModeRequest,
@@ -197,6 +198,9 @@ export class CodeModeDispatcher {
     if (isAuthRequired(response)) {
       throw new InvalidMCPUsageError(`MCP server '${server}' requires OAuth; cannot call tool from sandbox`);
     }
+    if (isAuthDisabled(response)) {
+      throw new InvalidMCPUsageError(`MCP server '${server}': ${response.message}`);
+    }
     if (isCallToolResponseCreateSubAgent(response)) {
       throw new InvalidMCPUsageError(`Tool '${server}/${tool}' creates a sub-agent and is not callable from sandbox`);
     }
@@ -208,6 +212,10 @@ export class CodeModeDispatcher {
         toolInfo: response.approvalRequired.tool_info,
         sandboxToolCallId: req.sandbox_tool_call_id,
       });
+    }
+    // No user decision was passed to `callTool`, so only the turn's auto response can have denied it.
+    if (isApprovalDenied(response)) {
+      return this.deniedReply({ cause: 'auto_response', reason: response.approvalDenied.reason ?? NO_DENIAL_REASON });
     }
     if (!isCallToolResponseResult(response)) {
       throw new InvalidMCPUsageError(
@@ -251,7 +259,7 @@ export class CodeModeDispatcher {
     const toolSet = this.getToolSet(params.server);
     route.outstandingApprovals += 1;
     try {
-      const { decision, cause } = await approvals.open({
+      const outcome = await approvals.open({
         threadId,
         toolCallId,
         sandboxSourceToolCallId: params.sandboxToolCallId,
@@ -262,10 +270,14 @@ export class CodeModeDispatcher {
           tool_info: toToolCallInfo(params.toolInfo),
         },
       });
+      // Without an allow the call never reaches the MCP server: there is nothing for the tool to do,
+      // and the broker closes the card itself, so this only tells the script why it did not run.
+      if (outcome.status !== 'decided') {
+        return this.deniedReply({ cause: outcome.status, reason: outcome.reason });
+      }
+      const { decision } = outcome;
       if (decision.status === 'deny') {
-        // A denial never reaches the MCP server: there is nothing for the tool to do, and the
-        // broker closes the card itself, so this only tells the script why it was refused.
-        return this.deniedReply({ cause, reason: decision.reason ?? NO_DENIAL_REASON });
+        return this.deniedReply({ cause: 'user', reason: decision.reason ?? NO_DENIAL_REASON });
       }
       let response: CallToolResponse;
       try {
@@ -274,8 +286,8 @@ export class CodeModeDispatcher {
           { approvalDecision: decision, toolCallId, threadId },
         );
       } catch (e) {
-        // Only a denial retires its own card in the broker, so an allow whose call then throws
-        // would leave an answered card pending for the rest of the turn.
+        // The broker retires the card itself only when the call was not allowed, so an allow whose
+        // call then throws would leave an answered card pending for the rest of the turn.
         approvals.reportOutcome({
           toolCallId,
           threadId,
@@ -326,7 +338,7 @@ export class CodeModeDispatcher {
     throw error;
   }
 
-  private deniedReply(params: { cause: CodeModeDenialCause; reason: string }): CodeModeApprovalDenied {
+  private deniedReply(params: CodeModeApprovalDenied['approval_denied']): CodeModeApprovalDenied {
     return {
       approval_denied: {
         cause: params.cause,

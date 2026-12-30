@@ -76,6 +76,7 @@ describe('capability_state (tfy.plan fixture)', () => {
 
     const turn1Controller = new AbortController();
     const turn1 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'start' }],
@@ -106,6 +107,7 @@ describe('capability_state (tfy.plan fixture)', () => {
     loads = [];
     const turn2Controller = new AbortController();
     const turn2 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'continue' }],
@@ -151,6 +153,7 @@ describe('capability_state (tfy.plan fixture)', () => {
 
     const turn1Controller = new AbortController();
     const turn1 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'start' }],
@@ -186,6 +189,7 @@ describe('capability_state (tfy.plan fixture)', () => {
 
     const turn3Controller = new AbortController();
     const turn3 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'no plan' }],
@@ -245,6 +249,7 @@ describe('capability_state (tfy.plan fixture)', () => {
     });
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'x' }],

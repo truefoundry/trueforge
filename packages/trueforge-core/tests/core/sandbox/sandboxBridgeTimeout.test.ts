@@ -211,6 +211,6 @@ describe('Code Mode timeouts', () => {
     });
     await sandbox.close();
     expect(sandbox.codeModeApprovalBroker).toBeUndefined();
-    await expect(parked).resolves.toMatchObject({ cause: 'turn_ended' });
+    await expect(parked).resolves.toMatchObject({ status: 'turn_ended' });
   });
 });

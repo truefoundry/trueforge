@@ -1,6 +1,6 @@
 import { AgentSpecSchema, Sessions } from '@truefoundry/trueforge-core/agent-session';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
-import { channelTurnSubject, prepareChannelTurn } from '../../../src/channels/channelTurns';
+import { CHANNEL_USER_INPUT_POLICY, channelTurnSubject, prepareChannelTurn } from '../../../src/channels/channelTurns';
 import type { ChannelSubscriptionRecord } from '../../../src/db/channelStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
@@ -65,6 +65,7 @@ describe('prepareChannelTurn', () => {
       input: [{ type: 'user.message', content: 'hary - why is the deploy failing?' }],
       previous_turn_id: 'auto',
       userRef: agent.id,
+      userInputPolicy: CHANNEL_USER_INPUT_POLICY,
     });
     const session = await sessions.get({ tenant_id: channel.tenant_id, session_id: turn.session.session_id });
     expect(session?.record).toMatchObject({
