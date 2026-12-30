@@ -40,6 +40,7 @@ export function useThreadSwitchBottomScroll({
   const pendingRestoreTopRef = useRef<number | null>(null);
   const userInteractedInVisitRef = useRef(false);
   const lastScrollTopRef = useRef(0);
+  const lastScrollHeightRef = useRef(0);
   const activeThreadIdRef = useRef(threadId);
   const enabledRef = useRef(enabled);
   const pinToBottomOnRevisitRef = useRef(pinToBottomOnRevisit);
@@ -61,6 +62,7 @@ export function useThreadSwitchBottomScroll({
     if (el == null || !pinnedRef.current) return;
     el.scrollTop = el.scrollHeight;
     lastScrollTopRef.current = el.scrollTop;
+    lastScrollHeightRef.current = el.scrollHeight;
     savedPositionsRef.current.set(activeThreadIdRef.current, {
       scrollTop: el.scrollTop,
       atBottom: true,
@@ -73,6 +75,7 @@ export function useThreadSwitchBottomScroll({
     if (el == null || targetTop == null) return false;
     el.scrollTop = targetTop;
     lastScrollTopRef.current = el.scrollTop;
+    lastScrollHeightRef.current = el.scrollHeight;
     // Keep the restore target armed if content has not grown tall enough yet so
     // ResizeObserver can finish restoring without overwriting the saved position.
     if (Math.abs(el.scrollTop - targetTop) <= RESTORE_TOLERANCE_PX) {
@@ -126,10 +129,25 @@ export function useThreadSwitchBottomScroll({
       // Ignore queued scroll events from a prior thread after activeThreadIdRef switched in layout phase.
       if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
       const currentTop = viewport.scrollTop;
+      const currentHeight = viewport.scrollHeight;
       const atBottom = isAtBottom(viewport);
+      const heightChanged = Math.abs(currentHeight - lastScrollHeightRef.current) > RESTORE_TOLERANCE_PX;
+      const scrollMoved = Math.abs(currentTop - lastScrollTopRef.current) > RESTORE_TOLERANCE_PX;
+
+      if (heightChanged) {
+        // Scroll shifts accompanied by scrollHeight changes come from history prepends, browser scroll
+        // anchoring, or layout clamping rather than user scrolling — keep pending restores and delayed pins intact.
+        lastScrollTopRef.current = currentTop;
+        lastScrollHeightRef.current = currentHeight;
+        if (pendingRestoreTopRef.current == null) {
+          savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
+        }
+        return;
+      }
+
       if (pendingRestoreTopRef.current != null) {
         // Ignore the browser's own scroll event from our programmatic restore; only clear on user movement.
-        if (Math.abs(currentTop - lastScrollTopRef.current) <= RESTORE_TOLERANCE_PX) return;
+        if (!scrollMoved) return;
         pendingRestoreTopRef.current = null;
         userInteractedInVisitRef.current = true;
       }
@@ -138,10 +156,11 @@ export function useThreadSwitchBottomScroll({
       if (!atBottom && currentTop < lastScrollTopRef.current - 1) {
         pinnedRef.current = false;
       }
-      if (Math.abs(currentTop - lastScrollTopRef.current) > RESTORE_TOLERANCE_PX) {
+      if (scrollMoved) {
         userInteractedInVisitRef.current = true;
       }
       lastScrollTopRef.current = currentTop;
+      lastScrollHeightRef.current = currentHeight;
       savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
     };
 

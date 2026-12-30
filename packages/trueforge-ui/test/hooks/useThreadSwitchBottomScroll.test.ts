@@ -302,4 +302,37 @@ describe('useThreadSwitchBottomScroll', () => {
     rerender({ threadId: 'session-a', enabled: true, contentKey: '5:msg-5' });
     expect(viewport.scrollTop).toBe(600);
   });
+
+  it('does not treat scroll-height shifts (anchoring/clamping/prepend) as user interaction blocking delayed bottom pin', () => {
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2400, clientHeight: 500 });
+    const { result, rerender } = renderHook(
+      (props: { threadId: string; enabled: boolean; pinToBottomOnRevisit: boolean; contentKey: string }) =>
+        useThreadSwitchBottomScroll(props),
+      { initialProps: { threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' } },
+    );
+
+    act(() => result.current.viewportRef(viewport));
+    viewport.scrollTop = 600;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+
+    // Switch to session B, then back to session A while reload has not confirmed isRunning yet.
+    setScrollHeight(2000);
+    rerender({ threadId: 'session-b', enabled: true, pinToBottomOnRevisit: false, contentKey: '2:msg-2' });
+    setScrollHeight(2400);
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' });
+    expect(viewport.scrollTop).toBe(600);
+
+    // Older history prepend or browser scroll anchoring shifts both scrollHeight and scrollTop.
+    setScrollHeight(3400);
+    viewport.scrollTop = 1600;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+
+    // Reload finishes and confirms the turn is running — must still pin to bottom.
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: true, contentKey: '5:msg-5' });
+    expect(viewport.scrollTop).toBe(2900);
+  });
 });
