@@ -330,7 +330,7 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
       return (
         <ToolCallCard
           toolName={summary}
-          icon="search"
+          icon="searchGlobe"
           iconVariant="primary"
           expanded={expanded}
           onToggle={onToggle}
