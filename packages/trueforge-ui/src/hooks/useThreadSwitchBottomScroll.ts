@@ -5,30 +5,40 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 const AT_BOTTOM_TOLERANCE_PX = 2;
 const TOUCH_SCROLL_UP_THRESHOLD_PX = 4;
 
+type SavedScrollPosition = {
+  scrollTop: number;
+  atBottom: boolean;
+};
+
 function isAtBottom(el: HTMLElement): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_TOLERANCE_PX;
 }
 
 /**
- * Pins the shared thread viewport to the latest message after a session switch
- * (including cached revisits and async content growth) until an upward scroll
- * moves away from the bottom.
+ * Manages scroll position across session switches on the shared thread viewport:
+ * - First visit to a session (or returning to one left at the bottom) pins to the latest events.
+ * - Returning to a visited session with an active running turn pins back to the bottom.
+ * - Returning to a visited non-running session where the user had scrolled up restores that scroll position.
  */
 export function useThreadSwitchBottomScroll({
   threadId,
   enabled,
-  scrollOnTabReturn = false,
+  pinToBottomOnRevisit = false,
   contentKey,
 }: {
   threadId: string;
   enabled: boolean;
-  scrollOnTabReturn?: boolean;
+  pinToBottomOnRevisit?: boolean;
   contentKey: string;
 }) {
   const viewportElRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const pinnedRef = useRef(true);
+  const pendingRestoreTopRef = useRef<number | null>(null);
   const lastScrollTopRef = useRef(0);
+  const activeThreadIdRef = useRef(threadId);
+  const pinToBottomOnRevisitRef = useRef(pinToBottomOnRevisit);
+  const savedPositionsRef = useRef(new Map<string, SavedScrollPosition>());
 
   const viewportRef = useCallback((el: HTMLDivElement | null) => {
     viewportElRef.current = el;
@@ -37,6 +47,7 @@ export function useThreadSwitchBottomScroll({
 
   const unpin = useCallback(() => {
     pinnedRef.current = false;
+    pendingRestoreTopRef.current = null;
   }, []);
 
   const pinToBottom = useCallback(() => {
@@ -44,15 +55,43 @@ export function useThreadSwitchBottomScroll({
     if (el == null || !pinnedRef.current) return;
     el.scrollTop = el.scrollHeight;
     lastScrollTopRef.current = el.scrollTop;
+    savedPositionsRef.current.set(activeThreadIdRef.current, {
+      scrollTop: el.scrollTop,
+      atBottom: true,
+    });
   }, []);
 
-  // Re-arm bottom pinning on every thread switch before layout/effect observers run.
   useLayoutEffect(() => {
-    pinnedRef.current = true;
+    activeThreadIdRef.current = threadId;
+    pinToBottomOnRevisitRef.current = pinToBottomOnRevisit;
+  }, [threadId, pinToBottomOnRevisit]);
+
+  // Decide scroll target on thread switch before layout/effect observers run.
+  useLayoutEffect(() => {
+    const saved = savedPositionsRef.current.get(threadId);
+    if (saved == null || saved.atBottom || pinToBottomOnRevisitRef.current) {
+      pinnedRef.current = true;
+      pendingRestoreTopRef.current = null;
+    } else {
+      pinnedRef.current = false;
+      pendingRestoreTopRef.current = saved.scrollTop;
+    }
   }, [threadId]);
 
   useLayoutEffect(() => {
-    if (!enabled || viewportElRef.current == null) return;
+    const el = viewportElRef.current;
+    if (!enabled || el == null) return;
+    if (pendingRestoreTopRef.current != null) {
+      const targetTop = pendingRestoreTopRef.current;
+      pendingRestoreTopRef.current = null;
+      el.scrollTop = targetTop;
+      lastScrollTopRef.current = el.scrollTop;
+      savedPositionsRef.current.set(threadId, {
+        scrollTop: el.scrollTop,
+        atBottom: isAtBottom(el),
+      });
+      return;
+    }
     pinToBottom();
   }, [viewport, threadId, enabled, contentKey, pinToBottom]);
 
@@ -61,12 +100,14 @@ export function useThreadSwitchBottomScroll({
 
     const handleScroll = () => {
       const currentTop = viewport.scrollTop;
+      const atBottom = isAtBottom(viewport);
       // Content growth never decreases scrollTop and shrinking clamps at the bottom, so a
       // non-bottom decrease means the user (or approval focus) scrolled away from the bottom.
-      if (!isAtBottom(viewport) && currentTop < lastScrollTopRef.current - 1) {
+      if (!atBottom && currentTop < lastScrollTopRef.current - 1) {
         pinnedRef.current = false;
       }
       lastScrollTopRef.current = currentTop;
+      savedPositionsRef.current.set(threadId, { scrollTop: currentTop, atBottom });
     };
 
     const handleWheel = (event: WheelEvent) => {
@@ -115,23 +156,7 @@ export function useThreadSwitchBottomScroll({
       viewport.removeEventListener('touchmove', handleTouchMove);
       observer?.disconnect();
     };
-  }, [viewport, enabled, pinToBottom]);
-
-  // When returning to this browser tab during an active run without pending approvals, jump back to the latest output.
-  useEffect(() => {
-    if (viewport == null || !enabled || !scrollOnTabReturn) return;
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return;
-      pinnedRef.current = true;
-      pinToBottom();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [viewport, enabled, scrollOnTabReturn, pinToBottom]);
+  }, [viewport, enabled, threadId, pinToBottom]);
 
   return { viewportRef, unpin };
 }

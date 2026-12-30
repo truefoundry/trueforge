@@ -72,7 +72,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const { viewportRef, unpin } = useThreadSwitchBottomScroll({
     threadId,
     enabled: !isEmpty && !showMessageSkeleton && messageCount > 0,
-    scrollOnTabReturn: isRunning && pendingApprovals.length === 0,
+    pinToBottomOnRevisit: isRunning && pendingApprovals.length === 0,
     contentKey: `${messageCount}:${lastMessageId}`,
   });
   const welcomeHeading =
@@ -93,7 +93,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
               <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  <ThreadPrimitive.Viewport ref={viewportRef} asChild autoScroll>
+                  <ThreadPrimitive.Viewport ref={viewportRef} asChild autoScroll scrollToBottomOnThreadSwitch={false}>
                     <ThreadViewportShell isEmpty={isEmpty}>
                       {isEmpty && <WelcomeScreen heading={welcomeHeading} />}
                       {isEmpty && !showMessageSkeleton && composer}

@@ -50,14 +50,16 @@ describe('useThreadSwitchBottomScroll', () => {
     vi.unstubAllGlobals();
   });
 
-  it('scrolls to the bottom on switch for cached sessions and re-arms after scrolling up', () => {
+  it('opens unvisited sessions at the bottom, preserves scrolled-up position on idle revisits, and repins running revisits', () => {
     const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2000, clientHeight: 500, scrollTop: 400 });
 
     const { result, rerender } = renderHook(
-      (props: { threadId: string; enabled: boolean; contentKey: string }) => useThreadSwitchBottomScroll(props),
-      { initialProps: { threadId: 'session-a', enabled: true, contentKey: '4:msg-4' } },
+      (props: { threadId: string; enabled: boolean; pinToBottomOnRevisit?: boolean; contentKey: string }) =>
+        useThreadSwitchBottomScroll(props),
+      { initialProps: { threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' } },
     );
 
+    // First open of session A scrolls to bottom.
     act(() => result.current.viewportRef(viewport));
     expect(viewport.scrollTop).toBe(1500);
 
@@ -67,13 +69,28 @@ describe('useThreadSwitchBottomScroll', () => {
       viewport.dispatchEvent(new Event('scroll'));
     });
     setScrollHeight(2400);
-    rerender({ threadId: 'session-a', enabled: true, contentKey: '5:msg-5' });
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '5:msg-5' });
     expect(viewport.scrollTop).toBe(600);
 
-    // Switching to cached session B (messages already present) re-arms pinning and jumps to bottom.
+    // First open of session B always opens at the bottom even though session A was scrolled up.
     setScrollHeight(3000);
-    rerender({ threadId: 'session-b', enabled: true, contentKey: '8:msg-8' });
+    rerender({ threadId: 'session-b', enabled: true, pinToBottomOnRevisit: false, contentKey: '8:msg-8' });
     expect(viewport.scrollTop).toBe(2500);
+
+    // Returning to visited, non-running session A restores where the user left it.
+    setScrollHeight(2400);
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '5:msg-5' });
+    expect(viewport.scrollTop).toBe(600);
+
+    // Returning to session B (which the user left at the bottom) keeps it at the bottom.
+    setScrollHeight(3200);
+    rerender({ threadId: 'session-b', enabled: true, pinToBottomOnRevisit: false, contentKey: '9:msg-9' });
+    expect(viewport.scrollTop).toBe(2700);
+
+    // Returning to visited session A while its turn is actively running pins back to the bottom.
+    setScrollHeight(2800);
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: true, contentKey: '6:msg-6' });
+    expect(viewport.scrollTop).toBe(2300);
   });
 
   it('waits through skeleton loading on an uncached session and jumps to bottom once messages arrive', () => {
@@ -175,55 +192,5 @@ describe('useThreadSwitchBottomScroll', () => {
       resizeCallbacks.forEach(cb => cb());
     });
     expect(viewport.scrollTop).toBe(1100);
-  });
-
-  it('scrolls to bottom on browser tab return only when scrollOnTabReturn is enabled', () => {
-    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2000, clientHeight: 500 });
-    let visibilityState: DocumentVisibilityState = 'visible';
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibilityState,
-    });
-
-    try {
-      const { result, rerender } = renderHook(
-        (props: { scrollOnTabReturn: boolean; contentKey: string }) =>
-          useThreadSwitchBottomScroll({ threadId: 'session-a', enabled: true, ...props }),
-        { initialProps: { scrollOnTabReturn: false, contentKey: '4:msg-4' } },
-      );
-
-      act(() => result.current.viewportRef(viewport));
-      expect(viewport.scrollTop).toBe(1500);
-
-      // User scrolls up while idle or reviewing an approval; tab return keeps their scroll position.
-      viewport.scrollTop = 600;
-      act(() => {
-        viewport.dispatchEvent(new Event('scroll'));
-      });
-      visibilityState = 'hidden';
-      act(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      visibilityState = 'visible';
-      act(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      expect(viewport.scrollTop).toBe(600);
-
-      // When a turn is actively running without pending approvals, tab return jumps to the latest output.
-      rerender({ scrollOnTabReturn: true, contentKey: '5:msg-5' });
-      setScrollHeight(2600);
-      visibilityState = 'hidden';
-      act(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      visibilityState = 'visible';
-      act(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-      });
-      expect(viewport.scrollTop).toBe(2100);
-    } finally {
-      Reflect.deleteProperty(document, 'visibilityState');
-    }
   });
 });
