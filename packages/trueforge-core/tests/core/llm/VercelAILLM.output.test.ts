@@ -238,10 +238,9 @@ describe('buildProviderOptions', () => {
 
   describe('anthropic provider', () => {
     const config = makeConfig({ provider: 'anthropic' });
-    const defaultThinking = { blockBinding: { prefixMismatchBehavior: 'drop_block' } };
 
-    it('sets blockBinding drop_block without pinning thinking.type', () => {
-      // Pinning `thinking.type` here would override the SDK's per-model mapping and send
+    it('leaves thinking to the SDK so per-model shapes stay correct', () => {
+      // Pinning `thinking` here would override the SDK's per-model mapping and send
       // `thinking.type: 'enabled'` to Claude 5, which only accepts 'adaptive'.
       for (const reasoningEffort of [undefined, 'high']) {
         const opts = buildProviderOptions({
@@ -251,12 +250,12 @@ describe('buildProviderOptions', () => {
           rawBody: {},
         });
         expect(opts).toEqual({
-          anthropic: { cacheControl: { type: 'ephemeral' }, toolStreaming: true, thinking: defaultThinking },
+          anthropic: { cacheControl: { type: 'ephemeral' }, toolStreaming: true },
         });
       }
     });
 
-    it('merges blockBinding drop_block with caller-supplied thinking and forwards effort', () => {
+    it('forwards a caller-supplied thinking and effort, which override the per-model shape', () => {
       // The caller's only route to disabling thinking, a raw effort, or Claude 5's `display`.
       const opts = buildProviderOptions({
         config,
@@ -267,22 +266,8 @@ describe('buildProviderOptions', () => {
       expect(opts['anthropic']).toEqual({
         cacheControl: { type: 'ephemeral' },
         toolStreaming: true,
-        thinking: { ...defaultThinking, type: 'adaptive', display: 'summarized' },
+        thinking: { type: 'adaptive', display: 'summarized' },
         effort: 'max',
-      });
-    });
-
-    it('skips blockBinding when caller explicitly disables thinking', () => {
-      const opts = buildProviderOptions({
-        config,
-        reasoningEffort: undefined,
-        structuredOutputSpec: textSpec,
-        rawBody: { thinking: { type: 'disabled' } },
-      });
-      expect(opts['anthropic']).toEqual({
-        cacheControl: { type: 'ephemeral' },
-        toolStreaming: true,
-        thinking: { type: 'disabled' },
       });
     });
 
@@ -294,7 +279,7 @@ describe('buildProviderOptions', () => {
         rawBody: {},
       });
       expect(opts).toEqual({
-        anthropic: { cacheControl: { type: 'ephemeral' }, toolStreaming: true, thinking: defaultThinking },
+        anthropic: { cacheControl: { type: 'ephemeral' }, toolStreaming: true },
       });
     });
 
@@ -308,7 +293,6 @@ describe('buildProviderOptions', () => {
       expect(opts['anthropic']).toEqual({
         cacheControl: { type: 'ephemeral' },
         toolStreaming: true,
-        thinking: defaultThinking,
       });
     });
 
@@ -478,6 +462,26 @@ describe('buildProviderOptions', () => {
         truefoundry: {
           cache_control: { type: 'ephemeral' },
           thinking: { type: 'disabled' },
+        },
+      });
+    });
+
+    it('adds thinking.block_binding on Claude < 4.7 models (gateway strips it)', () => {
+      const claude46Config = makeConfig({
+        provider: 'truefoundry',
+        baseUrl: 'https://gateway.example/v1',
+        model: { id: 'tfy-ai-anthropic/claude-sonnet-4-6', name: 'claude-sonnet-4-6' },
+      });
+      const opts = buildProviderOptions({
+        config: claude46Config,
+        reasoningEffort: 'high',
+        structuredOutputSpec: textSpec,
+        rawBody: {},
+      });
+      expect(opts).toEqual({
+        truefoundry: {
+          cache_control: { type: 'ephemeral' },
+          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
         },
       });
     });
