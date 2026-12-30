@@ -54,6 +54,37 @@ describe('DropdownSubmenu', () => {
     expect(panel).toHaveStyle({ left: '304px' });
   });
 
+  it('keeps the resting top and left for an upward translateY(-100%) menu mid-scale-in', () => {
+    // Fixed menu at top: 500px, left: 100px with translateY(-100%) and 200x200 layout box has resting
+    // box (100, 300)-(300, 500). At scale 0.96 (applied before translateY(-100%)), visual menu top is
+    // 500 + 100 - 0.96 * 300 = 312 and a row at local y=120 sits at 500 + 100 + 0.96 * (120 - 300) = 427.2.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' && this.contains(screen.getByRole('menuitem', { name: 'Skills' }))
+        ? 200
+        : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'menu' && this.contains(screen.getByRole('menuitem', { name: 'Skills' }))
+        ? 200
+        : 0;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'menu') return new DOMRect(104, 312, 192, 192);
+      return new DOMRect(116, 427.2, 168, 30);
+    });
+
+    render(
+      <div role="menu" style={{ top: '500px', left: '100px', transform: 'translateY(-100%)' }}>
+        <DropdownSubmenu open trigger={<DropdownMenuItem>Skills</DropdownMenuItem>}>
+          <div>Skills body</div>
+        </DropdownSubmenu>
+      </div>,
+    );
+
+    const panel = screen.getByText('Skills body').closest('[role="menu"]');
+    expect(panel).toHaveStyle({ left: '304px', top: '420px' });
+  });
+
   it('moves focus into the panel when the keyboard opens it', () => {
     render(
       <DropdownSubmenu trigger={<DropdownMenuItem>Connectors</DropdownMenuItem>}>

@@ -50,10 +50,26 @@ function unscaledSubmenuAnchor({ triggerEl, menuEl }: { triggerEl: HTMLElement; 
     return { top: triggerRect.top, left: triggerRect.left, right: triggerRect.right };
   }
   const menuRect = menuEl.getBoundingClientRect();
-  // When a submenu mounts on the same frame as its parent menu, `aui-popup-enter` scales the
-  // parent around its center (`scale: 0.96`), pulling `menuRect.right` inward and erasing the gap.
-  const halfDeltaX = menuEl.offsetWidth > 0 ? (menuEl.offsetWidth - menuRect.width) / 2 : 0;
-  const scaleY = menuEl.offsetHeight > 0 && menuRect.height > 0 ? menuRect.height / menuEl.offsetHeight : 1;
+  const width = menuEl.offsetWidth;
+  const height = menuEl.offsetHeight;
+  const scaleY = height > 0 && menuRect.height > 0 ? menuRect.height / height : 1;
+
+  // Fixed menus placed with `translateX/Y(-100%)` shift their visual center while `scale` animates
+  // (CSS applies `scale` before `transform`), so recover the resting box from `style.top`/`left`.
+  const styleLeft = Number.parseFloat(menuEl.style.left);
+  const styleTop = Number.parseFloat(menuEl.style.top);
+  if (!Number.isNaN(styleLeft) && !Number.isNaN(styleTop) && width > 0 && height > 0) {
+    const transform = menuEl.style.transform;
+    const left = styleLeft - (transform.includes('translateX(-100%)') ? width : 0);
+    const top = styleTop - (transform.includes('translateY(-100%)') ? height : 0);
+    return {
+      top: top + (triggerRect.top - menuRect.top) / scaleY,
+      left,
+      right: left + width,
+    };
+  }
+
+  const halfDeltaX = width > 0 ? (width - menuRect.width) / 2 : 0;
   const menuCenterY = menuRect.top + menuRect.height / 2;
   return {
     top: scaleY === 1 ? triggerRect.top : menuCenterY + (triggerRect.top - menuCenterY) / scaleY,
