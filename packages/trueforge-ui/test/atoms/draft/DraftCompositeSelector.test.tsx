@@ -1254,6 +1254,8 @@ describe('DraftCompositeSelector', () => {
     expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
 
+    // Simulate a browser that does not focus buttons on click: removing the focused Connectors input drops focus to body.
+    act(() => screen.getByPlaceholderText('Search connectors...').focus());
     fireEvent.mouseDown(skillsChip);
     fireEvent.click(skillsChip);
     fireEvent.focusIn(document.body);
@@ -1264,6 +1266,7 @@ describe('DraftCompositeSelector', () => {
       ],
       skills: [{ id: 'research', name: 'Research' }],
     });
+    expect(screen.getByRole('menuitem', { name: /Skills/ })).toHaveFocus();
     expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
 
     // Unchecking the last skill removes the chip while keeping the menu and Skills panel open.
@@ -1275,7 +1278,11 @@ describe('DraftCompositeSelector', () => {
   it('drills directly into Skills inside the compact sheet when the skills chip is clicked', async () => {
     renderSelector({ onAttach: vi.fn(), compact: true });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Skill: Research' }));
+    const skillsChip = screen.getByRole('button', { name: 'Skill: Research' });
+    expect(skillsChip).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(screen.getByRole('button', { name: 'Slack' })).toHaveAttribute('aria-haspopup', 'dialog');
+
+    fireEvent.click(skillsChip);
     expect(screen.getByRole('dialog', { name: 'Add to composer' })).toBeInTheDocument();
     expect(await screen.findByRole('menuitemcheckbox', { name: /Research/ })).toBeInTheDocument();
 

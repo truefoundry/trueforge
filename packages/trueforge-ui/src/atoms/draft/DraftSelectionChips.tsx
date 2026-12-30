@@ -4,10 +4,11 @@ import { useEffect, type ReactElement } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { cn } from '../lib/cn.js';
+import { useCompactLayout } from '../lib/CompactLayoutContext.js';
 import { CatalogLogo } from '../primitives/CatalogLogo.js';
 import { Tooltip } from '../primitives/Tooltip.js';
-import { useDraftCatalog } from './DraftCatalogProvider.js';
 import type { DraftBuiltInTool } from './draftBuiltInTools.js';
+import { useDraftCatalog } from './DraftCatalogProvider.js';
 import type { DraftMount } from './draftMounts.js';
 
 // Built-in and connector chips beyond this collapse into one "+N" chip so the composer row stays on one line.
@@ -54,6 +55,7 @@ export function DraftSelectionChips({
   onChipClick,
 }: DraftSelectionChipsProps) {
   const { connectorLogos, ensureLoaded } = useDraftCatalog();
+  const compact = useCompactLayout();
   const hasSelection = connectors.length > 0 || skills.length > 0;
 
   // Logos come from the catalog, which only loads on request; load it once a connector is selected.
@@ -72,6 +74,7 @@ export function DraftSelectionChips({
   const skillNames = skills.map(skill => skill.name);
   const interactive = onChipClick != null;
   const chipDisabled = disabled || !interactive;
+  const popupRole = compact ? 'dialog' : 'menu';
   const connectorsOpen = activePanel === 'connectors';
   const skillsOpen = activePanel === 'skills';
 
@@ -99,7 +102,7 @@ export function DraftSelectionChips({
                 type="button"
                 disabled={chipDisabled}
                 aria-label={tool.name}
-                aria-haspopup={interactive ? 'menu' : undefined}
+                aria-haspopup={interactive ? popupRole : undefined}
                 aria-expanded={interactive ? connectorsOpen : undefined}
                 className={cn(ICON_CHIP_CLASS, connectorsOpen && CHIP_ACTIVE_CLASS)}
                 onClick={handleConnectorsClick}
@@ -123,7 +126,7 @@ export function DraftSelectionChips({
               type="button"
               disabled={chipDisabled}
               aria-label={`${hidden.length} more tools`}
-              aria-haspopup={interactive ? 'menu' : undefined}
+              aria-haspopup={interactive ? popupRole : undefined}
               aria-expanded={interactive ? connectorsOpen : undefined}
               className={cn(ICON_CHIP_CLASS, connectorsOpen && CHIP_ACTIVE_CLASS)}
               onClick={handleConnectorsClick}
@@ -140,7 +143,7 @@ export function DraftSelectionChips({
               type="button"
               disabled={chipDisabled}
               aria-label={skills.length === 1 ? `Skill: ${skillNames[0]}` : `Skills: ${skillNames.join(', ')}`}
-              aria-haspopup={interactive ? 'menu' : undefined}
+              aria-haspopup={interactive ? popupRole : undefined}
               aria-expanded={interactive ? skillsOpen : undefined}
               className={cn(CHIP_CLASS, skillsOpen && CHIP_ACTIVE_CLASS)}
               onClick={handleSkillsClick}

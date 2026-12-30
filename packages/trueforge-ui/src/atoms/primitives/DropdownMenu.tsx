@@ -23,6 +23,8 @@ export type DropdownMenuProps = {
   closeOnFocusOutside?: boolean;
   /** External trigger area whose pointer/focus interactions should not dismiss the menu. */
   outsideInteractionRef?: React.RefObject<HTMLElement | null>;
+  /** Restores menu focus if a controlled subview changes while focus dropped outside the menu. */
+  focusKey?: string | null;
 };
 
 const VIEWPORT_PAD_PX = 8;
@@ -110,6 +112,7 @@ export function DropdownMenu({
   captureOutsideClick = false,
   closeOnFocusOutside = false,
   outsideInteractionRef,
+  focusKey,
 }: DropdownMenuProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -123,7 +126,7 @@ export function DropdownMenu({
   const [pos, setPos] = useState<MenuPlacement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const focusedOpenRef = useRef(false);
+  const focusedKeyRef = useRef<string | null | undefined>(undefined);
   const menuId = useId();
 
   const menuMounted = open && pos != null;
@@ -217,13 +220,21 @@ export function DropdownMenu({
     };
   }, [open, lockScroll]);
 
-  // Menu mounts only after `pos` is set; focus once per open, not on every scroll/resize pos rewrite.
+  // Menu mounts only after `pos` is set; focus once per open, or when a controlled subview switches
+  // after focus dropped outside the menu (e.g. switching composer chips without focusing the button).
   useEffect(() => {
     if (!open) {
-      focusedOpenRef.current = false;
+      focusedKeyRef.current = undefined;
       return;
     }
-    if (pos == null || focusedOpenRef.current) return;
+    const targetKey = focusKey ?? '__open__';
+    if (pos == null || focusedKeyRef.current === targetKey) return;
+    const active = document.activeElement;
+    const activeInMenu = active instanceof Node && isWithinMenuTree({ target: active, roots: [menuRef.current] });
+    if (focusedKeyRef.current !== undefined && activeInMenu) {
+      focusedKeyRef.current = targetKey;
+      return;
+    }
     const first =
       menuRef.current?.querySelector<HTMLElement>(
         '[role="menuitem"]:is([aria-selected="true"], [aria-current="true"]):not([disabled])',
@@ -231,8 +242,8 @@ export function DropdownMenu({
     // Move focus into the portaled menu even when it has no menuitem (e.g. share panel) so Escape
     // closes this menu instead of bubbling to an ancestor panel like FilePreviewPanel.
     (first ?? menuRef.current)?.focus();
-    focusedOpenRef.current = true;
-  }, [open, pos]);
+    focusedKeyRef.current = targetKey;
+  }, [open, pos, focusKey]);
 
   useEffect(() => {
     if (!open) return;

@@ -196,6 +196,7 @@ export function DraftComposerActionsMenu({
       open={open}
       onOpenChange={handleOpenChange}
       outsideInteractionRef={outsideInteractionRef}
+      focusKey={activeSubmenuId}
       closeOnClick={false}
       closeOnFocusOutside
       trigger={
