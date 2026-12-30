@@ -12,6 +12,7 @@ from .thread_created_event import ThreadCreatedEvent
 from .thread_done_event import ThreadDoneEvent
 from .thread_switch_model_event import ThreadSwitchModelEvent
 from .tool_approval_required_event import ToolApprovalRequiredEvent
+from .tool_auto_approval_review_event import ToolAutoApprovalReviewEvent
 from .tool_response_event import ToolResponseEvent
 from .tool_response_required_event import ToolResponseRequiredEvent
 from .turn_created_event import TurnCreatedEvent
@@ -33,6 +34,7 @@ SessionEvent = typing.Union[
     ThreadDoneEvent,
     ThreadSwitchModelEvent,
     ToolApprovalRequiredEvent,
+    ToolAutoApprovalReviewEvent,
     ToolResponseEvent,
     ToolResponseRequiredEvent,
     TurnCreatedEvent,

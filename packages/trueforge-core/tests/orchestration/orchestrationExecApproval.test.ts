@@ -5,7 +5,11 @@ import { ExecApprovalGate } from '../../src/core/execApproval/ExecApprovalGate';
 import { EXEC_DECISION_QUESTION } from '../../src/core/execApproval/question';
 import { getEmptyUsage } from '../../src/core/llm/LLMTypes';
 import { AgentThread } from '../../src/core/runtime/AgentThread';
-import { InternalEventType, type AgentThreadConstructorInput } from '../../src/core/runtime/AgentThread.types';
+import {
+  InternalEventType,
+  type AgentThreadConstructorInput,
+  type AgentThreadExecutionEvent,
+} from '../../src/core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../../src/core/runtime/AgentThreadOrchestrator';
 import type { ExecResult, SandboxProvider } from '../../src/core/sandbox/provider/Provider';
 import { Sandbox, SANDBOX_EXEC_TOOL_NAME, SANDBOX_MCP_SERVER_ID } from '../../src/core/sandbox/Sandbox';
@@ -181,6 +185,48 @@ function makeExecApprovalHarness(): {
   return { orchestrator, sandbox, classifierCreate };
 }
 
+function reviewEvents(events: AgentThreadExecutionEvent[]): AgentThreadExecutionEvent[] {
+  return events.filter(event => event.type === EventType.TOOL_AUTO_APPROVAL_REVIEW);
+}
+
+async function driveFirstStep(orchestrator: AgentThreadOrchestrator) {
+  for await (const _event of orchestrator.send([{ type: EventType.USER_MESSAGE, content: 'hello' }])) {
+    void _event;
+  }
+  return driveUntilPauseOrDone(orchestrator.execute({ signal: new AbortController().signal }));
+}
+
+describe('orchestration: auto approval review event', () => {
+  it('records an allowed command before it runs', async () => {
+    const { orchestrator, classifierCreate } = makeExecApprovalHarness();
+    classifierCreate.mockImplementation(() => Promise.resolve(decisionWith(0.9)));
+
+    const done = await driveFirstStep(orchestrator);
+    expect(done.kind).toBe('done');
+    expect(reviewEvents(done.events)).toEqual([
+      expect.objectContaining({ tool_call_id: FIRST_EXEC_CALL_ID, review: { decision: 'allow', confidence: 0.9 } }),
+      expect.objectContaining({ tool_call_id: SECOND_EXEC_CALL_ID, review: { decision: 'allow', confidence: 0.9 } }),
+    ]);
+    const types = done.events.map(event => event.type);
+    expect(types).not.toContain(EventType.TOOL_APPROVAL_REQUIRED);
+    expect(types.indexOf(EventType.TOOL_AUTO_APPROVAL_REVIEW)).toBeLessThan(types.indexOf(EventType.TOOL_RESPONSE));
+  });
+
+  it('asks for approval with no confidence when classification fails', async () => {
+    const { orchestrator, classifierCreate } = makeExecApprovalHarness();
+    classifierCreate.mockImplementation(() => Promise.reject(new Error('classifier unavailable')));
+
+    const paused = await driveFirstStep(orchestrator);
+    expect(paused.kind).toBe('paused');
+    expect(reviewEvents(paused.events)).toEqual([
+      expect.objectContaining({
+        tool_call_id: FIRST_EXEC_CALL_ID,
+        review: { decision: 'ask_for_approval', confidence: null },
+      }),
+    ]);
+  });
+});
+
 describe('orchestration: exec session allow', () => {
   it('persists an exec session allow and skips later classification', async () => {
     const { orchestrator, sandbox, classifierCreate } = makeExecApprovalHarness();
@@ -194,18 +240,24 @@ describe('orchestration: exec session allow', () => {
     expect(paused.kind).toBe('paused');
     const modelMessage = paused.events.find(event => event.type === EventType.MODEL_MESSAGE);
     expect(modelMessage).toBeDefined();
+    expect(reviewEvents(paused.events)).toEqual([
+      expect.objectContaining({
+        thread_id: ROOT_ID,
+        tool_call_id: FIRST_EXEC_CALL_ID,
+        source_event_id: modelMessage?.id,
+        review: { decision: 'ask_for_approval', confidence: 0.1 },
+      }),
+    ]);
+    const types = paused.events.map(event => event.type);
+    expect(types.indexOf(EventType.TOOL_AUTO_APPROVAL_REVIEW)).toBeLessThan(
+      types.indexOf(EventType.TOOL_APPROVAL_REQUIRED),
+    );
     expect(paused.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           type: EventType.TOOL_APPROVAL_REQUIRED,
           thread_id: ROOT_ID,
-          tool_calls: [
-            {
-              id: FIRST_EXEC_CALL_ID,
-              source_event_id: modelMessage?.id,
-              decision: { confidence: 0.1 },
-            },
-          ],
+          tool_calls: [{ id: FIRST_EXEC_CALL_ID, source_event_id: modelMessage?.id }],
         }),
       ]),
     );
@@ -230,6 +282,7 @@ describe('orchestration: exec session allow', () => {
     expect(sandbox.getApprovalPolicies()).toEqual({ [SANDBOX_EXEC_TOOL_NAME]: { type: 'allow_session' } });
     // Second exec would have been reviewed too, but the session allow skips the classifier.
     expect(classifierCreate).toHaveBeenCalledTimes(1);
+    expect(reviewEvents(resumed.events)).toEqual([]);
     expect(resumed.events).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

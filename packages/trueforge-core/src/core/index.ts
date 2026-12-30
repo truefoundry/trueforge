@@ -160,11 +160,10 @@ export { EXEC_DECISION_QUESTION } from './execApproval/question';
 // Event contracts
 export {
   ActionRequiredEventSchema,
+  AutoApprovalReviewSchema,
   CompactionTriggerSchema,
   EventIdSchema,
   EventType,
-  ExecApprovalDecisionSchema,
-  ExecApprovalToolCallRefSchema,
   MCPAuthRequiredEventSchema,
   MCPInitializeEventSchema,
   ModelMessageDeltaEventSchema,
@@ -176,6 +175,7 @@ export {
   ThreadDoneEventSchema,
   ThreadSwitchModelEventSchema,
   ToolApprovalRequiredEventSchema,
+  ToolAutoApprovalReviewEventSchema,
   ToolResponseEventSchema,
   ToolResponseRequiredEventSchema,
   UserMCPAuthContinueEventSchema,
@@ -186,9 +186,8 @@ export {
 } from './events/schema';
 export type {
   AgentOutputEvent,
+  AutoApprovalReview,
   CompactionTrigger,
-  ExecApprovalDecision,
-  ExecApprovalToolCallRef,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
   MCPServerInitInfo,
@@ -197,6 +196,7 @@ export type {
   ThreadDoneEvent,
   ThreadOverwriteContextEvent,
   ToolApprovalPolicy,
+  ToolAutoApprovalReviewEvent,
 } from './events/schema';
 export { CompletionUsageSchema } from './llm/LLMTypes';
 export type { CompletionUsage } from './llm/LLMTypes';

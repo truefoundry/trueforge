@@ -5,16 +5,22 @@ import typing
 import pydantic
 from ..core.pydantic_utilities import IS_PYDANTIC_V2
 from ..core.unchecked_base_model import UncheckedBaseModel
+from .auto_approval_review_decision import AutoApprovalReviewDecision
 
 
-class ExecApprovalDecision(UncheckedBaseModel):
+class AutoApprovalReview(UncheckedBaseModel):
     """
-    Classifier score for one exec.
+    Outcome of an automatic review of one tool call.
     """
 
-    confidence: float = pydantic.Field()
+    confidence: typing.Optional[float] = pydantic.Field(default=None)
     """
-    How likely the decision model thinks the pending command is safe.
+    How likely the reviewer thinks the call is safe. Null when the reviewer gave no usable score.
+    """
+
+    decision: AutoApprovalReviewDecision = pydantic.Field()
+    """
+    `allow` lets the call run. `ask_for_approval` sends it for human approval.
     """
 
     if IS_PYDANTIC_V2:

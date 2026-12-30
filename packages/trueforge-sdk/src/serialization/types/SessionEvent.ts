@@ -13,6 +13,7 @@ import { ThreadCreatedEvent } from "./ThreadCreatedEvent.js";
 import { ThreadDoneEvent } from "./ThreadDoneEvent.js";
 import { ThreadSwitchModelEvent } from "./ThreadSwitchModelEvent.js";
 import { ToolApprovalRequiredEvent } from "./ToolApprovalRequiredEvent.js";
+import { ToolAutoApprovalReviewEvent } from "./ToolAutoApprovalReviewEvent.js";
 import { ToolResponseEvent } from "./ToolResponseEvent.js";
 import { ToolResponseRequiredEvent } from "./ToolResponseRequiredEvent.js";
 import { TurnCreatedEvent } from "./TurnCreatedEvent.js";
@@ -35,6 +36,7 @@ export const SessionEvent: core.serialization.Schema<serializers.SessionEvent.Ra
         ThreadDoneEvent,
         ThreadSwitchModelEvent,
         ToolApprovalRequiredEvent,
+        ToolAutoApprovalReviewEvent,
         ToolResponseEvent,
         ToolResponseRequiredEvent,
         TurnCreatedEvent,
@@ -58,6 +60,7 @@ export declare namespace SessionEvent {
         | ThreadDoneEvent.Raw
         | ThreadSwitchModelEvent.Raw
         | ToolApprovalRequiredEvent.Raw
+        | ToolAutoApprovalReviewEvent.Raw
         | ToolResponseEvent.Raw
         | ToolResponseRequiredEvent.Raw
         | TurnCreatedEvent.Raw

@@ -33,6 +33,8 @@ if typing.TYPE_CHECKING:
     from .artifacts_config import ArtifactsConfig
     from .ask_user_questions_config import AskUserQuestionsConfig
     from .attach_artifact_content import AttachArtifactContent
+    from .auto_approval_review import AutoApprovalReview
+    from .auto_approval_review_decision import AutoApprovalReviewDecision
     from .auto_capability import AutoCapability
     from .auto_capability_status import AutoCapabilityStatus
     from .auto_model import AutoModel
@@ -121,8 +123,6 @@ if typing.TYPE_CHECKING:
     from .delete_schedule_response import DeleteScheduleResponse
     from .delete_skill_response import DeleteSkillResponse
     from .dynamic_sub_agents_config import DynamicSubAgentsConfig
-    from .exec_approval_decision import ExecApprovalDecision
-    from .exec_approval_tool_call_ref import ExecApprovalToolCallRef
     from .extended_chunk_delta_tool_call import ExtendedChunkDeltaToolCall
     from .file_content import FileContent
     from .finish_reason import FinishReason
@@ -343,6 +343,7 @@ if typing.TYPE_CHECKING:
     from .tool_approval_policy_allow_session import ToolApprovalPolicyAllowSession
     from .tool_approval_policy_item import ToolApprovalPolicyItem
     from .tool_approval_required_event import ToolApprovalRequiredEvent
+    from .tool_auto_approval_review_event import ToolAutoApprovalReviewEvent
     from .tool_call import ToolCall
     from .tool_call_ref import ToolCallRef
     from .tool_info import ToolInfo
@@ -425,6 +426,8 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ArtifactsConfig": ".artifacts_config",
     "AskUserQuestionsConfig": ".ask_user_questions_config",
     "AttachArtifactContent": ".attach_artifact_content",
+    "AutoApprovalReview": ".auto_approval_review",
+    "AutoApprovalReviewDecision": ".auto_approval_review_decision",
     "AutoCapability": ".auto_capability",
     "AutoCapabilityStatus": ".auto_capability_status",
     "AutoModel": ".auto_model",
@@ -513,8 +516,6 @@ _dynamic_imports: typing.Dict[str, str] = {
     "DeleteScheduleResponse": ".delete_schedule_response",
     "DeleteSkillResponse": ".delete_skill_response",
     "DynamicSubAgentsConfig": ".dynamic_sub_agents_config",
-    "ExecApprovalDecision": ".exec_approval_decision",
-    "ExecApprovalToolCallRef": ".exec_approval_tool_call_ref",
     "ExtendedChunkDeltaToolCall": ".extended_chunk_delta_tool_call",
     "FileContent": ".file_content",
     "FinishReason": ".finish_reason",
@@ -735,6 +736,7 @@ _dynamic_imports: typing.Dict[str, str] = {
     "ToolApprovalPolicyAllowSession": ".tool_approval_policy_allow_session",
     "ToolApprovalPolicyItem": ".tool_approval_policy_item",
     "ToolApprovalRequiredEvent": ".tool_approval_required_event",
+    "ToolAutoApprovalReviewEvent": ".tool_auto_approval_review_event",
     "ToolCall": ".tool_call",
     "ToolCallRef": ".tool_call_ref",
     "ToolInfo": ".tool_info",
@@ -841,6 +843,8 @@ __all__ = [
     "ArtifactsConfig",
     "AskUserQuestionsConfig",
     "AttachArtifactContent",
+    "AutoApprovalReview",
+    "AutoApprovalReviewDecision",
     "AutoCapability",
     "AutoCapabilityStatus",
     "AutoModel",
@@ -929,8 +933,6 @@ __all__ = [
     "DeleteScheduleResponse",
     "DeleteSkillResponse",
     "DynamicSubAgentsConfig",
-    "ExecApprovalDecision",
-    "ExecApprovalToolCallRef",
     "ExtendedChunkDeltaToolCall",
     "FileContent",
     "FinishReason",
@@ -1151,6 +1153,7 @@ __all__ = [
     "ToolApprovalPolicyAllowSession",
     "ToolApprovalPolicyItem",
     "ToolApprovalRequiredEvent",
+    "ToolAutoApprovalReviewEvent",
     "ToolCall",
     "ToolCallRef",
     "ToolInfo",

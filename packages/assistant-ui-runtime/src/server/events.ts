@@ -26,6 +26,7 @@ export const EVENT_TYPE = {
   THREAD_DONE: 'thread.done',
   THREAD_SWITCH_MODEL: 'thread.switch_model',
   TOOL_APPROVAL_REQUIRED: 'tool.approval_required',
+  TOOL_AUTO_APPROVAL_REVIEW: 'tool.auto_approval_review',
   TOOL_RESPONSE: 'tool.response',
   TOOL_RESPONSE_REQUIRED: 'tool.response_required',
   TURN_CREATED: 'turn.created',
@@ -79,32 +80,14 @@ export interface ToolCallRef {
   sourceEventId: string;
 }
 
-export interface ExecApprovalDecision {
-  confidence: number;
-}
-
-/** Exec review keeps the model-message ref and adds the classifier score. */
-export interface ExecApprovalToolCallRef {
-  id: string;
-  sourceEventId: string;
-  decision: ExecApprovalDecision | null;
-}
-
 /**
- * A ref points at a tool call in an earlier `model.message`. An exec review is the same ref
- * plus `decision`. A Code Mode script's call has no such message, so the harness mints the
- * call and sends it whole.
+ * A ref points at a tool call in an earlier `model.message`. A Code Mode script's call has no
+ * such message, so the harness mints the call and sends it whole.
  */
-export type PendingApprovalToolCall = ExecApprovalToolCallRef | ToolCallRef | ToolCall;
+export type PendingApprovalToolCall = ToolCallRef | ToolCall;
 
-export function isPendingApprovalToolCallRef(
-  toolCall: PendingApprovalToolCall,
-): toolCall is ExecApprovalToolCallRef | ToolCallRef {
+export function isPendingApprovalToolCallRef(toolCall: PendingApprovalToolCall): toolCall is ToolCallRef {
   return 'sourceEventId' in toolCall;
-}
-
-export function isExecApprovalToolCallRef(toolCall: PendingApprovalToolCall): toolCall is ExecApprovalToolCallRef {
-  return 'sourceEventId' in toolCall && 'decision' in toolCall;
 }
 
 export interface ChunkDeltaToolCall {
@@ -189,6 +172,21 @@ export interface ToolResponseRequiredEvent {
   createdAt: string;
   threadId: string;
   toolCalls: ToolCallRef[];
+}
+
+export interface AutoApprovalReview {
+  decision: 'allow' | 'ask_for_approval';
+  confidence: number | null;
+}
+
+export interface ToolAutoApprovalReviewEvent {
+  type: typeof EVENT_TYPE.TOOL_AUTO_APPROVAL_REVIEW;
+  id: string;
+  createdAt: string;
+  threadId: string;
+  toolCallId: string;
+  sourceEventId: string;
+  review: AutoApprovalReview;
 }
 
 export interface AgentInfo {
@@ -363,6 +361,7 @@ export type TurnEvent =
   | McpAuthRequiredEvent
   | McpInitializeEvent
   | SandboxCreatedEvent
+  | ToolAutoApprovalReviewEvent
   | ToolApprovalRequiredEvent
   | ToolResponseRequiredEvent
   | TurnInboundEvent;

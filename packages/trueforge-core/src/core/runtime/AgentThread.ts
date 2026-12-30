@@ -28,13 +28,13 @@ import {
   type ModelMessageEvent,
   type ModelMessageUsage,
   type ModelSnapshot,
-  type PendingApprovalToolCall,
   type SandboxCreatedEvent,
   type ThreadContextCompactionFinishedEvent,
   type ThreadContextCompactionStartedEvent,
   type ThreadOverwriteContextEvent,
   type ToolApprovalPolicy,
   type ToolApprovalRequiredEvent,
+  type ToolAutoApprovalReviewEvent,
   type ToolResponseEvent,
   type ToolResponseRequiredEvent,
   type UserMCPAuthContinueEvent,
@@ -43,8 +43,7 @@ import {
   type UserToolResponseEvent,
   type UserToolResponseMessage,
 } from '../events/schema';
-import type { ExecApprovalDecision } from '../execApproval/decisionSchema';
-import type { ExecApprovalGate, ExecVerdict } from '../execApproval/ExecApprovalGate';
+import type { ExecApprovalGate } from '../execApproval/ExecApprovalGate';
 import { InstructionBuilder, ROOT_AGENT_IDENTITY } from '../InstructionBuilder';
 import type { LLMCreateParamsStreaming } from '../llm/ILLM';
 import {
@@ -349,25 +348,6 @@ function getPendingApprovalToolCalls(context: ContextMessage[]): InternalEnriche
   return (assistant?.tool_calls ?? []).filter(
     tc => openToolCallIds.has(tc.id) && tc.tool_info.is_approval_required === true && !approvalDecisions.has(tc.id),
   );
-}
-
-function execApprovalDecision(verdict: ExecVerdict): ExecApprovalDecision | null {
-  return verdict.decision === null ? null : { confidence: verdict.decision.probability };
-}
-
-/** MCP approvals stay a plain ref. A classified exec adds the nested decision. */
-function pendingApprovalToolCall({
-  toolCall,
-  sourceEventId,
-}: {
-  toolCall: InternalEnrichedToolCall;
-  sourceEventId: string;
-}): PendingApprovalToolCall {
-  const ref = { id: toolCall.id, source_event_id: sourceEventId };
-  if (!isSandboxExecToolCall(toolCall.tool_info) || toolCall.tool_info.decision === undefined) {
-    return ref;
-  }
-  return { ...ref, decision: toolCall.tool_info.decision };
 }
 
 function getPendingClientSideToolCalls(context: ContextMessage[]): InternalEnrichedToolCall[] {
@@ -1412,21 +1392,26 @@ export class AgentThread {
    * not yet frozen into the context. Marking a command as needing approval is what pauses the turn and raises the
    * card for it.
    */
-  private async withExecApprovals(
-    assistantMessage: InternalEnrichedAssistantMessage,
-  ): Promise<InternalEnrichedAssistantMessage> {
+  private async withExecApprovals({
+    assistantMessage,
+    sourceEventId,
+  }: {
+    assistantMessage: InternalEnrichedAssistantMessage;
+    sourceEventId: string;
+  }): Promise<{ message: InternalEnrichedAssistantMessage; reviewEvents: ToolAutoApprovalReviewEvent[] }> {
+    const unreviewed = { message: assistantMessage, reviewEvents: [] };
     const gate = this.execApprovalGate;
     const toolCalls = assistantMessage.tool_calls;
     if (gate === undefined || toolCalls === undefined) {
-      return assistantMessage;
+      return unreviewed;
     }
     const execCalls = toolCalls.filter(toolCall => isSandboxExecToolCall(toolCall.tool_info));
     if (execCalls.length === 0) {
-      return assistantMessage;
+      return unreviewed;
     }
     // A remembered exec allow covers every later shell command on this sandbox.
     if (this.sandbox?.hasApplicableApprovalPolicy(SANDBOX_EXEC_TOOL_NAME) === true) {
-      return assistantMessage;
+      return unreviewed;
     }
     const verdicts = await gate.classify({
       toolCalls: execCalls,
@@ -1434,18 +1419,26 @@ export class AgentThread {
       threadId: this.threadId,
     });
     return {
-      ...assistantMessage,
-      tool_calls: toolCalls.map(toolCall => {
-        const verdict = verdicts.get(toolCall.id);
-        if (verdict === undefined) {
-          return toolCall;
-        }
-        const decision = execApprovalDecision(verdict);
-        if (verdict.outcome === 'review') {
-          return { ...toolCall, tool_info: { ...toolCall.tool_info, is_approval_required: true, decision } };
-        }
-        return { ...toolCall, tool_info: { ...toolCall.tool_info, decision } };
-      }),
+      message: {
+        ...assistantMessage,
+        tool_calls: toolCalls.map(toolCall =>
+          verdicts.get(toolCall.id)?.outcome === 'review'
+            ? { ...toolCall, tool_info: { ...toolCall.tool_info, is_approval_required: true } }
+            : toolCall,
+        ),
+      },
+      reviewEvents: [...verdicts].map(([toolCallId, verdict]) => ({
+        type: EventType.TOOL_AUTO_APPROVAL_REVIEW,
+        id: newEventId(),
+        created_at: new Date().toISOString(),
+        thread_id: this.threadId,
+        tool_call_id: toolCallId,
+        source_event_id: sourceEventId,
+        review: {
+          decision: verdict.outcome === 'run' ? 'allow' : 'ask_for_approval',
+          confidence: verdict.decision?.probability ?? null,
+        },
+      })),
     };
   }
 
@@ -1565,15 +1558,16 @@ export class AgentThread {
       usage: result.value.usage,
       toolMapping,
     });
-    const assistantMessage = await this.withExecApprovals(
-      await enrichAssistantMessage({
+    const { message: assistantMessage, reviewEvents } = await this.withExecApprovals({
+      sourceEventId: modelMessageEventId,
+      assistantMessage: await enrichAssistantMessage({
         assistantMessage: result.value.output,
         toolMapping,
         // During context persistence, we have the complete message and hence the tool arguments are available.
         // Hence, we resolve the underlying tool to get the tool information.
         resolveUnderlyingTool: true,
       }),
-    );
+    });
     const contextAssistantMessage = toContextAssistantMessage(assistantMessage);
     const finishReason = result.value.finish_reason;
     const agentAssistantMessage = buildModelMessageEvent({
@@ -1629,6 +1623,9 @@ export class AgentThread {
       yield this.generateErrorEvent(errorContent, agentAssistantMessage);
       return { outcome: 'exit', modelMessageEventId };
     }
+
+    // Sent after the model.message is stored, so source_event_id names a stored call.
+    yield* reviewEvents;
 
     if (hasToolCalls(assistantMessage)) {
       return { outcome: 'continue', modelMessageEventId };
@@ -1785,9 +1782,7 @@ export class AgentThread {
         id: newEventId(),
         created_at: new Date().toISOString(),
         thread_id: this.threadId,
-        tool_calls: pendingApprovalToolCalls.map(toolCall =>
-          pendingApprovalToolCall({ toolCall, sourceEventId: modelMessageEventId }),
-        ),
+        tool_calls: pendingApprovalToolCalls.map(({ id }) => ({ id, source_event_id: modelMessageEventId })),
       };
       yield event;
     }

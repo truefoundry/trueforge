@@ -23,6 +23,7 @@ import {
   type ThreadStateError,
   type ThreadSwitchModelEvent,
   type ToolApprovalRequiredEvent,
+  type ToolAutoApprovalReviewEvent,
   type ToolResponseEvent,
   type ToolResponseRequiredEvent,
   type UserMCPAuthContinueEvent,
@@ -186,6 +187,7 @@ export type AgentThreadEvent =
   | MCPInitializeEvent
   | SandboxCreatedEvent
   | ToolApprovalRequiredEvent
+  | ToolAutoApprovalReviewEvent
   | ToolResponseRequiredEvent
   | InternalApprovalPolicyApplyEvent
   | InternalPassthroughEvent;

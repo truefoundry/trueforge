@@ -3,15 +3,14 @@
 import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
-import { ExecApprovalToolCallRef } from "./ExecApprovalToolCallRef.js";
 import { ToolCall } from "./ToolCall.js";
 import { ToolCallRef } from "./ToolCallRef.js";
 
 export const PendingApprovalToolCall: core.serialization.Schema<
     serializers.PendingApprovalToolCall.Raw,
     TrueForge.PendingApprovalToolCall
-> = core.serialization.undiscriminatedUnion([ExecApprovalToolCallRef, ToolCallRef, ToolCall]);
+> = core.serialization.undiscriminatedUnion([ToolCallRef, ToolCall]);
 
 export declare namespace PendingApprovalToolCall {
-    export type Raw = ExecApprovalToolCallRef.Raw | ToolCallRef.Raw | ToolCall.Raw;
+    export type Raw = ToolCallRef.Raw | ToolCall.Raw;
 }
