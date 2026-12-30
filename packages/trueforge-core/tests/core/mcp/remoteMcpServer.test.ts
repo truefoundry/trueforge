@@ -414,8 +414,7 @@ describe('RemoteMCP + ToolSet', () => {
       { name: 'write_thing', arguments: {} },
       { approvalDecision: { status: 'deny', reason: 'nope' }, toolCallId: 'call_test', threadId: 'thread_test' },
     );
-    if (!isCallToolResponseResult(res)) throw new Error('expected result response');
-    expect(res.result.isError).toBe(true);
+    expect(res).toEqual({ approvalDenied: { status: 'deny', reason: 'User denied tool call: nope' } });
     expect(state.callToolCalls).toBe(0);
   });
 
