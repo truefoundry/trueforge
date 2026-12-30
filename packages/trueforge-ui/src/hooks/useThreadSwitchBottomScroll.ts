@@ -15,6 +15,24 @@ function isAtBottom(el: HTMLElement): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= AT_BOTTOM_TOLERANCE_PX;
 }
 
+function isHeightDrivenScrollShift({
+  scrollDelta,
+  heightDelta,
+  atBottom,
+}: {
+  scrollDelta: number;
+  heightDelta: number;
+  atBottom: boolean;
+}): boolean {
+  if (Math.abs(heightDelta) <= RESTORE_TOLERANCE_PX) return false;
+  if (heightDelta > 0) {
+    // Growth (history prepend / scroll anchoring) can only shift scrollTop downward by up to heightDelta.
+    return scrollDelta >= -RESTORE_TOLERANCE_PX && scrollDelta <= heightDelta + AT_BOTTOM_TOLERANCE_PX;
+  }
+  // Shrinking can only clamp scrollTop to the bottom or shift it upward by up to |heightDelta|.
+  return atBottom || (scrollDelta <= RESTORE_TOLERANCE_PX && scrollDelta >= heightDelta - AT_BOTTOM_TOLERANCE_PX);
+}
+
 /**
  * Manages scroll position across session switches on the shared thread viewport:
  * - First visit to a session (or returning to one left at the bottom) pins to the latest events.
@@ -131,12 +149,13 @@ export function useThreadSwitchBottomScroll({
       const currentTop = viewport.scrollTop;
       const currentHeight = viewport.scrollHeight;
       const atBottom = isAtBottom(viewport);
-      const heightChanged = Math.abs(currentHeight - lastScrollHeightRef.current) > RESTORE_TOLERANCE_PX;
-      const scrollMoved = Math.abs(currentTop - lastScrollTopRef.current) > RESTORE_TOLERANCE_PX;
+      const scrollDelta = currentTop - lastScrollTopRef.current;
+      const heightDelta = currentHeight - lastScrollHeightRef.current;
+      const scrollMoved = Math.abs(scrollDelta) > RESTORE_TOLERANCE_PX;
 
-      if (heightChanged) {
-        // Scroll shifts accompanied by scrollHeight changes come from history prepends, browser scroll
-        // anchoring, or layout clamping rather than user scrolling — keep pending restores and delayed pins intact.
+      if (isHeightDrivenScrollShift({ scrollDelta, heightDelta, atBottom })) {
+        // Shifts matching scrollHeight changes come from history prepends, browser scroll anchoring,
+        // or layout clamping rather than user scrolling — keep pending restores and delayed pins intact.
         lastScrollTopRef.current = currentTop;
         lastScrollHeightRef.current = currentHeight;
         if (pendingRestoreTopRef.current == null) {
@@ -204,6 +223,8 @@ export function useThreadSwitchBottomScroll({
             if (activeThreadIdRef.current !== threadId || !enabledRef.current) return;
             if (applyPendingRestore()) return;
             pinToBottom();
+            // Keep scrollHeight baseline fresh even when unpinned so later keyboard/scrollbar scrolls are not masked.
+            lastScrollHeightRef.current = viewport.scrollHeight;
           });
     if (observer != null) {
       const targets = new Set<Element>([viewport, ...Array.from(viewport.children)]);

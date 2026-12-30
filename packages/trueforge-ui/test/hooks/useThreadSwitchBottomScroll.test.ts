@@ -335,4 +335,42 @@ describe('useThreadSwitchBottomScroll', () => {
     rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: true, contentKey: '5:msg-5' });
     expect(viewport.scrollTop).toBe(2900);
   });
+
+  it('still unpins on upward keyboard or scrollbar scrolls even when content height grew', () => {
+    const resizeCallbacks: Array<() => void> = [];
+    class ResizeObserverStub {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2000, clientHeight: 500 });
+    const { result, rerender } = renderHook(
+      (props: { threadId: string; enabled: boolean; pinToBottomOnRevisit: boolean; contentKey: string }) =>
+        useThreadSwitchBottomScroll(props),
+      { initialProps: { threadId: 'session-a', enabled: true, pinToBottomOnRevisit: false, contentKey: '4:msg-4' } },
+    );
+
+    act(() => result.current.viewportRef(viewport));
+    expect(viewport.scrollTop).toBe(1500);
+
+    // Content grows, and before ResizeObserver runs the user scrolls up via scrollbar/keyboard.
+    setScrollHeight(2400);
+    viewport.scrollTop = 900;
+    act(() => {
+      viewport.dispatchEvent(new Event('scroll'));
+    });
+
+    // Subsequent ResizeObserver and late isRunning discovery must not yank the user back to bottom.
+    setScrollHeight(2800);
+    act(() => {
+      resizeCallbacks.forEach(cb => cb());
+    });
+    rerender({ threadId: 'session-a', enabled: true, pinToBottomOnRevisit: true, contentKey: '5:msg-5' });
+    expect(viewport.scrollTop).toBe(900);
+  });
 });
