@@ -9,7 +9,17 @@ import {
   TURN_CANCELLATION_REASON,
   useTrueForgeResumeUnavailable,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -27,12 +37,7 @@ import {
 } from '../utils/agentStepsDuration.js';
 import type { ApprovalLocation } from '../utils/findApprovalAncestors.js';
 import { loaderActivityKey, loaderActivityProgress, resolveLoaderLabel } from '../utils/resolveActivityLabel.js';
-import {
-  buildThreadRows,
-  createThreadRowsStabilizer,
-  findRowTargetForApproval,
-  type TrueForgeThreadRow,
-} from '../utils/threadRows.js';
+import { createThreadRowsBuilder, findRowTargetForApproval, type TrueForgeThreadRow } from '../utils/threadRows.js';
 import { formatDuration, savedPushArtifacts } from '../utils/toolCallParsing.js';
 import { useOptionalApprovalFocus } from './approvalFocus.js';
 import { AssistantMessageContainer, cancellationLabel } from './AssistantMessageContainer.js';
@@ -181,8 +186,7 @@ function AgentStepsHeaderRow({
 }
 
 function AssistantBodyPartRow({ messageId, partIndex }: { messageId: string; partIndex: number }) {
-  const parts = useAuiState(s => s.message.parts);
-  const hasSavedPushes = savedPushArtifacts(parts).length > 0;
+  const hasSavedPushes = useAuiState(s => savedPushArtifacts(s.message.parts).length > 0);
 
   return (
     <MessagePushArtifactCoverageBoundary messageId={messageId} hasSavedPushes={hasSavedPushes}>
@@ -351,7 +355,7 @@ function getRowKey(row: TrueForgeThreadRow): string {
   return row.key;
 }
 
-function ThreadRowItem({
+const ThreadRowItem = memo(function ThreadRowItem({
   row,
   onToggleSteps,
 }: {
@@ -368,7 +372,7 @@ function ThreadRowItem({
       </CurrentRowContext.Provider>
     </div>
   );
-}
+});
 
 /**
  * Renders the thread flattened into virtualized rows (user messages, individual
@@ -383,11 +387,11 @@ export function ThreadMessageList() {
   const listRef = useRef<VirtualListHandle>(null);
 
   const [expandedOverrides, setExpandedOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
-  const [stabilizeRows] = useState(createThreadRowsStabilizer);
+  const [buildRows] = useState(createThreadRowsBuilder);
 
   const rows = useMemo(
-    () => stabilizeRows(buildThreadRows({ messages, expandedOverrides, isSessionReplay })),
-    [messages, expandedOverrides, isSessionReplay, stabilizeRows],
+    () => buildRows({ messages, expandedOverrides, isSessionReplay }),
+    [messages, expandedOverrides, isSessionReplay, buildRows],
   );
 
   const rowsRef = useRef(rows);

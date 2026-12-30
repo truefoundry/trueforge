@@ -72,8 +72,17 @@ export function VirtualList<T>({
 
     if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(measureMargin);
-    for (const child of scrollElement.children) observer.observe(child);
-    if (container.previousElementSibling != null) observer.observe(container.previousElementSibling);
+    // Observe only siblings above the list along the path to the scroll root; observing an
+    // ancestor of the list itself would re-run getBoundingClientRect() on every row resize/stream.
+    let current: HTMLElement | null = container;
+    while (current != null && current !== scrollElement) {
+      let sibling = current.previousElementSibling;
+      while (sibling != null) {
+        observer.observe(sibling);
+        sibling = sibling.previousElementSibling;
+      }
+      current = current.parentElement;
+    }
     return () => observer.disconnect();
   }, [container, scrollElement]);
 

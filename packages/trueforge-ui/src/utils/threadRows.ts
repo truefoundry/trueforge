@@ -609,6 +609,73 @@ export function createThreadRowsStabilizer() {
   };
 }
 
+type CachedMessageRows = {
+  readonly messageIndex: number;
+  readonly expandedOverrides: ReadonlyMap<string, boolean>;
+  readonly isSessionReplay: boolean;
+  readonly rows: readonly TrueForgeThreadRow[];
+};
+
+/**
+ * Per-message memoized row builder for live threads. Unchanged messages hit the WeakMap
+ * in O(1) so streaming tokens only recompute rows for the active assistant message.
+ */
+export function createThreadRowsBuilder() {
+  const byMessage = new WeakMap<ThreadRowMessage, CachedMessageRows>();
+  const stabilize = createThreadRowsStabilizer();
+
+  return ({
+    messages,
+    expandedOverrides,
+    isSessionReplay = false,
+  }: {
+    messages: readonly ThreadRowMessage[];
+    expandedOverrides: ReadonlyMap<string, boolean>;
+    isSessionReplay?: boolean;
+  }): readonly TrueForgeThreadRow[] => {
+    const nextRows: TrueForgeThreadRow[] = [];
+
+    for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
+      const message = messages[messageIndex];
+      if (message === undefined) continue;
+
+      const cached = byMessage.get(message);
+      if (
+        cached != null &&
+        cached.messageIndex === messageIndex &&
+        cached.expandedOverrides === expandedOverrides &&
+        cached.isSessionReplay === isSessionReplay
+      ) {
+        nextRows.push(...cached.rows);
+        continue;
+      }
+
+      const rows: TrueForgeThreadRow[] =
+        message.role !== 'assistant' || message.composer.isEditing
+          ? [
+              {
+                type: 'message',
+                key: `message:${message.id}`,
+                messageId: message.id,
+                messageIndex,
+                isFirstRowOfMessage: true,
+              },
+            ]
+          : buildRowsForAssistantMessage({
+              message,
+              messageIndex,
+              expandedOverrides,
+              isSessionReplay,
+            });
+
+      byMessage.set(message, { messageIndex, expandedOverrides, isSessionReplay, rows });
+      nextRows.push(...rows);
+    }
+
+    return stabilize(nextRows);
+  };
+}
+
 /**
  * Finds the virtual row holding an approval's owning tool call (or the collapsed
  * Agent steps header that hides it, so the caller can expand and scroll to it).

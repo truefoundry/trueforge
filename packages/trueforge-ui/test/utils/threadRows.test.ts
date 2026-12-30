@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildThreadRows,
+  createThreadRowsBuilder,
   createThreadRowsStabilizer,
   findRowTargetForApproval,
   type ThreadRowMessage,
@@ -214,6 +215,45 @@ describe('createThreadRowsStabilizer', () => {
     );
 
     expect(second).toBe(first);
+  });
+});
+
+describe('createThreadRowsBuilder', () => {
+  it('reuses row references for unchanged messages while a later message streams', () => {
+    const buildRows = createThreadRowsBuilder();
+    const overrides = new Map<string, boolean>();
+    const firstUser = makeUserMessage('u1', 'first');
+    const firstAssistant = makeAssistantMessage({
+      id: 'a1',
+      parts: [{ type: 'text', text: 'done', status: { type: 'complete' } }],
+    });
+
+    const firstPass = buildRows({
+      messages: [
+        firstUser,
+        firstAssistant,
+        makeAssistantMessage({
+          id: 'a2',
+          status: { type: 'running' },
+          parts: [{ type: 'text', text: 'Hel', status: { type: 'running' } }],
+        }),
+      ],
+      expandedOverrides: overrides,
+    });
+    const secondPass = buildRows({
+      messages: [
+        firstUser,
+        firstAssistant,
+        makeAssistantMessage({
+          id: 'a2',
+          status: { type: 'running' },
+          parts: [{ type: 'text', text: 'Hello', status: { type: 'running' } }],
+        }),
+      ],
+      expandedOverrides: overrides,
+    });
+
+    expect(secondPass).toBe(firstPass);
   });
 });
 
