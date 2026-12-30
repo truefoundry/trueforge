@@ -23,6 +23,8 @@ export type SlackFile = z.infer<typeof SlackFileSchema>;
 
 const SlackEventCallbackSchema = z.looseObject({
   type: z.literal('event_callback'),
+  /** The app the event is delivered for. */
+  api_app_id: z.string().optional(),
   /** The bot user the event is delivered for. */
   authorizations: z.array(z.looseObject({ user_id: z.string() })).optional(),
   event: z.looseObject({
@@ -34,6 +36,9 @@ const SlackEventCallbackSchema = z.looseObject({
     user: z.string().optional(),
     username: z.string().optional(),
     bot_id: z.string().optional(),
+    /** The app that posted the message, also when it posted as a person with their token. */
+    app_id: z.string().optional(),
+    bot_profile: z.looseObject({ app_id: z.string().optional() }).optional(),
     subtype: z.string().optional(),
     text: z.string().optional(),
     files: z.array(SlackFileSchema).optional(),
@@ -104,18 +109,23 @@ export async function isSignedSlackRequest({
   }
 }
 
-/** The message in a verified Events API payload, or undefined when it is not a new message from someone else. */
+/**
+ * The message in a verified Events API payload, or undefined when it is not a new message from someone else.
+ * A message posted through this app counts as its own even when it went out as a person: Slack's MCP server stamps
+ * such posts with "Sent using @app", and answering that mention would loop.
+ */
 export function slackInboundEvent(payload: unknown): SlackInboundEvent | undefined {
   const parsed = SlackEventCallbackSchema.safeParse(payload);
   if (!parsed.success) {
     return undefined;
   }
-  const { event, authorizations } = parsed.data;
+  const { event, authorizations, api_app_id: appId } = parsed.data;
   const botUserId = authorizations?.[0]?.user_id;
   const sender = slackSender(event);
   const isConversation = event.subtype === undefined || CONVERSATION_SUBTYPES.has(event.subtype);
   const isOwnMessage = sender.type === 'user' && sender.user_id === botUserId;
-  if (!isConversation || isOwnMessage) {
+  const isPostedThroughThisApp = appId !== undefined && (event.app_id === appId || event.bot_profile?.app_id === appId);
+  if (!isConversation || isOwnMessage || isPostedThroughThisApp) {
     return undefined;
   }
   const isDirectMessage = event.channel_type === 'im';
