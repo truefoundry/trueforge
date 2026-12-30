@@ -41,6 +41,7 @@ import { Thread } from '../containers/Thread.js';
 import { ThreadListContainer } from '../containers/ThreadListContainer.js';
 import { FilePreviewProvider, useFilePreview } from '../filePreview/FilePreviewContext.js';
 import { useChatHeaderContentVisible } from '../hooks/useChatChromeActionsVisible.js';
+import { useSidebarHoverOpen } from '../hooks/useSidebarHoverOpen.js';
 import { Icon } from '../icons/Icon.js';
 import { shellIsCreateAgent, useOptionalShellMode } from '../server/ShellModeContext.js';
 import { resolveBrandChrome, useBrandName } from '../theme/brand.js';
@@ -378,31 +379,36 @@ function SidebarRail({
   const brandName = useBrandName();
   const BrandLogo = useSlot('BrandLogo');
   const UserAvatar = useSlot('UserAvatar');
+  const { hoverOpen, hoverHandlers } = useSidebarHoverOpen(collapsed);
+  const compact = collapsed && !hoverOpen;
+  const toggleLabel = hoverOpen ? 'Expand sidebar' : 'Collapse sidebar';
 
   return (
     <aside
       ref={railRef}
       data-slot="aui_app-rail"
-      data-collapsed={collapsed ? 'true' : 'false'}
+      data-collapsed={compact ? 'true' : 'false'}
       className={cn(
-        collapsed ? railCollapsedWidthClassName : railExpandedWidthClassName,
+        compact ? railCollapsedWidthClassName : railExpandedWidthClassName,
         // Clip labels when collapsed so the icon column stays fixed.
         'flex min-h-0 shrink-0 flex-col overflow-x-hidden text-sidebar-text',
         shellChromeBgClassName,
+        hoverOpen && 'border-r border-border shadow-lg',
         className,
       )}
+      {...hoverHandlers}
       {...dialogProps}
     >
       {/* Expanded: pr-3 matches footer/history so collapse lines up with filter, ages, settings. */}
-      <div className={cn('flex shrink-0 flex-col pt-1.5', collapsed ? 'px-1.5' : 'pl-1.5 pr-3')}>
+      <div className={cn('flex shrink-0 flex-col pt-1.5', compact ? 'px-1.5' : 'pl-1.5 pr-3')}>
         <div
           className={cn(
             'flex h-14 w-full shrink-0 items-center text-text-primary',
             // Collapsed: center the logomark; expanded: start-aligned with title + collapse.
-            collapsed ? 'justify-center' : 'gap-2 pl-2.5',
+            compact ? 'justify-center' : 'gap-2 pl-2.5',
           )}
         >
-          {collapsed ? (
+          {compact ? (
             <CollapsedRailExpandButton onExpand={() => onCollapsedChange(false)} />
           ) : (
             <>
@@ -415,27 +421,27 @@ function SidebarRail({
               )}
               <button
                 type="button"
-                aria-label="Collapse sidebar"
-                title="Collapse sidebar"
+                aria-label={toggleLabel}
+                title={hoverOpen ? 'Keep sidebar open' : toggleLabel}
                 className={auiButtonClass({
                   variant: 'ghost',
                   size: 'icon',
                   className: cn('size-7 shrink-0 text-sidebar-text', shellHoverClassName),
                 })}
-                onClick={() => onCollapsedChange(true)}
+                onClick={() => onCollapsedChange(!collapsed)}
               >
-                <Icon name="panel-left-close" className="size-3.5" />
+                <Icon name={hoverOpen ? 'panel-left-open' : 'panel-left-close'} className="size-3.5" />
               </button>
             </>
           )}
         </div>
       </div>
       {/* Collapsed keeps px-2 for the 3.125rem icon column; expanded px-3 matches footer. */}
-      <div className={cn('flex min-h-0 flex-1 flex-col pt-1', collapsed ? 'px-2' : 'px-3')}>
-        <SidebarNav compact={collapsed} />
-        {collapsed ? null : <SidebarRecentHistory />}
+      <div className={cn('flex min-h-0 flex-1 flex-col pt-1', compact ? 'px-2' : 'px-3')}>
+        <SidebarNav compact={compact} />
+        {compact ? null : <SidebarRecentHistory />}
       </div>
-      {collapsed ? (
+      {compact ? (
         <footer className="flex shrink-0 flex-col items-center gap-1 px-2 pt-2 pb-2">
           <ShellActions iconOnly showDocs={false} />
           <UserAvatar iconOnly />
@@ -703,11 +709,20 @@ function SidebarLayoutBody({ className }: { className?: string }) {
 
   return (
     <div className={cn('relative flex h-full min-h-0 w-full min-w-0', shellChromeBgClassName, className)}>
-      <SidebarRail
-        className="hidden md:flex"
-        collapsed={sidebarCollapsed}
-        onCollapsedChange={handleSidebarCollapsedChange}
-      />
+      {/* When the collapsed rail opens on hover, this fixed-width slot lets it float over the main pane without shifting it. */}
+      <div
+        data-slot="aui_app-rail-slot"
+        className={cn(
+          'relative hidden shrink-0 md:block',
+          sidebarCollapsed ? railCollapsedWidthClassName : railExpandedWidthClassName,
+        )}
+      >
+        <SidebarRail
+          className={cn('absolute inset-y-0 left-0', sidebarCollapsed && 'z-10')}
+          collapsed={sidebarCollapsed}
+          onCollapsedChange={handleSidebarCollapsedChange}
+        />
+      </div>
 
       {/* Desktop: 0.5rem inset on top/right/bottom; flush to the sidebar on the left. */}
       <div className={cn('aui-shell-card-inset flex min-h-0 min-w-0 flex-1 flex-col', shellChromeBgClassName)}>
