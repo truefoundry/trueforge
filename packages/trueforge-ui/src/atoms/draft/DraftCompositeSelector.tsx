@@ -94,6 +94,8 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const isAnyOpen = openSurface !== 'closed';
   const activeChipPanel: DraftSelectionChipPanel | null =
     openSurface === 'connectors' || openSurface === 'skills' ? openSurface : null;
+  const activeChipPanelRef = useRef<DraftSelectionChipPanel | null>(activeChipPanel);
+  activeChipPanelRef.current = activeChipPanel;
   const specMcp = useMemo(() => draftMountsFromSpec(agentSpec?.mcpServers), [agentSpec?.mcpServers]);
   const specSkills = useMemo(() => draftMountsFromSpec(agentSpec?.skills), [agentSpec?.skills]);
   const builtIns = useMemo(
@@ -151,6 +153,9 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
       if (openSurface === 'menu') closeMenu();
       return;
     }
+    // Clear the active chip-panel ref synchronously so focus moving into the opening menu
+    // cannot be treated as an outside focusin by the outgoing chip panel listener.
+    activeChipPanelRef.current = null;
     prepareSurfaceOpen();
     setOpenSurface('menu');
     track(AnalyticsEvents.Composer.ADD_MENU_OPENED);
@@ -162,6 +167,11 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     if (openSurface === panel) {
       closeMenu();
       return;
+    }
+    // On browsers that do not focus buttons on click, park focus on the persistent panel shell
+    // before replacing the focused search field so unmounting it does not drop focus outside.
+    if (activeChipPanel != null && chipPanelRef.current?.contains(document.activeElement)) {
+      chipPanelRef.current.focus();
     }
     prepareSurfaceOpen();
     setOpenSurface(panel);
@@ -228,18 +238,23 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   useEffect(() => {
     if (!desktopChipPanelOpen) return;
     const handleMouseDown = (event: MouseEvent) => {
+      if (activeChipPanelRef.current == null) return;
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (rootRef.current?.contains(target) || chipPanelRef.current?.contains(target)) return;
       closeMenu();
     };
     const handleFocusIn = (event: FocusEvent) => {
+      if (activeChipPanelRef.current == null) return;
       const target = event.target;
       if (!(target instanceof Node)) return;
+      // Removing a focused control inside the panel falls back to body; outside clicks use mousedown.
+      if (target === document.body || target === document.documentElement) return;
       if (rootRef.current?.contains(target) || chipPanelRef.current?.contains(target)) return;
       closeMenu();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (activeChipPanelRef.current == null) return;
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();

@@ -1299,12 +1299,36 @@ describe('DraftCompositeSelector', () => {
     expect(await screen.findByRole('menuitemcheckbox', { name: /Research/ })).toBeInTheDocument();
   });
 
-  it('disables selection chips when the selector is disabled or has no valid model', () => {
+  it('keeps the newly opened surface open when switching from a focused chip panel without button focus', () => {
+    renderSelector({ onAttach: vi.fn() });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Slack' }));
+    expect(screen.getByPlaceholderText('Search connectors...')).toHaveFocus();
+
+    // Switching chip panels does not focus the clicked button in Safari/Firefox; a body focusin must not close it.
+    fireEvent.click(screen.getByRole('button', { name: 'Skill: Research' }));
+    fireEvent.focusIn(document.body);
+    expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search skills...')).toHaveFocus();
+
+    // Opening the plus menu moves focus into a portaled menu outside rootRef; the outgoing listener must not close it.
+    openAddMenu();
+    const addFiles = screen.getByRole('menuitem', { name: 'Add Files or photos' });
+    fireEvent.focusIn(addFiles);
+    expect(addFiles).toBeInTheDocument();
+  });
+
+  it('disables selection chips while keeping name tooltips hoverable when disabled or without a valid model', () => {
     const track = vi.fn();
     const view = renderSelector({ disabled: true, track });
 
     const slackChip = screen.getByRole('button', { name: 'Slack' });
     expect(slackChip).toBeDisabled();
+    const slackWrapper = slackChip.parentElement ?? slackChip;
+    fireEvent.mouseEnter(slackWrapper);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Slack');
+    fireEvent.mouseLeave(slackWrapper);
+
     fireEvent.click(slackChip);
     expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
     expect(track).not.toHaveBeenCalled();
@@ -1319,7 +1343,10 @@ describe('DraftCompositeSelector', () => {
         </ServerProvider>
       </RuntimeHarness>,
     );
-    expect(screen.getByRole('button', { name: 'Slack' })).toBeDisabled();
+    const invalidModelChip = screen.getByRole('button', { name: 'Slack' });
+    expect(invalidModelChip).toBeDisabled();
+    fireEvent.mouseEnter(invalidModelChip.parentElement ?? invalidModelChip);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Slack');
   });
 
   it('tracks opening the plus menu and choosing an item', () => {
