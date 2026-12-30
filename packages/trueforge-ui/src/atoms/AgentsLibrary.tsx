@@ -447,12 +447,12 @@ function AgentSchedulesBadge({
       type="button"
       disabled={disabled}
       aria-label={`${ariaParts.join(', ')} schedules for ${agentName}`}
-      className="inline-flex cursor-pointer items-center gap-1.5"
+      className="inline-flex max-w-full cursor-pointer flex-wrap items-center gap-1.5"
       onClick={onOpen}
     >
       {activeCount > 0 ? (
         <Tooltip content={scheduleNamesTooltip(summary.activeNames)} side="bottom" className="whitespace-normal">
-          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-600/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-600/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300">
             <Icon name="calendar-clock" className="size-3.5 shrink-0" />
             <span>{activeCount} Active</span>
           </span>
@@ -460,8 +460,8 @@ function AgentSchedulesBadge({
       ) : null}
       {pausedCount > 0 ? (
         <Tooltip content={scheduleNamesTooltip(summary.pausedNames)} side="bottom" className="whitespace-normal">
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-600/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/15 dark:text-amber-300">
-            {activeCount === 0 ? <Icon name="calendar-clock" className="size-3.5 shrink-0" /> : null}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-600/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/15 dark:text-amber-300">
+            <Icon name="calendar-clock" className="size-3.5 shrink-0" />
             <span>{pausedCount} Paused</span>
             <Icon name="triangle-exclamation" className="size-3.5 shrink-0" />
           </span>
@@ -927,6 +927,8 @@ export function AgentsLibrary({ onSelectAgent, headerStart }: AgentsLibraryProps
             id: 'schedules',
             header: 'Schedules',
             enableSorting: false,
+            // When the column is resized, we keep room for one full Paused badge so the cell doesn't clip it.
+            minSize: 150,
           } satisfies ColumnDef<AgentLibraryEntry>,
         ]
       : []),

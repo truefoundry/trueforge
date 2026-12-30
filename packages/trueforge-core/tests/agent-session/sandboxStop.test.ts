@@ -99,6 +99,7 @@ async function startTurn(input: { llmCreate: () => LlmStream }) {
   const session = await createSession();
   const controller = new AbortController();
   const turn = await session.createTurn({
+    user_input_policy: undefined,
     turn_id: 'turn-1',
     active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
     input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -297,13 +298,17 @@ describe('a stopped sandbox handle', () => {
     });
 
     // Warm init so the next upload is past ensureReadySandbox when it hits the provider.
-    await sandbox.uploadFile({ targetDir: '/tmp/uploads', fileName: 'warm.txt', content: Buffer.from('w') });
+    await sandbox.uploadFile({
+      id: 'f1',
+      name: 'warm.txt',
+      source: { type: 'bytes', content: Buffer.from('w') },
+    });
     phase = 'ready';
 
     const work = sandbox.uploadFile({
-      targetDir: '/tmp/uploads',
-      fileName: 'late.txt',
-      content: Buffer.from('x'),
+      id: 'f2',
+      name: 'late.txt',
+      source: { type: 'bytes', content: Buffer.from('x') },
     });
     await enteredUserUpload.opened;
     await sandbox.stop();

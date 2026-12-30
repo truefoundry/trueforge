@@ -23,8 +23,11 @@ export const CodeModeRequestSchema = z.discriminatedUnion('op', [
 ]);
 export type CodeModeRequest = z.infer<typeof CodeModeRequestSchema>;
 
-/** Why a gated call was not run: person (`user`) or host (`expired` / `run_ended` / `turn_ended`). */
-export const CodeModeDenialCauseSchema = z.enum(['user', 'expired', 'run_ended', 'turn_ended']);
+/**
+ * Why a gated call was not run, as told to the script: a person (`user`) or the turn's approval
+ * auto response (`auto_response`) refused it, or nobody decided in time (`expired` / `run_ended` / `turn_ended`).
+ */
+export const CodeModeDenialCauseSchema = z.enum(['user', 'auto_response', 'expired', 'run_ended', 'turn_ended']);
 export type CodeModeDenialCause = z.infer<typeof CodeModeDenialCauseSchema>;
 
 /** Fallback when a denial carries no reason. */
@@ -41,15 +44,10 @@ export interface CodeModeApprovalRequest {
   readonly toolCall: EnrichedToolCall;
 }
 
-/**
- * How a gated call was settled. `cause` distinguishes a person's deny from a host-synthesized
- * one; scripts may ignore it and only check for `ToolCallDenied`.
- */
-export interface CodeModeApprovalOutcome {
-  readonly decision: ApprovalDecision;
-  /** Meaningful only for a denial; an allow is always a person's. */
-  readonly cause: CodeModeDenialCause;
-}
+/** How a gated call was settled: a person decided, or the wait ended with no decision. */
+export type CodeModeApprovalOutcome =
+  | { readonly status: 'decided'; readonly decision: ApprovalDecision }
+  | { readonly status: 'expired' | 'run_ended' | 'turn_ended'; readonly reason: string };
 
 /**
  * Narrow callback interface an exec route uses to park a gated call, report its card outcome,
@@ -62,7 +60,7 @@ export interface CodeModeApprovalHandle {
 }
 
 /**
- * Reply once the decision on a gated call was "no". The tool never ran, which is an answer and
+ * Reply when a gated call was refused or never decided. The tool never ran, which is an answer and
  * not a failure, so this is a successful reply the client hands back rather than raising.
  */
 export const CodeModeApprovalDeniedSchema = z.object({

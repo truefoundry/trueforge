@@ -24,6 +24,20 @@ describe('resolveActivityLabel', () => {
 
   it('describes running tools', () => {
     expect(resolveActivityLabel([running('web_search')])).toBe('Running web_search...');
+    expect(
+      resolveActivityLabel([
+        running('web_search', {
+          argsText: JSON.stringify({ objective: 'Find Depot pnpm docs.', search_queries: ['depot pnpm'] }),
+        }),
+      ]),
+    ).toBe('Find Depot pnpm docs · web_search');
+    expect(
+      resolveActivityLabel([
+        running('web_fetch', {
+          argsText: JSON.stringify({ objective: 'Read Depot guide', urls: ['https://depot.dev'] }),
+        }),
+      ]),
+    ).toBe('Read Depot guide · web_fetch');
     expect(resolveActivityLabel([running('exec')])).toBe('Running command...');
     expect(resolveActivityLabel([running('exec', { argsText: '{"command":"ls","intent":"Inspect result."}' })])).toBe(
       'Inspect result · exec',

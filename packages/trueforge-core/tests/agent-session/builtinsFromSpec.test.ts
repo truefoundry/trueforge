@@ -109,7 +109,7 @@ describe('builtinsFromSpec generative_ui', () => {
       .flatMap(cap => [...(cap.systemToolSets ?? [])])
       .find(ts => ts.name === OPENUI_SERVER_NAME);
     const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
+    if (!listed || !('result' in listed)) {
       throw new Error('expected listTools result');
     }
     expect(listed.result.tools.map(t => t.name)).toEqual([GET_OPENUI_INSTRUCTIONS_TOOL_NAME]);
@@ -156,7 +156,7 @@ describe('builtinsFromSpec web_search', () => {
     expect(webSearchCap?.instructionBuilders?.[0]).toBe(buildWebSearchInstruction);
     const toolSet = webSearchCap?.systemToolSets?.find(ts => ts.name === WEB_SEARCH_SERVER_ID);
     const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
+    if (!listed || !('result' in listed)) {
       throw new Error('expected listTools result');
     }
     expect(listed.result.tools.map(t => t.name)).toEqual([WEB_SEARCH_TOOL_NAME, WEB_FETCH_TOOL_NAME]);
@@ -204,7 +204,7 @@ describe('builtinsFromSpec artifacts', () => {
       .flatMap(cap => [...(cap.systemToolSets ?? [])])
       .find(ts => ts.name === ARTIFACTS_SERVER_ID);
     const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
+    if (!listed || !('result' in listed)) {
       throw new Error('expected listTools result');
     }
     expect(listed.result.tools.map(t => t.name)).toEqual([
@@ -224,6 +224,9 @@ describe('builtinsFromSpec channels', () => {
     fetchMessages: () => Promise.resolve({ messages: [] }),
     listDestinations: () => Promise.resolve([]),
     startThread: () => Promise.resolve({ thread_ref: 'slack:C1:1.0' }),
+    downloadAttachments: () => {
+      throw new Error('not used');
+    },
   };
   const hasChannelTools = (capabilities: ReturnType<typeof builtinsFromSpec>) =>
     capabilities.some(cap => cap.systemToolSets?.some(ts => ts.name === CHANNEL_TOOLS_SERVER_ID));

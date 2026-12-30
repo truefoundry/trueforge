@@ -110,7 +110,8 @@ class ToolCallDenied:
 
     This is an answer and not a failure: the tool never ran, so nothing was half-done and the
     script is free to carry on. `cause` is "user" when a person said no, "expired" when nobody
-    answered in time, and "run_ended"/"turn_ended" when the script or turn finished first.
+    answered in time, "run_ended"/"turn_ended" when the script or turn finished first, and
+    "auto_response" when the run cannot ask anyone for approval.
     """
 
     server: str

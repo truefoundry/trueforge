@@ -155,6 +155,8 @@ function makeServer(params: {
     selectors: params.selectors ?? DEFAULT_SELECTORS,
     preload: params.preload ?? false,
     approvalPolicies: undefined,
+    approvalAutoResponse: undefined,
+    mcpAuthAutoResponse: undefined,
   });
 }
 
@@ -271,7 +273,7 @@ describe('RemoteMCP + ToolSet', () => {
     const server = makeServer({});
 
     const first = await server.listTools();
-    if ('authRequired' in first) throw new Error('unexpected oauth');
+    if (!('result' in first)) throw new Error('unexpected oauth');
     expect(first.newConnectionInfo).toEqual({
       id: 'inline-id-123',
       name: 'my-inline',
@@ -281,7 +283,7 @@ describe('RemoteMCP + ToolSet', () => {
     expect(first.result.tools.map(t => t.name).sort()).toEqual(['read_thing', 'write_thing']);
 
     const second = await server.listTools();
-    if ('authRequired' in second) throw new Error('unexpected oauth');
+    if (!('result' in second)) throw new Error('unexpected oauth');
     // Cached: no re-connect and no duplicate init emission.
     expect(second.newConnectionInfo).toBeUndefined();
     expect(state.connectCalls).toBe(1);
@@ -312,7 +314,7 @@ describe('RemoteMCP + ToolSet', () => {
     });
 
     const res = await server.listTools();
-    if ('authRequired' in res) throw new Error('unexpected oauth');
+    if (!('result' in res)) throw new Error('unexpected oauth');
     expect(res.result.tools.map(t => t.name)).toEqual(['read_thing']);
     expect(res.result.tools[0]?.preload).toBe(true);
     expect(server.getAllowedToolNamesForSandbox()).toEqual(['read_thing']);
@@ -412,8 +414,7 @@ describe('RemoteMCP + ToolSet', () => {
       { name: 'write_thing', arguments: {} },
       { approvalDecision: { status: 'deny', reason: 'nope' }, toolCallId: 'call_test', threadId: 'thread_test' },
     );
-    if (!isCallToolResponseResult(res)) throw new Error('expected result response');
-    expect(res.result.isError).toBe(true);
+    expect(res).toEqual({ approvalDenied: { status: 'deny', reason: 'User denied tool call: nope' } });
     expect(state.callToolCalls).toBe(0);
   });
 
@@ -546,11 +547,11 @@ describe('RemoteMCP + ToolSet', () => {
     });
 
     const listRes = await server.listTools();
-    expect(listRes).toEqual({ authRequired });
+    expect(listRes).toMatchObject({ authRequired });
 
     // callTool surfaces auth-required before the annotation-based allow/approval checks.
     const callRes = await server.callTool({ name: 'read_thing', arguments: {} });
-    expect(callRes).toEqual({ authRequired });
+    expect(callRes).toMatchObject({ authRequired });
 
     // The resolver signalled auth before any network use.
     expect(state.connectCalls).toBe(0);
@@ -570,12 +571,12 @@ describe('RemoteMCP + ToolSet', () => {
     const server = makeServer({ headers });
 
     const first = await server.listTools();
-    if ('authRequired' in first) throw new Error('expected successful first connect');
+    if (!('result' in first)) throw new Error('expected successful first connect');
     expect(state.connectCalls).toBe(1);
 
     // Already connected, but auth is re-checked: the revocation must surface instead of a tool result.
     const callRes = await server.callTool({ name: 'read_thing', arguments: {} });
-    expect(callRes).toEqual({ authRequired });
+    expect(callRes).toMatchObject({ authRequired });
     expect(state.callToolCalls).toBe(0);
   });
 
@@ -588,7 +589,7 @@ describe('RemoteMCP + ToolSet', () => {
       headers: () => Promise.resolve({ headers: {}, onUnauthorized: () => Promise.resolve(authRequired) }),
     });
 
-    await expect(server.listTools()).resolves.toEqual({ authRequired });
+    await expect(server.listTools()).resolves.toMatchObject({ authRequired });
   });
 
   it('drops the rejected connection when a call gets a 401 with consent, so the next call reconnects', async () => {
@@ -602,7 +603,9 @@ describe('RemoteMCP + ToolSet', () => {
 
     await server.listTools();
     state.queueCallToolError(Object.assign(new Error('HTTP 401'), { code: 401 }));
-    await expect(server.callTool({ name: 'read_thing', arguments: {} })).resolves.toEqual({ authRequired });
+    await expect(server.callTool({ name: 'read_thing', arguments: {} })).resolves.toMatchObject({
+      authRequired,
+    });
     await server.callTool({ name: 'read_thing', arguments: {} });
 
     expect(state.connectCalls).toBe(2);
@@ -637,7 +640,7 @@ describe('RemoteMCP + ToolSet', () => {
     // emitted once, carrying transport_type so a later turn can skip the probe. session_id is absent.
     const firstTurn = makeServer({});
     const first = await firstTurn.listTools();
-    if ('authRequired' in first) throw new Error('unexpected oauth');
+    if (!('result' in first)) throw new Error('unexpected oauth');
     expect(first.newConnectionInfo).toEqual({
       id: 'inline-id-123',
       name: 'my-inline',
@@ -648,7 +651,7 @@ describe('RemoteMCP + ToolSet', () => {
     // A resume turn (hydrated with no session id) still emits, mirroring the gateway.
     const secondTurn = makeServer({ sessionId: undefined });
     const second = await secondTurn.listTools();
-    if ('authRequired' in second) throw new Error('unexpected oauth');
+    if (!('result' in second)) throw new Error('unexpected oauth');
     expect(second.newConnectionInfo).toMatchObject({ id: 'inline-id-123', name: 'my-inline' });
   });
 
@@ -660,7 +663,7 @@ describe('RemoteMCP + ToolSet', () => {
     const server = makeServer({ headers });
 
     const res = await server.listTools();
-    if ('authRequired' in res) throw new Error('unexpected auth-required');
+    if (!('result' in res)) throw new Error('unexpected auth-required');
     expect(res.result.tools.map(t => t.name).sort()).toEqual(['read_thing', 'write_thing']);
     expect(headers).toHaveBeenCalled();
 

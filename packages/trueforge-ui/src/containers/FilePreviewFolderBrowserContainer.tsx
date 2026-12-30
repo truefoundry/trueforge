@@ -18,7 +18,8 @@ export function FilePreviewFolderBrowserContainer({
   const tree = useFolderTree({
     cacheKey: folder.cacheKey,
     list: folder.list,
-    revealPath: folder.entryPoint,
+    // A reopened folder tab shows the file picked in it, so the folders above that file start open.
+    revealPath: selectedPath ?? folder.entryPoint,
   });
   return <FilePreviewFolderBrowser tree={tree} selectedPath={selectedPath} onSelect={onSelect} />;
 }

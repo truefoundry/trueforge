@@ -14,6 +14,7 @@ import { UserMessageContainer } from './UserMessageContainer.js';
 function SessionTurnSection({
   turn,
   messages,
+  live,
   onMount,
 }: SessionTurnListItem & { onMount: (node: HTMLElement | null) => void }) {
   const AgentSessionTurnHeader = useSlot('AgentSessionTurnHeader');
@@ -37,7 +38,11 @@ function SessionTurnSection({
         />
       ) : null}
       {messages.length > 0 ? (
-        <ReadOnlySessionTurnRuntime slotOverrides={READ_ONLY_SLOT_OVERRIDES} messages={messages}>
+        <ReadOnlySessionTurnRuntime
+          slotOverrides={READ_ONLY_SLOT_OVERRIDES}
+          messages={messages}
+          isRunning={live?.streaming === true}
+        >
           <ThreadPrimitive.Root asChild>
             <div className="aui-root aui-thread-root flex w-full flex-col">
               <ThreadPrimitive.Messages>
@@ -47,7 +52,7 @@ function SessionTurnSection({
           </ThreadPrimitive.Root>
         </ReadOnlySessionTurnRuntime>
       ) : null}
-      {isRunning ? (
+      {isRunning && live == null ? (
         <div
           role="status"
           className="border-warning-bg bg-warning-bg/10 text-warning-bg inline-flex w-fit max-w-full items-center gap-3 rounded-xl border px-3 py-1.5 text-sm font-medium leading-[1.4]"
@@ -62,11 +67,12 @@ function SessionTurnSection({
 export type SessionTurnListItem = {
   turn: SessionTurnView;
   messages: ThreadMessageLike[];
+  live?: { streaming: boolean } | undefined;
 };
 
 /** Turns with no header, no messages and no live run would render an empty section. */
-export function isSessionTurnListItemVisible({ turn, messages }: SessionTurnListItem): boolean {
-  return turn.showHeader || messages.length > 0 || turn.done == null;
+export function isSessionTurnListItemVisible({ turn, messages, live }: SessionTurnListItem): boolean {
+  return turn.showHeader || messages.length > 0 || turn.done == null || live != null;
 }
 
 const SESSION_SCROLL_SELECTOR = '[data-slot="agent-session-scroll"]';

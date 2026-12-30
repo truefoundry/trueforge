@@ -79,7 +79,7 @@ const ConfigureWebSearchForm = ({
           className="flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
           aria-hidden
         >
-          <Icon name="search" className="size-6" />
+          <Icon name="searchGlobe" className="size-6" />
         </span>
       }
     >

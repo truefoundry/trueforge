@@ -135,6 +135,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
       external_id: null,
     });
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -167,6 +168,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
       external_id: null,
     });
     const created = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       previous_turn_id: 'none',
@@ -194,6 +196,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
       external_id: null,
     });
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       previous_turn_id: 'none',
@@ -224,6 +227,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
       external_id: null,
     });
     const t1 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'one' }],
@@ -235,6 +239,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
     expect(t1.custom).toEqual({ n: 1 });
 
     const t2 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'two' }],
@@ -258,6 +263,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
     });
     const firstController = new AbortController();
     const first = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'one' }],
@@ -270,6 +276,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
       // drain
     }
     const root2 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'fresh root' }],
@@ -294,6 +301,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
     });
     await expect(
       session.createTurn({
+        user_input_policy: undefined,
         turn_id: mintTestTurnId(),
         active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
         input: [{ type: EventType.USER_MESSAGE, content: 'hi' }],
@@ -328,6 +336,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
     const closeOnFailure = jest.fn().mockResolvedValue(undefined);
     await expect(
       session.createTurn({
+        user_input_policy: undefined,
         turn_id: mintTestTurnId(),
         active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
         input: [{ type: EventType.USER_MESSAGE, content: 'hi' }],
@@ -346,6 +355,7 @@ describe('Sessions / SessionHandle / TurnHandle (storage + createTurn)', () => {
     const closeOnSuccess = jest.fn().mockResolvedValue(undefined);
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],

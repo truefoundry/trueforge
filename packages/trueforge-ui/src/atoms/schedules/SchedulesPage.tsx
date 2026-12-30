@@ -591,7 +591,12 @@ export function SchedulesPage({ agentId }: SchedulesPageProps) {
       enableSorting: false,
       cell: ({ row }) => (
         <Tooltip
-          content={row.original.task}
+          content={
+            // When a task is long, scroll an inner wrapper so the tooltip's hover bridge is not clipped.
+            <span className="block max-h-[min(16rem,calc(100dvh-2rem))] overflow-y-auto overscroll-contain break-words">
+              {row.original.task}
+            </span>
+          }
           side="bottom"
           className="max-w-sm whitespace-normal text-left"
           triggerClassName="min-w-0 max-w-full"

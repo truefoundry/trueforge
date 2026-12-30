@@ -43,10 +43,21 @@ interface PendingEntry {
 }
 
 function waitOutcomeOf(outcome: CodeModeApprovalOutcome): CodeModeApprovalWaitOutcome {
-  if (outcome.decision.status === 'allow') {
-    return 'allowed';
+  if (outcome.status !== 'decided') {
+    return outcome.status;
   }
-  return outcome.cause === 'user' ? 'denied_by_user' : outcome.cause;
+  return outcome.decision.status === 'allow' ? 'allowed' : 'denied_by_user';
+}
+
+/** Why the call did not run, for its card. Undefined when it was allowed. */
+function refusalOf(outcome: CodeModeApprovalOutcome): { cause: CodeModeDenialCause; reason: string } | undefined {
+  if (outcome.status !== 'decided') {
+    return { cause: outcome.status, reason: outcome.reason };
+  }
+  if (outcome.decision.status === 'allow') {
+    return undefined;
+  }
+  return { cause: 'user', reason: outcome.decision.reason ?? NO_DENIAL_REASON };
 }
 
 /**
@@ -75,10 +86,7 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
   /** Registers one call and returns the promise the dispatcher awaits. */
   open(request: CodeModeApprovalRequest): Promise<CodeModeApprovalOutcome> {
     if (this.closed) {
-      return Promise.resolve({
-        decision: { status: 'deny', reason: TURN_CLOSED_DENIAL_REASON },
-        cause: 'turn_ended',
-      });
+      return Promise.resolve({ status: 'turn_ended', reason: TURN_CLOSED_DENIAL_REASON });
     }
     return new Promise<CodeModeApprovalOutcome>(resolve => {
       this.pending.set(request.toolCallId, {
@@ -103,17 +111,28 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
   }
 
   /**
-   * Settles the named calls. Called inline from `orchestrator.send`, because the mailbox drain
-   * cannot run while a thread is blocked inside a tool call. When `threadId` is supplied, only
-   * entries owned by that thread are settled. Returns how many were settled.
+   * Settles the named calls with a person's decision. Called inline from `orchestrator.send`,
+   * because the mailbox drain cannot run while a thread is blocked inside a tool call. When
+   * `threadId` is supplied, only entries owned by that thread are settled. Returns how many were.
    */
   resolve(input: {
     toolCallIds: readonly string[];
     decision: ApprovalDecision;
     threadId?: string | undefined;
-    cause?: CodeModeDenialCause | undefined;
   }): number {
-    const outcome: CodeModeApprovalOutcome = { decision: input.decision, cause: input.cause ?? 'user' };
+    return this.settle({
+      toolCallIds: input.toolCallIds,
+      outcome: { status: 'decided', decision: input.decision },
+      threadId: input.threadId,
+    });
+  }
+
+  private settle(input: {
+    toolCallIds: readonly string[];
+    outcome: CodeModeApprovalOutcome;
+    threadId?: string | undefined;
+  }): number {
+    const { outcome } = input;
     let settled = 0;
     for (const toolCallId of input.toolCallIds) {
       const entry = this.pending.get(toolCallId);
@@ -144,8 +163,8 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
   /**
    * Retires the card for a call that has just been settled.
    *
-   * A denial is queued here rather than by the dispatcher: the dispatcher settles on a promise
-   * continuation, which can run after the orchestrator stopped draining, and an outcome queued
+   * A call that was not allowed is reported here rather than by the dispatcher: the dispatcher
+   * settles on a promise continuation, which can run after the orchestrator stopped draining, and an outcome queued
    * then never reaches the client, leaving the card pending for the rest of the session.
    *
    * A call settled before its card was drained drops the card instead, so the client is never
@@ -159,7 +178,8 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
       }
       return;
     }
-    if (outcome.decision.status !== 'deny') {
+    const refusal = refusalOf(outcome);
+    if (refusal === undefined) {
       return;
     }
     this.reportOutcome({
@@ -167,8 +187,7 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
       threadId: entry.request.threadId,
       content: JSON.stringify({
         denied: true,
-        cause: outcome.cause,
-        reason: outcome.decision.reason ?? NO_DENIAL_REASON,
+        ...refusal,
       }),
     });
   }
@@ -229,15 +248,11 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
     const ids = [...this.pending]
       .filter(([, entry]) => entry.request.sandboxSourceToolCallId === sandboxSourceToolCallId)
       .map(([toolCallId]) => toolCallId);
-    this.resolve({
-      toolCallIds: ids,
-      decision: { status: 'deny', reason: EXEC_CLOSED_DENIAL_REASON },
-      cause: 'run_ended',
-    });
+    this.settle({ toolCallIds: ids, outcome: { status: 'run_ended', reason: EXEC_CLOSED_DENIAL_REASON } });
   }
 
   /**
-   * Denies every currently parked call without permanently closing the broker, used when
+   * Ends the wait of every currently parked call without permanently closing the broker, used when
    * `send(UserMessage[])` prepares or interrupts an orchestrator before `execute()` runs.
    */
   cancelPending(reason: string = TURN_CLOSED_DENIAL_REASON): void {
@@ -245,14 +260,10 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
       clearTimeout(this.expiryTimer);
       this.expiryTimer = null;
     }
-    this.resolve({
-      toolCallIds: [...this.pending.keys()],
-      decision: { status: 'deny', reason },
-      cause: 'turn_ended',
-    });
+    this.settle({ toolCallIds: [...this.pending.keys()], outcome: { status: 'turn_ended', reason } });
   }
 
-  /** Denies everything still waiting, so a cancelled or settled turn cannot leave a script blocked. */
+  /** Ends every wait, so a cancelled or settled turn cannot leave a script blocked. */
   close(): void {
     if (this.closed) {
       return;
@@ -335,19 +346,18 @@ export class CodeModeApprovalBroker implements CodeModeApprovalHandle {
   }
 
   /**
-   * Expiry denies the call rather than killing the sandbox, so the script sees a timed-out
+   * Expiry ends the wait rather than killing the sandbox, so the script sees a timed-out
    * answer and the turn survives with any already-approved calls in the batch intact.
+   *
+   * TODO: Expiry is not a denial. Stop reporting it to the script as `ToolCallDenied`, and end the
+   * turn when an approval expires instead of letting the script carry on.
    */
   private expireDue(): void {
     const now = Date.now();
     const due = [...this.pending]
       .filter(([, entry]) => entry.expiresAt !== null && entry.expiresAt <= now)
       .map(([toolCallId]) => toolCallId);
-    this.resolve({
-      toolCallIds: due,
-      decision: { status: 'deny', reason: EXPIRED_DENIAL_REASON },
-      cause: 'expired',
-    });
+    this.settle({ toolCallIds: due, outcome: { status: 'expired', reason: EXPIRED_DENIAL_REASON } });
     if (due.length === 0) {
       this.rescheduleExpiry();
     }

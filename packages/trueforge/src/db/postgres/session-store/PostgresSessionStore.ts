@@ -179,6 +179,7 @@ export class PostgresSessionStore implements ISessionStore<Transaction<Database>
       last_activity_timestamp_ms: Date.now(),
       update_session_title_if_not_exist: input.update_session_title_if_not_exist,
       main_thread_model: input.main_thread_model,
+      user_input_policy: input.user_input_policy,
       mcp_servers: null,
       sandbox_info: null,
     });

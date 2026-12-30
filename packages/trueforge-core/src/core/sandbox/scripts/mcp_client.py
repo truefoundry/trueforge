@@ -159,7 +159,7 @@ class ToolCallDenied:
 
     This is an answer and not a failure: the tool never ran, so nothing was half-done and the
     script is free to carry on. `cause` is optional signal ("user", "expired", "run_ended",
-    "turn_ended"); most scripts only need `isinstance(..., ToolCallDenied)`.
+    "turn_ended", "auto_response"); most scripts only need `isinstance(..., ToolCallDenied)`.
     """
 
     server: str

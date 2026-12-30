@@ -269,6 +269,7 @@ export function makeCreateTurnInput(input: {
     capability_states: input.capability_states ?? [{ thread_id: MAIN_THREAD_ID, capability_state: null }],
     update_session_title_if_not_exist: input.update_session_title_if_not_exist ?? null,
     main_thread_model: input.main_thread_model ?? null,
+    user_input_policy: undefined,
   };
 }
 
@@ -325,6 +326,9 @@ export function makeRunningTurnRecord(input: {
       },
       mcp_servers: null,
       sandbox_info: null,
+      approval_auto_response: null,
+      mcp_auth_auto_response: null,
+      ask_user_questions: null,
       ...createInitialTurnMetricsCheckpoint(now.toISOString()),
     },
     created_at: now,

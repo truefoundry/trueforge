@@ -11,7 +11,9 @@ import {
   mcpDisplayName,
   parseMcpToolArgs,
   parseSandboxArgs,
+  parseWebSearchSummary,
   SANDBOX_TOOL_NAMES,
+  WEB_SEARCH_TOOL_NAMES,
 } from './toolCallParsing.js';
 
 /** Loose gateway event bag; we only rely on `type` plus a few known fields. */
@@ -234,6 +236,10 @@ export function toolCallDescription(toolCall: Record<string, unknown>): string {
     const intent = parseSandboxArgs(argumentsJson).intent?.trim();
     const sandboxTool = `Sandbox: ${name}`;
     return intent != null && intent.length > 0 ? `${sandboxTool} - ${intent}` : sandboxTool;
+  }
+  if (WEB_SEARCH_TOOL_NAMES.has(name)) {
+    const summary = parseWebSearchSummary({ toolName: name, argsText: argumentsJson });
+    return summary ? `${name} - ${summary}` : name;
   }
   // Deferred MCP wrappers store the real tool in args; surface it like ToolCallContainer.
   if (MCP_META_TOOLS.has(name)) {

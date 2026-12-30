@@ -50,6 +50,7 @@ describe('session-start memory', () => {
     const requests: ChatCompletionMessageParam[][] = [];
     const runTurn = async (content: string, sessionStartMemory: string | undefined) => {
       const turn = await session.createTurn({
+        user_input_policy: undefined,
         turn_id: mintTestTurnId(),
         active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
         input: [{ type: EventType.USER_MESSAGE, content }],

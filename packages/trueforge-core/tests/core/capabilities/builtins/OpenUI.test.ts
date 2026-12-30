@@ -31,7 +31,7 @@ describe('openUI', () => {
     const toolSet = capability.systemToolSets?.[0];
     expect(toolSet?.name).toBe(OPENUI_SERVER_NAME);
     const listed = await toolSet?.listTools();
-    if (!listed || 'authRequired' in listed) {
+    if (!listed || !('result' in listed)) {
       throw new Error('expected listTools result');
     }
     expect(listed.result.tools.map(t => t.name)).toEqual([GET_OPENUI_INSTRUCTIONS_TOOL_NAME]);

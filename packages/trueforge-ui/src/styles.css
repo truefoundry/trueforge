@@ -326,7 +326,8 @@
 
 /* Desktop rail: ease width between expanded (w-64 / 16rem) and collapsed. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-slot='aui_app-rail'] {
+  [data-slot='aui_app-rail'],
+  [data-slot='aui_app-rail-slot'] {
     transition: width 200ms ease-out;
   }
 }

@@ -120,9 +120,9 @@ export async function canReadAgentBoundResource<TTransaction>(input: {
 }
 
 /**
- * Session conversation reads (get session, list events/turns): the creator, anyone the session is
- * shared with (their own `user` grant, or a `tenant` grant), and managers of the bound named agent.
- * Mutating ops, subscribe, and sandbox downloads stay creator-only on purpose. The agent-manager
+ * Session conversation reads (get session, list events/turns, subscribe): the creator, anyone the
+ * session is shared with (their own `user` grant, or a `tenant` grant), and managers of the bound
+ * named agent. Mutating ops and sandbox downloads stay creator-only on purpose. The agent-manager
  * check runs last because it may call the authorizer's remote backend.
  */
 export async function canReadSession<TTransaction>(input: {

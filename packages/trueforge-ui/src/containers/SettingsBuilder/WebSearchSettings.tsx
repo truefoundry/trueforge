@@ -262,7 +262,7 @@ const WebSearchSettings = () => {
                           className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
                           aria-hidden
                         >
-                          <Icon name="search" className="size-4.5" />
+                          <Icon name="searchGlobe" className="size-4.5" />
                         </span>
                         <div className="min-w-0">
                           <h5 className="truncate text-sm font-medium text-text-primary">{provider.name}</h5>
@@ -317,7 +317,7 @@ const WebSearchSettings = () => {
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
                             aria-hidden
                           >
-                            <Icon name="search" className="size-4.5" />
+                            <Icon name="searchGlobe" className="size-4.5" />
                           </span>
                           <div className="min-w-0">
                             <h5 className="truncate text-sm font-medium text-text-primary">{entry.name}</h5>

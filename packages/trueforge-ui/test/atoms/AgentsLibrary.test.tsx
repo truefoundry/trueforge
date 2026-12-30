@@ -878,6 +878,8 @@ describe('AgentsLibraryButton', () => {
     expect(badge).toHaveTextContent('1 Active');
     expect(badge).toHaveTextContent('1 Paused');
     expect(badge).toHaveAccessibleName('1 active, 1 paused schedules for alpha-agent');
+    expect(screen.getByText('1 Active').parentElement?.querySelectorAll('svg')).toHaveLength(1);
+    expect(screen.getByText('1 Paused').parentElement?.querySelectorAll('svg')).toHaveLength(2);
 
     fireEvent.mouseEnter(screen.getByText('1 Active').parentElement!);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('job-b');

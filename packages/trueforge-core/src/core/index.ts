@@ -81,9 +81,11 @@ export {
 // MCP contracts
 export type { ApprovalDecision } from './events/schema';
 export { ClientSideTool } from './mcp/ClientSideTool';
-export { isAuthRequired, toolResultResponse } from './mcp/IMCPServer';
+export { isApprovalDenied, isAuthDisabled, isAuthRequired, toolResultResponse } from './mcp/IMCPServer';
 export type {
   AgentToolSchema,
+  ApprovalDeniedResponse,
+  AuthDisabledResponse,
   AuthRequiredResponse,
   CallToolResponse,
   IToolSet,
@@ -240,6 +242,7 @@ export type {
 export { AgentHarnessError, McpConnectionError, McpDcrConfigurationError } from './errors';
 export { REDIS_KEY_NAMESPACE, redisKey } from './redisKeys';
 export { describeUnknownError, extractErrorLogFields, isReportableError } from './util/errorLogFields';
+export { isSafeFileName } from './util/fileName';
 export {
   DEFAULT_MCP_HTTP_BODY_TIMEOUT_MS,
   DEFAULT_MCP_HTTP_CONNECT_TIMEOUT_MS,
@@ -359,8 +362,8 @@ export {
 } from './artifacts/ArtifactsProvider';
 
 // Channels
-export type { ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
-export type { IChannelAdapter } from './channels/ChannelAdapter';
+export type { ChannelAttachment, ChannelDestination, ChannelMessagesPage } from './capabilities/builtins/ChannelTools';
+export type { ChannelDownload, ChannelDownloadedFile, IChannelAdapter } from './channels/ChannelAdapter';
 
 // Skills: the ISkillMounter seam lets hosts plug in their own skill sources
 export { InstructionBuilder } from './InstructionBuilder';

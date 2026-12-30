@@ -1,3 +1,10 @@
+// File downloads use ssrfFetch, which calls undici; forward it to the stubbed global fetch.
+jest.mock('undici', () => {
+  const actual = jest.requireActual<typeof import('undici')>('undici');
+  return { ...actual, fetch: (input: string, init?: RequestInit) => globalThis.fetch(input, init) };
+});
+
+import { WebClient, type WebAPICallResult } from '@slack/web-api';
 import { createLogger } from 'winston';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../../src/auth/identity';
 import { SlackChannelAdapter } from '../../../../src/channels/slack/slackChannelAdapter';
@@ -32,9 +39,12 @@ const CHANNEL: ChannelRecord = {
   updated_at: '2026-12-01T00:00:00.000Z',
 };
 
-type SlackHandler = (params: URLSearchParams) => Record<string, unknown>;
+type SlackHandler = (params: URLSearchParams) => WebAPICallResult & Record<string, unknown>;
 
-/** Stands in for the Slack Web API, which names the bot user `BOT_USER_ID`; records each call's method and form parameters. */
+/**
+ * Stands in for the Slack Web API, which names the bot user `BOT_USER_ID`, and for Slack's file host; records each
+ * call's method and parameters.
+ */
 function fakeSlackApi(handlers: Record<string, SlackHandler>) {
   const calls: { method: string; params: URLSearchParams }[] = [];
   const all: Record<string, SlackHandler> = {
@@ -46,12 +56,19 @@ function fakeSlackApi(handlers: Record<string, SlackHandler>) {
     }),
     ...handlers,
   };
-  jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-    const method = new URL(input instanceof Request ? input.url : input).pathname.split('/').pop() ?? '';
-    const params = new URLSearchParams(typeof init?.body === 'string' ? init.body : '');
+  jest.spyOn(WebClient.prototype, 'apiCall').mockImplementation((method, options = {}) => {
+    const params = new URLSearchParams(
+      Object.entries(options).map(([key, value]): [string, string] => [key, String(value)]),
+    );
     calls.push({ method, params });
     const body = all[method]?.(params) ?? { ok: false, error: 'unknown_method' };
-    return Promise.resolve(Response.json(body));
+    // The SDK rejects a response that is not ok.
+    return body.ok ? Promise.resolve(body) : Promise.reject(new Error(`An API error occurred: ${String(body.error)}`));
+  });
+  jest.spyOn(globalThis, 'fetch').mockImplementation(input => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    calls.push({ method: 'files.fetch', params: new URLSearchParams({ url: url.toString() }) });
+    return Promise.resolve(new Response(Buffer.from('png-bytes'), { headers: { 'content-type': 'image/png' } }));
   });
   return calls;
 }
@@ -91,8 +108,20 @@ function adapter({
   });
 }
 
+async function downloads(slack: SlackChannelAdapter<unknown>, input: { thread_ref: string; file_ids: string[] }) {
+  const results = [];
+  for await (const result of slack.downloadAttachments(input)) {
+    results.push(result);
+  }
+  return results;
+}
+
+const ORIGINAL_FETCH = globalThis.fetch;
+
 afterEach(() => {
   jest.restoreAllMocks();
+  // Jest's restore can drop fetch when it lives on the global prototype rather than as an own property.
+  globalThis.fetch = ORIGINAL_FETCH;
 });
 
 describe('SlackChannelAdapter', () => {
@@ -141,6 +170,7 @@ describe('SlackChannelAdapter', () => {
       slack.react({ thread_ref: otherThread, message_id: '1765371300.000100', emoji: 'eyes' }),
     ).rejects.toThrow('does not follow');
     await expect(slack.fetchMessages({ thread_ref: otherThread, limit: 10 })).rejects.toThrow('does not follow');
+    await expect(downloads(slack, { thread_ref: otherThread, file_ids: ['F1'] })).rejects.toThrow('does not follow');
     expect(calls).toEqual([]);
   });
 
@@ -171,14 +201,29 @@ describe('SlackChannelAdapter', () => {
 
     expect(await slack.fetchMessages({ thread_ref: THREAD_REF, limit: 3 })).toEqual({
       messages: [
-        { id: '1765371300.000100', author: 'support', mention: '<@U0BOT>', text: 'Looking.', from_agent: true },
-        { id: '1765371400.000100', author: 'hary', mention: '<@U0HARY>', text: 'any luck?', from_agent: false },
+        {
+          id: '1765371300.000100',
+          author: 'support',
+          mention: '<@U0BOT>',
+          text: 'Looking.',
+          from_agent: true,
+          files: [],
+        },
+        {
+          id: '1765371400.000100',
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: 'any luck?',
+          from_agent: false,
+          files: [],
+        },
         {
           id: '1765371500.000100',
           author: 'deploy-bot',
           mention: undefined,
           text: 'Deploy rolled back.',
           from_agent: false,
+          files: [],
         },
       ],
       before: '1765371300.000100',
@@ -204,8 +249,8 @@ describe('SlackChannelAdapter', () => {
     const slack = adapter();
     expect(await slack.fetchMessages({ thread_ref: DM_REF, limit: 2 })).toEqual({
       messages: [
-        { id: '1765371300.000100', author: 'deploy-bot', text: 'first', from_agent: false },
-        { id: '1765371400.000100', author: 'deploy-bot', text: 'second', from_agent: false },
+        { id: '1765371300.000100', author: 'deploy-bot', text: 'first', from_agent: false, files: [] },
+        { id: '1765371400.000100', author: 'deploy-bot', text: 'second', from_agent: false, files: [] },
       ],
       before: '1765371300.000100',
     });
@@ -289,5 +334,211 @@ describe('SlackChannelAdapter', () => {
         markdown: 'Hi',
       }),
     ).rejects.toThrow('database unavailable');
+  });
+
+  it("lists a message's files when reading a thread", async () => {
+    fakeSlackApi({
+      'conversations.replies': () => ({
+        ok: true,
+        messages: [
+          {
+            ts: THREAD_TS,
+            user: 'U0HARY',
+            text: 'see this',
+            files: [{ id: 'F1', name: 'shot.png', mimetype: 'image/png', size: 9 }],
+          },
+        ],
+      }),
+      'users.info': () => ({ ok: true, user: { name: 'hary.a', profile: { display_name: 'hary' } } }),
+    });
+    expect(await adapter().fetchMessages({ thread_ref: THREAD_REF, limit: 10 })).toEqual({
+      messages: [
+        {
+          id: THREAD_TS,
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: 'see this',
+          from_agent: false,
+          files: [{ id: 'F1', name: 'shot.png', mime: 'image/png', size: 9 }],
+        },
+      ],
+      before: undefined,
+    });
+  });
+
+  it("downloads a thread's files by id with the bot token", async () => {
+    const calls = fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          mimetype: 'image/png',
+          size: 9,
+          url_private: 'https://files.slack.com/files-pri/T0-F1/shot.png',
+          channels: ['C0ENG'],
+          shares: { public: { C0ENG: [{ ts: '1765371300.000100', thread_ts: THREAD_TS }] } },
+        },
+      }),
+    });
+
+    expect(await downloads(adapter(), { thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      {
+        id: 'F1',
+        filename: 'shot.png',
+        mime: 'image/png',
+        content: Buffer.from('png-bytes'),
+      },
+    ]);
+    expect(calls.map(call => call.method)).toEqual(['files.info', 'files.fetch']);
+  });
+
+  it('downloads a DM file that Slack shared in that conversation', async () => {
+    fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          mimetype: 'image/png',
+          size: 9,
+          url_private_download: 'https://files.slack.com/files-pri/T0-F1/download/shot.png',
+          ims: ['D0DM'],
+        },
+      }),
+    });
+
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      {
+        id: 'F1',
+        filename: 'shot.png',
+        mime: 'image/png',
+        content: Buffer.from('png-bytes'),
+      },
+    ]);
+  });
+
+  it('refuses a file in the channel when Slack does not say which thread it is in', async () => {
+    const calls = fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          url_private: 'https://files.slack.com/files-pri/T0-F1/shot.png',
+          channels: ['C0ENG'],
+        },
+      }),
+    });
+    expect(await downloads(adapter(), { thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Slack file F1 is not in this thread.' },
+    ]);
+    expect(calls.map(call => call.method)).toEqual(['files.info']);
+  });
+
+  it('downloads files at the same time, giving each as soon as it arrives', async () => {
+    fakeSlackApi({
+      'files.info': params => {
+        const id = params.get('file') ?? '';
+        return {
+          ok: true,
+          file: { id, name: id, url_private: `https://files.slack.com/${id}`, ims: ['D0DM'] },
+        };
+      },
+    });
+    let finishFirst = () => {};
+    const first = new Promise<void>(resolve => {
+      finishFirst = resolve;
+    });
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+      if (String(input).endsWith('/F1')) {
+        await first;
+      } else {
+        // F1 can finish only once F2 is requested, so downloading in turn would hang.
+        setImmediate(finishFirst);
+      }
+      return new Response('bytes');
+    });
+    const results = await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1', 'F2'] });
+    expect(results.map(result => result.id)).toEqual(['F2', 'F1']);
+  });
+
+  it('does not download from an internal host, directly or through a redirect', async () => {
+    const internal = 'https://169.254.169.254/latest/meta-data';
+    const remoteFile = (url_private: string) => ({
+      'files.info': () => ({ ok: true, file: { id: 'F1', name: 'doc', url_private, ims: ['D0DM'] } }),
+    });
+
+    const calls = fakeSlackApi(remoteFile(internal));
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Outbound URL blocked for host "169.254.169.254"' },
+    ]);
+    expect(calls.map(call => call.method)).toEqual(['files.info']);
+
+    fakeSlackApi(remoteFile('https://files.example.com/doc'));
+    const fetched = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => Promise.resolve(new Response(null, { status: 302, headers: { location: internal } })));
+    fetched.mockClear();
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Outbound URL blocked for host "169.254.169.254"' },
+    ]);
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['https://files.example.com/doc']);
+  });
+
+  it('stops downloading at the size limit when Slack reports no size', async () => {
+    fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'big.bin',
+          url_private: 'https://files.slack.com/files-pri/T0-F1/big.bin',
+          ims: ['D0DM'],
+        },
+      }),
+    });
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const cancel = jest.fn();
+    // Never ends by itself, and carries no content-length.
+    const body = new ReadableStream<Uint8Array>({
+      pull: controller => {
+        sent += 1;
+        if (sent > 100) {
+          controller.error(new Error('read far past the limit'));
+          return;
+        }
+        controller.enqueue(chunk);
+      },
+      cancel,
+    });
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body));
+
+    expect(await downloads(adapter(), { thread_ref: DM_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Slack file big.bin is too large (max 20971520 bytes).' },
+    ]);
+    expect(cancel).toHaveBeenCalled();
+    expect(sent).toBeLessThan(25);
+  });
+
+  it('fails when the named file is not in the thread', async () => {
+    fakeSlackApi({
+      'files.info': () => ({
+        ok: true,
+        file: {
+          id: 'F1',
+          name: 'shot.png',
+          mimetype: 'image/png',
+          size: 9,
+          url_private: 'https://files.slack.com/files-pri/T0-F1/shot.png',
+          channels: ['C0ENG'],
+          shares: { public: { C0ENG: [{ ts: '1765371999.000100', thread_ts: '1765371999.000100' }] } },
+        },
+      }),
+    });
+    expect(await downloads(adapter(), { thread_ref: THREAD_REF, file_ids: ['F1'] })).toEqual([
+      { id: 'F1', error: 'Slack file F1 is not in this thread.' },
+    ]);
   });
 });

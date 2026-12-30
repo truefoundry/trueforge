@@ -16,6 +16,7 @@ import { FILE_PREVIEW_HIGHLIGHT_CHAR_LIMIT, type ReadFilePreviewResult } from '.
 import { Icon } from '../icons/Icon.js';
 import { useSlot, useThemeMode } from '../theme/SlotsProvider.js';
 import { artifactType } from './artifacts/artifactDisplay.js';
+import type { FilePreviewTabsProps } from './FilePreviewTabs.js';
 import { auiButtonClass } from './lib/buttonClasses.js';
 import { cn } from './lib/cn.js';
 import { Button } from './primitives/Button.js';
@@ -41,6 +42,8 @@ export type FilePreviewPanelProps = {
   /** Host-owned share control (e.g. anchored ShareArtifactDialog trigger). */
   shareControl?: ReactNode;
   downloadBusy?: boolean;
+  /** Set when several files are open; shown in a row above the header. */
+  tabs?: FilePreviewTabsProps;
   /** Folder artifacts show `browser` beside the preview; maximized with a file open, the list is hidden. */
   folder?: { browser: ReactNode; fileOpen: boolean };
   /** Side-pane width in CSS pixels. Overlay, fill, and full-page placement ignore this. */
@@ -240,6 +243,7 @@ export function FilePreviewPanel({
   onReload,
   shareControl,
   downloadBusy = false,
+  tabs,
   folder,
   widthPx,
   onWidthChange,
@@ -247,6 +251,7 @@ export function FilePreviewPanel({
   fullPageEdgeToEdge = false,
 }: FilePreviewPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
+  const FilePreviewTabs = useSlot('FilePreviewTabs');
   // A folder has nothing to reload or download until one of its files is open.
   const previewing = folder == null || folder.fileOpen;
   // Maximized, the preview gets the whole width; the list returns when the pane is restored.
@@ -263,8 +268,17 @@ export function FilePreviewPanel({
     setPlacementChanged(true);
   }
   useEffect(() => {
+    // A tab picked inside the panel keeps focus, so the keyboard stays in the tab strip.
+    const focused = document.activeElement;
+    if (focused?.getAttribute('role') === 'tab' && panelRef.current?.contains(focused)) return;
     panelRef.current?.focus();
   }, [name, placement]);
+
+  const handleCloseTab = (key: string) => {
+    tabs?.onClose(key);
+    // The closed tab's button unmounts; focus stays in the panel so Escape keeps working.
+    panelRef.current?.focus();
+  };
 
   const onResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (onWidthChange == null) return;
@@ -362,6 +376,11 @@ export function FilePreviewPanel({
           </div>
         </div>
       ) : null}
+      {tabs == null ? null : (
+        <div className="flex h-9 shrink-0 items-center border-b border-border px-2">
+          <FilePreviewTabs {...tabs} onClose={handleCloseTab} />
+        </div>
+      )}
       <header className="flex h-11 shrink-0 items-center gap-1.5 border-b border-border py-0 pl-3 pr-2.5">
         <Icon
           name={previewing ? artifactType({ name, isDir: false }).icon : 'folder'}

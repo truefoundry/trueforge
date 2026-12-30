@@ -5,6 +5,7 @@ import { createLogger } from 'winston';
 import { startTurnInProcess } from '../../../src/apis/turns';
 import { createSlackWebhookRouter } from '../../../src/apis/webhook';
 import { createdBySubjectFromRequestContext, STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
+import { CHANNEL_USER_INPUT_POLICY } from '../../../src/channels/channelTurns';
 import { slackUserName } from '../../../src/channels/slack/api';
 import configuration from '../../../src/config';
 import type { AgentRecord } from '../../../src/db/agentStore';
@@ -227,6 +228,7 @@ describe('slack webhook', () => {
         ],
         previous_turn_id: 'auto',
         userRef: agent.id,
+        userInputPolicy: CHANNEL_USER_INPUT_POLICY,
       }),
     );
     const sessionId = mockedStartTurn.mock.calls[0]?.[0].session.session_id;

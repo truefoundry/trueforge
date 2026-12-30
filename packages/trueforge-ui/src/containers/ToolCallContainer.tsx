@@ -29,6 +29,8 @@ import {
   MCP_META_TOOLS,
   SANDBOX_TOOL_NAMES,
   SUB_AGENT_TOOL_NAME,
+  WEB_FETCH_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAMES,
   formatDuration,
   getAskUserAnswerResult,
   getJsonDisplayValue,
@@ -39,6 +41,7 @@ import {
   parseMcpToolArgs,
   parseSandboxArgs,
   parseSandboxResult,
+  parseWebSearchSummary,
   resolveSubAgentMeta,
   toStatus,
   toolResultIndicatesError,
@@ -309,6 +312,39 @@ export const ToolCallContainer: ToolCallMessagePartComponent = part => {
         approvalId={showApproval ? part.approval?.id : undefined}
       />
     );
+  }
+
+  if (WEB_SEARCH_TOOL_NAMES.has(part.toolName)) {
+    const summary = parseWebSearchSummary({ toolName: part.toolName, argsText: part.argsText });
+    // Fall through to the generic ToolCallCard when args cannot be parsed or carry no summary yet.
+    if (summary != null) {
+      const argsDisplay = getJsonDisplayValue(part.argsText);
+      const resultDisplay = getToolResultContent(part.result);
+      const slots = RequestResponseSlots({
+        request: argsDisplay,
+        response: resultDisplay,
+      });
+      // Live timestamps start at the model request, so only replay shows the saved call duration.
+      const showDuration = isSessionReplay && status !== 'running' && part.approval?.approved !== false;
+
+      return (
+        <ToolCallCard
+          toolName={summary}
+          icon="searchGlobe"
+          iconVariant="primary"
+          expanded={expanded}
+          onToggle={onToggle}
+          status={status}
+          awaiting={status === 'running'}
+          awaitingText={part.toolName === WEB_FETCH_TOOL_NAME ? 'Fetching…' : 'Searching…'}
+          finishedText={showDuration ? durationText : undefined}
+          showResponseLine={status !== 'running' && resultDisplay.data !== undefined}
+          {...slots}
+          approvalSlot={showApproval ? <ToolApprovalSlot part={part} /> : undefined}
+          approvalId={showApproval ? part.approval?.id : undefined}
+        />
+      );
+    }
   }
 
   if (MCP_META_TOOLS.has(part.toolName)) {
