@@ -589,7 +589,9 @@ export function buildProviderOptions({
       truefoundry: {
         ...compatible,
         cache_control,
-        thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        thinking: Object.assign({}, readBodyField({ rawBody, key: 'thinking' }), {
+          block_binding: { prefix_mismatch_behavior: 'drop_block' },
+        }),
       },
     };
   } else {
