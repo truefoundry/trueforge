@@ -17,12 +17,12 @@ function isAtBottom(el: HTMLElement): boolean {
 export function useThreadSwitchBottomScroll({
   threadId,
   enabled,
-  isRunning = false,
+  scrollOnTabReturn = false,
   contentKey,
 }: {
   threadId: string;
   enabled: boolean;
-  isRunning?: boolean;
+  scrollOnTabReturn?: boolean;
   contentKey: string;
 }) {
   const viewportElRef = useRef<HTMLDivElement | null>(null);
@@ -117,9 +117,9 @@ export function useThreadSwitchBottomScroll({
     };
   }, [viewport, enabled, pinToBottom]);
 
-  // When returning to this browser tab during an active run, jump back to the latest streaming output.
+  // When returning to this browser tab during an active run without pending approvals, jump back to the latest output.
   useEffect(() => {
-    if (viewport == null || !enabled || !isRunning) return;
+    if (viewport == null || !enabled || !scrollOnTabReturn) return;
 
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
@@ -131,7 +131,7 @@ export function useThreadSwitchBottomScroll({
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [viewport, enabled, isRunning, pinToBottom]);
+  }, [viewport, enabled, scrollOnTabReturn, pinToBottom]);
 
   return { viewportRef, unpin };
 }

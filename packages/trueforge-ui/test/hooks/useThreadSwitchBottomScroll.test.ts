@@ -177,7 +177,7 @@ describe('useThreadSwitchBottomScroll', () => {
     expect(viewport.scrollTop).toBe(1100);
   });
 
-  it('scrolls to bottom on browser tab return only when a turn is running', () => {
+  it('scrolls to bottom on browser tab return only when scrollOnTabReturn is enabled', () => {
     const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2000, clientHeight: 500 });
     let visibilityState: DocumentVisibilityState = 'visible';
     Object.defineProperty(document, 'visibilityState', {
@@ -187,15 +187,15 @@ describe('useThreadSwitchBottomScroll', () => {
 
     try {
       const { result, rerender } = renderHook(
-        (props: { isRunning: boolean; contentKey: string }) =>
+        (props: { scrollOnTabReturn: boolean; contentKey: string }) =>
           useThreadSwitchBottomScroll({ threadId: 'session-a', enabled: true, ...props }),
-        { initialProps: { isRunning: false, contentKey: '4:msg-4' } },
+        { initialProps: { scrollOnTabReturn: false, contentKey: '4:msg-4' } },
       );
 
       act(() => result.current.viewportRef(viewport));
       expect(viewport.scrollTop).toBe(1500);
 
-      // User scrolls up while idle; switching browser tabs and returning keeps their scroll position.
+      // User scrolls up while idle or reviewing an approval; tab return keeps their scroll position.
       viewport.scrollTop = 600;
       act(() => {
         viewport.dispatchEvent(new Event('scroll'));
@@ -210,8 +210,8 @@ describe('useThreadSwitchBottomScroll', () => {
       });
       expect(viewport.scrollTop).toBe(600);
 
-      // While a turn is running, returning to the browser tab scrolls back to the latest output.
-      rerender({ isRunning: true, contentKey: '5:msg-5' });
+      // When a turn is actively running without pending approvals, tab return jumps to the latest output.
+      rerender({ scrollOnTabReturn: true, contentKey: '5:msg-5' });
       setScrollHeight(2600);
       visibilityState = 'hidden';
       act(() => {

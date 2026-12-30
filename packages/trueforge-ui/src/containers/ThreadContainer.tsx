@@ -1,6 +1,7 @@
 'use client';
 
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
+import { useTrueForgeApprovals } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useEffect, type ReactNode } from 'react';
 import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
@@ -62,6 +63,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const isEmpty = useAuiState(isNewChatView);
   const isLoading = useAuiState(s => s.thread.isLoading);
   const isRunning = useAuiState(s => s.thread.isRunning);
+  const { pending: pendingApprovals } = useTrueForgeApprovals();
   const remoteId = useAuiState(s => s.threadListItem.remoteId);
   const messageCount = useAuiState(s => s.thread.messages.length);
   const lastMessageId = useAuiState(s => s.thread.messages.at(-1)?.id ?? '');
@@ -70,7 +72,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const { viewportRef, unpin } = useThreadSwitchBottomScroll({
     threadId,
     enabled: !isEmpty && !showMessageSkeleton && messageCount > 0,
-    isRunning,
+    scrollOnTabReturn: isRunning && pendingApprovals.length === 0,
     contentKey: `${messageCount}:${lastMessageId}`,
   });
   const welcomeHeading =
