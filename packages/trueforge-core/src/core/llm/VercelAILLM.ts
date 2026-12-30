@@ -409,25 +409,6 @@ function openaiProviderOptions({
   };
 }
 
-function isJsonObject(value: JSONValue | undefined): value is JSONObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Gateway strips `block_binding` for unsupported targets, so send it unconditionally. */
-function trueFoundryThinkingWithDropBlock(rawBody: unknown): JSONValue {
-  const thinking = readBodyField({ rawBody, key: 'thinking' });
-  if (isJsonObject(thinking)) {
-    if (thinking['type'] === 'disabled') {
-      return thinking;
-    }
-    return {
-      block_binding: { prefix_mismatch_behavior: 'drop_block' },
-      ...thinking,
-    };
-  }
-  return { block_binding: { prefix_mismatch_behavior: 'drop_block' } };
-}
-
 /**
  * Forwards but never pins `thinking` and `effort`: both replace the adapter's per-model resolution
  * and no single value fits every model. This is the caller's only route to disabling thinking, or to
@@ -608,7 +589,7 @@ export function buildProviderOptions({
       truefoundry: {
         ...compatible,
         cache_control,
-        thinking: trueFoundryThinkingWithDropBlock(rawBody),
+        thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
       },
     };
   } else {

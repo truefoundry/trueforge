@@ -431,50 +431,6 @@ describe('buildProviderOptions', () => {
         },
       });
     });
-
-    it('merges thinking.block_binding with caller-supplied thinking', () => {
-      const claudeConfig = makeConfig({
-        provider: 'truefoundry',
-        baseUrl: 'https://gateway.example/v1',
-        model: { id: 'tfy-ai-anthropic/claude-fable-5-2', name: 'claude-fable-5-2' },
-      });
-      const opts = buildProviderOptions({
-        config: claudeConfig,
-        reasoningEffort: 'high',
-        structuredOutputSpec: textSpec,
-        rawBody: { thinking: { type: 'adaptive', display: 'summarized' } },
-      });
-      expect(opts).toEqual({
-        truefoundry: {
-          cache_control: { type: 'ephemeral' },
-          thinking: {
-            block_binding: { prefix_mismatch_behavior: 'drop_block' },
-            type: 'adaptive',
-            display: 'summarized',
-          },
-        },
-      });
-    });
-
-    it('skips block_binding when thinking is disabled', () => {
-      const claudeConfig = makeConfig({
-        provider: 'truefoundry',
-        baseUrl: 'https://gateway.example/v1',
-        model: { id: 'tfy-ai-anthropic/claude-fable-5-2', name: 'claude-fable-5-2' },
-      });
-      const opts = buildProviderOptions({
-        config: claudeConfig,
-        reasoningEffort: undefined,
-        structuredOutputSpec: textSpec,
-        rawBody: { thinking: { type: 'disabled' } },
-      });
-      expect(opts).toEqual({
-        truefoundry: {
-          cache_control: { type: 'ephemeral' },
-          thinking: { type: 'disabled' },
-        },
-      });
-    });
   });
 
   describe('moonshot provider', () => {
