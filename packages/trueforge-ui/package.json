@@ -61,10 +61,10 @@
   "scripts": {
     "runtime:build": "pnpm --filter @truefoundry/trueforge-assistant-ui-runtime build",
     "prebuild": "pnpm run runtime:build && pnpm -w run sdk:types",
-    "build": "node ../../scripts/rm-path.mjs dist && tailwindcss --input src/build-styles.css --output dist/styles.css --minify && tailwindcss --input src/openui.css --output dist/openui.css --minify && tsup",
+    "build": "node ../../scripts/rm-path.mjs dist && tailwindcss --input src/build-styles.css --output dist/styles.css --minify && tailwindcss --input src/build-core-styles.css --output dist/core-styles.css --minify && tailwindcss --input src/openui.css --output dist/openui.css --minify && tsup && node ../../scripts/rm-path.mjs dist/core-styles.css",
     "dev:watch": "pnpm run \"/^(dev:watch:js|dev:watch:css)$/\"",
     "dev:watch:js": "tsup --watch",
-    "dev:watch:css": "tailwindcss --input src/openui.css --output dist/openui.css --minify && tailwindcss --input src/build-styles.css --output dist/styles.css --watch",
+    "dev:watch:css": "tailwindcss --input src/openui.css --output dist/openui.css --minify && tailwindcss --input src/build-styles.css --output dist/styles.css --minify && tailwindcss --input src/build-core-styles.css --output dist/core-styles.css --watch",
     "pack:tgz": "pnpm build && pnpm pack",
     "pretest": "pnpm run runtime:build",
     "test": "vitest run && pnpm test:package",

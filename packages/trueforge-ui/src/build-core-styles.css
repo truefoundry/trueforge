@@ -1,0 +1,13 @@
+/*
+ * Build-only entry point for the core runtime-embedded stylesheet.
+ *
+ * Omits `openui.css` so the initial JS bundle does not embed OpenUI CSS before
+ * an `openui` fence renders; `dist/styles.css` still ships the full stylesheet
+ * for SSR and explicit static CSS imports.
+ */
+@import 'tailwindcss/theme' layer(tfy-agent-ui-theme);
+@import 'tailwindcss/utilities' layer(tfy-agent-ui-utilities);
+@import './styles.css';
+
+/* Match `.dark` on `.aui-theme-root` (not `html`) and its descendants. */
+@custom-variant dark (&:is(.dark, .dark *));

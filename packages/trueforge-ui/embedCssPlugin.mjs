@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
-const stylesPath = path.join(packageRoot, 'dist', 'styles.css');
+const coreStylesPath = path.join(packageRoot, 'dist', 'core-styles.css');
 const embeddedStylesFile = path.join(packageRoot, 'src', 'theme', 'embeddedStyles.ts');
 const openUiStylesPath = path.join(packageRoot, 'dist', 'openui.css');
 const embeddedOpenUiStylesFile = path.join(packageRoot, 'src', 'theme', 'embeddedOpenUiStyles.ts');
@@ -16,7 +16,7 @@ export function embedCssPlugin() {
       build.onLoad({ filter: /[/\\]embedded(?:OpenUi)?Styles\.ts$/ }, args => {
         const resolved = path.resolve(args.path);
         if (resolved === embeddedStylesFile) {
-          const css = existsSync(stylesPath) ? readFileSync(stylesPath, 'utf8') : '';
+          const css = existsSync(coreStylesPath) ? readFileSync(coreStylesPath, 'utf8') : '';
           return {
             contents: `export const EMBEDDED_STYLES = ${JSON.stringify(css)};\n`,
             loader: 'ts',

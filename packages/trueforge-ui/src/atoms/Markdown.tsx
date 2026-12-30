@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentType, ReactNode } from 'react';
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -15,6 +15,36 @@ import type { MermaidDiagramProps } from './MermaidDiagram.js';
 import { preloadOpenUiFenceBlock, type OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
 import type { SandboxArtifactDownloadProps } from './SandboxArtifactDownload.js';
 import type { SyntaxHighlighterProps } from './SyntaxHighlighter.js';
+
+let openUiStylesPromise: Promise<void> | undefined;
+
+function loadOpenUiStyles(): Promise<void> {
+  openUiStylesPromise ??= import('../theme/ensureOpenUiStyles.js')
+    .then(mod => {
+      mod.ensureOpenUiStyles();
+    })
+    .catch((err: unknown) => {
+      openUiStylesPromise = undefined;
+      throw err;
+    });
+  return openUiStylesPromise;
+}
+
+function OpenUiFenceBoundary({
+  OpenUiFenceBlock,
+  ...props
+}: OpenUiFenceBlockProps & { OpenUiFenceBlock: ComponentType<OpenUiFenceBlockProps> }) {
+  // Inject OpenUI CSS lazily for custom OpenUiFenceBlock slot overrides too, not only the default renderer.
+  useLayoutEffect(() => {
+    void loadOpenUiStyles().catch(() => {});
+  }, []);
+
+  return (
+    <Suspense fallback={null}>
+      <OpenUiFenceBlock {...props} />
+    </Suspense>
+  );
+}
 
 /** Preloads OpenUiFenceBlock so it's ready before the user sees openui content. */
 export function preloadMarkdownOpenUI(): Promise<unknown> {
@@ -136,9 +166,12 @@ function makeComponents(opts: {
 
       if (language === 'openui') {
         return (
-          <Suspense fallback={null}>
-            <OpenUiFenceBlock content={code} isStreaming={isStreaming} darkTheme={darkTheme} />
-          </Suspense>
+          <OpenUiFenceBoundary
+            OpenUiFenceBlock={OpenUiFenceBlock}
+            content={code}
+            isStreaming={isStreaming}
+            darkTheme={darkTheme}
+          />
         );
       }
 
