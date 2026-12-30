@@ -351,7 +351,7 @@ describe('turns', () => {
       ).toBe(403);
     });
 
-    it('lets any tenant member read a tenant-shared session but keeps create, subscribe, and sandbox download creator-only', async () => {
+    it('lets any tenant member read and subscribe to a tenant-shared session but keeps create and sandbox download creator-only', async () => {
       const db = createSqliteDb(':memory:');
       await migrateSqliteToLatest(db);
       const sessionStore = new SqliteSessionStore(db);
@@ -402,7 +402,7 @@ describe('turns', () => {
       expect((await app.request('/shared-session/turns')).status).toBe(200);
       expect((await app.request('/shared-session/turns/missing')).status).toBe(404);
       expect((await app.request('/shared-session/turns/missing/events')).status).toBe(404);
-      expect((await app.request('/shared-session/turns/missing/subscribe')).status).toBe(403);
+      expect((await app.request('/shared-session/turns/missing/subscribe')).status).toBe(404);
       expect(
         (
           await app.request(
