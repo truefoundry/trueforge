@@ -135,6 +135,6 @@ mcp_servers:
   - type: remote
     name: logbrew
     url: https://logbrew.co/mcp
-    description: Read production errors with their stack traces, logs, traces and releases, and triage issues, using LogBrew. Sign in with your LogBrew account (OAuth); the free plan covers 100,000 errors and 50 GB of logs a month.
+    description: Read production errors with their stack traces, logs, traces, releases, and product analytics using LogBrew. Sign in with your LogBrew account (OAuth); generous free tier, no card needed (100,000 errors and 50 GB of logs a month).
     auth:
       type: dcr
