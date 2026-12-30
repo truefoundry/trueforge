@@ -492,13 +492,17 @@ describe('AgentDetailsPage', () => {
     expect(getCodeSnippets).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Use In Code' }));
-    expect(await screen.findByText('const stream = true;')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('const stream = true;')).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Non-stream' }));
     expect(screen.getByText('const stream = false;')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Use In Code' }));
-    expect(await screen.findByText('const stream = true;')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('const stream = true;')).toBeInTheDocument();
+    });
     expect(getCodeSnippets).toHaveBeenCalledTimes(1);
   });
 
