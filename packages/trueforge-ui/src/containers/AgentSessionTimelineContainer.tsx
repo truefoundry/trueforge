@@ -1,7 +1,12 @@
 'use client';
 
 import { ThreadPrimitive, useAuiState, type ThreadMessageLike } from '@assistant-ui/react';
-import { CANCELLATION_REASON_CUSTOM_KEY, isMcpServerAuthInfoList } from '@truefoundry/trueforge-assistant-ui-runtime';
+import {
+  CANCELLATION_REASON_CUSTOM_KEY,
+  deduplicateMcpAuthServers,
+  isMcpServerAuthInfoList,
+  type McpAuthRequiredEvent,
+} from '@truefoundry/trueforge-assistant-ui-runtime';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
@@ -71,7 +76,7 @@ function ReadOnlyAssistantMessageBubble(props: AssistantMessageBubbleProps) {
   const McpAuthPrompt = useSlot('McpAuthPrompt');
   const custom = useAuiState(s => s.message.metadata.custom);
   const rawServers = custom?.pendingMcpAuth === true ? custom?.mcpServers : undefined;
-  const mcpServers = isMcpServerAuthInfoList(rawServers) ? rawServers : undefined;
+  const mcpServers = isMcpServerAuthInfoList(rawServers) ? deduplicateMcpAuthServers(rawServers) : undefined;
 
   return (
     <AssistantMessageBubble {...props}>
@@ -167,21 +172,27 @@ function findUnresolvedTurnMcpServers(turn: SessionTurnView) {
   if (done?.state.status === 'done') {
     const actions = done.state.requiredActions;
     if (!Array.isArray(actions)) return undefined;
+    const requiredServers: McpAuthRequiredEvent['mcpServers'] = [];
     for (const action of actions) {
       if (action.type === 'mcp.auth_required' && isMcpServerAuthInfoList(action.mcpServers)) {
-        return action.mcpServers;
+        requiredServers.push(...action.mcpServers);
       }
     }
-    return undefined;
+    const uniqueServers = deduplicateMcpAuthServers(requiredServers);
+    return uniqueServers.length > 0 ? uniqueServers : undefined;
   }
   if (done != null) return undefined;
 
+  // Merge across sub-agent mcp.auth_required events and clear on user.mcp_auth_continue.
+  let pendingServers: McpAuthRequiredEvent['mcpServers'] = [];
   for (const event of turn.events) {
     if (event.type === 'mcp.auth_required' && isMcpServerAuthInfoList(event.mcpServers)) {
-      return event.mcpServers;
+      pendingServers = deduplicateMcpAuthServers([...pendingServers, ...event.mcpServers]);
+    } else if (event.type === 'user.mcp_auth_continue') {
+      pendingServers = [];
     }
   }
-  return undefined;
+  return pendingServers.length > 0 ? pendingServers : undefined;
 }
 
 /** Adds the Connect card in session detail only when auth is still open. */

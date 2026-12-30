@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildMcpAuthTextParts, withOptimisticMcpAuthContinue } from '../src/mcpAuth.js';
+import {
+  buildMcpAuthTextParts,
+  deduplicateMcpAuthServers,
+  findMcpAuthRequired,
+  mcpAuthMessageCustom,
+  mergePendingMcpAuth,
+  withOptimisticMcpAuthContinue,
+} from '../src/mcpAuth.js';
 import { createEmptySessionSnapshot, replaceSessionSnapshot, STREAM_SEGMENT_STATUS } from '../src/sessionSnapshot.js';
 
 const createdAt = new Date().toISOString();
@@ -44,5 +51,74 @@ describe('withOptimisticMcpAuthContinue', () => {
     expect(next.activeStream?.update.turnState).toEqual({ status: 'running' });
     expect(next.activeStream?.update.metadata?.custom?.['pendingMcpAuth']).toBeUndefined();
     expect(next.activeStream?.update.content).toEqual([{ type: 'text', text: 'Need auth' }]);
+  });
+});
+
+describe('deduplicateMcpAuthServers and mergePendingMcpAuth', () => {
+  it('deduplicates repeated server ids while preserving order and keeping the latest entry', () => {
+    const deduped = deduplicateMcpAuthServers([
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-1' },
+      { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-2' },
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-3' },
+    ]);
+    expect(deduped).toEqual([
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-3' },
+      { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+    ]);
+  });
+
+  it('merges concurrent sub-agent mcp.auth_required events without dropping earlier servers', () => {
+    const first = {
+      type: 'mcp.auth_required' as const,
+      id: 'mcp-1',
+      createdAt,
+      threadId: null,
+      mcpServers: [{ id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-1' }],
+    };
+    const second = {
+      type: 'mcp.auth_required' as const,
+      id: 'mcp-2',
+      createdAt,
+      threadId: null,
+      mcpServers: [
+        { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-2' },
+        { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+      ],
+    };
+    const merged = mergePendingMcpAuth({ current: first, incoming: second });
+    expect(merged.mcpServers).toEqual([
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-2' },
+      { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+    ]);
+  });
+
+  it('deduplicates mcpAuthMessageCustom and merges multiple requiredActions entries', () => {
+    const custom = mcpAuthMessageCustom([
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle' },
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle' },
+    ]);
+    expect(custom.mcpServers).toHaveLength(1);
+
+    const required = findMcpAuthRequired([
+      {
+        type: 'mcp.auth_required',
+        id: 'mcp-1',
+        createdAt,
+        threadId: null,
+        mcpServers: [{ id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle' }],
+      },
+      {
+        type: 'mcp.auth_required',
+        id: 'mcp-2',
+        createdAt,
+        threadId: null,
+        mcpServers: [
+          { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle' },
+          { id: 'github', name: 'github', authUrl: 'https://example.com/github' },
+        ],
+      },
+    ]);
+    expect(required?.mcpServers.map(server => server.id)).toEqual(['oodle-mcp', 'github']);
   });
 });

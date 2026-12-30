@@ -8,6 +8,7 @@ import {
   type PeerThreadFoldState,
   type ToolApprovalPolicyTarget,
 } from './foldPeerThreads.js';
+import { deduplicateMcpAuthServers } from './mcpAuth.js';
 import { isMcpServerAuthInfoList, isUnknownRecord, MESSAGE_CUSTOM_KEY } from './messageCustomMetadata.js';
 import { findPausedAssistantMessage } from './requiredActionInputs.js';
 import { getToolApprovalThreadId, hasPendingToolApproval } from './toolApproval.js';
@@ -159,7 +160,7 @@ export function derivePendingMcpAuth(
   if (!isMcpServerAuthInfoList(servers)) {
     return { mcpServers: [] };
   }
-  return { mcpServers: servers };
+  return { mcpServers: deduplicateMcpAuthServers(servers) };
 }
 
 const UPDATE_CURRENT_SESSION_TOOL_NAME = 'update_current_session';

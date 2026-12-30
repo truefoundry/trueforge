@@ -5793,4 +5793,73 @@ describe('rewindLoadedSnapshotThroughTurn', () => {
       't1-assistant',
     ]);
   });
+
+  it('merges and deduplicates multiple mcp.auth_required events in streamTurnEvents and keeps the earliest cursor', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z';
+    const fold = new PeerThreadFoldState();
+    const cursors: Array<{ fromEventId: string } | { afterEventId: string }> = [];
+
+    const updates = await collectStream(
+      streamTurnEvents(
+        (async function* () {
+          yield {
+            event: {
+              type: 'mcp.auth_required' as const,
+              id: 'auth-1',
+              createdAt,
+              threadId: null,
+              mcpServers: [
+                { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-1' },
+                { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-2' },
+              ],
+            },
+          };
+          yield {
+            event: {
+              type: 'mcp.auth_required' as const,
+              id: 'auth-2',
+              createdAt,
+              threadId: null,
+              mcpServers: [
+                { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-3' },
+                { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+              ],
+            },
+          };
+          yield {
+            event: {
+              type: 'turn.update' as const,
+              id: 'pause-1',
+              createdAt,
+              threadId: null,
+              state: { status: 'paused' as const },
+            },
+          };
+          yield {
+            event: {
+              type: 'turn.done' as const,
+              id: 'done-1',
+              createdAt,
+              threadId: null,
+              state: { status: 'done' as const, completedAt: createdAt },
+            },
+          };
+        })(),
+        fold,
+        undefined,
+        undefined,
+        undefined,
+        cursor => {
+          cursors.push(cursor);
+        },
+      ),
+    );
+
+    const pausedUpdate = updates.find(update => update.turnState?.status === 'paused');
+    expect(pausedUpdate?.metadata?.custom?.['mcpServers']).toEqual([
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-3' },
+      { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+    ]);
+    expect(cursors).toEqual([{ fromEventId: 'auth-1' }, { afterEventId: 'done-1' }]);
+  });
 });

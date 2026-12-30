@@ -1,6 +1,6 @@
 'use client';
 
-import { useTrueForgeMcpAuth } from '@truefoundry/trueforge-assistant-ui-runtime';
+import { deduplicateMcpAuthServers, useTrueForgeMcpAuth } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useEffect, useRef, useState } from 'react';
 
 import { useDraftCatalog } from '@/atoms/draft/DraftCatalogProvider.js';
@@ -10,20 +10,29 @@ import { useSlot } from '../theme/SlotsProvider.js';
 
 type McpAuthPromptProps = {
   servers: NonNullable<ReturnType<typeof useTrueForgeMcpAuth>['pending']>['mcpServers'];
+  pendingServerKey: string;
   onContinue: () => Promise<void>;
   readOnly: boolean;
 };
 
-function CatalogMcpAuthPrompt({ servers, onContinue, readOnly }: McpAuthPromptProps) {
+function CatalogMcpAuthPrompt({ servers, pendingServerKey, onContinue, readOnly }: McpAuthPromptProps) {
   const McpAuthPrompt = useSlot('McpAuthPrompt');
   const { handleAuthorize } = useMCPAuth();
   const { refreshConnectors } = useDraftCatalog();
   const [connectedServerIds, setConnectedServerIds] = useState<ReadonlySet<string>>(() => new Set());
   const connectedServerIdsRef = useRef(connectedServerIds);
+  const serversRef = useRef(servers);
+  const pendingServerKeyRef = useRef(pendingServerKey);
   const [isResuming, setIsResuming] = useState(false);
-  const [continueAccepted, setContinueAccepted] = useState(false);
+  const [acceptedServerKey, setAcceptedServerKey] = useState<string | null>(null);
   const resumedRef = useRef(false);
   const promptGenerationRef = useRef(0);
+  const continueAccepted = acceptedServerKey === pendingServerKey;
+
+  useEffect(() => {
+    serversRef.current = servers;
+    pendingServerKeyRef.current = pendingServerKey;
+  }, [servers, pendingServerKey]);
 
   useEffect(
     () => () => {
@@ -36,12 +45,13 @@ function CatalogMcpAuthPrompt({ servers, onContinue, readOnly }: McpAuthPromptPr
     if (readOnly || resumedRef.current || continueAccepted) return;
     resumedRef.current = true;
     setIsResuming(true);
+    const resumeServerKey = pendingServerKeyRef.current;
     // On success, hide as soon as loading ends so Continue cannot be clicked
     // again while the turn catches up. Failures keep the prompt for retry;
     // runtime/stream can also bring Connect back if auth is still required.
     void onContinue()
       .then(() => {
-        setContinueAccepted(true);
+        setAcceptedServerKey(resumeServerKey);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -58,7 +68,8 @@ function CatalogMcpAuthPrompt({ servers, onContinue, readOnly }: McpAuthPromptPr
       connectedServerIdsRef.current = nextConnectedServerIds;
       setConnectedServerIds(nextConnectedServerIds);
       void refreshConnectors();
-      if (servers.every(server => nextConnectedServerIds.has(server.id))) startResume();
+      // Read the latest server list so an auth event merged mid-popup does not trigger early resume.
+      if (serversRef.current.every(server => nextConnectedServerIds.has(server.id))) startResume();
     });
   };
 
@@ -76,19 +87,21 @@ function CatalogMcpAuthPrompt({ servers, onContinue, readOnly }: McpAuthPromptPr
   );
 }
 
-function StandaloneMcpAuthPrompt({ servers, onContinue, readOnly }: McpAuthPromptProps) {
+function StandaloneMcpAuthPrompt({ servers, pendingServerKey, onContinue, readOnly }: McpAuthPromptProps) {
   const McpAuthPrompt = useSlot('McpAuthPrompt');
   const [isResuming, setIsResuming] = useState(false);
-  const [continueAccepted, setContinueAccepted] = useState(false);
+  const [acceptedServerKey, setAcceptedServerKey] = useState<string | null>(null);
   const resumedRef = useRef(false);
+  const continueAccepted = acceptedServerKey === pendingServerKey;
 
   const startResume = () => {
     if (readOnly || resumedRef.current || continueAccepted) return;
     resumedRef.current = true;
     setIsResuming(true);
+    const resumeServerKey = pendingServerKey;
     void onContinue()
       .then(() => {
-        setContinueAccepted(true);
+        setAcceptedServerKey(resumeServerKey);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -126,13 +139,14 @@ export function McpAuthContainer({ disabled = false }: { disabled?: boolean }) {
   // Do not gate on thread isRunning: a sibling sub-agent can keep the turn
   // running while this prompt is still the path to finish MCP auth.
   const readOnly = disabled;
-  const pendingServerKey = JSON.stringify(pending.mcpServers.map(server => server.id));
+  const uniqueServers = deduplicateMcpAuthServers(pending.mcpServers);
+  const pendingServerKey = JSON.stringify(uniqueServers.map(server => server.id));
 
   if (catalog) {
     return (
       <CatalogMcpAuthPrompt
-        key={pendingServerKey}
-        servers={pending.mcpServers}
+        servers={uniqueServers}
+        pendingServerKey={pendingServerKey}
         onContinue={continueMcpAuth}
         readOnly={readOnly}
       />
@@ -141,8 +155,8 @@ export function McpAuthContainer({ disabled = false }: { disabled?: boolean }) {
 
   return (
     <StandaloneMcpAuthPrompt
-      key={pendingServerKey}
-      servers={pending.mcpServers}
+      servers={uniqueServers}
+      pendingServerKey={pendingServerKey}
       onContinue={continueMcpAuth}
       readOnly={readOnly}
     />

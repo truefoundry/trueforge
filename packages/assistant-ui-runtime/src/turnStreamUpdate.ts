@@ -41,17 +41,20 @@ export function cursorFromTurnEvents(
   eventsNewestFirst: readonly { type: string; id: string; state?: unknown }[],
 ): TurnSubscribeCursor | undefined {
   let newest: TurnSubscribeCursor | undefined;
+  let earliestPendingMcpAuthId: string | undefined;
   for (const event of eventsNewestFirst) {
     newest ??= subscribeCursorForEvent(event);
     if (event.type === EVENT_TYPE.MCP_AUTH_REQUIRED) {
-      return { fromEventId: event.id };
+      // Keep scanning so multiple sub-agent mcp.auth_required events replay from the earliest unresolved one.
+      earliestPendingMcpAuthId = event.id;
+      continue;
     }
     const promptEnded = event.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE || event.type === EVENT_TYPE.TURN_DONE;
     if (promptEnded) {
-      return newest;
+      return earliestPendingMcpAuthId !== undefined ? { fromEventId: earliestPendingMcpAuthId } : newest;
     }
   }
-  return newest;
+  return earliestPendingMcpAuthId !== undefined ? { fromEventId: earliestPendingMcpAuthId } : newest;
 }
 
 /**

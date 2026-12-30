@@ -342,4 +342,68 @@ describe('McpAuthContainer', () => {
 
     expect(continueMcpAuth).not.toHaveBeenCalled();
   });
+
+  it('deduplicates repeated MCP servers in the rendered prompt', () => {
+    const oodle = { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/auth/oodle' };
+    render(
+      <McpAuthHarness
+        pendingMcpAuth={{ mcpServers: [oodle, oodle, oodle] }}
+        continueMcpAuth={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    expect(screen.getAllByText('oodle-mcp')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /connect/i })).toHaveLength(1);
+  });
+
+  it('preserves connected state when a concurrent sub-agent adds another server to the same pause', async () => {
+    const continueMcpAuth = vi.fn().mockResolvedValue(undefined);
+    const authenticateConnector = vi.fn().mockResolvedValue({ status: 'AUTHENTICATED' });
+    const getConnector = vi.fn(async ({ id }: { id: string }) => ({
+      id,
+      name: id,
+      description: '',
+      url: 'https://example.test/mcp',
+      auth: { type: 'dcr' as const },
+      requiresAuth: false,
+      authenticated: true,
+    }));
+    const catalog = createMockCatalog({
+      connectorCatalog: {
+        ...createMockCatalog().connectorCatalog,
+        authenticateConnector,
+        getConnector,
+      },
+    });
+    const server = createMockAgentUIServer({ catalog });
+
+    const { rerender } = render(
+      <McpAuthHarness
+        pendingMcpAuth={{ mcpServers: [GITHUB_SERVER, SLACK_SERVER] }}
+        continueMcpAuth={continueMcpAuth}
+        server={server}
+      />,
+    );
+
+    const firstConnect = screen.getAllByRole('button', { name: 'Connect' })[0];
+    if (!firstConnect) throw new Error('Expected first Connect button');
+    fireEvent.click(firstConnect);
+
+    await waitFor(() => expect(screen.getByText('Connected')).toBeInTheDocument());
+
+    const linearServer = { id: 'srv-3', name: 'linear', authUrl: 'https://example.com/auth/linear' };
+    rerender(
+      <McpAuthHarness
+        pendingMcpAuth={{ mcpServers: [GITHUB_SERVER, SLACK_SERVER, linearServer] }}
+        continueMcpAuth={continueMcpAuth}
+        server={server}
+      />,
+    );
+
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(await screen.findByText('linear')).toBeInTheDocument();
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Connect' })).toHaveLength(2);
+    expect(continueMcpAuth).not.toHaveBeenCalled();
+  });
 });

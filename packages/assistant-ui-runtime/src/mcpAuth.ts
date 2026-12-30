@@ -20,12 +20,46 @@ export function buildMcpAuthTextParts(servers?: readonly McpServerAuthInfo[]): A
   return [{ type: 'text', text: MCP_AUTH_HINT_TEXT }];
 }
 
+/**
+ * Parallel tool calls or concurrent sub-agents can request auth for the same MCP server.
+ * Collapse duplicates by id while keeping first-seen order and the newest entry's fields.
+ */
+export function deduplicateMcpAuthServers<T extends { id: string }>(servers: readonly T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const server of servers) {
+    byId.set(server.id, server);
+  }
+  return [...byId.values()];
+}
+
+/**
+ * Concurrent sub-agents emit separate `mcp.auth_required` events during the same pause.
+ * Merge them so later events do not drop earlier servers or repeat the same server.
+ */
+export function mergePendingMcpAuth({
+  current,
+  incoming,
+}: {
+  current: McpAuthRequiredEvent | undefined;
+  incoming: McpAuthRequiredEvent;
+}): McpAuthRequiredEvent {
+  return {
+    ...incoming,
+    mcpServers: deduplicateMcpAuthServers([...(current?.mcpServers ?? []), ...incoming.mcpServers]),
+  };
+}
+
 export function findMcpAuthRequired(
   requiredActions: TurnStateDone['requiredActions'] | undefined,
 ): McpAuthRequiredEvent | undefined {
   // Kept for history written before paused turns became non-terminal.
-  const found = requiredActions?.find(action => action.type === EVENT_TYPE.MCP_AUTH_REQUIRED);
-  return found?.type === EVENT_TYPE.MCP_AUTH_REQUIRED ? found : undefined;
+  let merged: McpAuthRequiredEvent | undefined;
+  for (const action of requiredActions ?? []) {
+    if (action.type === EVENT_TYPE.MCP_AUTH_REQUIRED) {
+      merged = mergePendingMcpAuth({ current: merged, incoming: action });
+    }
+  }
+  return merged;
 }
 
 export function mcpAuthAssistantStatus(): MessageStatus {
@@ -35,7 +69,7 @@ export function mcpAuthAssistantStatus(): MessageStatus {
 export function mcpAuthMessageCustom(servers: readonly McpServerAuthInfo[]): McpAuthMessageCustomMetadata {
   return {
     [MESSAGE_CUSTOM_KEY.PENDING_MCP_AUTH]: true,
-    [MESSAGE_CUSTOM_KEY.MCP_SERVERS]: [...servers],
+    [MESSAGE_CUSTOM_KEY.MCP_SERVERS]: deduplicateMcpAuthServers(servers),
   };
 }
 

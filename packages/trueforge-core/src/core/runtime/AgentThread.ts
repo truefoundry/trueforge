@@ -23,6 +23,7 @@ import {
   type AgentOutputEvent,
   type AgentParent,
   type MCPInitializeEvent,
+  type MCPServerAuthInfo,
   type MCPServerInitInfo,
   type ModelMessageDeltaEvent,
   type ModelMessageEvent,
@@ -222,11 +223,18 @@ function buildMCPAuthRequiredEvent(
   authRequirementInfo: MCPAuthRequired[],
   threadId: string,
 ): InternalMCPAuthRequiredEvent {
+  // Parallel tool calls in one step can hit the same unauthenticated server; keep one entry per server id.
+  const serversById = new Map<string, MCPServerAuthInfo>();
+  for (const requirement of authRequirementInfo) {
+    for (const server of requirement.servers) {
+      serversById.set(server.id, server);
+    }
+  }
   return {
     type: InternalEventType.MCP_AUTH_REQUIRED,
     id: newEventId(),
     created_at: new Date().toISOString(),
-    mcp_servers: authRequirementInfo.flatMap(or => or.servers),
+    mcp_servers: [...serversById.values()],
     thread_id: threadId,
   };
 }
