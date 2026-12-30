@@ -61,6 +61,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const threadId = useAuiState(s => s.threadListItem.id);
   const isEmpty = useAuiState(isNewChatView);
   const isLoading = useAuiState(s => s.thread.isLoading);
+  const isRunning = useAuiState(s => s.thread.isRunning);
   const remoteId = useAuiState(s => s.threadListItem.remoteId);
   const messageCount = useAuiState(s => s.thread.messages.length);
   const lastMessageId = useAuiState(s => s.thread.messages.at(-1)?.id ?? '');
@@ -69,6 +70,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const { viewportRef, unpin } = useThreadSwitchBottomScroll({
     threadId,
     enabled: !isEmpty && !showMessageSkeleton && messageCount > 0,
+    isRunning,
     contentKey: `${messageCount}:${lastMessageId}`,
   });
   const welcomeHeading =

@@ -176,4 +176,54 @@ describe('useThreadSwitchBottomScroll', () => {
     });
     expect(viewport.scrollTop).toBe(1100);
   });
+
+  it('scrolls to bottom on browser tab return only when a turn is running', () => {
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 2000, clientHeight: 500 });
+    let visibilityState: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibilityState,
+    });
+
+    try {
+      const { result, rerender } = renderHook(
+        (props: { isRunning: boolean; contentKey: string }) =>
+          useThreadSwitchBottomScroll({ threadId: 'session-a', enabled: true, ...props }),
+        { initialProps: { isRunning: false, contentKey: '4:msg-4' } },
+      );
+
+      act(() => result.current.viewportRef(viewport));
+      expect(viewport.scrollTop).toBe(1500);
+
+      // User scrolls up while idle; switching browser tabs and returning keeps their scroll position.
+      viewport.scrollTop = 600;
+      act(() => {
+        viewport.dispatchEvent(new Event('scroll'));
+      });
+      visibilityState = 'hidden';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      visibilityState = 'visible';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(viewport.scrollTop).toBe(600);
+
+      // While a turn is running, returning to the browser tab scrolls back to the latest output.
+      rerender({ isRunning: true, contentKey: '5:msg-5' });
+      setScrollHeight(2600);
+      visibilityState = 'hidden';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      visibilityState = 'visible';
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(viewport.scrollTop).toBe(2100);
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+    }
+  });
 });
