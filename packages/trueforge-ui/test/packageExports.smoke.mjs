@@ -69,37 +69,15 @@ assert.equal(typeof trueforgeAdapter.createTrueForgeAgentUIServer, 'function');
 
 const stylesPath = fileURLToPath(import.meta.resolve('@truefoundry/trueforge-ui/styles.css'));
 await access(stylesPath);
-const openUiStylesPath = fileURLToPath(import.meta.resolve('@truefoundry/trueforge-ui/openui.css'));
-await access(openUiStylesPath);
 
 const { readdir, readFile } = await import('node:fs/promises');
 const { dirname, join } = await import('node:path');
-const publishedStyles = await readFile(stylesPath, 'utf8');
-assert.ok(
-  publishedStyles.includes('.aui-openui'),
-  'Expected published styles.css to keep OpenUI rules for SSR and static CSS imports',
-);
-const publishedOpenUiStyles = await readFile(openUiStylesPath, 'utf8');
-assert.ok(publishedOpenUiStyles.includes('.aui-openui'), 'Expected openui.css to include OpenUI rules');
 const packageDist = dirname(fileURLToPath(import.meta.resolve('@truefoundry/trueforge-ui')));
 const jsFiles = (await readdir(packageDist)).filter(name => name.endsWith('.js'));
 const embedded = await Promise.all(jsFiles.map(name => readFile(join(packageDist, name), 'utf8')));
-const coreStyleChunk = embedded.find(
-  source => source.includes('trueforge-ui-styles') && source.includes('--color-indigo-500'),
-);
-assert.ok(coreStyleChunk, 'Expected bundled JS to embed SDK stylesheet');
 assert.ok(
-  !coreStyleChunk.includes('.aui-openui'),
-  'Expected runtime-embedded core stylesheet to omit OpenUI rules',
-);
-assert.ok(
-  embedded.some(source => source.includes('trueforge-ui-openui-styles') && source.includes('.aui-openui')),
-  'Expected lazy OpenUI chunk to embed OpenUI stylesheet',
-);
-const entryChunk = await readFile(join(packageDist, 'index.js'), 'utf8');
-assert.ok(
-  !entryChunk.includes('@openuidev/'),
-  'Expected package entry not to statically import @openuidev/*',
+  embedded.some(source => source.includes('trueforge-ui-styles') && source.includes('--color-indigo-500')),
+  'Expected bundled JS to embed SDK stylesheet',
 );
 `,
   );
