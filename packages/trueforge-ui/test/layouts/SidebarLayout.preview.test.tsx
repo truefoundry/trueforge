@@ -214,6 +214,17 @@ describe('SidebarLayout hover', () => {
     await waitFor(() => expect(rail).toHaveAttribute('data-collapsed', 'true'));
   });
 
+  it('opens the rail after the chat-history flyout closes under the pointer', async () => {
+    const rail = renderCollapsedRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat history' }));
+
+    firePointer({ target: rail, type: 'pointerover' });
+    expect(rail).toHaveAttribute('data-collapsed', 'true');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(rail).toHaveAttribute('data-collapsed', 'false'));
+  });
+
   it('ignores touch input', () => {
     const rail = renderCollapsedRail();
     firePointer({ target: rail, type: 'pointerover', pointerType: 'touch' });
