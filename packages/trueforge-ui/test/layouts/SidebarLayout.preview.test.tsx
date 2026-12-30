@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { trueForgeExtras } from '@truefoundry/trueforge-assistant-ui-runtime';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -140,20 +140,37 @@ describe('SidebarLayout collapse', () => {
   });
 });
 
-function firePointer({
-  target,
+function createPointerEvent({
   type,
   pointerType = 'mouse',
+  pointerId = 1,
   x = 0,
 }: {
-  target: Element;
-  type: 'pointerover' | 'pointerout' | 'pointerdown' | 'pointerup';
+  type: 'pointerover' | 'pointerout' | 'pointerdown' | 'pointerup' | 'pointercancel';
   pointerType?: string;
+  pointerId?: number;
   x?: number;
 }) {
   const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 0, relatedTarget: document.body });
   Object.defineProperty(event, 'pointerType', { value: pointerType });
-  fireEvent(target, event);
+  Object.defineProperty(event, 'pointerId', { value: pointerId });
+  return event;
+}
+
+function firePointer({
+  target,
+  type,
+  pointerType = 'mouse',
+  pointerId = 1,
+  x = 0,
+}: {
+  target: Element;
+  type: 'pointerover' | 'pointerout' | 'pointerdown' | 'pointerup' | 'pointercancel';
+  pointerType?: string;
+  pointerId?: number;
+  x?: number;
+}) {
+  fireEvent(target, createPointerEvent({ type, pointerType, pointerId, x }));
 }
 
 function renderCollapsedRail(): HTMLElement {
@@ -271,6 +288,49 @@ describe('SidebarLayout hover', () => {
     fireEvent.mouseUp(newChatControl);
     fireEvent.click(newChatControl);
     expect(clicked).toBe(true);
+
+    await waitFor(() => expect(rail).toHaveAttribute('data-collapsed', 'false'));
+    expect(window.localStorage.getItem('aui-sidebar-collapsed')).toBe('1');
+  });
+
+  it('ignores a touch release while a mouse press is active on the rail', async () => {
+    const rail = renderCollapsedRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat history' }));
+    firePointer({ target: rail, type: 'pointerover' });
+
+    const expandButton = screen.getByRole('button', { name: 'Expand sidebar' });
+    firePointer({ target: expandButton, type: 'pointerdown', pointerType: 'mouse', pointerId: 1 });
+    fireEvent.mouseDown(expandButton);
+
+    firePointer({ target: document.body, type: 'pointerup', pointerType: 'touch', pointerId: 2 });
+    firePointer({ target: document.body, type: 'pointercancel', pointerType: 'touch', pointerId: 2 });
+    fireEvent.mouseUp(document.body);
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(rail).toHaveAttribute('data-collapsed', 'true');
+    expect(expandButton).toBeInTheDocument();
+
+    firePointer({ target: expandButton, type: 'pointerup', pointerType: 'mouse', pointerId: 1 });
+    fireEvent.mouseUp(expandButton);
+    fireEvent.click(expandButton);
+
+    expect(window.localStorage.getItem('aui-sidebar-collapsed')).toBe('0');
+    expect(rail).toHaveAttribute('data-collapsed', 'false');
+  });
+
+  it('still hover-opens when a rail click starts and finishes before the deferred-open effect attaches', async () => {
+    const rail = renderCollapsedRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Open chat history' }));
+    const newChatControl = screen.getByLabelText('Start new chat');
+
+    act(() => {
+      rail.dispatchEvent(createPointerEvent({ type: 'pointerover', pointerId: 1 }));
+      newChatControl.dispatchEvent(createPointerEvent({ type: 'pointerdown', pointerId: 1 }));
+      newChatControl.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      newChatControl.dispatchEvent(createPointerEvent({ type: 'pointerup', pointerId: 1 }));
+      newChatControl.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      newChatControl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
 
     await waitFor(() => expect(rail).toHaveAttribute('data-collapsed', 'false'));
     expect(window.localStorage.getItem('aui-sidebar-collapsed')).toBe('1');
