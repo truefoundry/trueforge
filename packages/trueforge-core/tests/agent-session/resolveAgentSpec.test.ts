@@ -32,7 +32,7 @@ describe('TurnResourceResolver.resolveAgentSpec', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
 
@@ -53,7 +53,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
 
@@ -92,7 +92,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
@@ -137,7 +137,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
@@ -169,7 +169,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({
@@ -211,9 +211,12 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
     },
   ] as const)('sets autoRouted $autoRouted for $name', async ({ routing, specModel, saved, autoRouted }) => {
     const resolver = new TurnResourceResolver({
+      decisionModel: {
+        client: { create: () => Promise.reject(new Error('unused')) },
+        properties: { contextLength: 16_000 },
+      },
       modelRouting: routing
         ? {
-            classifier: () => Promise.reject(new Error('unused')),
             question: DEFAULT_ROUTING_QUESTION,
             moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
             listModels: () => Promise.resolve([]),
@@ -224,7 +227,6 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
       mcp: () => Promise.resolve(undefined),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
       logger: makeSilentLogger(),
     });
 
@@ -253,7 +255,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
         ),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const spec = AgentSpecSchema.parse({

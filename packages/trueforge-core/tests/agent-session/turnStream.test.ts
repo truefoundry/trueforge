@@ -425,7 +425,7 @@ describe('TurnHandle.stream()', () => {
       mcpRequestTimeoutMs: 60_000,
       mcpConnectTimeoutMs: 5_000,
       sandboxProvider: () => Promise.resolve(sandbox),
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger,
     });
     const { session } = await createSession();
@@ -494,7 +494,7 @@ describe('TurnResourceResolver caches', () => {
         }),
       mcpRequestTimeoutMs: 60_000,
       mcpConnectTimeoutMs: 5_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger,
     });
     await resolver.resolveTwice();
@@ -524,7 +524,7 @@ describe('TurnResourceResolver caches', () => {
       mcp: () => Promise.reject(new Error('unused')),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger,
     });
     await resolver.resolveTwice();
@@ -560,7 +560,7 @@ describe('TurnResourceResolver caches', () => {
         sandboxCreates += 1;
         return Promise.resolve(sandbox);
       },
-      execApprovalGate: undefined,
+      decisionModel: undefined,
       logger,
     });
     const store = new InMemorySessionStore();

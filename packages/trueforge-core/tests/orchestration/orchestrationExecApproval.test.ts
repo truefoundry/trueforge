@@ -1,9 +1,7 @@
 /** Exec review, then a session allow that covers later shell commands. */
-import type { Decision, IDecisionModel } from '../../src/core/decision/IDecisionModel';
+import type { IDecisionModel } from '../../src/core/decision/IDecisionModel';
 import { EventType, newEventId } from '../../src/core/events/schema';
 import { ExecApprovalGate } from '../../src/core/execApproval/ExecApprovalGate';
-import { EXEC_DECISION_QUESTION } from '../../src/core/execApproval/question';
-import { getEmptyUsage } from '../../src/core/llm/LLMTypes';
 import { AgentThread } from '../../src/core/runtime/AgentThread';
 import {
   InternalEventType,
@@ -11,10 +9,10 @@ import {
   type AgentThreadExecutionEvent,
 } from '../../src/core/runtime/AgentThread.types';
 import { AgentThreadOrchestrator } from '../../src/core/runtime/AgentThreadOrchestrator';
-import type { ExecResult, SandboxProvider } from '../../src/core/sandbox/provider/Provider';
-import { Sandbox, SANDBOX_EXEC_TOOL_NAME, SANDBOX_MCP_SERVER_ID } from '../../src/core/sandbox/Sandbox';
+import { SANDBOX_EXEC_TOOL_NAME, SANDBOX_MCP_SERVER_ID, type Sandbox } from '../../src/core/sandbox/Sandbox';
 import { NOOP_AGENT_TRACING } from '../../src/core/tracing/NoopAgentTracing';
 import { makeSilentLogger, TEST_MODEL_NAME } from '../core/harnessMocks';
+import { decisionWith, execToolCallStream, makeSandbox } from './helpers/execApproval';
 import { driveUntilPauseOrDone, textReplyStream } from './helpers/helpers';
 
 const ROOT_ID = 'thread_root';
@@ -24,104 +22,12 @@ const FIRST_EXEC_ARGS = JSON.stringify({ intent: 'Remove a file', command: 'rm -
 const SECOND_EXEC_ARGS = JSON.stringify({ intent: 'Stop a process', command: 'kill 1' });
 const INSTRUCTION = 'You are running in a test setup.';
 
-function decisionWith(probability: number): Decision {
-  return {
-    model: 'jev',
-    answers: [{ type: 'predicate', name: EXEC_DECISION_QUESTION.name, probability }],
-    usage: {
-      input_tokens: 0,
-      input_tokens_details: { cache_write_tokens: 0, cached_tokens: 0 },
-      output_tokens: 0,
-      output_tokens_details: { reasoning_tokens: 0 },
-      total_tokens: 0,
-    },
-  };
-}
-
-function readyExec(): Promise<ExecResult> {
-  return Promise.resolve({ success: true, response: { exitCode: 0, result: 'ok' } });
-}
-
-function makeProvider(): SandboxProvider {
-  const unsupportedOrgSecret = () => Promise.reject(new Error('test provider does not support org secrets'));
-  return {
-    type: 'test',
-    envSupported: false,
-    defaultExecTimeoutSeconds: 60,
-    createSandbox: () => Promise.resolve({ sandboxId: 'raw-1' }),
-    createSecret: unsupportedOrgSecret,
-    updateSecret: unsupportedOrgSecret,
-    deleteSecret: unsupportedOrgSecret,
-    exec: () => readyExec(),
-    getAdditionalInstructions: () => undefined,
-    getToolResultDumpDir: () => '/prov/tool-results',
-    getGitCredentialsPath: () => '/prov/.git-credentials',
-    getFileUploadsDir: () => '/prov/uploads',
-    getSkillsDir: () => '/prov/skills',
-    getSkillDownloaderPath: () => '/prov/skill_downloader.py',
-    getArtifactTransferPath: () => '/prov/artifact_transfer_v1.py',
-    getArtifactsDir: () => '/prov/artifacts',
-    downloadFile: jest.fn(),
-    uploadFile: jest.fn().mockResolvedValue(undefined),
-    createCodeModeTransport: jest.fn(),
-  };
-}
-
-// eslint-disable-next-line @typescript-eslint/require-await -- async generator fixture, not awaiting I/O
-async function* execToolCallStream(input: { id: string; arguments: string }) {
-  yield {
-    id: `chunk-${input.id}`,
-    object: 'chat.completion.chunk',
-    created: 0,
-    model: 'test-model',
-    choices: [
-      {
-        index: 0,
-        delta: {
-          role: 'assistant',
-          tool_calls: [
-            {
-              index: 0,
-              id: input.id,
-              type: 'function',
-              function: { name: SANDBOX_EXEC_TOOL_NAME, arguments: input.arguments },
-            },
-          ],
-        },
-        finish_reason: 'tool_calls',
-      },
-    ],
-  };
-  return {
-    output: {
-      role: 'assistant',
-      content: null,
-      tool_calls: [
-        {
-          id: input.id,
-          type: 'function',
-          function: { name: SANDBOX_EXEC_TOOL_NAME, arguments: input.arguments },
-        },
-      ],
-    },
-    usage: getEmptyUsage(),
-    finish_reason: 'tool_calls',
-  };
-}
-
 function makeExecApprovalHarness(): {
   orchestrator: AgentThreadOrchestrator;
   sandbox: Sandbox;
   classifierCreate: jest.Mock;
 } {
-  const sandbox = new Sandbox({
-    provider: makeProvider(),
-    codeModeApprovalTimeoutMs: 120_000,
-    mcpRequestTimeoutMs: 60_000,
-    mcpConnectTimeoutMs: 5_000,
-    logger: makeSilentLogger(),
-    tracing: NOOP_AGENT_TRACING,
-  });
+  const sandbox = makeSandbox();
   const classifierCreate = jest.fn<ReturnType<IDecisionModel['create']>, Parameters<IDecisionModel['create']>>(() =>
     Promise.resolve(decisionWith(0.1)),
   );
@@ -162,8 +68,7 @@ function makeExecApprovalHarness(): {
     preComputedCompletion: undefined,
     sandbox,
     execApprovalGate: new ExecApprovalGate({
-      classifier: () =>
-        Promise.resolve({ client: { create: classifierCreate }, properties: { contextLength: 16_000 } }),
+      classifier: { client: { create: classifierCreate }, properties: { contextLength: 16_000 } },
       minConfidence: 0.6,
       logger: makeSilentLogger(),
     }),

@@ -3,6 +3,7 @@
  */
 import { AgentHarnessError } from '../core/errors';
 import { newEventId, type TurnUserEvent, type UserMessage } from '../core/events/schema';
+import { DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE, ExecApprovalGate } from '../core/execApproval/ExecApprovalGate';
 import { AUTO_MODEL } from '../core/llm/model';
 import { routingConversation } from '../core/modelRouting/conversation';
 import type { RouteInput } from '../core/modelRouting/router';
@@ -499,6 +500,16 @@ export class SessionHandle<
       sandbox.configureCodeMode(mainDefinition.definition.toolSets ?? []);
     }
 
+    const { decisionModel } = input.resolver;
+    const execApprovalGate =
+      decisionModel === undefined
+        ? undefined
+        : new ExecApprovalGate({
+            classifier: decisionModel,
+            minConfidence: input.resolver.execApprovalMinConfidence ?? DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE,
+            logger: input.resolver.logger,
+          });
+
     const agentThreads = this.buildThreads({
       previous: input.previous,
       resuming: input.resuming,
@@ -506,6 +517,7 @@ export class SessionHandle<
       resolver: input.resolver,
       spec,
       sandbox,
+      execApprovalGate,
       tracing,
       definitionsByThreadId,
     });
@@ -522,6 +534,7 @@ export class SessionHandle<
       rootThread,
       spec,
       sandbox,
+      execApprovalGate,
       tracing,
     });
 
@@ -578,6 +591,7 @@ export class SessionHandle<
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;
     sandbox: HarnessSandbox | undefined;
+    execApprovalGate: ExecApprovalGate | undefined;
     tracing: AgentTracing;
     definitionsByThreadId: ReadonlyMap<string, ResolvedAgentDefinition>;
   }): Map<string, AgentThread> {
@@ -599,6 +613,7 @@ export class SessionHandle<
           resolver: input.resolver,
           spec: input.spec,
           sandbox: input.sandbox,
+          execApprovalGate: input.execApprovalGate,
           tracing: input.tracing,
           resolvedDefinition,
         }),
@@ -616,6 +631,7 @@ export class SessionHandle<
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;
     sandbox: HarnessSandbox | undefined;
+    execApprovalGate: ExecApprovalGate | undefined;
     tracing: AgentTracing;
     resolvedDefinition: ResolvedAgentDefinition;
   }): AgentThread {
@@ -652,7 +668,7 @@ export class SessionHandle<
       threadId: input.threadId,
       title: input.previousThreadSnapshot?.agent_info?.name ?? (isChild ? input.threadId : 'main'),
       sandbox: input.sandbox,
-      execApprovalGate: input.resolver.execApprovalGate,
+      execApprovalGate: input.execApprovalGate,
       context: input.previousThreadSnapshot?.context,
       currentContextUsage: input.previousThreadSnapshot?.current_context_usage,
       parent: input.previousThreadSnapshot?.parent ?? undefined,
@@ -676,6 +692,7 @@ export class SessionHandle<
     rootThread: AgentThread;
     spec: AgentSpec;
     sandbox: HarnessSandbox | undefined;
+    execApprovalGate: ExecApprovalGate | undefined;
     tracing: AgentTracing;
   }): CreateDynamicSubAgentThread {
     return async params => {
@@ -727,7 +744,7 @@ export class SessionHandle<
         title: params.request.name,
         sandbox: input.sandbox,
         // A sub-agent shares the sandbox, so it is gated by the same classifier.
-        execApprovalGate: input.resolver.execApprovalGate,
+        execApprovalGate: input.execApprovalGate,
         parent: params.parent,
         agentInfo: params.request,
         capabilities,

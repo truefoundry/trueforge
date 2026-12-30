@@ -58,7 +58,7 @@ function makeResolver(sandbox: ReturnType<typeof makeStubPublicSandbox>): TurnRe
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
     sandboxProvider: () => Promise.resolve(sandbox),
-    execApprovalGate: undefined,
+    decisionModel: undefined,
     logger: makeSilentLogger(),
   });
 }

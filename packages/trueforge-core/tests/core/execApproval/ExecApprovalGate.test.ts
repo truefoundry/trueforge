@@ -36,7 +36,7 @@ function decisionWith(answer: Decision['answers'][number] | undefined): Decision
 
 function gateWith(client: IDecisionModel): ExecApprovalGate {
   return new ExecApprovalGate({
-    classifier: () => Promise.resolve({ client, properties: { contextLength: 16_000 } }),
+    classifier: { client, properties: { contextLength: 16_000 } },
     minConfidence: 0.6,
     logger: makeSilentLogger(),
   });

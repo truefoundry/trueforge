@@ -2,9 +2,9 @@ import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
+import type { DecisionModel } from '../core/decision/IDecisionModel';
 import { AgentHarnessError } from '../core/errors';
 import type { ToolApprovalPolicy } from '../core/events/schema';
-import type { ExecApprovalGate } from '../core/execApproval/ExecApprovalGate';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
 import type { VercelAIProviderName } from '../core/llm/VercelAILLM';
@@ -20,7 +20,7 @@ import {
 import { ToolSet } from '../core/mcp/ToolSet';
 import {
   createModelRouter,
-  type ModelRouterDeps,
+  type ModelRouterConfig,
   type RouteInput,
   type RoutingResult,
 } from '../core/modelRouting/router';
@@ -140,8 +140,10 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
-      /** Classifies shell commands before they run; undefined leaves `exec` ungated. */
-      execApprovalGate: ExecApprovalGate | undefined;
+      /** The tenant's decision model, used for model routing and exec approval; undefined leaves `exec` ungated. */
+      decisionModel: DecisionModel | undefined;
+      /** How sure the decision model must be to run a shell command without asking. Defaults to 0.6. */
+      execApprovalMinConfidence?: number | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**
@@ -150,8 +152,8 @@ export class TurnResourceResolver<
        * `resolveAgentDefinition` without calling `super` does not mount them.
        */
       rootCapabilities?: (() => readonly AgentCapability[]) | undefined;
-      /** Inputs for routing a thread to a model; undefined to not route. */
-      modelRouting: ModelRouterDeps | undefined;
+      /** Inputs for routing a thread to a model; undefined to not route. Needs `decisionModel`. */
+      modelRouting: ModelRouterConfig | undefined;
       /** Forwarded to RemoteMCP / AgentThread (required by their constructors). */
       logger: Logger;
     },
@@ -159,7 +161,17 @@ export class TurnResourceResolver<
     if (deps.maxParallelSubAgents !== undefined) {
       this.maxParallelSubAgents = deps.maxParallelSubAgents;
     }
-    this.#routeModel = deps.modelRouting === undefined ? undefined : createModelRouter(deps.modelRouting, deps.logger);
+    const { decisionModel, modelRouting } = deps;
+    if (modelRouting === undefined) {
+      this.#routeModel = undefined;
+    } else if (decisionModel === undefined) {
+      throw new Error('modelRouting needs a decisionModel');
+    } else {
+      this.#routeModel = createModelRouter(
+        { ...modelRouting, classifier: () => Promise.resolve(decisionModel) },
+        deps.logger,
+      );
+    }
     this.autoModelRouterAvailable = this.#routeModel !== undefined;
   }
 
@@ -175,8 +187,12 @@ export class TurnResourceResolver<
     return this.deps.artifactsProvider;
   }
 
-  get execApprovalGate(): ExecApprovalGate | undefined {
-    return this.deps.execApprovalGate;
+  get decisionModel(): DecisionModel | undefined {
+    return this.deps.decisionModel;
+  }
+
+  get execApprovalMinConfidence(): number | undefined {
+    return this.deps.execApprovalMinConfidence;
   }
 
   get channelAdapter(): IChannelAdapter | undefined {

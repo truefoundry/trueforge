@@ -70,9 +70,7 @@ function categoryOf(model: ModelSnapshot, models: readonly RoutableModel[]): Rou
     .find(category => ROUTING_CLUSTERS[category][effort]?.includes(canonicalModel));
 }
 
-export interface ModelRouterDeps {
-  /** The decision model that categorises the task, e.g. Jev; called on every route. */
-  classifier: () => Promise<DecisionModel>;
+export interface ModelRouterConfig {
   question: RoutingQuestion;
   /** How sure the classifier must be to route below the category of the model the thread ran on. */
   moveDownConfidence: number;
@@ -80,6 +78,11 @@ export interface ModelRouterDeps {
   listModels: () => Promise<RoutableModel[]>;
   /** The tenant's allowed models (`provider/model`). A fixed-model agent's subagents route among these. */
   candidateModels: readonly string[];
+}
+
+export interface ModelRouterDeps extends ModelRouterConfig {
+  /** The decision model that categorises the task, e.g. Jev; called on every route. */
+  classifier: () => Promise<DecisionModel>;
 }
 
 export interface RouteInput {

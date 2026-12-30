@@ -32,7 +32,7 @@ function resolverWith(sessionStartMemory: string | undefined, requests: ChatComp
     mcp: () => Promise.resolve(undefined),
     mcpRequestTimeoutMs: 1_000,
     mcpConnectTimeoutMs: 1_000,
-    execApprovalGate: undefined,
+    decisionModel: undefined,
     logger: makeSilentLogger(),
     rootCapabilities: () => [memory({ scopedMemory: unusedMemory, sessionStartMemory })],
   });

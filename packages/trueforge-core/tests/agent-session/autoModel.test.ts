@@ -4,7 +4,7 @@ import { Sessions } from '../../src/agent-session/Sessions';
 import { InMemorySessionStore } from '../../src/agent-session/store/InMemorySessionStore';
 import { TurnOffloadReason } from '../../src/agent-session/TurnHandle';
 import type { AgentCapability } from '../../src/core/capabilities/AgentCapability';
-import type { DecisionModelCreateParams } from '../../src/core/decision/IDecisionModel';
+import type { DecisionModel, DecisionModelCreateParams } from '../../src/core/decision/IDecisionModel';
 import { AgentHarnessError } from '../../src/core/errors';
 import { newEventId } from '../../src/core/events/schema';
 import type { LLMCreateParamsStreaming } from '../../src/core/llm/ILLM';
@@ -12,7 +12,7 @@ import { getEmptyUsage } from '../../src/core/llm/LLMTypes';
 import type { ModelDefinition } from '../../src/core/llm/model';
 import type { IToolSet, ListToolsResponse } from '../../src/core/mcp/IMCPServer';
 import { DEFAULT_MOVE_DOWN_CONFIDENCE, DEFAULT_ROUTING_QUESTION } from '../../src/core/modelRouting/question';
-import type { ModelRouterDeps, RoutableModel } from '../../src/core/modelRouting/router';
+import type { ModelRouterConfig, RoutableModel } from '../../src/core/modelRouting/router';
 import { getEmptyCurrentContextUsage } from '../../src/core/runtime/contextUsage';
 import { createEmptyAgentThreadMetrics } from '../../src/core/runtime/metrics';
 import { withTimeout } from '../../src/core/util/promiseUtils';
@@ -77,29 +77,36 @@ function decisionFor(category: string | undefined) {
 
 /** `basic` for a conversation and `standard` for a task, unless `category` overrides both. */
 function routing(category?: (input: DecisionModelCreateParams['input']) => string | undefined): {
-  deps: ModelRouterDeps;
+  deps: ModelRouterConfig;
+  decisionModel: DecisionModel;
   calls: DecisionModelCreateParams[];
 } {
   const calls: DecisionModelCreateParams[] = [];
-  const deps: ModelRouterDeps = {
-    classifier: () =>
-      Promise.resolve({
-        client: {
-          create: body => {
-            calls.push(body);
-            const chosen =
-              category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'standard' : 'basic';
-            return Promise.resolve(decisionFor(chosen));
-          },
-        },
-        properties: { contextLength: 16_000 },
-      }),
+  const decisionModel: DecisionModel = {
+    client: {
+      create: body => {
+        calls.push(body);
+        const chosen =
+          category !== undefined ? category(body.input) : typeof body.input === 'string' ? 'standard' : 'basic';
+        return Promise.resolve(decisionFor(chosen));
+      },
+    },
+    properties: { contextLength: 16_000 },
+  };
+  const deps: ModelRouterConfig = {
     question: DEFAULT_ROUTING_QUESTION,
     moveDownConfidence: DEFAULT_MOVE_DOWN_CONFIDENCE,
     listModels: () => Promise.resolve(routable),
     candidateModels: routable.map(model => model.name),
   };
-  return { deps, calls };
+  return { deps, decisionModel, calls };
+}
+
+function routed(route: ReturnType<typeof routing>, candidateModels?: readonly string[]) {
+  return {
+    modelRouting: candidateModels === undefined ? route.deps : { ...route.deps, candidateModels },
+    decisionModel: route.decisionModel,
+  };
 }
 
 async function createSession(
@@ -242,7 +249,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: route.deps,
+        ...routed(route),
         defaultModelParams: DEFAULTS,
         onModel: name => names.push(name),
         llmCreate: body => {
@@ -276,7 +283,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing().deps,
+        ...routed(routing()),
         onModel: name => names.push(name),
         llmCreate: () => textReplyStream('ok'),
       }),
@@ -293,10 +300,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: {
-          ...routing().deps,
-          candidateModels: ['a/claude-haiku-5-5', 'a/claude-sonnet-5-5', 'a/gpt-6-luna', FRONTIER],
-        },
+        ...routed(routing(), ['a/claude-haiku-5-5', 'a/claude-sonnet-5-5', 'a/gpt-6-luna', FRONTIER]),
         onModel: name => names.push(name),
         llmCreate: () => textReplyStream('ok'),
       }),
@@ -310,7 +314,7 @@ describe('auto model selection', () => {
   it('classifies the next turn with the previous conversation', async () => {
     const { session } = await createSession(autoSpec);
     const route = routing();
-    const resolver = () => makeTestResolver({ modelRouting: route.deps, llmCreate: () => textReplyStream('ok') });
+    const resolver = () => makeTestResolver({ ...routed(route), llmCreate: () => textReplyStream('ok') });
     const first = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'first question'),
       resolver: resolver(),
@@ -338,7 +342,7 @@ describe('auto model selection', () => {
     const route = routing(() => undefined);
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: route.deps, close }),
+      resolver: makeTestResolver({ ...routed(route), close }),
     });
     const types: string[] = [];
     for await (const event of turn.stream()) types.push(event.type);
@@ -353,7 +357,7 @@ describe('auto model selection', () => {
     const { store, session } = await createSession(autoSpec);
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: routing().deps, llmCreate: () => textReplyStream('ok') }),
+      resolver: makeTestResolver({ ...routed(routing()), llmCreate: () => textReplyStream('ok') }),
     });
     const created = await store.getTurn({ session_id: 's1', turn_id: turn.id });
     expect(created?.snapshot.threads[MAIN_THREAD_ID]?.model).toBeNull();
@@ -384,7 +388,7 @@ describe('auto model selection', () => {
 
   it('skips thread.switch_model on a later turn when routing picks the same model again', async () => {
     const { store, session } = await createSession(autoSpec);
-    const resolver = () => makeTestResolver({ modelRouting: routing().deps, llmCreate: () => textReplyStream('ok') });
+    const resolver = () => makeTestResolver({ ...routed(routing()), llmCreate: () => textReplyStream('ok') });
     const first = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: resolver(),
@@ -408,7 +412,7 @@ describe('auto model selection', () => {
     const { store, session } = await createSession(autoSpec);
     const first = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: routing().deps, llmCreate: () => textReplyStream('ok') }),
+      resolver: makeTestResolver({ ...routed(routing()), llmCreate: () => textReplyStream('ok') }),
     });
     for await (const event of first.stream()) void event;
 
@@ -416,7 +420,7 @@ describe('auto model selection', () => {
       ...turnInput(mintTestTurnId(), 'migrate the production database'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
-        modelRouting: routing(() => 'frontier').deps,
+        ...routed(routing(() => 'frontier')),
         llmCreate: () => textReplyStream('ok'),
       }),
     });
@@ -464,7 +468,7 @@ describe('auto model selection', () => {
       const first = await session.createTurn({
         ...turnInput(mintTestTurnId(), 'migrate the production database'),
         resolver: makeTestResolver({
-          modelRouting: routing(() => 'frontier').deps,
+          ...routed(routing(() => 'frontier')),
           modelFor: name => models.get(name),
         }),
       });
@@ -474,7 +478,7 @@ describe('auto model selection', () => {
       const next = await session.createTurn({
         ...turnInput(mintTestTurnId(), 'thanks'),
         previous_turn_id: 'auto',
-        resolver: makeTestResolver({ modelRouting: routing().deps, modelFor: name => models.get(name) }),
+        resolver: makeTestResolver({ ...routed(routing()), modelFor: name => models.get(name) }),
       });
       const types: string[] = [];
       for await (const event of next.stream()) types.push(event.type);
@@ -508,7 +512,7 @@ describe('auto model selection', () => {
     const route = routing();
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: route.deps, llmCreate: () => textReplyStream('ok') }),
+      resolver: makeTestResolver({ ...routed(route), llmCreate: () => textReplyStream('ok') }),
     });
     const types: string[] = [];
     for await (const event of turn.stream()) types.push(event.type);
@@ -568,7 +572,7 @@ describe('auto model selection', () => {
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
-        modelRouting: routing().deps,
+        ...routed(routing()),
         llmCreate: () => textReplyStream('ok'),
       }),
     });
@@ -603,7 +607,7 @@ describe('auto model selection', () => {
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
-        modelRouting: routing().deps,
+        ...routed(routing()),
         llmCreate: () => textReplyStream('ok'),
       }),
     });
@@ -642,7 +646,7 @@ describe('auto model selection', () => {
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
-        modelRouting: routing().deps,
+        ...routed(routing()),
         llmCreate: () => textReplyStream('ok'),
       }),
     });
@@ -678,7 +682,7 @@ describe('auto model selection', () => {
     const turnId = mintTestTurnId();
     await session.createTurn({
       ...turnInput(turnId, 'hello'),
-      resolver: makeTestResolver({ modelRouting: routing().deps }),
+      resolver: makeTestResolver({ ...routed(routing()) }),
     });
     // What the orchestrator records when it selects the root's model, before the turn pauses.
     await store.patchThreadModel({
@@ -698,7 +702,7 @@ describe('auto model selection', () => {
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       abortController: new AbortController(),
       resolver: makeTestResolver({
-        modelRouting: route.deps,
+        ...routed(route),
         defaultModelParams: DEFAULTS,
         onModel: name => names.push(name),
         llmCreate: body => {
@@ -743,7 +747,7 @@ describe('auto model selection', () => {
     const names: string[] = [];
     const resolverFor = () =>
       makeTestResolver({
-        modelRouting: route.deps,
+        ...routed(route),
         extraCapabilities: [capability],
         onModel: name => names.push(name),
         llmCreate: () => textReplyStream('ok'),
@@ -802,7 +806,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing().deps,
+        ...routed(routing()),
         defaultModelParams: DEFAULTS,
         llmCreate: subAgentReplies(bodies),
       }),
@@ -819,7 +823,7 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, { subAgents: true });
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: routing().deps, llmCreate: subAgentReplies([]) }),
+      resolver: makeTestResolver({ ...routed(routing()), llmCreate: subAgentReplies([]) }),
     });
     const events = [];
     for await (const event of turn.stream()) events.push(event);
@@ -845,7 +849,7 @@ describe('auto model selection', () => {
   it('does not route a carried subagent that has no saved model', async () => {
     const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const route = routing();
-    const resolver = () => makeTestResolver({ modelRouting: route.deps, llmCreate: () => textReplyStream('ok') });
+    const resolver = () => makeTestResolver({ ...routed(route), llmCreate: () => textReplyStream('ok') });
     const turn1 = await session.createTurn({ ...turnInput(mintTestTurnId(), 'hello'), resolver: resolver() });
     await store.addThreads({
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
@@ -887,7 +891,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? undefined : 'basic')).deps,
+        ...routed(routing(input => (typeof input === 'string' ? undefined : 'basic'))),
         defaultModelParams: DEFAULTS,
         llmCreate: subAgentReplies(bodies, selections, metadatas),
       }),
@@ -911,7 +915,7 @@ describe('auto model selection', () => {
     const route = routing();
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
-      resolver: makeTestResolver({ modelRouting: route.deps, llmCreate: subAgentReplies([]) }),
+      resolver: makeTestResolver({ ...routed(route), llmCreate: subAgentReplies([]) }),
     });
     for await (const event of turn.stream()) void event;
 
@@ -925,7 +929,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'migrate the production database'),
       resolver: makeTestResolver({
-        modelRouting: routing(() => 'frontier').deps,
+        ...routed(routing(() => 'frontier')),
         llmCreate: () => textReplyStream('ok'),
       }),
     });
@@ -948,7 +952,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(input => (typeof input === 'string' ? 'frontier' : 'basic')).deps,
+        ...routed(routing(input => (typeof input === 'string' ? 'frontier' : 'basic'))),
         defaultModelParams: DEFAULTS,
         onModel: name => names.push(name),
         llmCreate: subAgentReplies(bodies),
@@ -967,7 +971,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: { ...routing().deps, candidateModels: ['a/claude-haiku-5-5', 'a/claude-sonnet-5-5'] },
+        ...routed(routing(), ['a/claude-haiku-5-5', 'a/claude-sonnet-5-5']),
         onModel: name => names.push(name),
         llmCreate: subAgentReplies([]),
       }),
@@ -985,7 +989,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: { ...routing().deps, candidateModels: [] },
+        ...routed(routing(), []),
         onModel: name => names.push(name),
         llmCreate: subAgentReplies([]),
       }),
@@ -1005,7 +1009,7 @@ describe('auto model selection', () => {
     const turn = await session.createTurn({
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
-        modelRouting: routing(() => undefined).deps,
+        ...routed(routing(() => undefined)),
         defaultModelParams: DEFAULTS,
         llmCreate: subAgentReplies(bodies, selections),
       }),

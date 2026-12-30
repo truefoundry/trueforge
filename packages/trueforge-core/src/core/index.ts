@@ -142,6 +142,7 @@ export {
 export {
   createModelRouter,
   selectModel,
+  type ModelRouterConfig,
   type ModelRouterDeps,
   type RoutableModel,
   type RouteInput,
@@ -149,13 +150,7 @@ export {
 } from './modelRouting/router';
 
 // Sandbox exec decision gate
-export {
-  ExecApprovalGate,
-  type ExecApprovalGateDeps,
-  type ExecSafetyScore,
-  type ExecVerdict,
-} from './execApproval/ExecApprovalGate';
-export { EXEC_DECISION_QUESTION } from './execApproval/question';
+export { DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE } from './execApproval/ExecApprovalGate';
 
 // Event contracts
 export {

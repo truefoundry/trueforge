@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE,
   DEFAULT_MAX_PARALLEL_SUB_AGENTS,
   DEFAULT_MOVE_DOWN_CONFIDENCE,
   DEFAULT_ROUTING_QUESTION,
@@ -1579,7 +1580,7 @@ const shared: SharedServerConfiguration = {
   EXEC_APPROVAL_MIN_CONFIDENCE: parseProbability({
     envKey: 'EXEC_APPROVAL_MIN_CONFIDENCE',
     raw: getEnv('EXEC_APPROVAL_MIN_CONFIDENCE'),
-    defaultValue: 0.6,
+    defaultValue: DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE,
   }),
   SENTRY_ENABLED: parseBoolean({
     envKey: 'SENTRY_ENABLED',

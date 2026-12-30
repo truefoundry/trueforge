@@ -8,6 +8,8 @@ import { describeUnknownError } from '../util/errorLogFields';
 import { buildExecDecisionInput } from './execDecisionInput';
 import { EXEC_DECISION_QUESTION } from './question';
 
+export const DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE = 0.6;
+
 /** How likely the decision model thinks the pending command is safe. */
 export interface ExecSafetyScore {
   probability: number;
@@ -19,7 +21,7 @@ export type ExecVerdict =
   | { outcome: 'review'; reason: string; decision: ExecSafetyScore | null };
 
 export interface ExecApprovalGateDeps {
-  classifier: () => Promise<DecisionModel>;
+  classifier: DecisionModel;
   minConfidence: number;
   logger: Logger;
 }
@@ -71,12 +73,10 @@ export class ExecApprovalGate {
     let verdict: ExecVerdict;
     let failure: unknown;
     try {
-      const classifier = await this.deps.classifier();
       const scored = await this.scoreCommand({
         call: input.call,
         context: input.context,
         threadId: input.threadId,
-        classifier,
       });
       isTruncated = scored.isTruncated;
       verdict = this.toVerdict(scored.probability);
@@ -101,7 +101,6 @@ export class ExecApprovalGate {
     call: InternalEnrichedToolCall;
     context: readonly ContextMessage[];
     threadId: string;
-    classifier: DecisionModel;
   }): Promise<{ probability: number | undefined; isTruncated: boolean }> {
     const { prefix, history, pinned } = buildExecDecisionInput({
       context: input.context,
@@ -113,9 +112,9 @@ export class ExecApprovalGate {
       pinned,
       name: EXEC_DECISION_QUESTION.name,
       instructions: EXEC_DECISION_QUESTION.instructions,
-      contextLength: input.classifier.properties.contextLength,
+      contextLength: this.deps.classifier.properties.contextLength,
     });
-    const decision = await input.classifier.client.create(request.body, {
+    const decision = await this.deps.classifier.client.create(request.body, {
       metadata: {
         'tfg.thread_id': input.threadId,
         'tfg.usage_reason': 'exec_approval',
