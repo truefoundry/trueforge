@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type MouseEvent, type ReactElement } from 'react';
+import { useEffect, type ReactElement } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { cn } from '../lib/cn.js';
@@ -27,9 +27,7 @@ export type DraftSelectionChipsProps = {
   skills: DraftMount[];
   disabled?: boolean;
   activePanel?: DraftSelectionChipPanel | null;
-  panelId?: string;
-  panelHasPopup?: 'menu' | 'dialog';
-  onChipClick?: (change: { panel: DraftSelectionChipPanel; trigger: HTMLButtonElement }) => void;
+  onChipClick?: (panel: DraftSelectionChipPanel) => void;
 };
 
 type ToolChip = ({ kind: 'built-in' } & DraftBuiltInTool) | ({ kind: 'connector' } & DraftMount);
@@ -53,8 +51,6 @@ export function DraftSelectionChips({
   skills,
   disabled = false,
   activePanel = null,
-  panelId,
-  panelHasPopup = 'menu',
   onChipClick,
 }: DraftSelectionChipsProps) {
   const { connectorLogos, ensureLoaded } = useDraftCatalog();
@@ -79,12 +75,12 @@ export function DraftSelectionChips({
   const connectorsOpen = activePanel === 'connectors';
   const skillsOpen = activePanel === 'skills';
 
-  const handleConnectorsClick = (event: MouseEvent<HTMLButtonElement>) => {
-    onChipClick?.({ panel: 'connectors', trigger: event.currentTarget });
+  const handleConnectorsClick = () => {
+    onChipClick?.('connectors');
   };
 
-  const handleSkillsClick = (event: MouseEvent<HTMLButtonElement>) => {
-    onChipClick?.({ panel: 'skills', trigger: event.currentTarget });
+  const handleSkillsClick = () => {
+    onChipClick?.('skills');
   };
 
   // Disabled buttons suppress pointer events in browsers, so wrap them in a non-disabled span
@@ -103,9 +99,8 @@ export function DraftSelectionChips({
                 type="button"
                 disabled={chipDisabled}
                 aria-label={tool.name}
-                aria-haspopup={interactive ? panelHasPopup : undefined}
+                aria-haspopup={interactive ? 'menu' : undefined}
                 aria-expanded={interactive ? connectorsOpen : undefined}
-                aria-controls={connectorsOpen ? panelId : undefined}
                 className={cn(ICON_CHIP_CLASS, connectorsOpen && CHIP_ACTIVE_CLASS)}
                 onClick={handleConnectorsClick}
               >
@@ -128,9 +123,8 @@ export function DraftSelectionChips({
               type="button"
               disabled={chipDisabled}
               aria-label={`${hidden.length} more tools`}
-              aria-haspopup={interactive ? panelHasPopup : undefined}
+              aria-haspopup={interactive ? 'menu' : undefined}
               aria-expanded={interactive ? connectorsOpen : undefined}
-              aria-controls={connectorsOpen ? panelId : undefined}
               className={cn(ICON_CHIP_CLASS, connectorsOpen && CHIP_ACTIVE_CLASS)}
               onClick={handleConnectorsClick}
             >
@@ -146,9 +140,8 @@ export function DraftSelectionChips({
               type="button"
               disabled={chipDisabled}
               aria-label={skills.length === 1 ? `Skill: ${skillNames[0]}` : `Skills: ${skillNames.join(', ')}`}
-              aria-haspopup={interactive ? panelHasPopup : undefined}
+              aria-haspopup={interactive ? 'menu' : undefined}
               aria-expanded={interactive ? skillsOpen : undefined}
-              aria-controls={skillsOpen ? panelId : undefined}
               className={cn(CHIP_CLASS, skillsOpen && CHIP_ACTIVE_CLASS)}
               onClick={handleSkillsClick}
             >

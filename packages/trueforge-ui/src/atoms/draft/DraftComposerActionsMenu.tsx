@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { auiButtonClass } from '../lib/buttonClasses.js';
@@ -26,6 +26,11 @@ export type DraftComposerActionsMenuProps = {
   /** Omit to let the menu manage its own open state. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Controlled open submenu id (desktop panel or compact drill-in). */
+  activeSubmenuId?: string | null;
+  onActiveSubmenuIdChange?: (id: string | null) => void;
+  /** External trigger area whose clicks should not dismiss the menu before click handlers run. */
+  outsideInteractionRef?: RefObject<HTMLElement | null>;
 };
 
 // Shared width for every nested panel, so Connectors, Skills, and Environment line up.
@@ -58,19 +63,26 @@ export function DraftComposerActionsMenu({
   disabled,
   open: openProp,
   onOpenChange,
+  activeSubmenuId: activeSubmenuIdProp,
+  onActiveSubmenuIdChange,
+  outsideInteractionRef,
 }: DraftComposerActionsMenuProps) {
   const compact = useCompactLayout();
   const [internalOpen, setInternalOpen] = useState(false);
-  const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
-  const [drilledId, setDrilledId] = useState<string | null>(null);
+  const [internalSubmenuId, setInternalSubmenuId] = useState<string | null>(null);
   const open = openProp ?? internalOpen;
+  const activeSubmenuId = activeSubmenuIdProp !== undefined ? activeSubmenuIdProp : internalSubmenuId;
+
+  const setActiveSubmenuId = (next: string | null) => {
+    if (activeSubmenuIdProp === undefined) setInternalSubmenuId(next);
+    onActiveSubmenuIdChange?.(next);
+  };
 
   // A parent can close the menu without going through onOpenChange, so reset on `open` itself.
   useEffect(() => {
     if (open) return;
-    setOpenSubmenuId(null);
-    setDrilledId(null);
-  }, [open]);
+    if (activeSubmenuIdProp === undefined) setInternalSubmenuId(null);
+  }, [open, activeSubmenuIdProp]);
 
   if (actions.length === 0) return null;
 
@@ -95,15 +107,17 @@ export function DraftComposerActionsMenu({
 
   const handleOpenChange = (next: boolean) => {
     if (openProp === undefined) setInternalOpen(next);
+    if (!next) setActiveSubmenuId(null);
     onOpenChange?.(next);
   };
 
   const setSubmenuOpen = (action: DraftComposerAction, next: boolean) => {
-    setOpenSubmenuId(next ? action.id : null);
-    if (next && openSubmenuId !== action.id) action.onSelect?.();
+    const nextId = next ? action.id : activeSubmenuId === action.id ? null : activeSubmenuId;
+    setActiveSubmenuId(nextId);
+    if (next && activeSubmenuId !== action.id) action.onSelect?.();
   };
 
-  const drilled = compact ? actions.find(action => action.id === drilledId && action.submenu != null) : undefined;
+  const drilled = compact ? actions.find(action => action.id === activeSubmenuId && action.submenu != null) : undefined;
 
   const renderRow = (action: DraftComposerAction) => {
     if (action.submenu == null) {
@@ -127,7 +141,7 @@ export function DraftComposerActionsMenu({
           className={MENU_ROW_CLASS}
           aria-haspopup="menu"
           onClick={() => {
-            setDrilledId(action.id);
+            setActiveSubmenuId(action.id);
             action.onSelect?.();
           }}
         >
@@ -136,15 +150,20 @@ export function DraftComposerActionsMenu({
         </DropdownMenuItem>
       );
     }
-    const submenuOpen = openSubmenuId === action.id;
+    const submenuOpen = activeSubmenuId === action.id;
     return (
       <DropdownSubmenu
         key={action.id}
         open={submenuOpen}
         onOpenChange={next => setSubmenuOpen(action, next)}
+        outsideInteractionRef={outsideInteractionRef}
         className={SUBMENU_PANEL_CLASS}
         trigger={
-          <DropdownMenuItem className={MENU_ROW_CLASS} aria-expanded={submenuOpen}>
+          <DropdownMenuItem
+            className={`${MENU_ROW_CLASS} aria-expanded:bg-ghost-button-hover`}
+            aria-expanded={submenuOpen}
+            aria-current={submenuOpen ? 'true' : undefined}
+          >
             <ActionLabel action={action} />
             <Icon name="chevron-right" className="text-text-secondary ml-auto size-3.5 shrink-0" />
           </DropdownMenuItem>
@@ -158,7 +177,7 @@ export function DraftComposerActionsMenu({
   const body =
     drilled?.submenu != null ? (
       <>
-        <DropdownMenuItem className={MENU_ROW_CLASS} onClick={() => setDrilledId(null)}>
+        <DropdownMenuItem className={MENU_ROW_CLASS} onClick={() => setActiveSubmenuId(null)}>
           <Icon name="chevron-left" className="text-text-secondary size-3.5 shrink-0" />
           <span>Back</span>
         </DropdownMenuItem>
@@ -176,6 +195,7 @@ export function DraftComposerActionsMenu({
       sheetLabel="Add to composer"
       open={open}
       onOpenChange={handleOpenChange}
+      outsideInteractionRef={outsideInteractionRef}
       closeOnClick={false}
       closeOnFocusOutside
       trigger={

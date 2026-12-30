@@ -21,6 +21,8 @@ export type DropdownMenuProps = {
   captureOutsideClick?: boolean;
   /** Close when keyboard focus moves outside the menu and any portaled nested menus it opened. */
   closeOnFocusOutside?: boolean;
+  /** External trigger area whose pointer/focus interactions should not dismiss the menu. */
+  outsideInteractionRef?: React.RefObject<HTMLElement | null>;
 };
 
 const VIEWPORT_PAD_PX = 8;
@@ -107,6 +109,7 @@ export function DropdownMenu({
   lockScroll = false,
   captureOutsideClick = false,
   closeOnFocusOutside = false,
+  outsideInteractionRef,
 }: DropdownMenuProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -171,23 +174,33 @@ export function DropdownMenu({
       if (!(target instanceof Node)) return;
       if (containerRef.current?.contains(target)) return;
       if (menuRef.current?.contains(target)) return;
+      if (outsideInteractionRef?.current?.contains(target)) return;
       setOpen(false);
     };
     document.addEventListener('mousedown', handler, captureOutsideClick);
     return () => document.removeEventListener('mousedown', handler, captureOutsideClick);
-  }, [captureOutsideClick, open, setOpen]);
+  }, [captureOutsideClick, open, outsideInteractionRef, setOpen]);
 
   useEffect(() => {
     if (!open || !closeOnFocusOutside) return;
     const handler = (e: FocusEvent) => {
       const target = e.target;
       if (!(target instanceof Node)) return;
-      if (isWithinMenuTree({ target, roots: [containerRef.current, menuRef.current] })) return;
+      // Removing a focused element inside a submenu falls back to body; outside clicks use mousedown.
+      if (target === document.body || target === document.documentElement) return;
+      if (
+        isWithinMenuTree({
+          target,
+          roots: [containerRef.current, menuRef.current, outsideInteractionRef?.current ?? null],
+        })
+      ) {
+        return;
+      }
       setOpen(false);
     };
     document.addEventListener('focusin', handler);
     return () => document.removeEventListener('focusin', handler);
-  }, [closeOnFocusOutside, open, setOpen]);
+  }, [closeOnFocusOutside, open, outsideInteractionRef, setOpen]);
 
   useEffect(() => {
     if (!open || !lockScroll) return;

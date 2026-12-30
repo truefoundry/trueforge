@@ -1,6 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '../lib/cn.js';
@@ -23,6 +32,8 @@ export type DropdownSubmenuProps = {
   className?: string;
   /** Preferred side for the panel; flips when there is not enough room. */
   side?: 'right' | 'left';
+  /** External trigger area whose clicks should not dismiss the submenu before click handlers run. */
+  outsideInteractionRef?: RefObject<HTMLElement | null>;
 };
 
 function clamp({ value, min, max }: { value: number; min: number; max: number }): number {
@@ -79,6 +90,7 @@ export function DropdownSubmenu({
   onOpenChange,
   className,
   side = 'right',
+  outsideInteractionRef,
 }: DropdownSubmenuProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -175,12 +187,13 @@ export function DropdownSubmenu({
       if (!(target instanceof Node)) return;
       if (rootRef.current?.contains(target)) return;
       if (panelRef.current?.contains(target)) return;
+      if (outsideInteractionRef?.current?.contains(target)) return;
       setOpen(false);
     };
     // Capture so a parent menu that stops bubble still closes the submenu.
     document.addEventListener('mousedown', handler, true);
     return () => document.removeEventListener('mousedown', handler, true);
-  }, [open, setOpen]);
+  }, [open, outsideInteractionRef, setOpen]);
 
   const panel =
     open && pos != null

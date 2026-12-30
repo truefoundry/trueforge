@@ -1190,7 +1190,7 @@ describe('DraftCompositeSelector', () => {
     expect(screen.queryByText(/Skills?$/)).not.toBeInTheDocument();
   });
 
-  it('opens the Connectors panel directly when a tool, connector, or overflow chip is clicked', async () => {
+  it('opens the plus menu with Connectors expanded when a tool, connector, or overflow chip is clicked', async () => {
     const track = vi.fn();
     agentSpec = {
       ...agentSpec,
@@ -1204,17 +1204,20 @@ describe('DraftCompositeSelector', () => {
     renderSelector({ onAttach: vi.fn(), track });
 
     const webSearchChip = screen.getByRole('button', { name: 'Web search' });
+    fireEvent.mouseDown(webSearchChip);
     fireEvent.click(webSearchChip);
 
-    expect(screen.getByPlaceholderText('Search connectors...')).toHaveFocus();
-    expect(screen.queryByRole('menuitem', { name: /Connectors/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Connectors/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
     expect(webSearchChip).toHaveAttribute('aria-expanded', 'true');
     expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SELECTION_CHIP_CLICKED, { panel: 'connectors' });
 
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
+    fireEvent.mouseDown(webSearchChip);
     fireEvent.click(webSearchChip);
 
     expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Connectors/ })).not.toBeInTheDocument();
     expect(updateAgentSpec).toHaveBeenCalledOnce();
     expect(updateAgentSpec).toHaveBeenCalledWith({
       mcpServers: [
@@ -1224,27 +1227,36 @@ describe('DraftCompositeSelector', () => {
       skills: [{ id: 'research', name: 'Research' }],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '2 more tools' }));
+    const overflowChip = screen.getByRole('button', { name: '2 more tools' });
+    fireEvent.mouseDown(overflowChip);
+    fireEvent.click(overflowChip);
+    expect(screen.getByRole('menuitem', { name: /Connectors/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
-
-    // Clicking the plus button while a chip panel is open closes the panel and opens the plus menu.
-    openAddMenu();
-    expect(webSearchChip).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Connectors/ })).toBeInTheDocument();
   });
 
-  it('opens the Skills panel directly when the skills chip is clicked and switches cleanly between panels', async () => {
+  it('opens the plus menu with Skills expanded when the skills chip is clicked and switches cleanly between submenus', async () => {
     const track = vi.fn();
     renderSelector({ track });
 
+    // Even when Connectors is the first menu item, clicking the Skills chip keeps Skills expanded.
+    const skillsChip = screen.getByRole('button', { name: 'Skill: Research' });
+    fireEvent.mouseDown(skillsChip);
+    fireEvent.click(skillsChip);
+    expect(screen.getByRole('menuitem', { name: /Skills/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
+    expect(skillsChip).toHaveAttribute('aria-expanded', 'true');
+    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SELECTION_CHIP_CLICKED, { panel: 'skills' });
+
     const slackChip = screen.getByRole('button', { name: 'Slack' });
+    fireEvent.mouseDown(slackChip);
     fireEvent.click(slackChip);
+    expect(screen.queryByPlaceholderText('Search skills...')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
 
-    const skillsChip = screen.getByRole('button', { name: 'Skill: Research' });
+    fireEvent.mouseDown(skillsChip);
     fireEvent.click(skillsChip);
-
+    fireEvent.focusIn(document.body);
     expect(updateAgentSpec).toHaveBeenCalledWith({
       mcpServers: [
         { id: 'slack', name: 'Slack' },
@@ -1252,70 +1264,23 @@ describe('DraftCompositeSelector', () => {
       ],
       skills: [{ id: 'research', name: 'Research' }],
     });
-    expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search skills...')).toHaveFocus();
-    expect(skillsChip).toHaveAttribute('aria-expanded', 'true');
-    expect(track).toHaveBeenCalledWith(AnalyticsEvents.Composer.SELECTION_CHIP_CLICKED, { panel: 'skills' });
+    expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
 
-    // Unchecking the last skill removes the chip but keeps the panel open so the user can pick another.
+    // Unchecking the last skill removes the chip while keeping the menu and Skills panel open.
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Research/ }));
     expect(screen.queryByRole('button', { name: /Skill/ })).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
   });
 
-  it('closes a chip panel on Escape, outside click, and focus outside while flushing edits', async () => {
-    const outside = document.createElement('button');
-    document.body.append(outside);
-    try {
-      renderSelector();
-      const slackChip = screen.getByRole('button', { name: 'Slack' });
-      fireEvent.click(slackChip);
-      fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /GitHub/ }));
-
-      fireEvent.keyDown(document, { key: 'Escape' });
-      expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
-      expect(slackChip).toHaveFocus();
-      expect(updateAgentSpec).toHaveBeenCalledOnce();
-
-      fireEvent.click(slackChip);
-      expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
-      fireEvent.mouseDown(outside);
-      expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
-
-      fireEvent.click(slackChip);
-      expect(screen.getByPlaceholderText('Search connectors...')).toBeInTheDocument();
-      act(() => outside.focus());
-      expect(screen.queryByPlaceholderText('Search connectors...')).not.toBeInTheDocument();
-    } finally {
-      outside.remove();
-    }
-  });
-
-  it('opens a bottom sheet directly when a selection chip is clicked in compact layout', async () => {
-    renderSelector({ compact: true });
+  it('drills directly into Skills inside the compact sheet when the skills chip is clicked', async () => {
+    renderSelector({ onAttach: vi.fn(), compact: true });
 
     fireEvent.click(screen.getByRole('button', { name: 'Skill: Research' }));
-    expect(screen.getByRole('dialog', { name: 'Skills' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add to composer' })).toBeInTheDocument();
     expect(await screen.findByRole('menuitemcheckbox', { name: /Research/ })).toBeInTheDocument();
-  });
 
-  it('keeps the newly opened surface open when switching from a focused chip panel without button focus', () => {
-    renderSelector({ onAttach: vi.fn() });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Slack' }));
-    expect(screen.getByPlaceholderText('Search connectors...')).toHaveFocus();
-
-    // Switching chip panels does not focus the clicked button in Safari/Firefox; a body focusin must not close it.
-    fireEvent.click(screen.getByRole('button', { name: 'Skill: Research' }));
-    fireEvent.focusIn(document.body);
-    expect(screen.getByPlaceholderText('Search skills...')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search skills...')).toHaveFocus();
-
-    // Opening the plus menu moves focus into a portaled menu outside rootRef; the outgoing listener must not close it.
-    openAddMenu();
-    const addFiles = screen.getByRole('menuitem', { name: 'Add Files or photos' });
-    fireEvent.focusIn(addFiles);
-    expect(addFiles).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back' }));
+    expect(screen.getByRole('menuitem', { name: 'Add Files or photos' })).toBeInTheDocument();
   });
 
   it('disables selection chips while keeping name tooltips hoverable when disabled or without a valid model', () => {
