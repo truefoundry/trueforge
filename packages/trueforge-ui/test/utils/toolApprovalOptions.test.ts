@@ -22,7 +22,7 @@ describe('approvalChoicesForTool', () => {
     const choices = approvalChoicesForTool({ supportsSessionPolicy: true, isExecApproval: true });
     expect(choices.find(choice => choice.id === TOOL_APPROVAL_OPTION_ID.APPROVE_TEN_MINUTES)).toEqual({
       id: TOOL_APPROVAL_OPTION_ID.APPROVE_TEN_MINUTES,
-      label: 'Approve any exec for next 10 minutes',
+      label: 'Approve any shell command for next 10 minutes',
       isAllow: true,
       warning: EXEC_SESSION_ALLOW_WARNING,
     });

@@ -13,6 +13,7 @@ import {
   earliestOpenModelMessageId,
   ingestStreamEvent,
   ingestTurnEvent,
+  isSandboxExecPolicyTarget,
   PeerThreadFoldState,
   recordToolApprovalInFold,
   recordToolResponseInFold,
@@ -835,6 +836,13 @@ describe('foldPeerThreads', () => {
       serverName: 'sandbox',
       name: 'exec',
     });
+  });
+
+  it('recognizes only the sandbox exec policy target', () => {
+    expect(isSandboxExecPolicyTarget({ serverName: 'sandbox', name: 'exec' })).toBe(true);
+    expect(isSandboxExecPolicyTarget({ serverName: 'github', name: 'exec' })).toBe(false);
+    expect(isSandboxExecPolicyTarget({ serverName: 'sandbox', name: 'read' })).toBe(false);
+    expect(isSandboxExecPolicyTarget(undefined)).toBe(false);
   });
 
   it('does not treat other system tools as policy targets', () => {

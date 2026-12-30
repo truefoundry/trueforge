@@ -32,6 +32,7 @@ export type { AgentSpecUpdate, DraftSession, ModelUpdate } from './draft/agentSp
 export { createDraftSessionBridge } from './draft/draftSessionBridge.js';
 export type { DraftSessionBridge } from './draft/draftSessionBridge.js';
 export { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
+export { isSandboxExecPolicyTarget } from './foldPeerThreads.js';
 export type { SubAgentArtifact, SubAgentCustomMetadata } from './foldPeerThreads.js';
 export {
   useTrueForgeAdoptAgentSpec,

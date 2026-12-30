@@ -117,8 +117,8 @@ describe('ToolApprovalContainer', () => {
     const onRespond = vi.fn().mockResolvedValue(undefined);
     renderSubject(onRespond, { toolName: 'exec', supportsSessionPolicy: true, isExecApproval: true });
 
-    expect(screen.getByRole('button', { name: 'Approve any exec for next 10 minutes' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Approve any exec in this session' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve any shell command for next 10 minutes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve any shell command in this session' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Approve this tool in this session' })).toBeNull();
   });
 

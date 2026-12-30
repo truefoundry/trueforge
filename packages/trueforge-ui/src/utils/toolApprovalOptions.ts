@@ -21,7 +21,7 @@ export interface ToolApprovalChoice {
 }
 
 /** Session allow on exec skips later classification for every shell command on that sandbox. */
-export const EXEC_SESSION_ALLOW_WARNING = 'Any exec can run without asking.';
+export const EXEC_SESSION_ALLOW_WARNING = 'Any shell command can run without asking.';
 
 export const TOOL_APPROVAL_CHOICES: readonly ToolApprovalChoice[] = [
   { id: TOOL_APPROVAL_OPTION_ID.APPROVE_ONCE, label: 'Approve once', isAllow: true },
@@ -42,13 +42,13 @@ const EXEC_TOOL_APPROVAL_CHOICES: readonly ToolApprovalChoice[] = [
   { id: TOOL_APPROVAL_OPTION_ID.APPROVE_ONCE, label: 'Approve once', isAllow: true },
   {
     id: TOOL_APPROVAL_OPTION_ID.APPROVE_TEN_MINUTES,
-    label: 'Approve any exec for next 10 minutes',
+    label: 'Approve any shell command for next 10 minutes',
     isAllow: true,
     warning: EXEC_SESSION_ALLOW_WARNING,
   },
   {
     id: TOOL_APPROVAL_OPTION_ID.APPROVE_SESSION,
-    label: 'Approve any exec in this session',
+    label: 'Approve any shell command in this session',
     isAllow: true,
     warning: EXEC_SESSION_ALLOW_WARNING,
   },
