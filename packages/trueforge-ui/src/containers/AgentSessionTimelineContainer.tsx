@@ -290,19 +290,21 @@ export function AgentSessionTimelineContainer({
     else sectionRefs.current.set(turnNumber - 1, node);
   }, []);
 
-  const handleSelectTurn = useCallback(
-    (index: number) => {
-      unpin();
-      if (virtualizeTurns) {
-        // The target section may be unmounted, so scroll by list position rather than by element.
-        const itemIndex = turnListItems.findIndex(item => item.turn.turnNumber - 1 === index);
-        if (itemIndex >= 0) turnListRef.current?.scrollToIndex(itemIndex, { align: 'start', behavior: 'smooth' });
-        return;
-      }
-      sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    },
-    [turnListItems, unpin, virtualizeTurns],
-  );
+  // Keep handleSelectTurn stable so message updates do not re-trigger the chart timeline component.
+  const turnSelectionRef = useRef({ turnListItems, virtualizeTurns, unpin });
+  turnSelectionRef.current = { turnListItems, virtualizeTurns, unpin };
+
+  const handleSelectTurn = useCallback((index: number) => {
+    const { turnListItems: items, virtualizeTurns: isVirtualized, unpin: unpinScroll } = turnSelectionRef.current;
+    unpinScroll();
+    if (isVirtualized) {
+      // The target section may be unmounted, so scroll by list position rather than by element.
+      const itemIndex = items.findIndex(item => item.turn.turnNumber - 1 === index);
+      if (itemIndex >= 0) turnListRef.current?.scrollToIndex(itemIndex, { align: 'start', behavior: 'smooth' });
+      return;
+    }
+    sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
 
   const updateScrollToTopVisibility = useCallback(() => {
     const scrollEl = scrollRef.current;
