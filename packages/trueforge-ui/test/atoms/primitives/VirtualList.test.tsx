@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -73,5 +73,54 @@ describe('VirtualList', () => {
     handleRef.current?.scrollToIndex(100, { align: 'start', behavior: 'auto' });
 
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: pastFirstScreens }));
+  });
+
+  it('re-measures scrollMargin when a preceding sibling mounts or unmounts later', async () => {
+    const renderWithSibling = (showSibling: boolean) => (
+      <div data-slot="test-scroll">
+        {showSibling ? <div data-testid="above-sibling">loader</div> : null}
+        <VirtualList
+          items={items}
+          getKey={item => item}
+          renderItem={item => <div>{item}</div>}
+          scrollSelector='[data-slot="test-scroll"]'
+          estimateSizeRem={6.25}
+          overscan={2}
+        />
+      </div>
+    );
+
+    const { container, rerender } = render(renderWithSibling(false));
+    await screen.findByText('item-0');
+    expect(screen.getByText('item-5')).toBeInTheDocument();
+    const list = container.querySelector<HTMLElement>('[data-slot="virtual-list"]');
+    if (list == null) throw new Error('virtual list missing');
+
+    let listTop = 0;
+    list.getBoundingClientRect = () => ({
+      top: listTop,
+      bottom: listTop + 400,
+      left: 0,
+      right: 600,
+      width: 600,
+      height: 400,
+      x: 0,
+      y: listTop,
+      toJSON: () => ({}),
+    });
+
+    // Mount a sibling above the list (e.g. HistoryLoader appearing) that shifts the list down by 300px.
+    listTop = 300;
+    rerender(renderWithSibling(true));
+
+    // With scrollMargin = 300 inside a 400px viewport, only items 0..3 (1 visible + 2 overscan) mount instead of 0..5.
+    await waitFor(() => {
+      expect(screen.queryByText('item-5')).not.toBeInTheDocument();
+    });
+
+    // Unmount the sibling above the list; scrollMargin returns to 0 and item-5 remounts.
+    listTop = 0;
+    rerender(renderWithSibling(false));
+    expect(await screen.findByText('item-5')).toBeInTheDocument();
   });
 });

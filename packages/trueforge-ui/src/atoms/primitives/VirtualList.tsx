@@ -70,20 +70,45 @@ export function VirtualList<T>({
     };
     measureMargin();
 
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(measureMargin);
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureMargin);
+
     // Observe only siblings above the list along the path to the scroll root; observing an
     // ancestor of the list itself would re-run getBoundingClientRect() on every row resize/stream.
-    let current: HTMLElement | null = container;
-    while (current != null && current !== scrollElement) {
-      let sibling = current.previousElementSibling;
-      while (sibling != null) {
-        observer.observe(sibling);
-        sibling = sibling.previousElementSibling;
+    const syncPrecedingSiblings = () => {
+      if (resizeObserver == null) return;
+      resizeObserver.disconnect();
+      let current: HTMLElement | null = container;
+      while (current != null && current !== scrollElement) {
+        let sibling = current.previousElementSibling;
+        while (sibling != null) {
+          resizeObserver.observe(sibling);
+          sibling = sibling.previousElementSibling;
+        }
+        current = current.parentElement;
       }
-      current = current.parentElement;
+    };
+    syncPrecedingSiblings();
+
+    // Watch direct childList changes on ancestors so siblings above the list (e.g. HistoryLoader)
+    // that mount or unmount after initial render still refresh scrollMargin and ResizeObserver targets.
+    let mutationObserver: MutationObserver | null = null;
+    if (typeof MutationObserver !== 'undefined') {
+      mutationObserver = new MutationObserver(() => {
+        syncPrecedingSiblings();
+        measureMargin();
+      });
+      let parent: HTMLElement | null = container.parentElement;
+      while (parent != null) {
+        mutationObserver.observe(parent, { childList: true });
+        if (parent === scrollElement) break;
+        parent = parent.parentElement;
+      }
     }
-    return () => observer.disconnect();
+
+    return () => {
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    };
   }, [container, scrollElement]);
 
   const count = items.length;
