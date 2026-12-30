@@ -2110,13 +2110,34 @@ describe('buildSessionMetrics', () => {
         turnIndex: 0,
         threadId: 'main',
       },
+      {
+        id: 'web-search-1',
+        type: 'tool_call' as const,
+        title: 'tool.call',
+        description: 'web_search - Find Depot docs',
+        startMs: 300,
+        endMs: 400,
+        turnIndex: 0,
+        threadId: 'main',
+      },
+      {
+        id: 'web-search-2',
+        type: 'tool_call' as const,
+        title: 'tool.call',
+        description: 'web_search - Check pnpm 11 store path',
+        startMs: 400,
+        endMs: 500,
+        turnIndex: 0,
+        threadId: 'main',
+      },
     ];
     const metrics = buildSessionMetrics({ turns, segments });
-    assert.equal(metrics.toolCalls, 3);
+    assert.equal(metrics.toolCalls, 5);
     assert.deepEqual(
       metrics.toolCallFrequency.map(row => ({ label: row.label, value: row.value })),
       [
         { label: 'Sandbox: exec', value: 2 },
+        { label: 'web_search', value: 2 },
         { label: 'search', value: 1 },
       ],
     );

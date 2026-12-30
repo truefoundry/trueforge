@@ -816,4 +816,146 @@ describe('ToolCallContainer', () => {
     if (!call) throw new Error('Expected ToolCallCard to render');
     expect(call[0].mcpServerName).toBeUndefined();
   });
+
+  it('pretty-prints web_search and web_fetch objectives like sandbox exec', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const startedAt = Date.parse('2026-07-01T00:00:00.000Z');
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-1',
+          toolName: 'web_search',
+          args: {},
+          argsText: JSON.stringify({
+            objective: 'Find Depot docs on pnpm cache mounts',
+            search_queries: ['depot pnpm cache mount'],
+          }),
+          result: { hits: [] },
+          timing: { startedAt, completedAt: startedAt + 800 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'wf-1',
+          toolName: 'web_fetch',
+          args: {},
+          argsText: JSON.stringify({
+            objective: 'Extract pnpm mount flags from Depot docs',
+            urls: ['https://depot.dev/docs'],
+          }),
+          result: { pages: [] },
+          timing: { startedAt, completedAt: startedAt + 1200 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-2',
+          toolName: 'web_search',
+          args: {},
+          argsText: JSON.stringify({ search_queries: ['buildkit shared cache'] }),
+          result: { hits: [] },
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ ToolCallCard }}>
+        <SessionReplayContext.Provider value={true}>
+          <RuntimeHarness messages={[message]}>
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </SessionReplayContext.Provider>
+      </SlotsProvider>,
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Find Depot docs on pnpm cache mounts',
+        icon: 'search',
+        iconVariant: 'primary',
+        awaiting: false,
+        status: 'success',
+        finishedText: '0.8s',
+      }),
+    );
+    expect(ToolCallCard.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Extract pnpm mount flags from Depot docs',
+        icon: 'search',
+        iconVariant: 'primary',
+        awaiting: false,
+        status: 'success',
+        finishedText: '1.2s',
+      }),
+    );
+    expect(ToolCallCard.mock.calls[2]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'buildkit shared cache',
+        icon: 'search',
+        iconVariant: 'primary',
+      }),
+    );
+  });
+
+  it('shows Searching and Fetching awaiting text while web tools are running', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      status: { type: 'running' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-run',
+          toolName: 'web_search',
+          args: {},
+          argsText: JSON.stringify({ objective: 'Check pnpm 11 store path', search_queries: ['pnpm 11 store'] }),
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ ToolCallCard }}>
+        <RuntimeHarness messages={[message]}>
+          <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+        </RuntimeHarness>
+      </SlotsProvider>,
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Check pnpm 11 store path',
+        icon: 'search',
+        awaiting: true,
+        awaitingText: 'Searching…',
+        finishedText: undefined,
+      }),
+    );
+  });
+
+  it('falls back to the raw tool name when web_search args are unparseable', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-bad',
+          toolName: 'web_search',
+          args: {},
+          argsText: '{malformed json',
+          result: { hits: [] },
+        },
+      ],
+      { ToolCallCard },
+    );
+
+    const callProps = ToolCallCard.mock.calls[0]?.[0];
+    expect(callProps).toEqual(
+      expect.objectContaining({
+        toolName: 'web_search',
+        status: 'success',
+      }),
+    );
+    expect(callProps?.icon).toBeUndefined();
+    expect(callProps?.iconVariant).toBeUndefined();
+  });
 });
