@@ -14,6 +14,8 @@ export function RuntimeHarness({
   messages,
   isRunning = false,
   isLoading = false,
+  threadId,
+  threads,
   onRespondToToolApproval,
   onEdit,
   onNew = async () => {},
@@ -22,6 +24,8 @@ export function RuntimeHarness({
   messages: ThreadMessageLike[];
   isRunning?: boolean;
   isLoading?: boolean;
+  threadId?: string;
+  threads?: ReadonlyArray<{ id: string; status: 'regular' }>;
   onRespondToToolApproval?: (options: RespondToToolApprovalOptions) => void;
   onEdit?: (message: AppendMessage) => Promise<void>;
   onNew?: (message: AppendMessage) => Promise<void>;
@@ -35,6 +39,16 @@ export function RuntimeHarness({
     onNew,
     onEdit,
     onRespondToToolApproval,
+    ...(threadId != null
+      ? {
+          adapters: {
+            threadList: {
+              threadId,
+              threads: threads ?? [{ id: threadId, status: 'regular' }],
+            },
+          },
+        }
+      : {}),
   });
 
   return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;

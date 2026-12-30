@@ -147,4 +147,63 @@ describe('ThreadContainer', () => {
     renderThread([], { isLoading: true, composer: <div data-testid="composer-slot" /> });
     expect(screen.queryByTestId('composer-slot')).not.toBeInTheDocument();
   });
+
+  it('scrolls the shared viewport to the bottom when switching between loaded sessions', async () => {
+    const { rerender } = render(
+      <RuntimeHarness
+        threadId="session-a"
+        threads={[
+          { id: 'session-a', status: 'regular' },
+          { id: 'session-b', status: 'regular' },
+        ]}
+        messages={[
+          { id: 'a-1', role: 'user', content: 'first' },
+          { id: 'a-2', role: 'assistant', content: 'reply a' },
+        ]}
+      >
+        <ThreadContainer />
+      </RuntimeHarness>,
+    );
+
+    const viewport = document.querySelector<HTMLDivElement>('[data-slot="aui_thread-viewport"]');
+    expect(viewport).not.toBeNull();
+    if (viewport == null) return;
+
+    let scrollHeight = 2000;
+    const clientHeight = 500;
+    let scrollTop = 700;
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => clientHeight });
+    Object.defineProperty(viewport, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.max(0, Math.min(value, scrollHeight - clientHeight));
+      },
+    });
+    // Stub jsdom's missing scrollTo as a no-op so the assertion proves our hook scrolled the viewport.
+    Object.defineProperty(viewport, 'scrollTo', { configurable: true, value: () => undefined });
+
+    // Switch to cached session B while session A was scrolled in the middle.
+    scrollHeight = 3200;
+    rerender(
+      <RuntimeHarness
+        threadId="session-b"
+        threads={[
+          { id: 'session-a', status: 'regular' },
+          { id: 'session-b', status: 'regular' },
+        ]}
+        messages={[
+          { id: 'b-1', role: 'user', content: 'second' },
+          { id: 'b-2', role: 'assistant', content: 'reply b' },
+        ]}
+      >
+        <ThreadContainer />
+      </RuntimeHarness>,
+    );
+
+    await waitFor(() => {
+      expect(viewport.scrollTop).toBe(2700);
+    });
+  });
 });

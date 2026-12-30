@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { trueForgeExtras } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,20 +29,36 @@ afterEach(() => {
 });
 
 function Harness({
+  threadId = 'thread-1',
   hasOlderHistory,
+  isLoading = false,
   isLoadingOlderHistory = false,
   loadOlderHistory = async () => {},
+  viewportRef,
 }: {
+  threadId?: string;
   hasOlderHistory: boolean;
+  isLoading?: boolean;
   isLoadingOlderHistory?: boolean;
   loadOlderHistory?: () => Promise<void>;
+  viewportRef?: (el: HTMLDivElement | null) => void;
 }) {
   const messages: ThreadMessageLike[] = [];
   const runtime = useExternalStoreRuntime({
     messages,
     isRunning: false,
+    isLoading,
     convertMessage: (m: ThreadMessageLike) => m,
     onNew: async () => {},
+    adapters: {
+      threadList: {
+        threadId,
+        threads: [
+          { id: 'thread-1', status: 'regular' },
+          { id: 'thread-2', status: 'regular' },
+        ],
+      },
+    },
     extras: trueForgeExtras.provide({
       pendingApprovals: [],
       pendingToolResponses: [],
@@ -66,7 +82,9 @@ function Harness({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <HistoryLoaderContainer />
+      <div ref={viewportRef} data-slot="aui_thread-viewport">
+        <HistoryLoaderContainer />
+      </div>
     </AssistantRuntimeProvider>
   );
 }
@@ -105,5 +123,154 @@ describe('HistoryLoaderContainer', () => {
 
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(loadOlderHistory).not.toHaveBeenCalled();
+  });
+
+  it('does not observe or load older history while the thread is still loading', async () => {
+    const loadOlderHistory = vi.fn().mockResolvedValue(undefined);
+    render(<Harness hasOlderHistory={true} isLoading={true} loadOlderHistory={loadOlderHistory} />);
+
+    expect(observerCallbacks).toHaveLength(0);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(loadOlderHistory).not.toHaveBeenCalled();
+  });
+
+  it('tracks viewport scroll moves while older history loads so a jump to bottom is preserved', async () => {
+    let resolveLoad: (() => void) | undefined;
+    const loadOlderHistory = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    const viewportHolder: { current: HTMLDivElement | null } = { current: null };
+    let scrollHeight = 2000;
+    let scrollTop = 0;
+    const scrollTo = vi.fn((optionsOrX?: ScrollToOptions | number, y?: number) => {
+      if (typeof optionsOrX === 'number') {
+        scrollTop = y ?? scrollTop;
+      } else if (optionsOrX?.top != null) {
+        scrollTop = optionsOrX.top;
+      }
+    });
+
+    render(
+      <Harness
+        hasOlderHistory={true}
+        loadOlderHistory={loadOlderHistory}
+        viewportRef={el => {
+          viewportHolder.current = el;
+          if (el == null) return;
+          Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+          Object.defineProperty(el, 'scrollTop', {
+            configurable: true,
+            get: () => scrollTop,
+            set: (v: number) => {
+              scrollTop = v;
+            },
+          });
+          Object.defineProperty(el, 'scrollTo', { configurable: true, value: scrollTo });
+        }}
+      />,
+    );
+
+    // Intersection triggers while scrollTop is still 0 (before scroll-to-bottom lands).
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    expect(loadOlderHistory).toHaveBeenCalledTimes(1);
+
+    // Viewport scrolls to bottom (1500) while the older-history request is still in flight.
+    scrollTop = 1500;
+    viewportHolder.current?.dispatchEvent(new Event('scroll'));
+
+    // Older history resolves and prepends 3000px above.
+    scrollHeight = 5000;
+    resolveLoad?.();
+
+    await waitFor(() => {
+      expect(scrollTo).toHaveBeenCalledWith({ top: 4500, behavior: 'instant' });
+    });
+  });
+
+  it('skips scroll restoration if unmounted before older history finishes', async () => {
+    let resolveLoad: (() => void) | undefined;
+    const loadOlderHistory = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    let scrollHeight = 2000;
+    const scrollTo = vi.fn();
+
+    const { unmount } = render(
+      <Harness
+        hasOlderHistory={true}
+        loadOlderHistory={loadOlderHistory}
+        viewportRef={el => {
+          if (el == null) return;
+          Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+          Object.defineProperty(el, 'scrollTo', { configurable: true, value: scrollTo });
+        }}
+      />,
+    );
+
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    unmount();
+
+    scrollHeight = 5000;
+    resolveLoad?.();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('skips scroll restoration when switching sessions while older history is in flight', async () => {
+    let resolveLoad: (() => void) | undefined;
+    const loadOlderHistory = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    let scrollHeight = 2000;
+    const scrollTo = vi.fn();
+
+    const { rerender } = render(
+      <Harness
+        threadId="thread-1"
+        hasOlderHistory={true}
+        loadOlderHistory={loadOlderHistory}
+        viewportRef={el => {
+          if (el == null) return;
+          Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+          Object.defineProperty(el, 'scrollTo', { configurable: true, value: scrollTo });
+        }}
+      />,
+    );
+
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    expect(loadOlderHistory).toHaveBeenCalledTimes(1);
+
+    // Switch to thread-2 on the same mounted viewport before thread-1's load resolves.
+    scrollHeight = 4500;
+    rerender(
+      <Harness
+        threadId="thread-2"
+        hasOlderHistory={false}
+        loadOlderHistory={loadOlderHistory}
+        viewportRef={el => {
+          if (el == null) return;
+          Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+          Object.defineProperty(el, 'scrollTo', { configurable: true, value: scrollTo });
+        }}
+      />,
+    );
+
+    await act(async () => {
+      resolveLoad?.();
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });

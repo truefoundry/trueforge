@@ -6,6 +6,7 @@ import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
 import { ComposerBusyProvider } from '../hooks/useComposerBusyState.js';
 import { useSyncThreadListLastTurnStatus } from '../hooks/useSyncThreadListLastTurnStatus.js';
+import { useThreadSwitchBottomScroll } from '../hooks/useThreadSwitchBottomScroll.js';
 import { useOptionalShellMode } from '../server/ShellModeContext.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { isNewChatView } from '../utils/isNewChatView.js';
@@ -57,12 +58,19 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const ThreadRootShell = useSlot('ThreadRootShell');
   const ThreadViewportShell = useSlot('ThreadViewportShell');
 
+  const threadId = useAuiState(s => s.threadListItem.id);
   const isEmpty = useAuiState(isNewChatView);
   const isLoading = useAuiState(s => s.thread.isLoading);
   const remoteId = useAuiState(s => s.threadListItem.remoteId);
   const messageCount = useAuiState(s => s.thread.messages.length);
+  const lastMessageId = useAuiState(s => s.thread.messages.at(-1)?.id ?? '');
   // Skeleton only while a thread that has no messages yet is loading.
   const showMessageSkeleton = isLoading && messageCount === 0;
+  const viewportRef = useThreadSwitchBottomScroll({
+    threadId,
+    enabled: !isEmpty && !showMessageSkeleton && messageCount > 0,
+    contentKey: `${messageCount}:${lastMessageId}`,
+  });
   const welcomeHeading =
     shell?.mode.status === 'active'
       ? shell.mode.agentName != null && shell.mode.agentName.length > 0
@@ -81,7 +89,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
               <SessionArtifactsLiveRunTracker />
               <div data-slot="aui_file-preview-row" className="relative flex min-h-0 w-full min-w-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                  <ThreadPrimitive.Viewport asChild autoScroll>
+                  <ThreadPrimitive.Viewport ref={viewportRef} asChild autoScroll>
                     <ThreadViewportShell isEmpty={isEmpty}>
                       {isEmpty && <WelcomeScreen heading={welcomeHeading} />}
                       {isEmpty && !showMessageSkeleton && composer}

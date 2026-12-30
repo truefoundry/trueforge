@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuiState } from '@assistant-ui/react';
 import { useTrueForgeHistoryPagination } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -21,38 +22,73 @@ const VIEWPORT_SELECTOR = '[data-slot="aui_thread-viewport"]';
 export function HistoryLoaderContainer() {
   const HistoryLoader = useSlot('HistoryLoader');
   const { hasOlderHistory, isLoadingOlderHistory, loadOlderHistory } = useTrueForgeHistoryPagination();
+  const threadId = useAuiState(s => s.threadListItem.id);
+  const isThreadLoading = useAuiState(s => s.thread.isLoading);
 
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
-  const inflightRef = useRef(false);
+  const inflightEpochRef = useRef<number | null>(null);
+  const epochRef = useRef(0);
+  const restoreFrameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const cancelPendingRestore = () => {
+      epochRef.current += 1;
+      inflightEpochRef.current = null;
+      if (restoreFrameRef.current != null) {
+        cancelAnimationFrame(restoreFrameRef.current);
+        restoreFrameRef.current = null;
+      }
+    };
+    cancelPendingRestore();
+    return cancelPendingRestore;
+  }, [threadId]);
 
   const maybeLoadOlder = useCallback(async () => {
-    if (inflightRef.current) return;
-    inflightRef.current = true;
+    const requestEpoch = epochRef.current;
+    if (inflightEpochRef.current === requestEpoch) return;
+    inflightEpochRef.current = requestEpoch;
 
     const viewport = sentinel?.closest<HTMLElement>(VIEWPORT_SELECTOR) ?? null;
     const prevScrollHeight = viewport?.scrollHeight ?? 0;
-    const prevScrollTop = viewport?.scrollTop ?? 0;
+    let latestScrollTop = viewport?.scrollTop ?? 0;
+    // Track scroll moves while older history loads so a jump to bottom is not undone by a stale anchor.
+    const handleViewportScroll = () => {
+      if (viewport != null) {
+        latestScrollTop = viewport.scrollTop;
+      }
+    };
+    viewport?.addEventListener('scroll', handleViewportScroll, { passive: true });
 
     try {
       await loadOlderHistory();
+      if (epochRef.current !== requestEpoch) return;
       // Wait for React to commit the prepended messages, then restore the
       // user's anchor so the list doesn't jump to the oldest message.
-      requestAnimationFrame(() => {
-        if (viewport == null) return;
+      restoreFrameRef.current = requestAnimationFrame(() => {
+        restoreFrameRef.current = null;
+        if (viewport == null || epochRef.current !== requestEpoch) return;
         const delta = viewport.scrollHeight - prevScrollHeight;
         if (delta > 0) {
-          viewport.scrollTo({ top: prevScrollTop + delta, behavior: 'instant' });
+          const targetTop = latestScrollTop + delta;
+          if (typeof viewport.scrollTo === 'function') {
+            viewport.scrollTo({ top: targetTop, behavior: 'instant' });
+          } else {
+            viewport.scrollTop = targetTop;
+          }
         }
       });
     } catch {
       // Runtime surfaces the error via onError; the sentinel stays retryable.
     } finally {
-      inflightRef.current = false;
+      viewport?.removeEventListener('scroll', handleViewportScroll);
+      if (inflightEpochRef.current === requestEpoch) {
+        inflightEpochRef.current = null;
+      }
     }
   }, [sentinel, loadOlderHistory]);
 
   useEffect(() => {
-    if (sentinel == null || !hasOlderHistory) return;
+    if (sentinel == null || !hasOlderHistory || isThreadLoading) return;
 
     const viewport = sentinel.closest<HTMLElement>(VIEWPORT_SELECTOR);
     const observer = new IntersectionObserver(
@@ -65,7 +101,7 @@ export function HistoryLoaderContainer() {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [sentinel, hasOlderHistory, maybeLoadOlder]);
+  }, [sentinel, hasOlderHistory, isThreadLoading, threadId, maybeLoadOlder]);
 
   if (!hasOlderHistory) return null;
 
