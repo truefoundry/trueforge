@@ -10,7 +10,8 @@
  * host document is not rethemed. Override via host CSS on `.aui-theme-root` or
  * `theme={{ tokens: { primaryButtonBg: "#e11d48" } }}`.
  */
-@import './openui.css';
+/* Keep Tailwind scanning `src/` here now that `openui.css` is compiled and injected lazily. */
+@source '.';
 
 /*
  * GitHub Markdown styles (https://github.com/sindresorhus/github-markdown-css).

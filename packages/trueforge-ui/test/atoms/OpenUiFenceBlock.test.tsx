@@ -31,11 +31,12 @@ vi.mock('@openuidev/react-ui', () => ({
 }));
 
 describe('OpenUiFenceBlock', () => {
-  it('passes content, streaming state, and the OpenUI library to the renderer', () => {
+  it('passes content, streaming state, and the OpenUI library to the renderer', async () => {
     render(<OpenUiFenceBlock content='{"type":"Text","text":"Working"}' isStreaming />);
 
-    expect(screen.getByTestId('openui-renderer')).toHaveTextContent('{"type":"Text","text":"Working"}');
-    expect(screen.getByTestId('openui-renderer')).toHaveAttribute('data-streaming', 'true');
+    const renderer = await screen.findByTestId('openui-renderer');
+    expect(renderer).toHaveTextContent('{"type":"Text","text":"Working"}');
+    expect(renderer).toHaveAttribute('data-streaming', 'true');
     expect(openUiMocks.renderer).toHaveBeenCalledWith({
       response: '{"type":"Text","text":"Working"}',
       library: openUiMocks.library,
@@ -43,11 +44,11 @@ describe('OpenUiFenceBlock', () => {
     });
   });
 
-  it('selects light and dark OpenUI themes from the public prop', () => {
+  it('selects light and dark OpenUI themes from the public prop', async () => {
     const { rerender } = render(<OpenUiFenceBlock content="content" />);
-    expect(screen.getByTestId('openui-theme')).toHaveAttribute('data-mode', 'light');
+    expect(await screen.findByTestId('openui-theme')).toHaveAttribute('data-mode', 'light');
 
     rerender(<OpenUiFenceBlock content="content" darkTheme />);
-    expect(screen.getByTestId('openui-theme')).toHaveAttribute('data-mode', 'dark');
+    expect(await screen.findByTestId('openui-theme')).toHaveAttribute('data-mode', 'dark');
   });
 });

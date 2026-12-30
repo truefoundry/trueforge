@@ -69,6 +69,8 @@ assert.equal(typeof trueforgeAdapter.createTrueForgeAgentUIServer, 'function');
 
 const stylesPath = fileURLToPath(import.meta.resolve('@truefoundry/trueforge-ui/styles.css'));
 await access(stylesPath);
+const openUiStylesPath = fileURLToPath(import.meta.resolve('@truefoundry/trueforge-ui/openui.css'));
+await access(openUiStylesPath);
 
 const { readdir, readFile } = await import('node:fs/promises');
 const { dirname, join } = await import('node:path');
@@ -78,6 +80,15 @@ const embedded = await Promise.all(jsFiles.map(name => readFile(join(packageDist
 assert.ok(
   embedded.some(source => source.includes('trueforge-ui-styles') && source.includes('--color-indigo-500')),
   'Expected bundled JS to embed SDK stylesheet',
+);
+assert.ok(
+  embedded.some(source => source.includes('trueforge-ui-openui-styles') && source.includes('.aui-openui')),
+  'Expected lazy OpenUI chunk to embed OpenUI stylesheet',
+);
+const entryChunk = await readFile(join(packageDist, 'index.js'), 'utf8');
+assert.ok(
+  !entryChunk.includes('@openuidev/'),
+  'Expected package entry not to statically import @openuidev/*',
 );
 `,
   );

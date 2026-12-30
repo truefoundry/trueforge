@@ -1,6 +1,5 @@
 @import '@openuidev/react-ui/defaults.css';
 @import '@openuidev/react-ui/styles/index.css';
-@source ".";
 
 /*
  * Keep OpenUI embeds inside the chat column. GenUI widgets (charts, tables)
