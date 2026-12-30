@@ -190,6 +190,88 @@ describe('AgentSessions turn polling', () => {
     });
   });
 
+  it('refetches events and shows the resumed turn when a paused turn starts running', async () => {
+    const createdAt = '2026-01-01T00:00:00.000Z';
+    const created: SessionEventItem = {
+      turnId: 'turn-1',
+      event: {
+        type: 'turn.created',
+        id: 'turn-1-created',
+        turnId: 'turn-1',
+        previousTurnId: null,
+        input: [{ type: 'user.message', content: 'approve me' }],
+        state: { status: 'running' },
+        createdAt,
+        threadId: null,
+      },
+    };
+    const resumed: SessionEventItem = {
+      turnId: 'turn-1',
+      event: {
+        type: 'model.message',
+        id: 'm1',
+        threadId: 'main',
+        content: 'resumed output',
+        finishReason: 'stop',
+        createdAt,
+      },
+    };
+    // The query cache outlives a test, so this one needs its own session id.
+    const base = { ...session({ updatedAt: '2026-01-02T00:00:00.000Z', turnId: 'turn-1' }), id: 'sess-resume' };
+    let current: Session = { ...base, lastTurnDetails: { id: 'turn-1', state: { status: 'paused' } } };
+    let events: SessionEventItem[] = [created];
+    const listSessionEvents = vi.fn(async () => ({ data: [...events].reverse() }));
+
+    render(
+      <MemoryRouter>
+        <SlotsProvider
+          overrides={{
+            AgentSessionTimelineContainer: ({ events: shown }: { events?: SessionEventItem[] }) => (
+              <div>{(shown ?? []).map(item => item.event.type).join('|')}</div>
+            ),
+          }}
+        >
+          <ServerProvider
+            server={createMockAgentUIServer({
+              getSession: async () => current,
+              sessions: {
+                getAgent: async () => {
+                  throw new Error('unused');
+                },
+                getCodeSnippets: async () => [],
+                listSessions: async () => ({ data: [{ ...row, id: 'sess-resume', title: 'Resume thread' }] }),
+                listSessionEvents,
+              },
+            })}
+          >
+            <ShellModeProvider>
+              <AgentSessions agentId="agent-1" />
+            </ShellModeProvider>
+          </ServerProvider>
+        </SlotsProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByText('Resume thread'));
+    expect(await screen.findByText('turn.created')).toBeInTheDocument();
+    const eventCallsWhilePaused = listSessionEvents.mock.calls.length;
+
+    // The server bumps `updatedAt` on every status change, including paused to running.
+    current = {
+      ...base,
+      updatedAt: '2026-01-02T00:01:00.000Z',
+      lastTurnDetails: { id: 'turn-1', state: { status: 'running' } },
+    };
+    events = [created, resumed];
+    await act(async () => {
+      vi.advanceTimersByTime(OPEN_SESSION_TURN_POLL_MS);
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText('turn.created|model.message')).toBeInTheDocument();
+    expect(listSessionEvents.mock.calls.length).toBeGreaterThan(eventCallsWhilePaused);
+  });
+
   describe.each([
     { name: 'a server that can stream', stream: true, refetches: false },
     { name: 'a server that cannot stream', stream: false, refetches: true },
