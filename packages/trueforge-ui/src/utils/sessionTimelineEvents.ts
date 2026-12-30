@@ -7,9 +7,14 @@
 import { formatTimelineDuration, MAIN_THREAD_ID } from './sessionEventTimeline.js';
 import type { SessionTurnView } from './sessionTurnViews.js';
 import {
+  ARTIFACT_TOOL_NAMES,
+  LIST_ARTIFACTS_TOOL_NAME,
   MCP_META_TOOLS,
   mcpDisplayName,
+  MEMORY_TOOL_NAMES,
+  parseArtifactTarget,
   parseMcpToolArgs,
+  parseMemorySummary,
   parseSandboxArgs,
   parseWebSearchSummary,
   SANDBOX_TOOL_NAMES,
@@ -240,6 +245,14 @@ export function toolCallDescription(toolCall: Record<string, unknown>): string {
   if (WEB_SEARCH_TOOL_NAMES.has(name)) {
     const summary = parseWebSearchSummary({ toolName: name, argsText: argumentsJson });
     return summary ? `${name} - ${summary}` : name;
+  }
+  if (MEMORY_TOOL_NAMES.has(name)) {
+    const summary = parseMemorySummary({ toolName: name, argsText: argumentsJson });
+    return summary ? `${name} - ${summary}` : name;
+  }
+  if (ARTIFACT_TOOL_NAMES.has(name) && name !== LIST_ARTIFACTS_TOOL_NAME) {
+    const target = parseArtifactTarget({ toolName: name, argsText: argumentsJson });
+    return target ? `${name} - ${target}` : name;
   }
   // Deferred MCP wrappers store the real tool in args; surface it like ToolCallContainer.
   if (MCP_META_TOOLS.has(name)) {

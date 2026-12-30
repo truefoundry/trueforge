@@ -2130,14 +2130,56 @@ describe('buildSessionMetrics', () => {
         turnIndex: 0,
         threadId: 'main',
       },
+      {
+        id: 'memory-search-1',
+        type: 'tool_call' as const,
+        title: 'tool.call',
+        description: 'memory_search - dietary preferences',
+        startMs: 500,
+        endMs: 600,
+        turnIndex: 0,
+        threadId: 'main',
+      },
+      {
+        id: 'memory-search-2',
+        type: 'tool_call' as const,
+        title: 'tool.call',
+        description: 'memory_search - deploy preferences',
+        startMs: 600,
+        endMs: 700,
+        turnIndex: 0,
+        threadId: 'main',
+      },
+      {
+        id: 'push-artifact-1',
+        type: 'tool_call' as const,
+        title: 'tool.call',
+        description: 'push_artifact - Q3 Report.pdf',
+        startMs: 700,
+        endMs: 800,
+        turnIndex: 0,
+        threadId: 'main',
+      },
+      {
+        id: 'push-artifact-2',
+        type: 'tool_call' as const,
+        title: 'tool.call',
+        description: 'push_artifact - Q4 Report.pdf',
+        startMs: 800,
+        endMs: 900,
+        turnIndex: 0,
+        threadId: 'main',
+      },
     ];
     const metrics = buildSessionMetrics({ turns, segments });
-    assert.equal(metrics.toolCalls, 5);
+    assert.equal(metrics.toolCalls, 9);
     assert.deepEqual(
       metrics.toolCallFrequency.map(row => ({ label: row.label, value: row.value })),
       [
         { label: 'Sandbox: exec', value: 2 },
         { label: 'web_search', value: 2 },
+        { label: 'memory_search', value: 2 },
+        { label: 'push_artifact', value: 2 },
         { label: 'search', value: 1 },
       ],
     );

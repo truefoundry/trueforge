@@ -121,8 +121,8 @@ describe('PushArtifactResultContainer', () => {
       expect(screen.getByTestId('aui-push-artifact-result')).toBeInTheDocument();
     });
     expect(screen.getByText(artifact.name)).toBeInTheDocument();
-    // The tool call itself is untouched and still renders as a normal step.
-    expect(screen.getByText('push_artifact')).toBeInTheDocument();
+    // The tool call itself still renders as a normal step alongside the preview card.
+    expect(screen.getByText(`Save artifact · ${artifact.name}`)).toBeInTheDocument();
     expect(getArtifact).toHaveBeenCalledWith({ id: artifact.id });
   });
 
@@ -529,7 +529,7 @@ describe('PushArtifactResultContainer', () => {
       result: { error_message: 'Push failed: boom' },
     });
 
-    expect(screen.getByText('push_artifact')).toBeInTheDocument();
+    expect(screen.getByText('Save artifact · index.html')).toBeInTheDocument();
     expect(screen.queryByTestId('aui-push-artifact-result')).not.toBeInTheDocument();
   });
 });

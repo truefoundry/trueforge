@@ -9,7 +9,7 @@ import {
   type SessionInputTokensBreakdown,
   type SessionTurnView,
 } from './sessionTurnViews.js';
-import { WEB_SEARCH_TOOL_NAMES } from './toolCallParsing.js';
+import { SUMMARY_SUFFIX_TOOL_NAMES } from './toolCallParsing.js';
 
 export type SessionMetricBarDatum = {
   label: string;
@@ -79,12 +79,12 @@ function segmentDurationMs(segment: SessionEventTimelineSegment): number {
   return Math.max(0, segment.endMs - segment.startMs);
 }
 
-/** Drop sandbox intent and web summary suffixes so frequency groups by tool, not per call. */
+/** Drop sandbox intent and built-in summary suffixes so frequency groups by tool, not per call. */
 function toolCallFrequencyLabel(description: string): string {
   const separator = description.indexOf(' - ');
   if (separator === -1) return description;
   const prefix = description.slice(0, separator);
-  return prefix.startsWith('Sandbox: ') || WEB_SEARCH_TOOL_NAMES.has(prefix) ? prefix : description;
+  return prefix.startsWith('Sandbox: ') || SUMMARY_SUFFIX_TOOL_NAMES.has(prefix) ? prefix : description;
 }
 
 function turnHasMetrics(turn: SessionTurnView): boolean {

@@ -88,13 +88,13 @@ describe('ToolCallContainer', () => {
       {
         type: 'tool-call',
         toolCallId: '1',
-        toolName: 'get_current_datetime',
+        toolName: 'fetch_timezone',
         args: {},
         argsText: '{"tz":"UTC"}',
         result: '2026-07-01T00:00:00Z',
       },
     ]);
-    fireEvent.click(screen.getByText('get_current_datetime'));
+    fireEvent.click(screen.getByText('fetch_timezone'));
     const blocks = screen.getAllByTestId('tfy-tool-call-content-block');
     expect(blocks[0]).toHaveAttribute('data-content', expect.stringContaining('"tz"'));
     expect(blocks[1]).toHaveAttribute('data-content', '2026-07-01T00:00:00Z');
@@ -957,5 +957,276 @@ describe('ToolCallContainer', () => {
     );
     expect(callProps?.icon).toBeUndefined();
     expect(callProps?.iconVariant).toBeUndefined();
+  });
+
+  it('pretty-prints memory, artifact, and utility built-in tools with reused feature icons', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const startedAt = Date.parse('2026-07-01T00:00:00.000Z');
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'mem-search',
+          toolName: 'memory_search',
+          args: {},
+          argsText: JSON.stringify({ query: 'dietary preferences' }),
+          result: { facts: [] },
+          timing: { startedAt, completedAt: startedAt + 300 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'mem-add',
+          toolName: 'memory_add',
+          args: {},
+          argsText: JSON.stringify({ content: 'Prefer concise PR descriptions' }),
+          result: { saved: true },
+          timing: { startedAt, completedAt: startedAt + 400 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'art-push',
+          toolName: 'push_artifact',
+          args: {},
+          argsText: JSON.stringify({ name: 'Q3 Report.pdf', path: '/workspace/q3.pdf' }),
+          result: { artifact_id: 'art-1', name: 'Q3 Report.pdf' },
+          timing: { startedAt, completedAt: startedAt + 600 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'art-pull',
+          toolName: 'pull_artifact',
+          args: {},
+          argsText: JSON.stringify({ artifact_id: 'art-1' }),
+          result: { entry_point: 'q3.pdf', downloaded_dir: '/tmp/art-1' },
+          timing: { startedAt, completedAt: startedAt + 500 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'art-list',
+          toolName: 'list_artifacts',
+          args: {},
+          argsText: '{}',
+          result: { artifacts: [] },
+          timing: { startedAt, completedAt: startedAt + 200 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'art-update',
+          toolName: 'update_artifact',
+          args: {},
+          argsText: JSON.stringify({ artifact_id: 'art-1', name: 'Q4 Report.pdf' }),
+          result: { data: { id: 'art-1', name: 'Q4 Report.pdf' } },
+          timing: { startedAt, completedAt: startedAt + 250 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'dt-1',
+          toolName: 'get_current_datetime',
+          args: {},
+          argsText: '{}',
+          result: { iso: '2026-07-01T00:00:00.000Z', unixEpochMS: startedAt },
+          timing: { startedAt, completedAt: startedAt + 100 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'openui-1',
+          toolName: 'get_openui_instructions',
+          args: {},
+          argsText: '{}',
+          result: 'OpenUI syntax...',
+          timing: { startedAt, completedAt: startedAt + 150 },
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ ToolCallCard }}>
+        <SessionReplayContext.Provider value={true}>
+          <RuntimeHarness messages={[message]}>
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </SessionReplayContext.Provider>
+      </SlotsProvider>,
+    );
+
+    const calls = ToolCallCard.mock.calls.map(c => c[0]);
+    expect(calls[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'dietary preferences',
+        icon: 'brain',
+        iconVariant: 'primary',
+        finishedText: '0.3s',
+      }),
+    );
+    expect(calls[1]).toEqual(
+      expect.objectContaining({
+        toolName: 'Prefer concise PR descriptions',
+        icon: 'brain',
+        iconVariant: 'primary',
+        finishedText: '0.4s',
+      }),
+    );
+    expect(calls[2]).toEqual(
+      expect.objectContaining({
+        toolName: 'Save artifact · Q3 Report.pdf',
+        icon: 'gallery-horizontal-end',
+        iconVariant: 'primary',
+        finishedText: '0.6s',
+      }),
+    );
+    expect(calls[3]).toEqual(
+      expect.objectContaining({
+        toolName: 'Pull artifact · q3.pdf',
+        icon: 'gallery-horizontal-end',
+        iconVariant: 'primary',
+        finishedText: '0.5s',
+      }),
+    );
+    expect(calls[4]).toEqual(
+      expect.objectContaining({
+        toolName: 'Listing artifacts',
+        icon: 'gallery-horizontal-end',
+        iconVariant: 'primary',
+        finishedText: '0.2s',
+      }),
+    );
+    expect(calls[5]).toEqual(
+      expect.objectContaining({
+        toolName: 'Rename artifact · Q4 Report.pdf',
+        icon: 'gallery-horizontal-end',
+        iconVariant: 'primary',
+        finishedText: '0.2s',
+      }),
+    );
+    expect(calls[6]).toEqual(
+      expect.objectContaining({
+        toolName: 'Checking current time',
+        icon: 'clock',
+        iconVariant: 'primary',
+        finishedText: '0.1s',
+      }),
+    );
+    expect(calls[7]).toEqual(
+      expect.objectContaining({
+        toolName: 'Loading OpenUI instructions',
+        icon: 'book-open',
+        iconVariant: 'primary',
+        finishedText: '0.1s',
+      }),
+    );
+  });
+
+  it('shows running awaitingText for memory and artifact built-ins', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      status: { type: 'running' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'mem-search-run',
+          toolName: 'memory_search',
+          args: {},
+          argsText: JSON.stringify({ query: 'deploy preferences' }),
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'mem-add-run',
+          toolName: 'memory_add',
+          args: {},
+          argsText: JSON.stringify({ content: 'Keep PRs small' }),
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'art-push-run',
+          toolName: 'push_artifact',
+          args: {},
+          argsText: JSON.stringify({ name: 'report.pdf', path: '/tmp/report.pdf' }),
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ ToolCallCard }}>
+        <RuntimeHarness messages={[message]}>
+          <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+        </RuntimeHarness>
+      </SlotsProvider>,
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'deploy preferences',
+        icon: 'brain',
+        awaiting: true,
+        awaitingText: 'Searching memory…',
+      }),
+    );
+    expect(ToolCallCard.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Keep PRs small',
+        icon: 'brain',
+        awaiting: true,
+        awaitingText: 'Saving memory…',
+      }),
+    );
+    expect(ToolCallCard.mock.calls[2]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Save artifact · report.pdf',
+        icon: 'gallery-horizontal-end',
+        awaiting: true,
+        awaitingText: 'Saving…',
+      }),
+    );
+  });
+
+  it('falls back to the generic ToolCallCard when memory, artifact, or utility args are unparseable', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'mem-bad',
+          toolName: 'memory_search',
+          args: {},
+          argsText: '{malformed json',
+          result: { facts: [] },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'art-bad',
+          toolName: 'push_artifact',
+          args: {},
+          argsText: '{malformed json',
+          result: { artifact_id: 'art-1', name: 'Ignored' },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'dt-bad',
+          toolName: 'get_current_datetime',
+          args: {},
+          argsText: '{malformed json',
+          result: '2026-07-01T00:00:00Z',
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'openui-bad',
+          toolName: 'get_openui_instructions',
+          args: {},
+          argsText: '{malformed json',
+          result: 'instructions',
+        },
+      ],
+      { ToolCallCard },
+    );
+
+    const expectedNames = ['memory_search', 'push_artifact', 'get_current_datetime', 'get_openui_instructions'];
+    expectedNames.forEach((toolName, index) => {
+      const callProps = ToolCallCard.mock.calls[index]?.[0];
+      expect(callProps).toEqual(expect.objectContaining({ toolName, status: 'success' }));
+      expect(callProps?.icon).toBeUndefined();
+      expect(callProps?.iconVariant).toBeUndefined();
+    });
   });
 });
