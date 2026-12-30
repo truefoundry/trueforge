@@ -21,7 +21,7 @@ function loadOpenUiFenceBlockRenderer(): Promise<{ default: ComponentType<OpenUi
   return rendererPromise;
 }
 
-/** Preloads the lazy OpenUI renderer chunk and its styles before an openui fence renders. */
+/** Preloads the lazy OpenUI renderer chunk before an openui fence renders. */
 export function preloadOpenUiFenceBlock(): Promise<unknown> {
   return loadOpenUiFenceBlockRenderer();
 }

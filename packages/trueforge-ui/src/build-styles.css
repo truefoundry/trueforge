@@ -2,12 +2,11 @@
  * Build-only entry point for the published stylesheet.
  *
  * Import Tailwind's theme and utilities, but omit preflight so the SDK does
- * not reset global consumer styles. Includes `openui.css` so SSR and explicit
- * `@truefoundry/trueforge-ui/styles.css` imports stay self-contained.
+ * not reset global consumer styles. `styles.css` supplies the SDK's sources,
+ * dependencies, and semantic-token bridge.
  */
 @import 'tailwindcss/theme' layer(tfy-agent-ui-theme);
 @import 'tailwindcss/utilities' layer(tfy-agent-ui-utilities);
-@import './openui.css';
 @import './styles.css';
 
 /* Match `.dark` on `.aui-theme-root` (not `html`) and its descendants. */
