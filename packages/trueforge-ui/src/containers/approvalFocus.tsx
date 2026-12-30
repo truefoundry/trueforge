@@ -28,7 +28,7 @@ type ApprovalFocusApi = {
 
 const ApprovalFocusContext = createContext<ApprovalFocusApi | null>(null);
 
-export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
+export function ApprovalFocusProvider({ onFocus, children }: { onFocus?: () => void; children: ReactNode }) {
   const targetsRef = useRef(new Map<string, () => HTMLElement | null>());
   const expandsRef = useRef(new Map<string, () => void>());
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -73,6 +73,8 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
 
   const focus = useCallback(
     (approvalId: string) => {
+      // Release bottom pinning before expanding ancestors or starting smooth scroll so ResizeObserver does not cancel focus.
+      onFocus?.();
       const ancestors = findSubAgentAncestorsForApproval(messages, approvalId);
 
       if (retryTimerRef.current != null) {
@@ -105,7 +107,7 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
         }
       }, MOUNT_RETRY_MS);
     },
-    [messages, startFlash],
+    [messages, onFocus, startFlash],
   );
 
   const api = useMemo<ApprovalFocusApi>(

@@ -107,4 +107,35 @@ describe('ApprovalFocusProvider', () => {
     expect(screen.getByText('approval target')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });
+
+  it('calls onFocus before expanding ancestors or scrolling so bottom pinning releases first', () => {
+    const order: string[] = [];
+    const onFocus = vi.fn(() => {
+      order.push('onFocus');
+    });
+    scrollIntoView.mockImplementation(() => {
+      order.push('scrollIntoView');
+    });
+
+    function DirectTarget() {
+      const ref = useRef<HTMLDivElement | null>(null);
+      useRegisterApprovalTarget('approval', ref);
+      useRegisterApprovalExpand('sub-outer', () => {
+        order.push('expand');
+      });
+      return <div ref={ref}>direct target</div>;
+    }
+
+    render(
+      <ApprovalFocusProvider onFocus={onFocus}>
+        <FocusButton />
+        <DirectTarget />
+      </ApprovalFocusProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Focus approval' }));
+
+    expect(onFocus).toHaveBeenCalledOnce();
+    expect(order).toEqual(['onFocus', 'expand', 'scrollIntoView']);
+  });
 });

@@ -33,6 +33,10 @@ export function useThreadSwitchBottomScroll({
     setViewport(el);
   }, []);
 
+  const unpin = useCallback(() => {
+    pinnedRef.current = false;
+  }, []);
+
   const pinToBottom = useCallback(() => {
     const el = viewportElRef.current;
     if (el == null || !pinnedRef.current) return;
@@ -111,5 +115,5 @@ export function useThreadSwitchBottomScroll({
     };
   }, [viewport, enabled, pinToBottom]);
 
-  return viewportRef;
+  return { viewportRef, unpin };
 }

@@ -58,7 +58,7 @@ describe('useThreadSwitchBottomScroll', () => {
       { initialProps: { threadId: 'session-a', enabled: true, contentKey: '4:msg-4' } },
     );
 
-    act(() => result.current(viewport));
+    act(() => result.current.viewportRef(viewport));
     expect(viewport.scrollTop).toBe(1500);
 
     // User scrolls up to the middle of session A — content updates must not yank them back.
@@ -84,7 +84,7 @@ describe('useThreadSwitchBottomScroll', () => {
       { initialProps: { threadId: 'session-a', enabled: true, contentKey: '4:msg-4' } },
     );
 
-    act(() => result.current(viewport));
+    act(() => result.current.viewportRef(viewport));
     expect(viewport.scrollTop).toBe(1500);
 
     // Switch to session B while skeleton renders (short height collapses scrollTop to 0).
@@ -124,7 +124,7 @@ describe('useThreadSwitchBottomScroll', () => {
       useThreadSwitchBottomScroll({ threadId: 'session-a', enabled: true, contentKey: '3:msg-3' }),
     );
 
-    act(() => result.current(viewport));
+    act(() => result.current.viewportRef(viewport));
     expect(viewport.scrollTop).toBe(1100);
     expect(observed.has(content)).toBe(true);
 
@@ -145,5 +145,35 @@ describe('useThreadSwitchBottomScroll', () => {
       resizeCallbacks.forEach(cb => cb());
     });
     expect(viewport.scrollTop).toBe(1000);
+  });
+
+  it('releases bottom pinning when unpin is called so approval-focus card expansion does not cancel scroll', () => {
+    const resizeCallbacks: Array<() => void> = [];
+
+    class ResizeObserverStub {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+
+    const { viewport, setScrollHeight } = createViewport({ scrollHeight: 1600, clientHeight: 500 });
+    const { result } = renderHook(() =>
+      useThreadSwitchBottomScroll({ threadId: 'session-a', enabled: true, contentKey: '3:msg-3' }),
+    );
+
+    act(() => result.current.viewportRef(viewport));
+    expect(viewport.scrollTop).toBe(1100);
+
+    // Approval focus unpins before expanding tool cards and smooth-scrolling upward.
+    act(() => result.current.unpin());
+    setScrollHeight(2400);
+    act(() => {
+      resizeCallbacks.forEach(cb => cb());
+    });
+    expect(viewport.scrollTop).toBe(1100);
   });
 });

@@ -66,7 +66,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   const lastMessageId = useAuiState(s => s.thread.messages.at(-1)?.id ?? '');
   // Skeleton only while a thread that has no messages yet is loading.
   const showMessageSkeleton = isLoading && messageCount === 0;
-  const viewportRef = useThreadSwitchBottomScroll({
+  const { viewportRef, unpin } = useThreadSwitchBottomScroll({
     threadId,
     enabled: !isEmpty && !showMessageSkeleton && messageCount > 0,
     contentKey: `${messageCount}:${lastMessageId}`,
@@ -83,7 +83,7 @@ export function ThreadContainer({ composer }: ThreadContainerProps) {
   return (
     <FilePreviewBoundary>
       <ComposerBusyProvider>
-        <ApprovalFocusProvider>
+        <ApprovalFocusProvider onFocus={unpin}>
           <ThreadPrimitive.Root asChild>
             <ThreadRootShell isEmpty={isEmpty}>
               <SessionArtifactsLiveRunTracker />

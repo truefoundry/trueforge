@@ -50,37 +50,30 @@ export function HistoryLoaderContainer() {
 
     const viewport = sentinel?.closest<HTMLElement>(VIEWPORT_SELECTOR) ?? null;
     const prevScrollHeight = viewport?.scrollHeight ?? 0;
-    let latestScrollTop = viewport?.scrollTop ?? 0;
-    // Track scroll moves while older history loads so a jump to bottom is not undone by a stale anchor.
-    const handleViewportScroll = () => {
-      if (viewport != null) {
-        latestScrollTop = viewport.scrollTop;
-      }
-    };
-    viewport?.addEventListener('scroll', handleViewportScroll, { passive: true });
 
     try {
       await loadOlderHistory();
       if (epochRef.current !== requestEpoch) return;
-      // Wait for React to commit the prepended messages, then restore the
-      // user's anchor so the list doesn't jump to the oldest message.
+      // Read live scrollTop right before React commits the prepend so synchronous bottom pins
+      // (whose async scroll event has not fired yet) are not overwritten with a stale pre-pin anchor.
+      const preCommitScrollTop = viewport?.scrollTop ?? 0;
       restoreFrameRef.current = requestAnimationFrame(() => {
         restoreFrameRef.current = null;
         if (viewport == null || epochRef.current !== requestEpoch) return;
         const delta = viewport.scrollHeight - prevScrollHeight;
-        if (delta > 0) {
-          const targetTop = latestScrollTop + delta;
-          if (typeof viewport.scrollTo === 'function') {
-            viewport.scrollTo({ top: targetTop, behavior: 'instant' });
-          } else {
-            viewport.scrollTop = targetTop;
-          }
+        if (delta <= 0) return;
+        // Skip restoring the top anchor if a post-commit bottom pin already landed at the bottom.
+        if (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 2) return;
+        const targetTop = preCommitScrollTop + delta;
+        if (typeof viewport.scrollTo === 'function') {
+          viewport.scrollTo({ top: targetTop, behavior: 'instant' });
+        } else {
+          viewport.scrollTop = targetTop;
         }
       });
     } catch {
       // Runtime surfaces the error via onError; the sentinel stays retryable.
     } finally {
-      viewport?.removeEventListener('scroll', handleViewportScroll);
       if (inflightEpochRef.current === requestEpoch) {
         inflightEpochRef.current = null;
       }

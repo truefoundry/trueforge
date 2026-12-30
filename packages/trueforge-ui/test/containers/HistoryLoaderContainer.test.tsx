@@ -134,7 +134,7 @@ describe('HistoryLoaderContainer', () => {
     expect(loadOlderHistory).not.toHaveBeenCalled();
   });
 
-  it('tracks viewport scroll moves while older history loads so a jump to bottom is preserved', async () => {
+  it('reads live scrollTop after older history resolves even without an intermediate scroll event', async () => {
     let resolveLoad: (() => void) | undefined;
     const loadOlderHistory = vi.fn(
       () =>
@@ -143,8 +143,8 @@ describe('HistoryLoaderContainer', () => {
         }),
     );
 
-    const viewportHolder: { current: HTMLDivElement | null } = { current: null };
     let scrollHeight = 2000;
+    const clientHeight = 500;
     let scrollTop = 0;
     const scrollTo = vi.fn((optionsOrX?: ScrollToOptions | number, y?: number) => {
       if (typeof optionsOrX === 'number') {
@@ -159,9 +159,9 @@ describe('HistoryLoaderContainer', () => {
         hasOlderHistory={true}
         loadOlderHistory={loadOlderHistory}
         viewportRef={el => {
-          viewportHolder.current = el;
           if (el == null) return;
           Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+          Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => clientHeight });
           Object.defineProperty(el, 'scrollTop', {
             configurable: true,
             get: () => scrollTop,
@@ -178,17 +178,63 @@ describe('HistoryLoaderContainer', () => {
     observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
     expect(loadOlderHistory).toHaveBeenCalledTimes(1);
 
-    // Viewport scrolls to bottom (1500) while the older-history request is still in flight.
+    // Synchronous bottom pin moves scrollTop to 1500 without an async scroll event firing yet.
     scrollTop = 1500;
-    viewportHolder.current?.dispatchEvent(new Event('scroll'));
-
-    // Older history resolves and prepends 3000px above.
     scrollHeight = 5000;
     resolveLoad?.();
 
     await waitFor(() => {
       expect(scrollTo).toHaveBeenCalledWith({ top: 4500, behavior: 'instant' });
     });
+  });
+
+  it('skips anchor restore when a post-commit bottom pin already scrolled to the bottom before rAF', async () => {
+    let resolveLoad: (() => void) | undefined;
+    const loadOlderHistory = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    let scrollHeight = 2000;
+    const clientHeight = 500;
+    let scrollTop = 0;
+    const scrollTo = vi.fn();
+
+    render(
+      <Harness
+        hasOlderHistory={true}
+        loadOlderHistory={loadOlderHistory}
+        viewportRef={el => {
+          if (el == null) return;
+          Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+          Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => clientHeight });
+          Object.defineProperty(el, 'scrollTop', {
+            configurable: true,
+            get: () => scrollTop,
+            set: (v: number) => {
+              scrollTop = v;
+            },
+          });
+          Object.defineProperty(el, 'scrollTo', { configurable: true, value: scrollTo });
+        }}
+      />,
+    );
+
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    expect(loadOlderHistory).toHaveBeenCalledTimes(1);
+
+    // Prepend resolves while scrollTop is still 0; then post-commit bottom pin moves scrollTop to 4500 before rAF.
+    await act(async () => {
+      resolveLoad?.();
+      await Promise.resolve();
+      scrollHeight = 5000;
+      scrollTop = 4500;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    });
+
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 
   it('skips scroll restoration if unmounted before older history finishes', async () => {
