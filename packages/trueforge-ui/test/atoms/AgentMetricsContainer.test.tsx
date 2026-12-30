@@ -131,8 +131,8 @@ describe('AgentMetricsContainer', () => {
       },
       {
         name: 'min_session_duration_ms',
-        aggregateValue: 3_885,
-        createdByMeAggregateValue: 3_900,
+        aggregateValue: 2_000,
+        createdByMeAggregateValue: 2_100,
         description: 'Min duration',
         unit: 'ms',
       },

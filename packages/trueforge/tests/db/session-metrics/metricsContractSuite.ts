@@ -94,7 +94,7 @@ export function runSessionMetricsStoreContractSuite(
       });
 
       expect(sessionsChart.step).toBe('3600');
-      expect(meters.meters).toHaveLength(12);
+      expect(meters.meters).toHaveLength(13);
       // Without total access every meter reports the caller's sessions only.
       expect(meters.meters.every(meter => meter.aggregate_value === null)).toBe(true);
       expect(meters.meters.find(meter => meter.name === 'total_sessions')?.created_by_me_aggregate_value).toBe(1);
