@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, Suspense } from 'react';
 
 export type OpenUiFenceBlockProps = {
   content: string;
@@ -8,18 +8,7 @@ export type OpenUiFenceBlockProps = {
   darkTheme?: boolean;
 };
 
-let rendererPromise: Promise<{ default: ComponentType<OpenUiFenceBlockProps> }> | undefined;
-
-function loadOpenUiFenceBlockRenderer(): Promise<{ default: ComponentType<OpenUiFenceBlockProps> }> {
-  rendererPromise ??= import('./OpenUiFenceBlockRenderer.js')
-    .then(mod => ({ default: mod.OpenUiFenceBlockRenderer }))
-    .catch((err: unknown) => {
-      // Clear the cached rejection so a subsequent render or retry can fetch the chunk again.
-      rendererPromise = undefined;
-      throw err;
-    });
-  return rendererPromise;
-}
+const loadOpenUiFenceBlockRenderer = () => import('./OpenUiFenceBlockRenderer.js');
 
 /** Preloads the lazy OpenUI renderer chunk before an openui fence renders. */
 export function preloadOpenUiFenceBlock(): Promise<unknown> {

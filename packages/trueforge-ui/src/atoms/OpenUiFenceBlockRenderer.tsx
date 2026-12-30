@@ -7,7 +7,7 @@ import { useOptionalContentClassNames } from '../theme/ThemeProvider.js';
 import { cn } from './lib/cn.js';
 import type { OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
 
-export function OpenUiFenceBlockRenderer({ content, isStreaming, darkTheme }: OpenUiFenceBlockProps) {
+export default function OpenUiFenceBlockRenderer({ content, isStreaming, darkTheme }: OpenUiFenceBlockProps) {
   const classNames = useOptionalContentClassNames();
 
   return (
