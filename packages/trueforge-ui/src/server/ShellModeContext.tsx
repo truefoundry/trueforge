@@ -382,6 +382,8 @@ export function ShellModeProvider({
       } else {
         replaceSessionShareSearch({
           view: null,
+          // When sessions close, we drop the scope filter so the next visit starts on My sessions.
+          createdByMe: null,
           ...(sharedSessionId == null ? {} : { sessionId: null }),
         });
       }

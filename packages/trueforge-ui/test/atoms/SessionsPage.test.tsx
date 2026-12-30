@@ -147,7 +147,7 @@ function renderPage({
 }
 
 describe('SessionsPage', () => {
-  it('lists all user sessions without agent_id and applies the default time window', async () => {
+  it('lists the current user sessions without agent_id and applies the default time window', async () => {
     const { listSessions } = renderPage();
     expect(await screen.findByRole('heading', { name: 'Agent Sessions' })).toBeInTheDocument();
     expect(await screen.findByText('Named session')).toBeInTheDocument();
@@ -169,7 +169,8 @@ describe('SessionsPage', () => {
       }),
     );
     expect(request?.agentId).toBeUndefined();
-    expect(request?.createdByMe).toBeUndefined();
+    expect(request?.createdByMe).toBe(true);
+    expect(screen.getByRole('button', { name: 'Show sessions' })).toHaveTextContent('My sessions');
     expect(request?.startTimestamp).toBeDefined();
     expect(request?.endTimestamp).toBeDefined();
     if (request?.startTimestamp == null || request.endTimestamp == null) {
@@ -181,18 +182,23 @@ describe('SessionsPage', () => {
     expect(screen.getByRole('separator', { name: 'Resize session list' })).toHaveClass('w-0');
   });
 
-  it('lists only the current user sessions when Created by is Me', async () => {
-    window.history.replaceState(null, '', '/?view=sessions&createdByMe=true');
+  it('lists all sessions when createdByMe is false and switches back to My sessions', async () => {
+    window.history.replaceState(null, '', '/?view=sessions&createdByMe=false');
     const { listSessions } = renderPage();
     expect(await screen.findByText('Named session')).toBeInTheDocument();
-    expect(listSessions).toHaveBeenCalledWith(expect.objectContaining({ createdByMe: true }));
+    expect(listSessions).toHaveBeenCalledWith(expect.not.objectContaining({ createdByMe: true }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show sessions' }));
+    fireEvent.click(screen.getByRole('option', { name: 'My sessions' }));
+    await waitFor(() => {
+      expect(listSessions).toHaveBeenLastCalledWith(expect.objectContaining({ createdByMe: true }));
+    });
+    expect(window.location.search).not.toContain('createdByMe');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show sessions' }));
     fireEvent.click(screen.getByRole('option', { name: 'All sessions' }));
-    await waitFor(() => {
-      expect(listSessions).toHaveBeenLastCalledWith(expect.not.objectContaining({ createdByMe: true }));
-    });
-    expect(window.location.search).not.toContain('createdByMe');
+    expect(window.location.search).toContain('createdByMe=false');
+    expect(screen.getByRole('button', { name: 'Show sessions' })).toHaveTextContent('All sessions');
   });
 
   it('labels sessions created by a schedule run', async () => {

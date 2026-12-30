@@ -441,6 +441,19 @@ describe('ShellModeProvider', () => {
     expect(result.current.libraryAgentId).toBeNull();
   });
 
+  it('clears the All sessions filter when sessions close', () => {
+    window.history.replaceState(null, '', '/?view=sessions&createdByMe=false');
+    const { result } = renderHook(() => useShellMode(), { wrapper: wrap() });
+
+    act(() => result.current.setSessionsOpen(true));
+    expect(new URLSearchParams(window.location.search).get('createdByMe')).toBe('false');
+
+    act(() => result.current.setSettingsOpen(true));
+    expect(result.current.sessionsOpen).toBe(false);
+    expect(new URLSearchParams(window.location.search).get('createdByMe')).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('ignores openLibraryAgent and sessions open when sessions port is missing', () => {
     const { result } = renderHook(() => useShellMode(), { wrapper: wrapWithoutSessions() });
 
