@@ -100,6 +100,10 @@ export function useSessionLiveStream({
       if (result === 'done') {
         publish(false);
         onDoneRef.current?.(sessionId);
+      } else if (result === 'gone') {
+        // The turn finished before we subscribed; reload now instead of waiting for the next detail poll.
+        setLoaded({ sessionId, messages });
+        onDoneRef.current?.(sessionId);
       } else {
         setLoaded({ sessionId, messages });
       }

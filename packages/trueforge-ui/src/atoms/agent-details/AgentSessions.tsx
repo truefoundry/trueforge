@@ -42,7 +42,11 @@ import { buildAgentSessionShareHref, sessionTimeRangeFromCreatedAt } from '../..
 import { EmptyScreen } from '../EmptyScreen.js';
 import { cn } from '../lib/cn.js';
 import { sessionIsCreateAgent } from '../lib/sessionCreateAgent.js';
-import { SESSION_LIST_FIRST_PAGE_LIMIT, sessionListPollIntervalMs } from '../lib/sessionListPoll.js';
+import {
+  OPEN_SESSION_TURN_POLL_MS,
+  SESSION_LIST_FIRST_PAGE_LIMIT,
+  sessionListPollIntervalMs,
+} from '../lib/sessionListPoll.js';
 import { Button } from '../primitives/Button.js';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../primitives/Dialog.js';
 import { Skeleton } from '../primitives/Skeleton.js';
@@ -154,10 +158,14 @@ export function AgentSessions({
     {
       ...sessionDetailQuery({ server: chatServer, sessionId: selectedSessionId ?? '' }),
       enabled: hasSelection,
+      // Channel replies create turns on a session this view does not stream. Creating a turn
+      // bumps `updatedAt`, which is the events query key, so a new turn loads its timeline.
+      refetchInterval: hasSelection ? OPEN_SESSION_TURN_POLL_MS : false,
     },
     queryClient,
   );
   const detailSession = hasSelection ? detailQuery.data : undefined;
+  const canStreamLiveTurn = chatServer.subscribeToTurn != null;
   const eventsQuery = useQuery(
     {
       queryKey: queryKeys.sessions.events({
@@ -177,6 +185,10 @@ export function AgentSessions({
       enabled: detailSession != null,
       // A running turn appends events without bumping `updatedAt`, so that timeline must not be reused.
       staleTime: isLastTurnRunning(detailSession) ? 0 : Infinity,
+      // When a turn runs and the server can stream, the live stream already follows it and reloads
+      // events on finish; polling here would hand it new events and restart it every tick.
+      refetchInterval: isLastTurnRunning(detailSession) && !canStreamLiveTurn ? OPEN_SESSION_TURN_POLL_MS : false,
+      refetchOnWindowFocus: !(isLastTurnRunning(detailSession) && canStreamLiveTurn),
     },
     queryClient,
   );
@@ -263,10 +275,18 @@ export function AgentSessions({
 
   // Reload from the page header refetches the list and the open session, including its timeline.
   const refreshKeyRef = useRef(refreshKey);
+  const [headerRefreshPending, setHeaderRefreshPending] = useState(false);
+  const [detailReloadPending, setDetailReloadPending] = useState(false);
   useEffect(() => {
     if (refreshKeyRef.current === refreshKey) return;
     refreshKeyRef.current = refreshKey;
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sessions.all() }).then(reattachLiveStream);
+    setHeaderRefreshPending(true);
+    void queryClient
+      .invalidateQueries({ queryKey: queryKeys.sessions.all() })
+      .then(reattachLiveStream)
+      .finally(() => {
+        setHeaderRefreshPending(false);
+      });
   }, [queryClient, reattachLiveStream, refreshKey]);
 
   const artifactsSupported =
@@ -296,23 +316,35 @@ export function AgentSessions({
       sessionArtifactsQuery.isError ||
       (sessionArtifactsQuery.isPending && sessionArtifactsQuery.errorUpdateCount > 0));
 
+  // Background polls refetch without the reload spinner. Only the first load and an explicit
+  // reload (this header, or the page header's refresh key) report as loading.
   const isDetailReloading =
     hasSelection &&
-    (detailQuery.isFetching || eventsQuery.isFetching || (artifactsSupported && sessionArtifactsQuery.isFetching));
+    (detailQuery.isLoading ||
+      // A poll that moves `updatedAt` starts an uncached events key; the retained timeline stays up, so it is not a reload.
+      (eventsQuery.isLoading && retainedEvents == null) ||
+      (artifactsSupported && sessionArtifactsQuery.isLoading) ||
+      headerRefreshPending ||
+      detailReloadPending);
   const handleReloadSessionDetail = useCallback(async () => {
     if (selectedSessionId == null || selectedSessionId.length === 0) return;
     track(
       AnalyticsEvents.AgentDetails.SESSION_DETAIL_REFRESHED,
       withSessionProps(undefined, { sessionId: selectedSessionId, agentId }),
     );
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(selectedSessionId) }),
-      queryClient.invalidateQueries({
-        queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
-      }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
-    ]);
-    reattachLiveStream();
+    setDetailReloadPending(true);
+    try {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.sessions.detail(selectedSessionId) }),
+        queryClient.invalidateQueries({
+          queryKey: [...queryKeys.sessions.all(), 'events', selectedSessionId],
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.artifacts.session(selectedSessionId) }),
+      ]);
+      reattachLiveStream();
+    } finally {
+      setDetailReloadPending(false);
+    }
   }, [agentId, queryClient, reattachLiveStream, selectedSessionId, track]);
 
   const isLoading = listQuery.isFetching || isDetailReloading;
