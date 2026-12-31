@@ -11,11 +11,13 @@ export const SandboxCapability: core.serialization.ObjectSchema<
 > = core.serialization.object({
     enabled: core.serialization.boolean(),
     environments: SandboxEnvironmentsCapability,
+    reason: core.serialization.string().optional(),
 });
 
 export declare namespace SandboxCapability {
     export interface Raw {
         enabled: boolean;
         environments: SandboxEnvironmentsCapability.Raw;
+        reason?: string | null;
     }
 }

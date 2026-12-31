@@ -25,20 +25,59 @@ import {
 import { canRouteEveryCategory, listAutoCandidateModels } from '../runtime/autoModelRouting';
 import type { ResolveModelRouting } from '../runtime/modelRouting';
 import { sandboxEnvironmentsEnabled } from '../sandbox/environment/support';
-import { isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
-import type { SandboxEnvironmentVersionStatus } from '../schemas/sandboxEnvironment';
+import { SRT_HOST_BINARY_LABELS } from '../sandbox/local/core/hostRun';
+import { getCachedLocalSandboxSupport, isLocalSandboxFallbackEnabled } from '../sandbox/localRuntime';
 import { hasTrueFoundrySandboxProviderConfig } from '../truefoundry/resolveTrueFoundrySandboxProviderConfig';
 import { hasConfiguredWebSearchProvider } from '../websearch/providers';
 
-/**
- * Why skills are unavailable, keyed off the default sandbox environment status.
- * `pending` is transient (retry); everything else (missing / failed) reads as not configured.
- */
-function skillDisabledReason(status: SandboxEnvironmentVersionStatus | undefined): string {
-  if (status === 'pending') {
-    return 'Skills run in a sandbox whose image is still being prepared — retry shortly.';
+const LIST_FORMAT = new Intl.ListFormat('en', { type: 'conjunction' });
+
+async function isDefaultEnvironmentPending<TTransaction>({
+  tenant_id,
+  store,
+}: {
+  tenant_id: string;
+  store: ISandboxEnvironmentStore<TTransaction>;
+}): Promise<boolean> {
+  const defaultEnv = await store.getDefaultEnvironment({ tenant_id });
+  if (defaultEnv === undefined) {
+    return false;
   }
-  return 'Skills run in a sandbox, which is not configured.';
+  if (defaultEnv.version.status === 'pending') {
+    return true;
+  }
+  // After a failed build, active_version stays failed while a rebuild inserts a pending latest version.
+  const latest = await store.getEnvironment({ tenant_id, name: defaultEnv.environment.name });
+  return latest?.version.status === 'pending';
+}
+
+function sandboxDisabledReasons(defaultPending: boolean): { sandbox: string; skill: string } {
+  if (defaultPending) {
+    return {
+      sandbox: 'The sandbox image is still being prepared — retry shortly.',
+      skill: 'Skills run in a sandbox whose image is still being prepared — retry shortly.',
+    };
+  }
+  const support = configuration.STANDALONE ? getCachedLocalSandboxSupport() : undefined;
+  if (support?.supported === false) {
+    // Only expose known package names, never raw probe output or host paths.
+    const missing = Object.entries(SRT_HOST_BINARY_LABELS)
+      .filter(([name]) =>
+        support.attempts?.some(
+          attempt => attempt.kind === 'host' && attempt.name === name && attempt.resolved === undefined,
+        ),
+      )
+      .map(([, label]) => label);
+    const sandbox =
+      missing.length > 0
+        ? `The local sandbox needs ${LIST_FORMAT.format(missing)} on this host; install ${missing.length === 1 ? 'it' : 'them'}, or configure a hosted sandbox provider.`
+        : 'The local sandbox is unavailable on this host; configure a hosted sandbox provider.';
+    return { sandbox, skill: `Skills run in a sandbox. ${sandbox}` };
+  }
+  return {
+    sandbox: 'No sandbox provider is configured.',
+    skill: 'Skills run in a sandbox, which is not configured.',
+  };
 }
 
 /**
@@ -154,13 +193,14 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
       hasTrueFoundrySandboxProviderConfig() ||
       isLocalSandboxFallbackEnabled() ||
       (await deps.sandboxEnvironmentStore.hasUsableEnvironment({ tenant_id: requestContext.tenant_id }));
-    // Only read the default row on the disabled path, where its status turns "not configured"
-    // into the more useful "still being prepared".
-    const skillDisabled = sandboxEnabled
+    // Only read the default row on the disabled path; a pending image beats a failed local probe.
+    const disabledReasons = sandboxEnabled
       ? undefined
-      : skillDisabledReason(
-          (await deps.sandboxEnvironmentStore.getDefaultEnvironment({ tenant_id: requestContext.tenant_id }))?.version
-            .status,
+      : sandboxDisabledReasons(
+          await isDefaultEnvironmentPending({
+            tenant_id: requestContext.tenant_id,
+            store: deps.sandboxEnvironmentStore,
+          }),
         );
     const [hasProvider, tenantAllowsWebSearch, tenantAllowsMemory, hasMemoryProvider, auto] = await Promise.all([
       hasConfiguredWebSearchProvider({
@@ -221,9 +261,10 @@ export function createCapabilitiesRouter<TTransaction>(deps: {
         data: {
           sandbox: {
             enabled: sandboxEnabled,
+            ...(disabledReasons === undefined ? {} : { reason: disabledReasons.sandbox }),
             environments: { enabled: sandboxEnvironmentsEnabled() },
           },
-          skill: skillDisabled === undefined ? { enabled: true } : { enabled: false, reason: skillDisabled },
+          skill: disabledReasons === undefined ? { enabled: true } : { enabled: false, reason: disabledReasons.skill },
           settings: settingsCapability({
             isAdmin: hasAdminRole(requestContext),
             ownsCatalogs: areCatalogSettingsAvailable(),
