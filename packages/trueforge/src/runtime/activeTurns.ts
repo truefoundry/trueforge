@@ -27,6 +27,8 @@ interface RebuildingTurnRun extends TurnRunCompletion {
 interface LiveTurnRun<TTransaction> extends TurnRunCompletion {
   phase: 'live';
   turn: TurnHandle<TTransaction>;
+  /** Identifies the caller whose identity and headers resolved this run's resources. */
+  callerKey: string;
 }
 
 type ActiveTurnRun<TTransaction> = RebuildingTurnRun | LiveTurnRun<TTransaction>;
@@ -131,6 +133,7 @@ export class ActiveTurnRegistry<TTransaction = never> {
     abortController: AbortController;
     stream: AsyncIterable<T>;
     turn: TurnHandle<TTransaction>;
+    callerKey: string;
   }): AsyncGenerator<T> {
     const key = activeTurnKey(input.turn.session_id, input.turn.id);
     const existing = this.runs.get(key);
@@ -144,6 +147,7 @@ export class ActiveTurnRegistry<TTransaction = never> {
       run = {
         phase: 'live',
         turn: input.turn,
+        callerKey: input.callerKey,
         abortController: existing.abortController,
         waitUntilCompleted: existing.waitUntilCompleted,
         markCompleted: existing.markCompleted,
@@ -153,6 +157,7 @@ export class ActiveTurnRegistry<TTransaction = never> {
       run = {
         phase: 'live',
         turn: input.turn,
+        callerKey: input.callerKey,
         ...setupTurnRun(input.abortController),
       };
       this.runs.set(key, run);
@@ -224,6 +229,12 @@ export class ActiveTurnRegistry<TTransaction = never> {
       return undefined;
     }
     return run.turn;
+  }
+
+  /** The caller key a live run was resolved with, or undefined when there is no live run. */
+  callerKeyOf(input: { sessionId: string; turnId: string }): string | undefined {
+    const run = this.runs.get(activeTurnKey(input.sessionId, input.turnId));
+    return run?.phase === 'live' ? run.callerKey : undefined;
   }
 
   /**
@@ -349,16 +360,21 @@ export class ActiveTurnRegistry<TTransaction = never> {
   }
 
   /**
-   * Stop a local generator left behind after the row's executor moved.
+   * Stop a local generator without a terminal write: the row's executor moved, or a send
+   * from a different caller must rebuild the paused turn with its own resources.
    * The abort reason tells the drain not to write that row.
    */
-  async dropLocalTurn(input: { sessionId: string; turnId: string }): Promise<void> {
+  async dropLocalTurn(input: {
+    sessionId: string;
+    turnId: string;
+    cause: 'not-owner' | 'caller-changed';
+  }): Promise<void> {
     const run = this.runs.get(activeTurnKey(input.sessionId, input.turnId));
     if (!run) {
       return;
     }
     if (!run.abortController.signal.aborted) {
-      this.logger.info('Offloading paused turn', { cause: 'not-owner' });
+      this.logger.info('Offloading paused turn', { cause: input.cause });
     }
     await this.finishRun(run, TurnOffloadReason);
   }

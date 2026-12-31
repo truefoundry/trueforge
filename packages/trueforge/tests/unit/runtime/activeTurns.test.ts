@@ -48,6 +48,7 @@ describe('ActiveTurnRegistry', () => {
     const tracked = registry.track({
       turn: turn('s1', 't1'),
       abortController,
+      callerKey: 'caller',
       stream: values([1, 2, 3]),
     });
 
@@ -71,6 +72,7 @@ describe('ActiveTurnRegistry', () => {
     const tracked = registry.track({
       turn: turn('s1', 't1'),
       abortController,
+      callerKey: 'caller',
       stream: values([1, 2, 3]),
     });
 
@@ -93,6 +95,7 @@ describe('ActiveTurnRegistry', () => {
     const tracked = registry.track({
       turn: turn('s1', 't1'),
       abortController,
+      callerKey: 'caller',
       stream: throwingStream(),
     });
 
@@ -116,6 +119,7 @@ describe('ActiveTurnRegistry', () => {
     void registry.track({
       turn: turn('s1', 't1'),
       abortController,
+      callerKey: 'caller',
       stream: values([1]),
     });
 
@@ -137,6 +141,7 @@ describe('ActiveTurnRegistry', () => {
     void registry.track({
       turn: turn('s1', 't1', 'paused'),
       abortController,
+      callerKey: 'caller',
       stream: values([1]),
     });
     abortController.abort(TurnOffloadReason);
@@ -161,6 +166,7 @@ describe('ActiveTurnRegistry', () => {
     void registry.track({
       turn: turn('s1', 't1'),
       abortController,
+      callerKey: 'caller',
       stream: values([1]),
     });
     abortController.abort(CancellationReason.ClientCancelled);
@@ -181,6 +187,7 @@ describe('ActiveTurnRegistry', () => {
     const tracked = registry.track({
       turn: turn('s1', 't1'),
       abortController,
+      callerKey: 'caller',
       stream: gateOnAbort(abortController.signal),
     });
 
@@ -211,6 +218,7 @@ describe('ActiveTurnRegistry', () => {
     const tracked = registry.track({
       turn: turn('s1', 'late'),
       abortController,
+      callerKey: 'caller',
       stream: values(['x']),
     });
 
@@ -230,6 +238,7 @@ describe('ActiveTurnRegistry', () => {
     const tracked = registry.track({
       turn: turn('s1', 'late-paused', 'paused'),
       abortController,
+      callerKey: 'caller',
       stream: values(['x']),
     });
 

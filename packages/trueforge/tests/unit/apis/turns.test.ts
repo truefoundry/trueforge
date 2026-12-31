@@ -25,6 +25,7 @@ import {
   createTurnsRouter,
   deriveSessionTitle,
   headersForwardedWithTurnEvents,
+  turnCallerKey,
   turnStreamId,
 } from '../../../src/apis/turns';
 import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authorizer';
@@ -100,6 +101,21 @@ describe('turns', () => {
     });
     expect(headersForwardedWithTurnEvents({ Authorization: 'Bearer secret' })).toBeUndefined();
     expect(headersForwardedWithTurnEvents(undefined)).toBeUndefined();
+  });
+
+  it('keys a turn caller by identity, credential, and turn-resource headers only', () => {
+    const base = { userRef: 'u1', userCredential: 'token-1', requestHeaders: { 'x-tfg-mcp-headers': '{"a":{}}' } };
+    const key = turnCallerKey(base);
+    expect(
+      turnCallerKey({
+        ...base,
+        requestHeaders: { 'X-Tfg-Mcp-Headers': '{"a":{}}', authorization: 'Bearer other', 'x-request-id': 'r' },
+      }),
+    ).toBe(key);
+    expect(turnCallerKey({ ...base, userRef: 'u2' })).not.toBe(key);
+    expect(turnCallerKey({ ...base, userCredential: 'token-2' })).not.toBe(key);
+    expect(turnCallerKey({ ...base, requestHeaders: { 'x-tfg-mcp-headers': '{"a":{"b":"c"}}' } })).not.toBe(key);
+    expect(key).not.toContain('token-1');
   });
 
   it('namespaces turn stream ids under tfg', () => {
