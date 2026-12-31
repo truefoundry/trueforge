@@ -62,6 +62,12 @@ describe('ExecApprovalGate', () => {
         instructions: EXEC_DECISION_QUESTION.instructions,
       },
     ]);
+    expect(EXEC_DECISION_QUESTION.instructions).toContain(
+      'Writing or running a script is safe only when the script itself is safe to run.',
+    );
+    expect(EXEC_DECISION_QUESTION.instructions).toContain(
+      'If the command runs a script and the script contents are not in the supplied input, the command is unsafe.',
+    );
   });
 
   it('runs a command the model scores as clearly safe', async () => {
@@ -227,7 +233,7 @@ describe('ExecApprovalGate', () => {
     });
   });
 
-  it('classifies a command that names a script', async () => {
+  it('asks for approval when a script runs and its contents are not known', async () => {
     const create = jest.fn().mockResolvedValue(decisionWith({ type: 'predicate', name: 'safe', probability: 0.9 }));
     const verdicts = await gateWith({ create }).classify({
       toolCalls: [
@@ -241,8 +247,52 @@ describe('ExecApprovalGate', () => {
       threadId: 'main',
     });
 
+    expect(create).not.toHaveBeenCalled();
+    expect(verdicts.get('call-run')).toEqual({
+      outcome: 'review',
+      reason: 'script contents are not known',
+      decision: null,
+    });
+  });
+
+  it('lets the decision model judge a script whose contents are known', async () => {
+    const create = jest.fn().mockResolvedValue(decisionWith({ type: 'predicate', name: 'safe', probability: 0.2 }));
+    const write = "cat > /tmp/deploy-2.sh << 'EOF'\necho hi\nEOF";
+    const verdicts = await gateWith({ create }).classify({
+      toolCalls: [
+        {
+          ...execCall,
+          id: 'call-run',
+          function: {
+            name: 'exec',
+            arguments: JSON.stringify({ intent: 'Run script', command: 'bash /tmp/deploy-2.sh' }),
+          },
+        },
+      ],
+      context: [
+        { role: 'user', content: 'run script' },
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              ...execCall,
+              id: 'call-write',
+              function: { name: 'exec', arguments: JSON.stringify({ intent: 'Write script', command: write }) },
+            },
+          ],
+        },
+        { role: 'tool', tool_call_id: 'call-write', content: 'echo hi\n' },
+      ],
+      threadId: 'main',
+    });
+
     expect(create).toHaveBeenCalledTimes(1);
-    expect(verdicts.get('call-run')).toEqual({ outcome: 'run', decision: { probability: 0.9 } });
+    expect(verdicts.get('call-run')).toEqual({
+      outcome: 'review',
+      reason: 'command is not clearly safe',
+      decision: { probability: 0.2 },
+    });
   });
 });
 

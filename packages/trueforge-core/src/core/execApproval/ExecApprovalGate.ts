@@ -6,6 +6,7 @@ import type { ContextMessage } from '../runtime/AgentThread.types';
 import { sandboxExecSchema, type SandboxExecInput } from '../sandbox/Sandbox';
 import { describeUnknownError } from '../util/errorLogFields';
 import { buildExecDecisionInput } from './execDecisionInput';
+import { execStaticReviewReason } from './execStaticReview';
 import { EXEC_DECISION_QUESTION } from './question';
 
 export const DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE = 0.6;
@@ -66,8 +67,20 @@ export class ExecApprovalGate {
     threadId: string;
   }): Promise<ExecVerdict> {
     const startedMs = Date.now();
-    if (readExecInput(input.call.function.arguments) === undefined) {
+    const execInput = readExecInput(input.call.function.arguments);
+    if (execInput === undefined) {
       return { outcome: 'review', reason: 'command arguments could not be read', decision: null };
+    }
+    const staticReason = execStaticReviewReason({ command: execInput.command, context: input.context });
+    if (staticReason !== undefined) {
+      this.logger.info('exec approval', {
+        thread_id: input.threadId,
+        tool_call_id: input.call.id,
+        latency_ms: Date.now() - startedMs,
+        outcome: 'review',
+        reason: staticReason,
+      });
+      return { outcome: 'review', reason: staticReason, decision: null };
     }
     let isTruncated: boolean | undefined;
     let verdict: ExecVerdict;
