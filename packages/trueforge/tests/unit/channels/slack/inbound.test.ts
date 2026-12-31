@@ -84,6 +84,15 @@ describe('slackInboundEvent', () => {
     expect(slackInboundEvent({ type: 'url_verification', challenge: 'c' })).toBeUndefined();
   });
 
+  it("drops a person's post made through this app, whose Slack MCP footer mentions the bot, and keeps other apps' posts", () => {
+    const stamped = { channel_type: 'channel', text: `deploy is green\n*Sent using* <@${BOT_USER_ID}|CodeForge>` };
+    expect(inbound({ type: 'app_mention', ...stamped, app_id: 'A0APP' })).toBeUndefined();
+    expect(inbound({ type: 'message', ...stamped, bot_id: 'B0APP', bot_profile: { app_id: 'A0APP' } })).toBeUndefined();
+    expect(
+      inbound({ type: 'app_mention', ...stamped, app_id: 'A0OTHER', bot_profile: { app_id: 'A0OTHER' } }),
+    ).toMatchObject({ message: { route: 'app_mention', mentionsBot: true }, sender: { user_id: 'U0HUMAN' } });
+  });
+
   it('lists files on the message without downloading them', () => {
     expect(
       inbound({
