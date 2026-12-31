@@ -185,8 +185,8 @@ importers:
         specifier: ^4.47.0
         version: 4.49.0(@opentelemetry/api@1.10.0)(ai@7.0.118(zod@4.6.7))(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(zod@4.6.7)
       '@daytona/sdk':
-        specifier: ^0.240.0
-        version: 0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+        specifier: ^0.245.0
+        version: 0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       '@getzep/zep-cloud':
         specifier: ^4.1.0
         version: 4.1.0
@@ -336,8 +336,8 @@ importers:
         specifier: ^5.0.49
         version: 5.0.49(zod@4.6.7)
       '@daytona/sdk':
-        specifier: ^0.240.0
-        version: 0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+        specifier: ^0.245.0
+        version: 0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       '@hono/zod-openapi':
         specifier: ^1.6.3
         version: 1.6.3(hono@4.13.16)(zod@4.6.7)
@@ -361,7 +361,7 @@ importers:
         version: 1.7.2(babel-plugin-macros@3.1.0)
       openai:
         specifier: ^7.57.0
-        version: 7.57.0(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(undici@7.30.1)(ws@8.23.3)(zod@4.6.7)
+        version: 7.57.0(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(undici@7.30.1)(ws@8.23.4)(zod@4.6.7)
       parallel-web:
         specifier: ^1.3.3
         version: 1.3.3
@@ -375,8 +375,8 @@ importers:
         specifier: ^3.19.0
         version: 3.19.0
       ws:
-        specifier: ^8.23.3
-        version: 8.23.3
+        specifier: ^8.23.4
+        version: 8.23.4
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1224,17 +1224,17 @@ packages:
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
 
-  '@daytona/analytics-api-client@0.240.0':
-    resolution: {integrity: sha512-lezG7g2iGMVkPDJcyHT8gjDsnbAfe8Zksb20IZ4hM0ZMFWmErkbYxrgwtKfVgWxsqAnHpysUEUE2uKdRzHsj8w==}
+  '@daytona/analytics-api-client@0.245.0':
+    resolution: {integrity: sha512-MTfMM640Rljzj96ftljfk3q02QaTjt5APlOETJEuQtMeTUYeikKR+o/xT8HNWaAcPgEkIteb3xPn9RRYLgCQ2A==}
 
-  '@daytona/api-client@0.240.0':
-    resolution: {integrity: sha512-rugrW7pCCZLMThIQ2v2FKtNNrINi/sKhnyNLUv2baHc7bf85YmbK71wXdb1WrYRJeiQaI8Ll7Q24cXzMOwz3Sg==}
+  '@daytona/api-client@0.245.0':
+    resolution: {integrity: sha512-SfFpmjjkv164dfjovrBztVa1HctvbHQkpS2vhBuNfOL2EsiY8GcPTH1K5Poc/uA3jvR0DtnTX99hUC0BO6JmfQ==}
 
-  '@daytona/sdk@0.240.0':
-    resolution: {integrity: sha512-vzEAkw+8oLFhro95tDeJHtWl3hW8GKr2e48wltjBLMBIarnWDRAWx99lHT4v3oWQK4xz2G3qYsutTosWsixIog==}
+  '@daytona/sdk@0.245.0':
+    resolution: {integrity: sha512-B7k4QxZRtAax7j0G7soHqzUxo6U84RdjFMOEvF7bwqBLSkfQbjtu1r3NmsY39/AoYhx4SqM2utwqtliepU4XjQ==}
 
-  '@daytona/toolbox-api-client@0.240.0':
-    resolution: {integrity: sha512-iHq1QlLZ3dtG0Je5dUfxdfF8/ytIsjm/VphNoY/4DnrivvZt2uAhnOoVrWkyEH5M+sFwQoUyn6EjJ7eMLECTfg==}
+  '@daytona/toolbox-api-client@0.245.0':
+    resolution: {integrity: sha512-t5piO3t3Lxqf6ZQ/yYZYr30txAkVArGikbzUDHlYkDP78mQ43UHW+4dKqWIzkO+gQZKOEgv4SE6omOPHiQHBfg==}
 
   '@epic-web/invariant@1.0.0':
     resolution: {integrity: sha512-lrTPqgvfFQtR/eY/qkIzp98OGdNJu0m5ji3q/nJI8v3SXkRKEnWiOxMmbvcSoAIzv/cGiuvRy57k4suKQSAdwA==}
@@ -5505,6 +5505,11 @@ packages:
   dot-case@3.0.4:
     resolution: {integrity: sha512-Kv5nKlh6yRrdrGvxeJ2e5y2eRUpkUosIW4A2AS38zwSz27zu7ufDwQPi5Jhs3XAlGNetl3bmnGhQsMtkKJnj3w==}
 
+  dotenv@18.0.10:
+    resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
+    engines: {node: '>=12'}
+    hasBin: true
+
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
@@ -7081,8 +7086,8 @@ packages:
     resolution: {integrity: sha512-Z3lTE9pLaJF47NyMhd4ww1yFTAP8YhYI8SleJiHzM46Fgpm5cnNzSl9XfzFNqbaz+VlJrIj3fXQ4DeN1Rjm6cw==}
     engines: {node: '>=18'}
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.7.0:
+    resolution: {integrity: sha512-eE8X2Vwr9PRJiSjqY5fNwHJDOd5YWiCYv9x72Ur0NnK5NtqfMdgoKePqTZLgz59fOwdEzM/a/S9IK83AXN08XQ==}
     engines: {node: '>= 6.13.0'}
 
   node-int64@0.4.0:
@@ -8598,20 +8603,8 @@ packages:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.23.3:
-    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -8785,7 +8778,7 @@ snapshots:
     dependencies:
       '@pondwader/socks5-server': 1.0.10
       commander: 12.1.0
-      node-forge: 1.4.4
+      node-forge: 1.7.0
       zod: 3.25.76
 
   '@asamuzakjp/css-color@3.2.0':
@@ -9518,27 +9511,27 @@ snapshots:
 
   '@date-fns/tz@1.5.0': {}
 
-  '@daytona/analytics-api-client@0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
+  '@daytona/analytics-api-client@0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
       axios: 1.23.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
     transitivePeerDependencies:
       - debug
       - supports-color
 
-  '@daytona/api-client@0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
+  '@daytona/api-client@0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
       axios: 1.23.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
     transitivePeerDependencies:
       - debug
       - supports-color
 
-  '@daytona/sdk@0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
+  '@daytona/sdk@0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
       '@aws-sdk/client-s3': 3.1188.0
       '@aws-sdk/lib-storage': 3.1188.0(@aws-sdk/client-s3@3.1188.0)
-      '@daytona/analytics-api-client': 0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
-      '@daytona/api-client': 0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
-      '@daytona/toolbox-api-client': 0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@daytona/analytics-api-client': 0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@daytona/api-client': 0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@daytona/toolbox-api-client': 0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       '@iarna/toml': 2.2.5
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/exporter-trace-otlp-http': 0.301.2(@opentelemetry/api@1.10.0)
@@ -9550,23 +9543,24 @@ snapshots:
       '@opentelemetry/semantic-conventions': 1.45.0
       axios: 1.23.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
       busboy: 1.6.0
+      dotenv: 18.0.10
       expand-tilde: 2.0.2
       form-data: 4.0.6
-      isomorphic-ws: 5.0.0(ws@8.23.1)
+      isomorphic-ws: 5.0.0(ws@8.23.4)
       pathe: 2.0.3
       shell-quote: 1.12.0
       socket.io-client: 4.8.4(supports-color@8.1.1)
       tar: 8.1.7
       tinyglobby: 0.2.17
       tslib: 2.8.1
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - debug
       - supports-color
       - utf-8-validate
 
-  '@daytona/toolbox-api-client@0.240.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
+  '@daytona/toolbox-api-client@0.245.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
       axios: 1.23.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
     transitivePeerDependencies:
@@ -11909,7 +11903,7 @@ snapshots:
       '@types/node': 20.19.43
       '@types/ws': 8.18.1
       eventemitter3: 5.0.4
-      ws: 8.23.3
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -13723,6 +13717,8 @@ snapshots:
       no-case: 3.0.4
       tslib: 2.8.1
 
+  dotenv@18.0.10: {}
+
   dunder-proto@1.0.1:
     dependencies:
       call-bind-apply-helpers: 1.0.2
@@ -13756,7 +13752,7 @@ snapshots:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3(supports-color@8.1.1)
       engine.io-parser: 5.2.3
-      ws: 8.23.3
+      ws: 8.23.4
       xmlhttprequest-ssl: 2.1.2
     transitivePeerDependencies:
       - bufferutil
@@ -14696,9 +14692,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isomorphic-ws@5.0.0(ws@8.23.1):
+  isomorphic-ws@5.0.0(ws@8.23.4):
     dependencies:
-      ws: 8.23.1
+      ws: 8.23.4
 
   istanbul-lib-coverage@3.2.2: {}
 
@@ -15126,7 +15122,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 14.2.0
-      ws: 8.23.3
+      ws: 8.23.4
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -15942,7 +15938,7 @@ snapshots:
       emojilib: 2.4.0
       skin-tone: 2.0.0
 
-  node-forge@1.4.4: {}
+  node-forge@1.7.0: {}
 
   node-int64@0.4.0: {}
 
@@ -15984,12 +15980,12 @@ snapshots:
     dependencies:
       mimic-function: 5.0.1
 
-  openai@7.57.0(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(undici@7.30.1)(ws@8.23.3)(zod@4.6.7):
+  openai@7.57.0(@aws-sdk/credential-provider-node@3.972.102)(@smithy/signature-v4@5.7.6)(undici@7.30.1)(ws@8.23.4)(zod@4.6.7):
     optionalDependencies:
       '@aws-sdk/credential-provider-node': 3.972.102
       '@smithy/signature-v4': 5.7.6
       undici: 7.30.1
-      ws: 8.23.3
+      ws: 8.23.4
       zod: 4.6.7
 
   openapi3-ts@4.6.1:
@@ -17718,9 +17714,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@8.23.1: {}
-
-  ws@8.23.3: {}
+  ws@8.23.4: {}
 
   xml-name-validator@5.0.0: {}
 
