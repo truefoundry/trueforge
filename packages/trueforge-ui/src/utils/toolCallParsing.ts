@@ -7,9 +7,13 @@ import type { ToolCallStatus } from '../atoms/ToolCallCard.js';
 export const SUB_AGENT_TOOL_NAME = 'create_sub_agent';
 export const ASK_USER_TOOL_NAME = 'ask_user_question';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
+export const WEB_FETCH_TOOL_NAME = 'web_fetch';
 
 /** Tool names that should be rendered as a sandbox execution card. */
 export const SANDBOX_TOOL_NAMES = new Set(['exec', 'sandbox_exec']);
+
+/** Built-in web tools whose `objective` summarizes the call for the user. */
+export const WEB_SEARCH_TOOL_NAMES = new Set(['web_search', WEB_FETCH_TOOL_NAME]);
 
 /** MCP meta-tools that wrap actual tool calls (deferred tool loading). */
 export const MCP_META_TOOLS = new Set(['call_tool', 'list_tools', 'get_tool_info', 'get_tool_output_schema']);
@@ -128,9 +132,13 @@ export function hasPendingToolApproval(
 }
 
 export function formatDuration(ms: number): string {
-  if (ms < 1000) return '<1s';
   const seconds = ms / 1000;
-  if (seconds < 10) return `${(Math.floor(seconds * 10) / 10).toFixed(1)}s`;
+  if (seconds < 10) {
+    const tenths = Math.floor(seconds * 10) / 10;
+    // Keep a real sub-100ms call visible without a "<" prefix.
+    const shown = tenths === 0 && ms > 0 ? 0.1 : tenths;
+    return `${shown.toFixed(1)}s`;
+  }
   if (seconds < 60) return `${Math.floor(seconds)}s`;
   return `${Math.floor(seconds / 60)}m ${Math.floor(seconds % 60)}s`;
 }
@@ -182,6 +190,40 @@ export function parseSandboxArgs(argsText: string | undefined): {
     intent: typeof parsed.value.intent === 'string' ? parsed.value.intent : undefined,
     argsJson: parsed.isPartial ? argsText : JSON.stringify(parsed.value, null, 2),
   };
+}
+
+function collapseWhitespace(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function nonEmptyStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(item => (typeof item === 'string' ? collapseWhitespace(item) : '')).filter(Boolean);
+}
+
+/** Human-readable summary for `web_search` / `web_fetch`: `objective`, else queries or URLs. */
+export function parseWebSearchSummary({
+  toolName,
+  argsText,
+}: {
+  toolName: string;
+  argsText: string | undefined;
+}): string | undefined {
+  if (typeof argsText !== 'string' || !argsText) return undefined;
+  try {
+    const parsed = parseJsonIncrementally(argsText);
+    if (!parsed.success || !isUnknownRecord(parsed.value)) return undefined;
+
+    const objective = typeof parsed.value.objective === 'string' ? collapseWhitespace(parsed.value.objective) : '';
+    if (objective) return objective;
+
+    const fallback = nonEmptyStrings(
+      toolName === WEB_FETCH_TOOL_NAME ? parsed.value.urls : parsed.value.search_queries,
+    );
+    return fallback.length > 0 ? fallback.join(', ') : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function parseSandboxResult(result: string | undefined): {

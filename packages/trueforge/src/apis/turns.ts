@@ -8,6 +8,7 @@ import type {
   Turn,
   TurnRecord,
   TurnStreamingEvent,
+  UserInputPolicy,
 } from '@truefoundry/trueforge-core/agent-session';
 import {
   CancellationReason,
@@ -134,7 +135,7 @@ import { assertGatewayMetadataRequestHeaders, X_TFY_METADATA } from '../truefoun
 import { X_TFG_MCP, X_TFG_MODELS, X_TFG_SKILLS, X_TFG_TOOLS } from '../truefoundry/inlineResources';
 import { newId } from '../utils/id';
 import { resolveWebSearchProvider } from '../websearch/providers';
-import { canReadAgentBoundResource, canReadSession } from './agentAccess';
+import { canReadSession } from './agentAccess';
 
 const FORBIDDEN_SESSION_ACCESS = 'Only the session creator can access this session';
 const FORBIDDEN_CREATE_TURN = 'Only the session creator can create turns';
@@ -394,8 +395,9 @@ interface BeginTurnExecutionParams<TTransaction> {
   input: CreateTurnUserMessage[] | undefined;
   previous_turn_id: string | undefined;
   userRef: string;
-  /** Raw inbound request headers. Absent for a schedule run. */
+  /** Raw inbound request headers. */
   requestHeaders?: Record<string, string>;
+  userInputPolicy?: UserInputPolicy;
   deps: BeginTurnExecutionDeps<TTransaction>;
 }
 
@@ -826,12 +828,14 @@ async function prepareTurnExecution<TTransaction>(input: {
       logger: input.deps.logger,
     }),
     getAutoModelRoutingForTenant({ tenant_id: input.session.tenant_id, store: input.deps.configurationStore }),
-    sessionChannelAdapter({
-      session: input.session,
-      agentStore: input.deps.agentStore,
-      channelStore: input.deps.channelStore,
-      logger: input.deps.logger,
-    }),
+    configuration.CHANNELS_ENABLED
+      ? sessionChannelAdapter({
+          session: input.session,
+          agentStore: input.deps.agentStore,
+          channelStore: input.deps.channelStore,
+          logger: input.deps.logger,
+        })
+      : Promise.resolve(undefined),
   ]);
   const sessionAgent = input.session.record.agent;
 
@@ -970,7 +974,7 @@ function withTurnSessionHeader(connection: McpConnection, sessionId: string): Mc
 export async function beginTurnExecution<TTransaction>(
   params: BeginTurnExecutionParams<TTransaction>,
 ): Promise<{ turn: TurnHandle<TTransaction>; drainInput: TurnEventDrainInput }> {
-  const { session, input, previous_turn_id: previousTurnId, userRef, requestHeaders, deps } = params;
+  const { session, input, previous_turn_id: previousTurnId, userRef, requestHeaders, userInputPolicy, deps } = params;
   const sessionId = session.session_id;
   const turnId = newId();
   const tenantId = session.tenant_id;
@@ -1002,6 +1006,7 @@ export async function beginTurnExecution<TTransaction>(
     abortController,
     previous_turn_id: previousTurnId,
     input: resolvedInput,
+    user_input_policy: userInputPolicy,
     update_session_title_if_not_exist: title,
   });
 
@@ -2396,7 +2401,9 @@ export function createTurnsRouter<TTransaction>(deps: TurnsRouterDeps<TTransacti
     if (!session) {
       return c.json({ error: { message: `Session not found: ${sessionId}` } }, 404);
     }
-    const allowed = await canReadAgentBoundResource({
+    const allowed = await canReadSession({
+      session_id: session.record.session_id,
+      accessControlStore: deps.accessControlStore,
       store: deps.resolveAgentStore(requestContext),
       context: requestContext,
       authorizer: deps.authorizer,

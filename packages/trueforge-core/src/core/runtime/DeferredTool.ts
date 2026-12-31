@@ -7,9 +7,9 @@ import type { InternalToolCallInfo, ToolInfo } from '../llm/LLMTypes';
 import {
   type AgentToolSchema,
   type CallToolResponse,
-  isApprovalRequiredResponse,
   isAuthRequired,
-  isCallToolResponseResult,
+  isCallToolResponseCreateSubAgent,
+  isClientSideToolRequiredResponse,
   type IToolSet,
   type ListToolsResolvedResponse,
   type ToolCallContext,
@@ -339,15 +339,7 @@ export class DeferredTool extends LocalToolMCP {
         try {
           const response = await server.callTool({ name: input.tool_name, arguments: input.input }, context);
 
-          if (isAuthRequired(response)) {
-            return response;
-          }
-
-          if (isApprovalRequiredResponse(response)) {
-            return response;
-          }
-
-          if (!isCallToolResponseResult(response)) {
+          if (isCallToolResponseCreateSubAgent(response) || isClientSideToolRequiredResponse(response)) {
             throw new Error('Tool call returned an unexpected response');
           }
 

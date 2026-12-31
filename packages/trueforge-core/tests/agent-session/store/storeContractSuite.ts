@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { UserInputPolicy } from '../../../src/agent-session/ITurnResourceResolver';
 import { MAIN_THREAD_ID } from '../../../src/agent-session/models/TurnRecord';
 import type { PersistedTurnEvent } from '../../../src/agent-session/schemas/events';
 import { EventType } from '../../../src/agent-session/schemas/events';
@@ -4004,6 +4005,31 @@ export function runStoreContractSuite<TTransaction>(
       const t2 = await store.getTurn({ session_id: sessionId, turn_id: 't2' });
       expect(t1?.snapshot.threads[MAIN_THREAD_ID]?.capability_state).toEqual({ plan: { step: 1 } });
       expect(t2?.snapshot.threads[MAIN_THREAD_ID]?.capability_state).toEqual({ plan: { step: 2 } });
+    });
+
+    it('keeps the user input policy on the snapshot of the turn it was created with', async () => {
+      const store = createStore();
+      await seedSession(store);
+      const policy: UserInputPolicy = {
+        approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
+        mcp_auth_auto_response: { status: 'deny', reason: 'nobody to ask' },
+        ask_user_questions: false,
+      };
+      const input = makeCreateTurnInput({ sessionId, turnId: 'turn-1' });
+      await store.createTurn({ ...input, user_input_policy: policy });
+      await finishTurn(store, 'turn-1');
+      await store.createTurn(
+        makeCreateTurnInput({ sessionId, turnId: 'turn-2', previousTurnId: 'turn-1', firstTurnId: 'turn-1' }),
+      );
+
+      const first = await store.getTurn({ session_id: sessionId, turn_id: 'turn-1' });
+      expect(first?.snapshot).toMatchObject(policy);
+      const second = await store.getTurn({ session_id: sessionId, turn_id: 'turn-2' });
+      expect(second?.snapshot).toMatchObject({
+        approval_auto_response: null,
+        mcp_auth_auto_response: null,
+        ask_user_questions: null,
+      });
     });
 
     it('getTurn output is JSON-round-trip total (no undefined holes)', async () => {

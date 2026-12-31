@@ -1,5 +1,6 @@
 import { InstructionBuilder } from '../../../../src/core/InstructionBuilder';
 import {
+  CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
   CHANNEL_FETCH_MESSAGES_TOOL_NAME,
   CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
   CHANNEL_REACT_TOOL_NAME,
@@ -7,8 +8,9 @@ import {
   CHANNEL_START_THREAD_TOOL_NAME,
   channelTools,
 } from '../../../../src/core/capabilities/builtins/ChannelTools';
-import type { IChannelAdapter } from '../../../../src/core/channels/ChannelAdapter';
+import type { ChannelDownload, IChannelAdapter } from '../../../../src/core/channels/ChannelAdapter';
 import { isCallToolResponseResult } from '../../../../src/core/mcp/IMCPServer';
+import type { HarnessSandbox } from '../../../../src/core/sandbox/Sandbox';
 import { NOOP_AGENT_TRACING } from '../../../../src/core/tracing/NoopAgentTracing';
 
 const THREAD_REF = 'slack:C1:100.0';
@@ -20,9 +22,23 @@ function makeChannel() {
   const fetchMessages = jest.fn((_input: Parameters<IChannelAdapter['fetchMessages']>[0]) =>
     Promise.resolve({
       messages: [
-        { id: '100.0', author: 'hary', mention: '<@U0HARY>', text: 'deploy is failing', from_agent: false },
-        { id: '101.0', author: 'support', mention: '<@U0BOT>', text: 'Looking', from_agent: true },
-        { id: MESSAGE_ID, author: 'hary', mention: '<@U0HARY>', text: '@support any update?', from_agent: false },
+        {
+          id: '100.0',
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: 'deploy is failing',
+          from_agent: false,
+          files: [],
+        },
+        { id: '101.0', author: 'support', mention: '<@U0BOT>', text: 'Looking', from_agent: true, files: [] },
+        {
+          id: MESSAGE_ID,
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: '@support any update?',
+          from_agent: false,
+          files: [{ id: 'F1', name: 'shot.png', mime: 'image/png', size: 12 }],
+        },
       ],
       before: 'cursor-1',
     }),
@@ -31,12 +47,34 @@ function makeChannel() {
   const startThread = jest.fn((_input: Parameters<IChannelAdapter['startThread']>[0]) =>
     Promise.resolve({ thread_ref: 'slack:C1:200.0' }),
   );
-  const channel: IChannelAdapter = { reply, react, fetchMessages, listDestinations, startThread };
-  return { channel, reply, react, fetchMessages, startThread };
+  const downloadAttachments = jest.fn(async function* ({
+    file_ids,
+  }: Parameters<IChannelAdapter['downloadAttachments']>[0]): AsyncIterable<ChannelDownload> {
+    for (const id of file_ids) {
+      yield { id, filename: 'shot.png', mime: 'image/png', content: Buffer.from('png') };
+    }
+  });
+  const channel: IChannelAdapter = {
+    reply,
+    react,
+    fetchMessages,
+    listDestinations,
+    startThread,
+    downloadAttachments,
+  };
+  return { channel, reply, react, fetchMessages, startThread, downloadAttachments };
 }
 
-function toolSetFor(channel: IChannelAdapter) {
-  const capability = channelTools({ adapter: channel, tracing: NOOP_AGENT_TRACING });
+function makeSandbox() {
+  const uploadFile = jest.fn(
+    (_input: Parameters<HarnessSandbox['uploadFile']>[0]): ReturnType<HarnessSandbox['uploadFile']> =>
+      Promise.resolve({ filePath: `/tmp/uploads/${_input.id}-${_input.name}` }),
+  );
+  return { sandbox: { uploadFile }, uploadFile };
+}
+
+function toolSetFor(channel: IChannelAdapter, sandbox?: Pick<HarnessSandbox, 'uploadFile'>) {
+  const capability = channelTools({ adapter: channel, sandbox, tracing: NOOP_AGENT_TRACING });
   const toolSet = capability.systemToolSets?.[0];
   if (toolSet === undefined) {
     throw new Error('expected a channel tool set');
@@ -44,8 +82,13 @@ function toolSetFor(channel: IChannelAdapter) {
   return { capability, toolSet };
 }
 
-async function call(channel: IChannelAdapter, name: string, args: Record<string, unknown>): Promise<unknown> {
-  const response = await toolSetFor(channel).toolSet.callTool({ name, arguments: args });
+async function call(
+  channel: IChannelAdapter,
+  name: string,
+  args: Record<string, unknown>,
+  sandbox?: Pick<HarnessSandbox, 'uploadFile'>,
+): Promise<unknown> {
+  const response = await toolSetFor(channel, sandbox).toolSet.callTool({ name, arguments: args });
   if (!isCallToolResponseResult(response)) {
     throw new Error('expected a tool result');
   }
@@ -54,23 +97,37 @@ async function call(channel: IChannelAdapter, name: string, args: Record<string,
 }
 
 describe('channelTools', () => {
-  it('lists the thread tools and tells the agent to answer through them', async () => {
+  async function listedToolsAndInstruction(sandbox?: Pick<HarnessSandbox, 'uploadFile'>) {
     const { channel } = makeChannel();
-    const { capability, toolSet } = toolSetFor(channel);
+    const { capability, toolSet } = toolSetFor(channel, sandbox);
     const listed = await toolSet.listTools();
-    if ('authRequired' in listed) {
+    if (!('result' in listed)) {
       throw new Error('expected listTools result');
     }
-    expect(listed.result.tools.map(tool => tool.name)).toEqual([
+    const builder = new InstructionBuilder('capabilities');
+    capability.instructionBuilders?.[0]?.(builder);
+    return { tools: listed.result.tools.map(tool => tool.name), instruction: builder.build() };
+  }
+
+  it('lists the thread tools and tells the agent to answer through them', async () => {
+    const { tools, instruction } = await listedToolsAndInstruction(makeSandbox().sandbox);
+    expect(tools).toEqual([
       CHANNEL_REPLY_TOOL_NAME,
       CHANNEL_REACT_TOOL_NAME,
       CHANNEL_FETCH_MESSAGES_TOOL_NAME,
+      CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
       CHANNEL_LIST_DESTINATIONS_TOOL_NAME,
       CHANNEL_START_THREAD_TOOL_NAME,
     ]);
-    const builder = new InstructionBuilder('capabilities');
-    capability.instructionBuilders?.[0]?.(builder);
-    expect(builder.build()).toContain(`post there with ${CHANNEL_REPLY_TOOL_NAME}`);
+    expect(instruction).toContain(`the Agent posts there with ${CHANNEL_REPLY_TOOL_NAME}`);
+    expect(instruction).toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+  });
+
+  it('leaves out attachment downloads when the agent has no sandbox', async () => {
+    const { tools, instruction } = await listedToolsAndInstruction();
+    expect(tools).not.toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+    expect(instruction).not.toContain(CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME);
+    expect(instruction).toContain(`the Agent posts there with ${CHANNEL_REPLY_TOOL_NAME}`);
   });
 
   it('replies in and reacts on the thread and message the model names', async () => {
@@ -88,13 +145,95 @@ describe('channelTools', () => {
     const { channel, fetchMessages } = makeChannel();
     expect(await call(channel, CHANNEL_FETCH_MESSAGES_TOOL_NAME, { thread: THREAD_REF, before: 'cursor-0' })).toEqual({
       messages: [
-        { id: '100.0', author: 'hary', mention: '<@U0HARY>', text: 'deploy is failing', from_agent: false },
-        { id: '101.0', author: 'support', mention: '<@U0BOT>', text: 'Looking', from_agent: true },
-        { id: MESSAGE_ID, author: 'hary', mention: '<@U0HARY>', text: '@support any update?', from_agent: false },
+        {
+          id: '100.0',
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: 'deploy is failing',
+          from_agent: false,
+          files: [],
+        },
+        { id: '101.0', author: 'support', mention: '<@U0BOT>', text: 'Looking', from_agent: true, files: [] },
+        {
+          id: MESSAGE_ID,
+          author: 'hary',
+          mention: '<@U0HARY>',
+          text: '@support any update?',
+          from_agent: false,
+          files: [{ id: 'F1', name: 'shot.png', mime: 'image/png', size: 12 }],
+        },
       ],
       before: 'cursor-1',
     });
     expect(fetchMessages).toHaveBeenCalledWith({ thread_ref: THREAD_REF, before: 'cursor-0', limit: 30 });
+  });
+
+  it("downloads a message's files into the sandbox only when asked", async () => {
+    const { channel, downloadAttachments } = makeChannel();
+    const { sandbox, uploadFile } = makeSandbox();
+    expect(
+      await call(channel, CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME, { thread: THREAD_REF, files: ['F1'] }, sandbox),
+    ).toEqual({
+      files: [{ id: 'F1', path: '/tmp/uploads/F1-shot.png' }],
+    });
+    expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1'] });
+    expect(uploadFile).toHaveBeenCalledWith({
+      id: 'F1',
+      name: 'shot.png',
+      source: { type: 'bytes', content: Buffer.from('png') },
+    });
+  });
+
+  it('uploads files while others download, reporting one that fails beside the saved ones', async () => {
+    const { channel, downloadAttachments } = makeChannel();
+    const { sandbox, uploadFile } = makeSandbox();
+    let finishFirstUpload = () => {};
+    const firstUpload = new Promise<void>(resolve => {
+      finishFirstUpload = resolve;
+    });
+    downloadAttachments.mockImplementation(async function* () {
+      const file = { filename: 'a.txt', mime: 'text/plain', content: Buffer.from('a') };
+      yield { id: 'F1', ...file };
+      yield { id: 'F2', error: 'F2 was deleted.' };
+      // Reached only if F1's unfinished upload does not block the remaining downloads.
+      finishFirstUpload();
+      yield { id: 'F3', ...file };
+    });
+    uploadFile.mockImplementation(async ({ id, name }) => {
+      if (id === 'F1') {
+        await firstUpload;
+      }
+      return { filePath: `/tmp/uploads/${id}-${name}` };
+    });
+
+    expect(
+      await call(
+        channel,
+        CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
+        { thread: THREAD_REF, files: ['F1', 'F2', 'F1', 'F3'] },
+        sandbox,
+      ),
+    ).toEqual({
+      files: expect.arrayContaining([
+        { id: 'F1', path: '/tmp/uploads/F1-a.txt' },
+        { id: 'F3', path: '/tmp/uploads/F3-a.txt' },
+      ]),
+      failed: [{ id: 'F2', error: 'F2 was deleted.' }],
+    });
+    expect(downloadAttachments).toHaveBeenCalledWith({ thread_ref: THREAD_REF, file_ids: ['F1', 'F2', 'F3'] });
+    expect(uploadFile).toHaveBeenCalledTimes(2);
+  });
+
+  it('downloads nothing when asked for more than ten files', async () => {
+    const { channel, downloadAttachments } = makeChannel();
+    const files = Array.from({ length: 11 }, (_, index) => `F${String(index)}`);
+    await call(
+      channel,
+      CHANNEL_DOWNLOAD_ATTACHMENTS_TOOL_NAME,
+      { thread: THREAD_REF, files },
+      makeSandbox().sandbox,
+    ).catch(() => undefined);
+    expect(downloadAttachments).not.toHaveBeenCalled();
   });
 
   it('lists destinations and starts a new thread, returning it', async () => {

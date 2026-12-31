@@ -2,6 +2,7 @@
  * End-to-end same-turn resume tests at the agent-session level. Exercises the
  * TurnHandle.send → orchestrator resume seam the POST /events handler drives in production.
  */
+import type { UserInputPolicy } from '../../src/agent-session/ITurnResourceResolver';
 import { MAIN_THREAD_ID } from '../../src/agent-session/models/TurnRecord';
 import { EventType } from '../../src/agent-session/schemas/events';
 import { CancellationReason } from '../../src/agent-session/schemas/turn';
@@ -67,6 +68,8 @@ function makeApprovalGatedCapability(): { capability: AgentCapability; callTool:
     },
     preload: true,
     approvalPolicies: undefined,
+    approvalAutoResponse: undefined,
+    mcpAuthAutoResponse: undefined,
   });
   return { capability: { systemToolSets: [toolSet] }, callTool };
 }
@@ -154,6 +157,8 @@ function makeToolExecutionAuthCapability() {
     },
     preload: true,
     approvalPolicies: undefined,
+    approvalAutoResponse: undefined,
+    mcpAuthAutoResponse: undefined,
   });
   return { capability: { systemToolSets: [toolSet] } satisfies AgentCapability, listTools, callTool };
 }
@@ -186,6 +191,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const controller = new AbortController();
 
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -259,6 +265,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
       .mockImplementation(() => textReplyStream(ROOT_FINAL));
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -319,6 +326,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const { capability, callTool } = makeApprovalGatedCapability();
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -393,6 +401,7 @@ describe('TurnHandle.send() full-approval resume (agent-session e2e)', () => {
     const { capability } = makeApprovalGatedCapability();
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -448,6 +457,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     });
     const { capability, authorize, listTools } = makeAuthCapability();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -519,6 +529,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     });
     const { capability, authorize, listTools } = makeAuthCapability();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -559,22 +570,24 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     expect(turn.state.status).toBe('done');
   });
 
-  it('keeps waiting for continue when another executor rebuilds the paused turn', async () => {
+  it('keeps the pause and the user input policy when another executor rebuilds the turn', async () => {
     const store = new InMemorySessionStore();
     const sessions = new Sessions({ sessionStore: store });
     const session = await sessions.create({
       tenant_id: 'tenant-1',
       session_id: 's1',
       created_by_subject: { subject_id: 'user-1', subject_type: 'user', subject_display_name: 'user-1' },
-      agent: { type: 'inline', spec: makeAgentSpec() },
+      agent: { type: 'inline', spec: makeAgentSpec({ config: { ask_user_questions: { enabled: true } } }) },
       external_id: null,
     });
     const { capability, authorize, listTools } = makeAuthCapability();
-    const resolverFor = () =>
-      makeTestResolver({
-        extraCapabilities: [capability],
-        llmCreate: jest.fn(() => textReplyStream('authorized')),
-      });
+    const llmCreate = jest.fn(() => textReplyStream('authorized'));
+    const resolverFor = () => makeTestResolver({ extraCapabilities: [capability], llmCreate });
+    const userInputPolicy: UserInputPolicy = {
+      approval_auto_response: { status: 'deny', reason: 'nobody to ask' },
+      mcp_auth_auto_response: { status: 'deny', reason: 'nobody to ask' },
+      ask_user_questions: false,
+    };
     const original = new AbortController();
     const turn = await session.createTurn({
       turn_id: mintTestTurnId(),
@@ -583,6 +596,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       previous_turn_id: 'none',
       abortController: original,
       resolver: resolverFor(),
+      user_input_policy: userInputPolicy,
     });
 
     const originalIterator = turn.stream();
@@ -604,10 +618,12 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     parkedOriginal.catch(() => undefined);
     original.abort(CancellationReason.Abandoned);
 
+    const rebuildResolver = resolverFor();
+    const resolveAgentDefinition = jest.spyOn(rebuildResolver, 'resolveAgentDefinition');
     const rebuilt = await session.rebuildTurn({
       turn_id: turn.id,
       active_executor_id: 'executor-b',
-      resolver: resolverFor(),
+      resolver: rebuildResolver,
       abortController: new AbortController(),
     });
     // A rebuilt paused turn parks until a send arrives; it must not retry initialization on its own.
@@ -631,6 +647,22 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
     expect(eventTypes.filter(type => type === EventType.MCP_AUTH_REQUIRED)).toHaveLength(0);
     expect(eventTypes.filter(type => type === EventType.USER_MCP_AUTH_CONTINUE)).toHaveLength(1);
     expect(rebuilt.state.status).toBe('done');
+    expect(resolveAgentDefinition).toHaveBeenCalledWith(
+      expect.objectContaining({ userInputPolicy: expect.objectContaining(userInputPolicy) }),
+    );
+    expect(llmCreate).toHaveBeenCalled();
+    expect(JSON.stringify(llmCreate.mock.calls)).not.toContain('ask_user_question');
+
+    // The next turn does not inherit it.
+    const followUp = await session.createTurn({
+      user_input_policy: undefined,
+      turn_id: mintTestTurnId(),
+      active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
+      input: [{ type: EventType.USER_MESSAGE, content: 'again' }],
+      abortController: new AbortController(),
+      resolver: resolverFor(),
+    });
+    expect((await session.getTurn(followUp.id))?.snapshot.ask_user_questions).toBeNull();
   });
 
   it('continues after tool-execution auth without reinitializing tools', async () => {
@@ -649,6 +681,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       .mockImplementationOnce(() => writeNoteToolCallStream())
       .mockImplementation(() => textReplyStream('continued after auth'));
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],
@@ -699,6 +732,7 @@ describe('TurnHandle.send() MCP-auth continuation', () => {
       external_id: null,
     });
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hello' }],

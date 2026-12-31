@@ -24,6 +24,34 @@ describe('toolCallDescription', () => {
     expect(toolCallDescription({ function: { name: 'search', arguments: '{"q":"x"}' } })).toBe('search');
   });
 
+  it('shows web_search and web_fetch objective when present', () => {
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'web_search',
+          arguments: JSON.stringify({ objective: 'Find Depot docs', search_queries: ['depot'] }),
+        },
+      }),
+    ).toBe('web_search - Find Depot docs');
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'web_fetch',
+          arguments: JSON.stringify({ objective: 'Extract cache flags', urls: ['https://depot.dev'] }),
+        },
+      }),
+    ).toBe('web_fetch - Extract cache flags');
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'web_search',
+          arguments: JSON.stringify({ search_queries: ['depot'] }),
+        },
+      }),
+    ).toBe('web_search - depot');
+    expect(toolCallDescription({ function: { name: 'web_search', arguments: '{}' } })).toBe('web_search');
+  });
+
   it('unwraps deferred MCP meta-tool args so the real tool name is visible', () => {
     expect(
       toolCallDescription({

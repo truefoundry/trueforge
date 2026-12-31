@@ -22,7 +22,11 @@ import type { CreateDynamicSubAgentThread } from '../core/runtime/CreateDynamicS
 import type { HarnessSandbox } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { builtinsFromSpec } from './builtinsFromSpec';
-import type { ITurnResourceResolver, ResolvedAgentDefinition } from './ITurnResourceResolver';
+import {
+  type ITurnResourceResolver,
+  type ResolvedAgentDefinition,
+  type UserInputPolicy,
+} from './ITurnResourceResolver';
 import type { SessionRecord } from './models/SessionRecord';
 import { MAIN_THREAD_ID, type TurnRecord, type TurnSnapshot } from './models/TurnRecord';
 import type { AgentSpec } from './schemas/agentSpec';
@@ -196,6 +200,7 @@ export class SessionHandle<
     /** 'auto'/omitted → session.last_turn_details.id; 'none' → new root; id → fork from that turn. */
     previous_turn_id?: string | undefined;
     input?: UserMessage[] | undefined;
+    user_input_policy: UserInputPolicy | undefined;
     /**
      * Forwarded to store.createTurn: sets session.title in the same atomic
      * unit IF the session has none; never overwrites. The caller derives the
@@ -224,6 +229,7 @@ export class SessionHandle<
     try {
       const { orchestrator, agentThreads, mainThreadModel } = await this.assembleTurn({
         previous,
+        userInputPolicy: input.user_input_policy,
         resuming: false,
         userMessage: input.input,
         resolver: input.resolver,
@@ -270,6 +276,9 @@ export class SessionHandle<
           threads: threadsRecordFromMap(agentThreads),
           mcp_servers: previous?.snapshot.mcp_servers ?? null,
           sandbox_info: previous?.snapshot.sandbox_info ?? null,
+          approval_auto_response: input.user_input_policy?.approval_auto_response ?? null,
+          mcp_auth_auto_response: input.user_input_policy?.mcp_auth_auto_response ?? null,
+          ask_user_questions: input.user_input_policy?.ask_user_questions ?? null,
           ...createInitialTurnMetricsCheckpoint(now.toISOString()),
         },
       };
@@ -284,6 +293,7 @@ export class SessionHandle<
         })),
         update_session_title_if_not_exist: input.update_session_title_if_not_exist ?? null,
         main_thread_model: mainThreadModel,
+        user_input_policy: input.user_input_policy,
       });
 
       const refreshed = await this.store.getSession({
@@ -354,6 +364,7 @@ export class SessionHandle<
       });
       const { orchestrator } = await this.assembleTurn({
         previous: turn,
+        userInputPolicy: turn.snapshot,
         resuming: true,
         userMessage: undefined,
         resolver: input.resolver,
@@ -459,6 +470,7 @@ export class SessionHandle<
    */
   private async assembleTurn(input: {
     previous: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | undefined;
     userMessage: UserMessage[] | undefined;
     resuming: boolean;
     resolver: ITurnResourceResolver<TTurnCustom>;
@@ -471,7 +483,13 @@ export class SessionHandle<
   }> {
     const tracing = input.resolver.createTracing();
     const agent = this.session.agent;
-    const spec = agent.type === 'inline' ? agent.spec : await input.resolver.resolveAgentSpec({ agent_id: agent.id });
+    const agentSpec =
+      agent.type === 'inline' ? agent.spec : await input.resolver.resolveAgentSpec({ agent_id: agent.id });
+    // The spec this turn runs with, which the policy can narrow.
+    const spec =
+      input.userInputPolicy?.ask_user_questions === false
+        ? { ...agentSpec, config: { ...agentSpec.config, ask_user_questions: { enabled: false } } }
+        : agentSpec;
     if (spec.model.type === AUTO_MODEL && !input.resolver.autoModelRouterAvailable) {
       throw new AgentHarnessError('auto_model_unavailable', 'Auto mode is turned off for this tenant');
     }
@@ -485,6 +503,7 @@ export class SessionHandle<
 
     const definitionsByThreadId = await this.resolveAgentDefinitions({
       previous: input.previous,
+      userInputPolicy: input.userInputPolicy,
       resolver: input.resolver,
       spec,
       tracing,
@@ -528,6 +547,7 @@ export class SessionHandle<
     }
     const createDynamicSubAgentThread = this.makeCreateDynamicSubAgentThread({
       resolver: input.resolver,
+      userInputPolicy: input.userInputPolicy,
       previous: input.previous,
       resuming: input.resuming,
       userMessage: input.userMessage,
@@ -561,6 +581,7 @@ export class SessionHandle<
 
   private async resolveAgentDefinitions(input: {
     previous: TurnRecord<TTurnCustom> | undefined;
+    userInputPolicy: UserInputPolicy | undefined;
     resolver: ITurnResourceResolver<TTurnCustom>;
     spec: AgentSpec;
     tracing: AgentTracing;
@@ -575,6 +596,7 @@ export class SessionHandle<
           spec: input.spec,
           agent_info: snapshots?.[threadId]?.agent_info ?? undefined,
           previousTurn: input.previous,
+          userInputPolicy: input.userInputPolicy,
           signal: input.signal,
           tracing: input.tracing,
         });
@@ -686,6 +708,7 @@ export class SessionHandle<
 
   private makeCreateDynamicSubAgentThread(input: {
     resolver: ITurnResourceResolver<TTurnCustom>;
+    userInputPolicy: UserInputPolicy | undefined;
     previous: TurnRecord<TTurnCustom> | undefined;
     resuming: boolean;
     userMessage: UserMessage[] | undefined;
@@ -700,6 +723,7 @@ export class SessionHandle<
         spec: input.spec,
         agent_info: params.request,
         previousTurn: input.previous,
+        userInputPolicy: input.userInputPolicy,
         signal: params.signal,
         tracing: input.tracing,
       });

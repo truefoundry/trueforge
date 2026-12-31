@@ -9,6 +9,7 @@ import type {
 import type { CurrentContextUsage } from '../../core/runtime/contextUsage';
 import type { AgentThreadMetrics } from '../../core/runtime/metrics';
 import type { SandboxInfo } from '../../core/sandbox/Sandbox';
+import type { UserInputPolicy } from '../ITurnResourceResolver';
 import type { SessionRecord } from '../models/SessionRecord';
 import type { TurnRecord } from '../models/TurnRecord';
 import type { PersistedTurnEvent, SessionEventItem, TurnDoneEvent, TurnUpdateEvent } from '../schemas/events';
@@ -148,6 +149,7 @@ export interface CreateTurnInput<TTurnCustom extends object = Record<string, nev
   update_session_title_if_not_exist: string | null;
   /** Model of a fixed model spec, written onto the main thread in this insert. Null when the spec is Auto. */
   main_thread_model: ModelSnapshot | null;
+  user_input_policy: UserInputPolicy | undefined;
 }
 
 export interface ClaimTurnExecutorInput {

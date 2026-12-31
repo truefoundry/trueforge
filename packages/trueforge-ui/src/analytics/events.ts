@@ -18,6 +18,8 @@ export const AnalyticsEvents = {
     AGENT_SELECTED: 'trueforge.composer.agent_selected',
     ADD_MENU_OPENED: 'trueforge.composer.add_menu_opened',
     ADD_MENU_ITEM_SELECTED: 'trueforge.composer.add_menu_item_selected',
+    CONNECTORS_SELECT_ALL: 'trueforge.composer.connectors_select_all',
+    SKILLS_SELECT_ALL: 'trueforge.composer.skills_select_all',
   },
 
   Session: {
@@ -92,6 +94,7 @@ export const AnalyticsEvents = {
     TAB_CHANGED: 'trueforge.agent_details.tab_changed',
     SESSIONS_REFRESHED: 'trueforge.agent_details.sessions_refreshed',
     SESSION_DETAIL_REFRESHED: 'trueforge.agent_details.session_detail_refreshed',
+    SESSION_SCROLL_TO_TOP: 'trueforge.agent_details.session_scroll_to_top',
   },
   SessionsBrowser: {
     OPENED: 'trueforge.sessions_browser.opened',
@@ -145,6 +148,8 @@ export const AnalyticsEvents = {
   FilePreview: {
     RELOADED: 'trueforge.file_preview.reloaded',
     FOLDER_FILE_SELECTED: 'trueforge.file_preview.folder_file_selected',
+    TAB_SELECTED: 'trueforge.file_preview.tab_selected',
+    TAB_CLOSED: 'trueforge.file_preview.tab_closed',
   },
   Sdk: {
     HTTP_TIMEOUT: 'trueforge.sdk.http_timeout',

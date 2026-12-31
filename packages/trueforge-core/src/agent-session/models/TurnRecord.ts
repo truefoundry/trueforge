@@ -1,4 +1,4 @@
-import type { MCPServerInitInfo } from '../../core/events/schema';
+import type { ApprovalDecisionDeny, MCPServerInitInfo } from '../../core/events/schema';
 import type { AgentThreadSnapshot } from '../../core/runtime/AgentThread.types';
 import type { SandboxInfo } from '../../core/sandbox/Sandbox';
 import type { LegacyTurnInputItem, TurnMetricsCheckpoint, TurnState } from '../schemas/turn';
@@ -16,6 +16,11 @@ export interface TurnSnapshot extends TurnMetricsCheckpoint {
   threads: Record<string, AgentThreadSnapshot>;
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
+
+  // Not carried forward to the next turn: each turn sets the three fields below when it is created.
+  approval_auto_response: ApprovalDecisionDeny | null;
+  mcp_auth_auto_response: ApprovalDecisionDeny | null;
+  ask_user_questions: false | null;
 }
 
 export interface TurnRecord<TCustom extends object = Record<string, never>> {

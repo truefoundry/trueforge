@@ -596,6 +596,7 @@ export const AgentOutputEventSchema = z.discriminatedUnion('type', [
 export type AgentParent = z.infer<typeof AgentParentSchema>;
 export type AgentInfo = z.infer<typeof AgentInfoSchema>;
 export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+export type ApprovalDecisionDeny = z.infer<typeof ApprovalDecisionDenySchema>;
 export type UserToolApprovalMessage = z.infer<typeof UserToolApprovalMessageSchema>;
 export type UserToolResponseMessage = z.infer<typeof UserToolResponseMessageSchema>;
 export type ToolApprovalPolicyItem = z.infer<typeof ToolApprovalPolicyItemSchema>;

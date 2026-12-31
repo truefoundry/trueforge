@@ -983,6 +983,9 @@
           "auto_model_routing": {
             "$ref": "#/components/schemas/AutoCapability"
           },
+          "channels": {
+            "$ref": "#/components/schemas/ChannelsCapability"
+          },
           "memory": {
             "$ref": "#/components/schemas/MemoryCapability"
           },
@@ -1009,7 +1012,8 @@
           "web_search",
           "auto_model_routing",
           "artifacts",
-          "session_sharing"
+          "session_sharing",
+          "channels"
         ],
         "type": "object"
       },
@@ -1562,6 +1566,18 @@
           "paused"
         ],
         "type": "string"
+      },
+      "ChannelsCapability": {
+        "properties": {
+          "enabled": {
+            "description": "Whether agent channels are enabled.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
       },
       "ChatCompletionChunkDeltaToolCall": {
         "properties": {
@@ -8383,7 +8399,6 @@
             "description": "New artifact name. Whitespace is collapsed and trimmed; must not be blank.",
             "maxLength": 50,
             "minLength": 1,
-            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u202A-\\u202E\\u2066-\\u2069/\\\\:*?\"<>|]*$",
             "type": "string"
           }
         },

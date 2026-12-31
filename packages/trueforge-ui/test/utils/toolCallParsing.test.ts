@@ -11,6 +11,7 @@ import {
   parsePushArtifactResult,
   parseSandboxArgs,
   parseSandboxResult,
+  parseWebSearchSummary,
   toStatus,
   toolResultIndicatesError,
 } from '@/utils/toolCallParsing.js';
@@ -31,7 +32,8 @@ describe('toolCallParsing', () => {
   });
 
   it('formats durations', () => {
-    expect(formatDuration(500)).toBe('<1s');
+    expect(formatDuration(500)).toBe('0.5s');
+    expect(formatDuration(40)).toBe('0.1s');
     expect(formatDuration(1500)).toBe('1.5s');
     expect(formatDuration(15000)).toBe('15s');
     expect(formatDuration(125000)).toBe('2m 5s');
@@ -151,5 +153,51 @@ describe('toolCallParsing', () => {
       data: '{\n  "ok": true\n}',
       isJson: true,
     });
+  });
+
+  it('parses web search and fetch summaries incrementally with query/URL fallbacks', () => {
+    expect(
+      parseWebSearchSummary({
+        toolName: 'web_search',
+        argsText: JSON.stringify({
+          search_queries: ['depot pnpm cache'],
+          objective: '  Find Depot pnpm docs  ',
+        }),
+      }),
+    ).toBe('Find Depot pnpm docs');
+    expect(
+      parseWebSearchSummary({
+        toolName: 'web_search',
+        argsText: '{"search_queries":["pnpm"],"objective":"Streaming obj',
+      }),
+    ).toBe('Streaming obj');
+    expect(
+      parseWebSearchSummary({
+        toolName: 'web_search',
+        argsText: JSON.stringify({ search_queries: ['depot pnpm', 'buildkit cache'] }),
+      }),
+    ).toBe('depot pnpm, buildkit cache');
+    expect(
+      parseWebSearchSummary({
+        toolName: 'web_fetch',
+        argsText: JSON.stringify({ urls: ['https://depot.dev/docs'] }),
+      }),
+    ).toBe('https://depot.dev/docs');
+    expect(parseWebSearchSummary({ toolName: 'web_search', argsText: undefined })).toBeUndefined();
+    expect(parseWebSearchSummary({ toolName: 'web_search', argsText: 'not-json' })).toBeUndefined();
+    expect(parseWebSearchSummary({ toolName: 'web_search', argsText: '{broken' })).toBeUndefined();
+    expect(parseWebSearchSummary({ toolName: 'web_search', argsText: '[1, 2, 3]' })).toBeUndefined();
+    expect(
+      parseWebSearchSummary({
+        toolName: 'web_search',
+        argsText: JSON.stringify({ objective: 123, search_queries: [null, '   '] }),
+      }),
+    ).toBeUndefined();
+    expect(
+      parseWebSearchSummary({
+        toolName: 'web_search',
+        argsText: JSON.stringify({ objective: 'Find\nDepot\tdocs' }),
+      }),
+    ).toBe('Find Depot docs');
   });
 });

@@ -166,6 +166,7 @@ describe('cancelling a turn with a sandbox exec in flight', () => {
     const session = await createSession();
     const controller = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: 'turn-cancel-exec',
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'run a long command' }],

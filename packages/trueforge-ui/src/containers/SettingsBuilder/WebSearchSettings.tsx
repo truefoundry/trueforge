@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { useTrackAnalytics } from '@/analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '@/analytics/events.js';
 import { Button } from '../../atoms/primitives/Button.js';
-import ConfirmDeleteDialog from '../../atoms/primitives/ConfirmDeleteDialog.js';
+import ConfirmDialog from '../../atoms/primitives/ConfirmDialog.js';
 import { Skeleton } from '../../atoms/primitives/Skeleton.js';
 import { Switch } from '../../atoms/primitives/Switch.js';
 import { Icon } from '../../icons/Icon.js';
@@ -262,7 +262,7 @@ const WebSearchSettings = () => {
                           className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
                           aria-hidden
                         >
-                          <Icon name="search" className="size-4.5" />
+                          <Icon name="searchGlobe" className="size-4.5" />
                         </span>
                         <div className="min-w-0">
                           <h5 className="truncate text-sm font-medium text-text-primary">{provider.name}</h5>
@@ -317,7 +317,7 @@ const WebSearchSettings = () => {
                             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary-bg text-text-primary"
                             aria-hidden
                           >
-                            <Icon name="search" className="size-4.5" />
+                            <Icon name="searchGlobe" className="size-4.5" />
                           </span>
                           <div className="min-w-0">
                             <h5 className="truncate text-sm font-medium text-text-primary">{entry.name}</h5>
@@ -347,7 +347,7 @@ const WebSearchSettings = () => {
       </div>
 
       {confirmOff ? (
-        <ConfirmDeleteDialog
+        <ConfirmDialog
           title="Turn off web search?"
           description="Existing chats, agents, and schedules that already use web search keep access. New chats and agents created after this do not. You can turn this back on later."
           confirmLabel="Turn off"

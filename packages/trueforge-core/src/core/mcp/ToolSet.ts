@@ -1,12 +1,13 @@
 import type { CallToolRequest, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { McpConnectionError } from '../errors';
-import type { MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
+import type { ApprovalDecision, ApprovalDecisionDeny, MCPServerInitInfo, ToolApprovalPolicy } from '../events/schema';
 import type { InternalToolCallInfo } from '../llm/LLMTypes';
 import {
   isAuthRequired,
   isCallToolResponseResult,
-  toolResultResponse,
   type AgentToolSchema,
+  type AuthDisabledResponse,
+  type AuthRequiredResponse,
   type CallToolResponse,
   type IToolSet,
   type ListToolsResponse,
@@ -14,6 +15,8 @@ import {
   type ToolSource,
 } from './IMCPServer';
 import { ToolSelectorPolicy, type ToolSelectorConfig } from './ToolSelectorPolicy';
+
+type ApprovalOutcome = { status: 'allow' } | { status: 'ask' } | ApprovalDecisionDeny;
 
 /**
  * Per-agent {@link IToolSet} view over a shared, policy-free {@link ToolSource}, applying the
@@ -33,6 +36,8 @@ export class ToolSet implements IToolSet {
   private readonly toolSelectorPolicy: ToolSelectorPolicy;
   readonly supportsApprovals = true;
   private readonly approvalPolicies = new Map<string, ToolApprovalPolicy>();
+  private readonly approvalAutoResponse: ApprovalDecisionDeny | undefined;
+  private readonly mcpAuthAutoResponse: ApprovalDecisionDeny | undefined;
 
   static isPolicyApplicable(policy: ToolApprovalPolicy, asOf: Date): boolean {
     return policy.expire_at === undefined || new Date(policy.expire_at).getTime() > asOf.getTime();
@@ -43,8 +48,12 @@ export class ToolSet implements IToolSet {
     selectors: ToolSelectorConfig;
     preload: boolean;
     approvalPolicies: Record<string, ToolApprovalPolicy> | undefined;
+    approvalAutoResponse: ApprovalDecisionDeny | undefined;
+    mcpAuthAutoResponse: ApprovalDecisionDeny | undefined;
   }) {
     this.source = params.source;
+    this.approvalAutoResponse = params.approvalAutoResponse;
+    this.mcpAuthAutoResponse = params.mcpAuthAutoResponse;
     this.name = params.source.name;
     this.id = params.source.id;
     this.description = params.source.description;
@@ -85,7 +94,10 @@ export class ToolSet implements IToolSet {
   async listTools(): Promise<ListToolsResponse> {
     const response = await this.source.listTools();
     if (isAuthRequired(response)) {
-      return response;
+      if (this.mcpAuthAutoResponse === undefined) {
+        return response;
+      }
+      throw new McpConnectionError(this.authDisabledMessage(this.mcpAuthAutoResponse), 401);
     }
 
     const tools = response.result.tools;
@@ -104,32 +116,34 @@ export class ToolSet implements IToolSet {
   }
 
   async callTool(params: CallToolRequest['params'], context?: ToolCallContext): Promise<CallToolResponse> {
-    const decision = context?.approvalDecision;
     // Prime the source and surface auth-required before the annotation-based allow/approval checks
     // (which would otherwise see missing annotations and wrongly 403).
     const listResponse = await this.source.listTools();
     if (isAuthRequired(listResponse)) {
-      return listResponse;
+      return this.onCallAuthRequired(listResponse);
     }
     const annotations = findAnnotations(listResponse.result.tools, params.name);
 
     await this.assertToolAllowed(params.name, annotations);
 
-    const tool_info = await this.buildToolCallInfo(params, annotations);
-    if (!decision && tool_info.is_approval_required) {
-      return { approvalRequired: { tool_info } };
+    const approval = this.resolveApproval({
+      toolName: params.name,
+      annotations,
+      userDecision: context?.approvalDecision,
+    });
+    if (approval.status === 'ask') {
+      const toolInfo = await this.source.toolCallInfo(params);
+      return { approvalRequired: { tool_info: { ...toolInfo, is_approval_required: true } } };
     }
-
-    if (decision?.status === 'deny') {
-      const reason = decision.reason ?? 'no reason provided';
-      return toolResultResponse({
-        text: JSON.stringify({ error: `User denied tool call: ${reason}` }),
-        isError: true,
-      });
+    if (approval.status === 'deny') {
+      return { approvalDenied: approval };
     }
 
     const response = await this.source.callTool(params, context);
-    // Auth, approval, client-side and sub-agent responses carry no connection record to relay.
+    if (isAuthRequired(response)) {
+      return this.onCallAuthRequired(response);
+    }
+    // Approval, client-side and sub-agent responses carry no connection record to relay.
     if (!isCallToolResponseResult(response)) {
       return response;
     }
@@ -144,7 +158,11 @@ export class ToolSet implements IToolSet {
     resolveUnderlyingTool?: boolean,
   ): Promise<InternalToolCallInfo> {
     const annotations = await this.resolveAnnotations(params.name);
-    return this.buildToolCallInfo(params, annotations, resolveUnderlyingTool);
+    const approval = this.resolveApproval({ toolName: params.name, annotations, userDecision: undefined });
+    return {
+      ...(await this.source.toolCallInfo(params, resolveUnderlyingTool)),
+      is_approval_required: approval.status === 'ask',
+    };
   }
 
   identifyToolCall(params: CallToolRequest['params']): Promise<InternalToolCallInfo> {
@@ -158,17 +176,39 @@ export class ToolSet implements IToolSet {
     }
   }
 
-  private async buildToolCallInfo(
-    params: CallToolRequest['params'],
-    annotations: ToolAnnotations | undefined,
-    resolveUnderlyingTool?: boolean,
-  ): Promise<InternalToolCallInfo> {
-    return {
-      ...(await this.source.toolCallInfo(params, resolveUnderlyingTool)),
-      is_approval_required:
-        this.toolSelectorPolicy.requiresApproval(params.name, annotations) &&
-        !this.hasApplicableApprovalPolicy(params.name),
-    };
+  /** First source with an answer wins; each words its own denial. */
+  private resolveApproval(params: {
+    toolName: string;
+    annotations: ToolAnnotations | undefined;
+    userDecision: ApprovalDecision | undefined;
+  }): ApprovalOutcome {
+    const { toolName, annotations, userDecision } = params;
+    if (userDecision?.status === 'deny') {
+      return { status: 'deny', reason: `User denied tool call: ${userDecision.reason ?? 'no reason provided'}` };
+    }
+    if (
+      userDecision?.status === 'allow' ||
+      !this.toolSelectorPolicy.requiresApproval(toolName, annotations) ||
+      this.hasApplicableApprovalPolicy(toolName)
+    ) {
+      return { status: 'allow' };
+    }
+    switch (this.approvalAutoResponse?.status) {
+      case undefined:
+        return { status: 'ask' };
+      case 'deny':
+        return { status: 'deny', reason: this.approvalAutoResponse.reason ?? 'Tool call denied: it needs approval' };
+    }
+  }
+
+  private onCallAuthRequired(response: AuthRequiredResponse): AuthRequiredResponse | AuthDisabledResponse {
+    return this.mcpAuthAutoResponse === undefined
+      ? response
+      : { message: this.authDisabledMessage(this.mcpAuthAutoResponse) };
+  }
+
+  private authDisabledMessage(autoResponse: ApprovalDecisionDeny): string {
+    return `MCP server ${this.name} requires authentication: ${autoResponse.reason ?? 'sign-in is not available in this turn'}`;
   }
 
   // Durable writes replace an mcp_servers entry wholesale, so an init record that omits the

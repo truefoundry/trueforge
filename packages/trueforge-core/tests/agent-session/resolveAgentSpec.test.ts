@@ -264,6 +264,7 @@ describe('TurnResourceResolver.resolveAgentDefinition', () => {
     });
 
     await resolver.resolveAgentDefinition({
+      userInputPolicy: undefined,
       spec,
       signal: new AbortController().signal,
       tracing: resolver.createTracing(),
@@ -291,6 +292,7 @@ describe('SessionHandle.createTurn named resolve', () => {
     const live = makeAgentSpec({ instructions: 'from-registry' });
     const agent = jest.fn().mockResolvedValue(live);
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hi' }],
@@ -323,6 +325,7 @@ describe('SessionHandle rebuild', () => {
       external_id: null,
     });
     const turn1 = await session.createTurn({
+      user_input_policy: undefined,
       turn_id: mintTestTurnId(),
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       input: [{ type: EventType.USER_MESSAGE, content: 'hi' }],

@@ -42,6 +42,7 @@ async function runTurn(options: { decisionModel?: DecisionModel; execApprovalMin
     active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
     input: [{ type: EventType.USER_MESSAGE, content: 'list files' }],
     previous_turn_id: 'none',
+    user_input_policy: undefined,
     abortController,
     resolver: makeTestResolver({ ...options, sandbox: makeSandbox(), llmCreate }),
   });

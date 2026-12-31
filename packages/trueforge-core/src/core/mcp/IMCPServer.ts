@@ -3,6 +3,7 @@ import type { RegisteredPassthroughEvent } from '../events/PassthroughEvents';
 import type {
   AgentInfo,
   ApprovalDecision,
+  ApprovalDecisionDeny,
   MCPServerAuthInfo,
   MCPServerInitInfo,
   ToolApprovalPolicy,
@@ -25,8 +26,18 @@ export interface AuthRequiredResponse {
   authRequired: MCPAuthRequired;
 }
 
+/** From {@link IToolSet.callTool}: the server needs OAuth, and this turn does not ask the user to sign in. */
+export interface AuthDisabledResponse {
+  /** The tool result the model gets. */
+  message: string;
+}
+
 export function isAuthRequired(response: ListToolsResponse | CallToolResponse): response is AuthRequiredResponse {
   return 'authRequired' in response;
+}
+
+export function isAuthDisabled(response: CallToolResponse): response is AuthDisabledResponse {
+  return 'message' in response;
 }
 
 export interface ListToolsResolvedResponse {
@@ -48,7 +59,7 @@ export interface CallToolResolvedResponse {
   events?: readonly RegisteredPassthroughEvent[] | undefined;
 }
 
-export type CallToolResultResponse = CallToolResolvedResponse | AuthRequiredResponse;
+export type CallToolResultResponse = CallToolResolvedResponse | AuthRequiredResponse | AuthDisabledResponse;
 
 export interface CallToolCreateSubAgentResponse {
   createSubAgent: AgentInfo;
@@ -62,6 +73,15 @@ export function isApprovalRequiredResponse(response: CallToolResponse): response
   return 'approvalRequired' in response;
 }
 
+/** Approval was denied, by the user or by the turn's auto response, so the tool never ran. */
+export interface ApprovalDeniedResponse {
+  approvalDenied: ApprovalDecisionDeny;
+}
+
+export function isApprovalDenied(response: CallToolResponse): response is ApprovalDeniedResponse {
+  return 'approvalDenied' in response;
+}
+
 export interface ClientSideToolRequiredResponse {
   clientSideToolRequired: { tool_info: InternalToolCallInfo };
 }
@@ -73,7 +93,11 @@ export function isClientSideToolRequiredResponse(
 }
 
 export type CallToolResponse =
-  CallToolResultResponse | CallToolCreateSubAgentResponse | ApprovalRequiredResponse | ClientSideToolRequiredResponse;
+  | CallToolResultResponse
+  | CallToolCreateSubAgentResponse
+  | ApprovalRequiredResponse
+  | ApprovalDeniedResponse
+  | ClientSideToolRequiredResponse;
 
 export function isCallToolResponseCreateSubAgent(
   response: CallToolResponse,

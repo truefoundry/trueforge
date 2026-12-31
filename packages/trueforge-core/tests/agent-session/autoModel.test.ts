@@ -247,6 +247,7 @@ describe('auto model selection', () => {
     const names: string[] = [];
     const bodies: LLMCreateParamsStreaming[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(route),
@@ -281,6 +282,7 @@ describe('auto model selection', () => {
     });
     const names: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing()),
@@ -298,6 +300,7 @@ describe('auto model selection', () => {
     const { session } = await createSession({ type: 'auto', candidate_models: [] });
     const names: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing(), ['a/claude-haiku-5-5', 'a/claude-sonnet-5-5', 'a/gpt-6-luna', FRONTIER]),
@@ -316,12 +319,14 @@ describe('auto model selection', () => {
     const route = routing();
     const resolver = () => makeTestResolver({ ...routed(route), llmCreate: () => textReplyStream('ok') });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'first question'),
       resolver: resolver(),
     });
     for await (const event of first.stream()) void event;
 
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'second question'),
       previous_turn_id: 'auto',
       resolver: resolver(),
@@ -341,6 +346,7 @@ describe('auto model selection', () => {
     const close = jest.fn(() => Promise.resolve());
     const route = routing(() => undefined);
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ ...routed(route), close }),
     });
@@ -356,6 +362,7 @@ describe('auto model selection', () => {
   it('selects the root model once a new turn runs, and records it', async () => {
     const { store, session } = await createSession(autoSpec);
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ ...routed(routing()), llmCreate: () => textReplyStream('ok') }),
     });
@@ -390,12 +397,14 @@ describe('auto model selection', () => {
     const { store, session } = await createSession(autoSpec);
     const resolver = () => makeTestResolver({ ...routed(routing()), llmCreate: () => textReplyStream('ok') });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: resolver(),
     });
     for await (const event of first.stream()) void event;
 
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: resolver(),
@@ -411,12 +420,14 @@ describe('auto model selection', () => {
   it('emits thread.switch_model on a later turn when routing picks a different model', async () => {
     const { store, session } = await createSession(autoSpec);
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ ...routed(routing()), llmCreate: () => textReplyStream('ok') }),
     });
     for await (const event of first.stream()) void event;
 
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'migrate the production database'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
@@ -466,6 +477,7 @@ describe('auto model selection', () => {
         [HAIKU, { client: loggedModel({ label: 'haiku', log, contextTokens: 1_000 }), contextLength: 250_000 }],
       ]);
       const first = await session.createTurn({
+        user_input_policy: undefined,
         ...turnInput(mintTestTurnId(), 'migrate the production database'),
         resolver: makeTestResolver({
           ...routed(routing(() => 'frontier')),
@@ -476,6 +488,7 @@ describe('auto model selection', () => {
       log.length = 0;
 
       const next = await session.createTurn({
+        user_input_policy: undefined,
         ...turnInput(mintTestTurnId(), 'thanks'),
         previous_turn_id: 'auto',
         resolver: makeTestResolver({ ...routed(routing()), modelFor: name => models.get(name) }),
@@ -511,6 +524,7 @@ describe('auto model selection', () => {
     const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL });
     const route = routing();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ ...routed(route), llmCreate: () => textReplyStream('ok') }),
     });
@@ -530,6 +544,7 @@ describe('auto model selection', () => {
       params: { reasoning_effort: 'low' },
     });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ llmCreate: () => textReplyStream('ok') }),
     });
@@ -543,6 +558,7 @@ describe('auto model selection', () => {
       model: { type: 'fixed', name: 'other/model', params: { reasoning_effort: 'high' } },
     });
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({ llmCreate: () => textReplyStream('ok') }),
@@ -558,6 +574,7 @@ describe('auto model selection', () => {
   it('emits thread.switch_model when auto routes the named model that was saved without an effort', async () => {
     const { store, session } = await createSession({ type: 'fixed', name: HAIKU });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ llmCreate: () => textReplyStream('ok') }),
     });
@@ -569,6 +586,7 @@ describe('auto model selection', () => {
     }
     agent.spec = makeAgentSpec({ model: autoSpec });
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
@@ -593,6 +611,7 @@ describe('auto model selection', () => {
   it('emits thread.switch_model when auto routes away from the named model', async () => {
     const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ llmCreate: () => textReplyStream('ok') }),
     });
@@ -604,6 +623,7 @@ describe('auto model selection', () => {
     }
     agent.spec = makeAgentSpec({ model: autoSpec });
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
@@ -632,6 +652,7 @@ describe('auto model selection', () => {
       params: { reasoning_effort: 'high' },
     });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ llmCreate: () => textReplyStream('ok') }),
     });
@@ -643,6 +664,7 @@ describe('auto model selection', () => {
     }
     agent.spec = makeAgentSpec({ model: autoSpec });
     const next = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: makeTestResolver({
@@ -668,6 +690,7 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec);
     await expect(
       session.createTurn({
+        user_input_policy: undefined,
         ...turnInput(mintTestTurnId(), 'hello'),
         resolver: makeTestResolver(),
       }),
@@ -681,6 +704,7 @@ describe('auto model selection', () => {
     const { store, session } = await createSession(autoSpec);
     const turnId = mintTestTurnId();
     await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(turnId, 'hello'),
       resolver: makeTestResolver({ ...routed(routing()) }),
     });
@@ -724,6 +748,7 @@ describe('auto model selection', () => {
   it('routes before tool init, so a turn paused on MCP sign-in resumes on the routed model', async () => {
     const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL });
     const first = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ llmCreate: () => textReplyStream('ok') }),
     });
@@ -754,6 +779,7 @@ describe('auto model selection', () => {
       });
     const original = new AbortController();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       abortController: original,
@@ -804,6 +830,7 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, { subAgents: true });
     const bodies: LLMCreateParamsStreaming[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing()),
@@ -822,6 +849,7 @@ describe('auto model selection', () => {
   it("records a subagent's model after it is created, before its first model call", async () => {
     const { session } = await createSession(autoSpec, { subAgents: true });
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ ...routed(routing()), llmCreate: subAgentReplies([]) }),
     });
@@ -850,7 +878,11 @@ describe('auto model selection', () => {
     const { store, session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const route = routing();
     const resolver = () => makeTestResolver({ ...routed(route), llmCreate: () => textReplyStream('ok') });
-    const turn1 = await session.createTurn({ ...turnInput(mintTestTurnId(), 'hello'), resolver: resolver() });
+    const turn1 = await session.createTurn({
+      user_input_policy: undefined,
+      ...turnInput(mintTestTurnId(), 'hello'),
+      resolver: resolver(),
+    });
     await store.addThreads({
       active_executor_id: TEST_ACTIVE_EXECUTOR_ID,
       session_id: 's1',
@@ -872,6 +904,7 @@ describe('auto model selection', () => {
     for await (const event of turn1.stream()) void event;
 
     const turn2 = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'again'),
       previous_turn_id: 'auto',
       resolver: resolver(),
@@ -889,6 +922,7 @@ describe('auto model selection', () => {
     const selections: string[] = [];
     const metadatas: Array<Record<string, string> | undefined> = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing(input => (typeof input === 'string' ? undefined : 'basic'))),
@@ -914,6 +948,7 @@ describe('auto model selection', () => {
     const { session } = await createSession(autoSpec, { subAgents: true });
     const route = routing();
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ ...routed(route), llmCreate: subAgentReplies([]) }),
     });
@@ -927,6 +962,7 @@ describe('auto model selection', () => {
   it('routes an auto root classified as frontier to the frontier cluster, and records it', async () => {
     const { store, session } = await createSession(autoSpec);
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'migrate the production database'),
       resolver: makeTestResolver({
         ...routed(routing(() => 'frontier')),
@@ -950,6 +986,7 @@ describe('auto model selection', () => {
     const bodies: LLMCreateParamsStreaming[] = [];
     const names: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing(input => (typeof input === 'string' ? 'frontier' : 'basic'))),
@@ -969,6 +1006,7 @@ describe('auto model selection', () => {
     const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const names: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing(), ['a/claude-haiku-5-5', 'a/claude-sonnet-5-5']),
@@ -987,6 +1025,7 @@ describe('auto model selection', () => {
     const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const names: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing(), []),
@@ -1007,6 +1046,7 @@ describe('auto model selection', () => {
     const bodies: LLMCreateParamsStreaming[] = [];
     const selections: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({
         ...routed(routing(() => undefined)),
@@ -1025,6 +1065,7 @@ describe('auto model selection', () => {
     const { session } = await createSession({ type: 'fixed', name: SPEC_MODEL }, { subAgents: true });
     const selections: string[] = [];
     const turn = await session.createTurn({
+      user_input_policy: undefined,
       ...turnInput(mintTestTurnId(), 'hello'),
       resolver: makeTestResolver({ llmCreate: subAgentReplies([], selections) }),
     });

@@ -29,6 +29,7 @@ import type {
   SandboxInfo,
   SubAgentCompletion,
 } from '@truefoundry/trueforge-core/core';
+import type { ApprovalDecisionDeny } from '@truefoundry/trueforge-core/core/events/schema';
 import type { CurrentContextUsage } from '@truefoundry/trueforge-core/core/runtime/contextUsage';
 import type { ColumnType, Generated, JSONColumnType } from 'kysely';
 import type { ChannelManifest, ChannelStatus, ChannelType } from '../../schemas/channel';
@@ -65,6 +66,9 @@ export interface TurnThreadCheckpoint {
 export interface TurnCheckpoint extends TurnMetricsCheckpoint {
   mcp_servers: Record<string, MCPServerInitInfo> | null;
   sandbox_info: SandboxInfo | null;
+  approval_auto_response: ApprovalDecisionDeny | null;
+  mcp_auth_auto_response: ApprovalDecisionDeny | null;
+  ask_user_questions: false | null;
 }
 
 /** Insert via `jsonbBind()`; select via `jsonText()` (parsed at top-level only). */

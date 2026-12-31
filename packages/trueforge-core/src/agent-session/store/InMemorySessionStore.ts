@@ -144,6 +144,7 @@ function buildSnapshotFromDelta(input: {
   new_context_appends: TurnContextAppend[];
   capability_states: CreateTurnInput['capability_states'];
   main_thread_model: CreateTurnInput['main_thread_model'];
+  user_input_policy: CreateTurnInput['user_input_policy'];
   created_at: Date;
 }): TurnSnapshot {
   const threads: Record<string, AgentThreadSnapshot> = input.previousSnapshot
@@ -185,6 +186,9 @@ function buildSnapshotFromDelta(input: {
     threads,
     mcp_servers: input.previousSnapshot ? deepCopy(input.previousSnapshot.mcp_servers) : null,
     sandbox_info: input.previousSnapshot ? deepCopy(input.previousSnapshot.sandbox_info) : null,
+    approval_auto_response: deepCopy(input.user_input_policy?.approval_auto_response ?? null),
+    mcp_auth_auto_response: deepCopy(input.user_input_policy?.mcp_auth_auto_response ?? null),
+    ask_user_questions: input.user_input_policy?.ask_user_questions ?? null,
     ...createInitialTurnMetricsCheckpoint(input.created_at.toISOString()),
   };
 }
@@ -451,6 +455,7 @@ export class InMemorySessionStore<
       new_context_appends: input.new_context_appends,
       capability_states: input.capability_states,
       main_thread_model: input.main_thread_model,
+      user_input_policy: input.user_input_policy,
       created_at: input.turn.created_at,
     });
 
@@ -747,7 +752,7 @@ export class InMemorySessionStore<
 
   /**
    * Folds the closed interval and cost delta. last_turn_details moves only for the session's last turn.
-   * Pause and a finished turn bump `updated_at`.
+   * Every turn status transition bumps `updated_at`.
    */
   private applyTurnStateToSession(input: {
     id: string;
@@ -769,9 +774,7 @@ export class InMemorySessionStore<
         state: input.turn_state,
       });
     }
-    if (input.turn_state.status !== 'running') {
-      stored.record.updated_at = new Date();
-    }
+    stored.record.updated_at = new Date();
   }
 
   private requireSession(sessionId: string): StoredSession<TSessionCustom> {

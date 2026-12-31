@@ -6,7 +6,7 @@ import { Icon } from '../../icons/Icon.js';
 import { useServerQueryClient } from '../../server/queryClient.js';
 import { queryKeys } from '../../server/queryKeys.js';
 import { isChannelsChromeEnabled } from '../../server/serverChrome.js';
-import { useOptionalChannelServer } from '../../server/ServerContext.js';
+import { useOptionalChannelServer, useServerCapabilities } from '../../server/ServerContext.js';
 import { useSlot } from '../../theme/SlotsProvider.js';
 import { channelTypeIcon } from '../channels/channelTypeIcon.js';
 
@@ -18,8 +18,9 @@ export function AgentOverviewChannelCard({ agentId }: AgentOverviewChannelCardPr
   const AgentOverviewCard = useSlot('AgentOverviewCard');
   const ChannelStatusBadge = useSlot('ChannelStatusBadge');
   const channelServer = useOptionalChannelServer();
+  const capabilities = useServerCapabilities();
   const queryClient = useServerQueryClient();
-  const enabled = isChannelsChromeEnabled({ channels: channelServer });
+  const enabled = isChannelsChromeEnabled({ channels: channelServer, capabilities });
   const listParams = { agentIds: [agentId] };
   const listQuery = useQuery(
     {

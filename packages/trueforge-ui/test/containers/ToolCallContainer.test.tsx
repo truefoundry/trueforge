@@ -157,6 +157,77 @@ describe('ToolCallContainer', () => {
     );
   });
 
+  it.each([
+    { name: 'shows the saved time in session replay', isReplay: true, approved: undefined, expected: '3.2s' },
+    { name: 'hides the final time in live chat', isReplay: false, approved: undefined, expected: undefined },
+    { name: 'hides the time of a denied call', isReplay: true, approved: false, expected: undefined },
+  ])('$name for a finished sandbox call', ({ isReplay, approved, expected }) => {
+    const SandboxToolCallCard = createSandboxToolCallCardProbe();
+    const startedAt = Date.parse('2026-07-01T00:00:00.000Z');
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'sandbox-timed',
+          toolName: 'exec',
+          args: {},
+          argsText: JSON.stringify({ command: 'ls', intent: 'List files' }),
+          result: { success: true, response: { exitCode: 0, result: 'a.txt' } },
+          timing: { startedAt, completedAt: startedAt + 3_200 },
+          ...(approved === undefined ? {} : { approval: { id: 'sandbox-timed', approved } }),
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ SandboxToolCallCard }}>
+        <SessionReplayContext.Provider value={isReplay}>
+          <RuntimeHarness messages={[message]}>
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </SessionReplayContext.Provider>
+      </SlotsProvider>,
+    );
+
+    expect(SandboxToolCallCard.mock.calls[0]?.[0].durationText).toBe(expected);
+  });
+
+  it.each([{ isReplay: true }, { isReplay: false }])(
+    'passes no elapsed time to a running sandbox call (session replay: $isReplay)',
+    ({ isReplay }) => {
+      const SandboxToolCallCard = createSandboxToolCallCardProbe();
+      const message: ThreadMessageLike = {
+        role: 'assistant',
+        status: { type: 'running' },
+        content: [
+          {
+            type: 'tool-call',
+            toolCallId: 'sandbox-running',
+            toolName: 'exec',
+            args: {},
+            argsText: JSON.stringify({ command: 'sleep 5', intent: 'Wait' }),
+            timing: { startedAt: Date.now() - 5_000 },
+          },
+        ],
+      };
+
+      render(
+        <SlotsProvider overrides={{ SandboxToolCallCard }}>
+          <SessionReplayContext.Provider value={isReplay}>
+            <RuntimeHarness messages={[message]}>
+              <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+            </RuntimeHarness>
+          </SessionReplayContext.Provider>
+        </SlotsProvider>,
+      );
+
+      const props = SandboxToolCallCard.mock.calls[0]?.[0];
+      expect(props?.status).toBe('running');
+      expect(props?.durationText).toBeUndefined();
+    },
+  );
+
   it('marks sandbox calls with MCP error payloads as failed', () => {
     const SandboxToolCallCard = createSandboxToolCallCardProbe();
     const result = {
@@ -744,5 +815,147 @@ describe('ToolCallContainer', () => {
     const [call] = ToolCallCard.mock.calls;
     if (!call) throw new Error('Expected ToolCallCard to render');
     expect(call[0].mcpServerName).toBeUndefined();
+  });
+
+  it('pretty-prints web_search and web_fetch objectives like sandbox exec', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const startedAt = Date.parse('2026-07-01T00:00:00.000Z');
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-1',
+          toolName: 'web_search',
+          args: {},
+          argsText: JSON.stringify({
+            objective: 'Find Depot docs on pnpm cache mounts',
+            search_queries: ['depot pnpm cache mount'],
+          }),
+          result: { hits: [] },
+          timing: { startedAt, completedAt: startedAt + 800 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'wf-1',
+          toolName: 'web_fetch',
+          args: {},
+          argsText: JSON.stringify({
+            objective: 'Extract pnpm mount flags from Depot docs',
+            urls: ['https://depot.dev/docs'],
+          }),
+          result: { pages: [] },
+          timing: { startedAt, completedAt: startedAt + 1200 },
+        },
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-2',
+          toolName: 'web_search',
+          args: {},
+          argsText: JSON.stringify({ search_queries: ['buildkit shared cache'] }),
+          result: { hits: [] },
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ ToolCallCard }}>
+        <SessionReplayContext.Provider value={true}>
+          <RuntimeHarness messages={[message]}>
+            <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+          </RuntimeHarness>
+        </SessionReplayContext.Provider>
+      </SlotsProvider>,
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Find Depot docs on pnpm cache mounts',
+        icon: 'searchGlobe',
+        iconVariant: 'primary',
+        awaiting: false,
+        status: 'success',
+        finishedText: '0.8s',
+      }),
+    );
+    expect(ToolCallCard.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Extract pnpm mount flags from Depot docs',
+        icon: 'searchGlobe',
+        iconVariant: 'primary',
+        awaiting: false,
+        status: 'success',
+        finishedText: '1.2s',
+      }),
+    );
+    expect(ToolCallCard.mock.calls[2]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'buildkit shared cache',
+        icon: 'searchGlobe',
+        iconVariant: 'primary',
+      }),
+    );
+  });
+
+  it('shows Searching and Fetching awaiting text while web tools are running', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    const message: ThreadMessageLike = {
+      role: 'assistant',
+      status: { type: 'running' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-run',
+          toolName: 'web_search',
+          args: {},
+          argsText: JSON.stringify({ objective: 'Check pnpm 11 store path', search_queries: ['pnpm 11 store'] }),
+        },
+      ],
+    };
+
+    render(
+      <SlotsProvider overrides={{ ToolCallCard }}>
+        <RuntimeHarness messages={[message]}>
+          <ThreadPrimitive.Messages>{() => <AssistantMessageContainer />}</ThreadPrimitive.Messages>
+        </RuntimeHarness>
+      </SlotsProvider>,
+    );
+
+    expect(ToolCallCard.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        toolName: 'Check pnpm 11 store path',
+        icon: 'searchGlobe',
+        awaiting: true,
+        awaitingText: 'Searching…',
+        finishedText: undefined,
+      }),
+    );
+  });
+
+  it('falls back to the raw tool name when web_search args are unparseable', () => {
+    const ToolCallCard = createToolCallCardProbe();
+    renderToolCallMessage(
+      [
+        {
+          type: 'tool-call',
+          toolCallId: 'ws-bad',
+          toolName: 'web_search',
+          args: {},
+          argsText: '{malformed json',
+          result: { hits: [] },
+        },
+      ],
+      { ToolCallCard },
+    );
+
+    const callProps = ToolCallCard.mock.calls[0]?.[0];
+    expect(callProps).toEqual(
+      expect.objectContaining({
+        toolName: 'web_search',
+        status: 'success',
+      }),
+    );
+    expect(callProps?.icon).toBeUndefined();
+    expect(callProps?.iconVariant).toBeUndefined();
   });
 });

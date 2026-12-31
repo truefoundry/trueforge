@@ -5,7 +5,7 @@ import { executeToolCalls } from '../../../src/core/mcp/executeToolCalls';
 import type { ToolSource } from '../../../src/core/mcp/IMCPServer';
 import { toolResultResponse } from '../../../src/core/mcp/IMCPServer';
 import { ToolSet } from '../../../src/core/mcp/ToolSet';
-import { CALL_TOOL_NAME, DeferredTool } from '../../../src/core/runtime/DeferredTool';
+import { CALL_TOOL_NAME, DeferredTool, LIST_TOOLS_NAME } from '../../../src/core/runtime/DeferredTool';
 import { NOOP_AGENT_TRACING } from '../../../src/core/tracing/NoopAgentTracing';
 import { makeMockIMCPServer, makeSilentLogger } from '../harnessMocks';
 
@@ -156,6 +156,8 @@ describe('executeToolCalls', () => {
       selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: ['@all'] },
       preload: false,
       approvalPolicies: { fast_time: { type: 'allow_session' } },
+      approvalAutoResponse: undefined,
+      mcpAuthAutoResponse: undefined,
     });
     const deferredTools = new DeferredTool([slowMcp], { tracing: NOOP_AGENT_TRACING, logger: makeSilentLogger() });
     const toolMapping = new Map<string, MappedMCPTool>([
@@ -191,4 +193,83 @@ describe('executeToolCalls', () => {
 
     expect(initializationInfo).toEqual([{ ...initInfo, approval_policies: { fast_time: { type: 'allow_session' } } }]);
   });
+
+  it('throws from listTools, but answers callTool, when the server cannot ask for sign-in', async () => {
+    const authRequired = { servers: [{ id: 'github', name: 'github', auth_url: 'https://example.com/oauth' }] };
+    const source: ToolSource = {
+      name: 'github',
+      id: 'github',
+      serverClass: 'remote',
+      listTools: () => Promise.resolve({ authRequired }),
+      callTool: () => Promise.resolve({ authRequired }),
+      toolCallInfo: () => Promise.reject(new Error('not used')),
+    };
+    const github = new ToolSet({
+      source,
+      selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: [] },
+      preload: true,
+      approvalPolicies: undefined,
+      mcpAuthAutoResponse: { status: 'deny', reason: 'nobody to ask' },
+      approvalAutoResponse: undefined,
+    });
+
+    await expect(github.listTools()).rejects.toThrow('nobody to ask');
+    await expect(github.callTool({ name: 'any', arguments: {} })).resolves.toEqual({
+      message: expect.stringContaining('nobody to ask'),
+    });
+  });
+
+  it.each([
+    { mcpAuthAutoResponse: undefined, asksUser: true, content: 'Waiting for user to authenticate' },
+    {
+      mcpAuthAutoResponse: { status: 'deny' as const, reason: 'not authenticated' },
+      asksUser: false,
+      content: 'not authenticated',
+    },
+  ])(
+    'asks the user to authenticate a deferred server only without an auto response (asks: $asksUser)',
+    async ({ mcpAuthAutoResponse, asksUser, content }) => {
+      const authRequired = { servers: [{ id: 'github', name: 'github', auth_url: 'https://example.com/oauth' }] };
+      const source: ToolSource = {
+        name: 'github',
+        id: 'github',
+        serverClass: 'remote',
+        listTools: () => Promise.resolve({ authRequired }),
+        callTool: () => Promise.resolve({ authRequired }),
+        toolCallInfo: () => Promise.reject(new Error('not used')),
+      };
+      const github = new ToolSet({
+        source,
+        selectors: { enableTools: ['@all'], disableTools: [], preloadTools: [], requireApprovalForTools: [] },
+        preload: false,
+        approvalPolicies: undefined,
+        mcpAuthAutoResponse,
+        approvalAutoResponse: undefined,
+      });
+      const deferredTools = new DeferredTool([github], { tracing: NOOP_AGENT_TRACING, logger: makeSilentLogger() });
+      const tool_info = await deferredTools.toolCallInfo({ name: LIST_TOOLS_NAME, arguments: {} });
+
+      const { toolCallResults, authRequirementInfo } = await executeToolCalls({
+        assistantMessage: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: { name: LIST_TOOLS_NAME, arguments: JSON.stringify({ mcp_server: 'github' }) },
+              tool_info,
+            },
+          ],
+        },
+        toolMapping: new Map([[LIST_TOOLS_NAME, { toolSet: deferredTools, originalToolName: LIST_TOOLS_NAME }]]),
+        threadId: 'thread-1',
+        approvalDecisions: new Map(),
+      });
+
+      expect(authRequirementInfo).toEqual(asksUser ? [authRequired] : []);
+      expect(toolCallResults[0]?.message.content).toContain(content);
+      expect(toolCallResults[0]?.message.content).not.toContain('https://example.com/oauth');
+    },
+  );
 });
