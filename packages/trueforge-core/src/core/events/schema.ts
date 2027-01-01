@@ -114,6 +114,14 @@ export const UserToolResponseMessageSchema = z
   })
   .openapi('UserToolResponseInputEvent');
 
+// Checked when a policy is sent, not on the shared schema: that schema also describes policies
+// already persisted on MCP server init info, which must keep loading. Zod's default precision
+// requires seconds, so minute precision (e.g. `2026-01-01T00:00Z`) is accepted separately.
+export const ToolApprovalPolicyExpireAtSchema = z.union([
+  z.iso.datetime({ offset: true }),
+  z.iso.datetime({ offset: true, precision: -1 }),
+]);
+
 export const ToolApprovalPolicyAllowSessionSchema = z
   .object({
     type: z.literal('allow_session').describe('Allow matching tool calls for the rest of this session.'),
