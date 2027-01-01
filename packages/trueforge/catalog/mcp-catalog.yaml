@@ -132,3 +132,9 @@ mcp_servers:
       type: header
       headers:
         X-Api-Key: YOUR_SERPLY_API_KEY
+  - type: remote
+    name: testmu-embody
+    url: https://embody-mcp.lambdatest.com/mcp
+    description: Lease real machines for the agent with TestMu Embody, such as a macOS VM with Xcode, an iOS Simulator, a Linux desktop, an Android emulator, a real Android phone or a real iPhone, then see the screen, tap, type, run commands and read device logs. Sign in with your TestMu AI account (OAuth); leases are billed per minute in credits and the Free plan includes 500 credits.
+    auth:
+      type: dcr
