@@ -10,14 +10,14 @@ import type {
 import { buildProviderOptions, toReasoningLevel, toStructuredOutputSpec } from '../../../src/core/llm/VercelAILLM';
 
 function makeConfig(
-  overrides: Omit<Partial<VercelAIProviderConfig>, 'provider' | 'model'> & {
+  overrides: Omit<Partial<VercelAIProviderConfig>, 'provider'> & {
     provider: VercelAIProviderName;
   },
 ): VercelAIProviderConfig {
-  const { provider, ...rest } = overrides;
+  const { provider, model, ...rest } = overrides;
   return {
     name: 'test',
-    model: { id: 'test-model', name: 'test-model' },
+    model: model ?? { id: 'test-model', name: 'test-model' },
     apiKey: 'sk-test',
     headers: {},
     ...rest,
@@ -290,7 +290,10 @@ describe('buildProviderOptions', () => {
         structuredOutputSpec: textSpec,
         rawBody: {},
       });
-      expect(opts['anthropic']).toEqual({ cacheControl: { type: 'ephemeral' }, toolStreaming: true });
+      expect(opts['anthropic']).toEqual({
+        cacheControl: { type: 'ephemeral' },
+        toolStreaming: true,
+      });
     });
 
     it('forwards cache_control and disable_parallel_tool_use from rawBody', () => {
@@ -386,7 +389,12 @@ describe('buildProviderOptions', () => {
         structuredOutputSpec: textSpec,
         rawBody: {},
       });
-      expect(opts).toEqual({ truefoundry: { cache_control: { type: 'ephemeral' } } });
+      expect(opts).toEqual({
+        truefoundry: {
+          cache_control: { type: 'ephemeral' },
+          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        },
+      });
     });
 
     it('forwards a caller-supplied cache_control', () => {
@@ -396,7 +404,32 @@ describe('buildProviderOptions', () => {
         structuredOutputSpec: textSpec,
         rawBody: { cache_control: { type: 'ephemeral', ttl: '1h' } },
       });
-      expect(opts).toEqual({ truefoundry: { cache_control: { type: 'ephemeral', ttl: '1h' } } });
+      expect(opts).toEqual({
+        truefoundry: {
+          cache_control: { type: 'ephemeral', ttl: '1h' },
+          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        },
+      });
+    });
+
+    it('adds thinking.block_binding drop_block for TrueFoundry models', () => {
+      const claudeConfig = makeConfig({
+        provider: 'truefoundry',
+        baseUrl: 'https://gateway.example/v1',
+        model: { id: 'tfy-ai-anthropic/claude-fable-5-2', name: 'claude-fable-5-2' },
+      });
+      const opts = buildProviderOptions({
+        config: claudeConfig,
+        reasoningEffort: 'high',
+        structuredOutputSpec: textSpec,
+        rawBody: {},
+      });
+      expect(opts).toEqual({
+        truefoundry: {
+          cache_control: { type: 'ephemeral' },
+          thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        },
+      });
     });
   });
 

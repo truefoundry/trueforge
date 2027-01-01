@@ -60,7 +60,7 @@ describe('buildOutboundRequestHeaders', () => {
       }),
     ).toEqual({
       Authorization: 'Bearer a',
-      'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14',
+      'anthropic-beta': 'fine-grained-tool-streaming-2025-05-14,thinking-binding-controls-2026-08-01',
       'x-tfy-forward-pings': 'true',
     });
   });

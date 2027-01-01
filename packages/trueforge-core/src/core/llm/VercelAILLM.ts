@@ -585,7 +585,15 @@ export function buildProviderOptions({
     // Prompt caching defaults on for the TFY gateway. Callers can override.
     const cache_control = readBodyField({ rawBody, key: 'cache_control' }) ?? { type: 'ephemeral' };
     const compatible = compatibleProviderOptions({ strictJsonSchema, reasoningEffort, rawBody }) ?? {};
-    return { truefoundry: { ...compatible, cache_control } };
+    return {
+      truefoundry: {
+        ...compatible,
+        cache_control,
+        thinking: Object.assign({}, readBodyField({ rawBody, key: 'thinking' }), {
+          block_binding: { prefix_mismatch_behavior: 'drop_block' },
+        }),
+      },
+    };
   } else {
     // The remaining providers all share the compatible adapter, which reads its options from a key
     // matching the `name` it was built with — the provider type itself.
