@@ -140,7 +140,9 @@ export function AgentMetricChart({ graph, definition, error, colorIndex = 0 }: A
       responsive: true,
       maintainAspectRatio: false,
       animation: false,
-      interaction: { intersect: false, mode: 'index' },
+      // Time-series charts use index + intersect:false so a vertical slice hits a timestamp.
+      // On a horizontal bar that maps X to category index, so sweeping along a row jumps every user.
+      interaction: { mode: 'nearest', axis: 'y', intersect: true },
       plugins: {
         legend: {
           display: (graph?.graphLines.length ?? 0) > 1,
