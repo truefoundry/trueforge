@@ -80,6 +80,7 @@ export interface SessionMetricsAggregate {
   min_turns_per_session: number;
   max_turns_per_session: number;
   median_turns_per_session: number;
+  total_session_duration_ms: number;
   min_session_duration_ms: number;
   max_session_duration_ms: number;
   median_session_duration_ms: number;
@@ -140,9 +141,11 @@ export function foldSessionMetricsAggregate(rows: SessionMetricsRow[]): SessionM
   const sessionDurations: number[] = [];
   let total_turns = 0;
   let total_cost_in_usd = 0;
+  let total_session_duration_ms = 0;
   for (const row of rows) {
     total_turns += row.total_turns;
     total_cost_in_usd += row.total_cost_in_usd;
+    total_session_duration_ms += row.total_duration_ms;
     turnsPerSession.push(row.total_turns);
     sessionDurations.push(row.total_duration_ms);
   }
@@ -155,6 +158,7 @@ export function foldSessionMetricsAggregate(rows: SessionMetricsRow[]): SessionM
     min_turns_per_session: turnsPerSession[0] ?? 0,
     max_turns_per_session: turnsPerSession.at(-1) ?? 0,
     median_turns_per_session: continuousPercentile(turnsPerSession, 0.5),
+    total_session_duration_ms,
     min_session_duration_ms: sessionDurations[0] ?? 0,
     max_session_duration_ms: sessionDurations.at(-1) ?? 0,
     median_session_duration_ms: continuousPercentile(sessionDurations, 0.5),
@@ -175,7 +179,7 @@ const METER_DEFINITIONS: readonly MeterDefinition[] = [
   { name: 'total_turns', description: 'Total turns', unit: 'count', value: a => a.total_turns },
   {
     name: 'cost_per_session_in_usd',
-    description: 'Total cost / total sessions',
+    description: 'Average cost',
     unit: '$',
     value: a => (a.total_sessions === 0 ? 0 : round({ value: a.total_cost_in_usd / a.total_sessions, digits: 3 })),
   },
@@ -192,6 +196,12 @@ const METER_DEFINITIONS: readonly MeterDefinition[] = [
     description: 'Median turns',
     unit: 'count',
     value: a => round({ value: a.median_turns_per_session, digits: 2 }),
+  },
+  {
+    name: 'total_session_duration_ms',
+    description: 'Total duration',
+    unit: 'ms',
+    value: a => Math.round(a.total_session_duration_ms),
   },
   {
     name: 'min_session_duration_ms',

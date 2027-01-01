@@ -366,7 +366,7 @@ describe('sessions HTTP agent binding', () => {
 
     expect(response.status).toBe(200);
     const meters = GetSessionMetricsMeterResponseSchema.parse(await response.json());
-    expect(meters.data.meters).toHaveLength(12);
+    expect(meters.data.meters).toHaveLength(13);
     // An `all` scope does not partition agents per user, so totals cover both sessions.
     expect(meters.data.meters.find(meter => meter.name === 'total_sessions')?.aggregate_value).toBe(2);
     expect(meters.data.meters.find(meter => meter.name === 'total_sessions')?.created_by_me_aggregate_value).toBe(1);

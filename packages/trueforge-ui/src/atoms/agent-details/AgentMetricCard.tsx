@@ -16,6 +16,8 @@ function formatMeterValue(value: number, unit: string): string {
 
 export function AgentMetricCard({ meter }: AgentMetricCardProps) {
   const isCost = meter.unit === '$';
+  const title = meter.description;
+  const subtitle = meter.name === 'cost_per_session_in_usd' ? 'Total cost divided by total sessions.' : null;
 
   return (
     <section
@@ -26,9 +28,12 @@ export function AgentMetricCard({ meter }: AgentMetricCardProps) {
       data-slot="agent-metric-card"
     >
       <div className="flex w-full min-w-0 items-start justify-between gap-3">
-        <h3 className="truncate text-sm font-medium text-text-secondary" title={meter.description}>
-          {meter.description}
-        </h3>
+        <div className="min-w-0">
+          <h3 className="truncate text-sm font-medium text-text-secondary" title={title}>
+            {title}
+          </h3>
+          {subtitle != null ? <p className="mt-0.5 text-xs text-text-secondary">{subtitle}</p> : null}
+        </div>
         <span
           className={cn(
             'flex size-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold',
@@ -39,7 +44,7 @@ export function AgentMetricCard({ meter }: AgentMetricCardProps) {
           <Icon name={isCost ? 'dollar-sign' : 'chart'} className="size-6" />
         </span>
       </div>
-      <p className="text-4xl font-bold tabular-nums text-text-primary">
+      <p className="mt-auto pt-2 text-4xl font-bold tabular-nums text-text-primary">
         {formatMeterValue(visibleMeterValue(meter), meter.unit)}
       </p>
     </section>
