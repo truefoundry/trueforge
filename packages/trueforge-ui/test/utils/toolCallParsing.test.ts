@@ -5,13 +5,17 @@ import {
   getAskUserAnswerResult,
   getJsonDisplayValue,
   getToolResultContent,
+  hasValidEmptyOrObjectArgs,
   mcpDisplayName,
+  parseArtifactTarget,
   parseAskUserQuestionArgs,
   parseMcpToolArgs,
+  parseMemorySummary,
   parsePushArtifactResult,
   parseSandboxArgs,
   parseSandboxResult,
   parseWebSearchSummary,
+  resolveBuiltInToolPresentation,
   toStatus,
   toolResultIndicatesError,
 } from '@/utils/toolCallParsing.js';
@@ -199,5 +203,133 @@ describe('toolCallParsing', () => {
         argsText: JSON.stringify({ objective: 'Find\nDepot\tdocs' }),
       }),
     ).toBe('Find Depot docs');
+  });
+
+  it('parses memory_search and memory_add summaries incrementally with safe fallbacks', () => {
+    expect(
+      parseMemorySummary({
+        toolName: 'memory_search',
+        argsText: JSON.stringify({ query: '  dietary\npreferences  ', limit: 5 }),
+      }),
+    ).toBe('dietary preferences');
+    expect(
+      parseMemorySummary({
+        toolName: 'memory_add',
+        argsText: JSON.stringify({ content: 'Always use pnpm instead of npm' }),
+      }),
+    ).toBe('Always use pnpm instead of npm');
+    expect(
+      parseMemorySummary({
+        toolName: 'memory_search',
+        argsText: '{"query":"Streaming mem',
+      }),
+    ).toBe('Streaming mem');
+    expect(parseMemorySummary({ toolName: 'memory_search', argsText: undefined })).toBeUndefined();
+    expect(parseMemorySummary({ toolName: 'memory_search', argsText: '{broken' })).toBeUndefined();
+    expect(parseMemorySummary({ toolName: 'memory_search', argsText: '[1, 2]' })).toBeUndefined();
+    expect(
+      parseMemorySummary({ toolName: 'memory_search', argsText: JSON.stringify({ query: '   ' }) }),
+    ).toBeUndefined();
+    expect(parseMemorySummary({ toolName: 'memory_add', argsText: JSON.stringify({ content: 42 }) })).toBeUndefined();
+  });
+
+  it('parses artifact targets from args and results with safe fallbacks', () => {
+    expect(
+      parseArtifactTarget({
+        toolName: 'push_artifact',
+        argsText: JSON.stringify({ name: 'Q3 Report.pdf', path: '/workspace/q3.pdf' }),
+      }),
+    ).toBe('Q3 Report.pdf');
+    expect(
+      parseArtifactTarget({
+        toolName: 'push_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-1', path: '/workspace/report.pdf' }),
+        result: { artifact_id: 'art-1', name: 'Q3 Executive Report' },
+      }),
+    ).toBe('Q3 Executive Report');
+    expect(
+      parseArtifactTarget({
+        toolName: 'push_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-1', path: '/workspace/charts/' }),
+      }),
+    ).toBe('charts');
+    expect(
+      parseArtifactTarget({
+        toolName: 'push_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-1', path: '/' }),
+      }),
+    ).toBe('art-1');
+    expect(
+      parseArtifactTarget({
+        toolName: 'pull_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-123' }),
+      }),
+    ).toBe('art-123');
+    expect(
+      parseArtifactTarget({
+        toolName: 'pull_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-123' }),
+        result: { entry_point: 'report.pdf', downloaded_dir: '/tmp/art-123' },
+      }),
+    ).toBe('report.pdf');
+    expect(
+      parseArtifactTarget({
+        toolName: 'pull_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-123' }),
+        result: { error_message: 'Artifact not found' },
+      }),
+    ).toBe('art-123');
+    expect(
+      parseArtifactTarget({
+        toolName: 'update_artifact',
+        argsText: JSON.stringify({ artifact_id: 'art-123', name: 'Q4 Report.pdf' }),
+      }),
+    ).toBe('Q4 Report.pdf');
+    expect(
+      parseArtifactTarget({
+        toolName: 'update_artifact',
+        argsText: '{"artifact_id":"art-123","name":"',
+      }),
+    ).toBe('art-123');
+    expect(parseArtifactTarget({ toolName: 'push_artifact', argsText: '{}' })).toBeUndefined();
+    expect(
+      parseArtifactTarget({
+        toolName: 'push_artifact',
+        argsText: '{broken',
+        result: { artifact_id: 'art-1', name: 'Ignored' },
+      }),
+    ).toBeUndefined();
+    expect(parseArtifactTarget({ toolName: 'pull_artifact', argsText: '{}' })).toBeUndefined();
+  });
+
+  it('validates zero-required-arg built-in args and resolves built-in tool presentations', () => {
+    expect(hasValidEmptyOrObjectArgs(undefined)).toBe(true);
+    expect(hasValidEmptyOrObjectArgs('')).toBe(true);
+    expect(hasValidEmptyOrObjectArgs('{}')).toBe(true);
+    expect(hasValidEmptyOrObjectArgs('{"limit":10}')).toBe(true);
+    expect(hasValidEmptyOrObjectArgs('{malformed')).toBe(false);
+    expect(hasValidEmptyOrObjectArgs('[1,2]')).toBe(false);
+
+    expect(resolveBuiltInToolPresentation({ toolName: 'list_artifacts', argsText: '{}' })).toEqual({
+      summary: 'Listing artifacts',
+      icon: 'gallery-horizontal-end',
+      awaitingText: 'Loading…',
+    });
+    expect(resolveBuiltInToolPresentation({ toolName: 'get_current_datetime', argsText: '{}' })).toEqual({
+      summary: 'Checking current time',
+      icon: 'clock',
+      awaitingText: 'Running…',
+    });
+    expect(resolveBuiltInToolPresentation({ toolName: 'get_openui_instructions', argsText: '{}' })).toEqual({
+      summary: 'Loading OpenUI instructions',
+      icon: 'book-open',
+      awaitingText: 'Running…',
+    });
+    expect(resolveBuiltInToolPresentation({ toolName: 'list_artifacts', argsText: '{malformed' })).toBeUndefined();
+    expect(
+      resolveBuiltInToolPresentation({ toolName: 'get_current_datetime', argsText: '{malformed' }),
+    ).toBeUndefined();
+    expect(resolveBuiltInToolPresentation({ toolName: 'get_openui_instructions', argsText: '[1]' })).toBeUndefined();
+    expect(resolveBuiltInToolPresentation({ toolName: 'custom_tool', argsText: '{}' })).toBeUndefined();
   });
 });

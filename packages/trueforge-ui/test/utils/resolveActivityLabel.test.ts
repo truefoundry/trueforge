@@ -38,6 +38,38 @@ describe('resolveActivityLabel', () => {
         }),
       ]),
     ).toBe('Read Depot guide · web_fetch');
+    expect(resolveActivityLabel([running('memory_search')])).toBe('Running memory_search...');
+    expect(
+      resolveActivityLabel([running('memory_search', { argsText: JSON.stringify({ query: 'dietary preferences.' }) })]),
+    ).toBe('dietary preferences · memory_search');
+    expect(
+      resolveActivityLabel([
+        running('memory_add', { argsText: JSON.stringify({ content: 'Prefer concise answers.' }) }),
+      ]),
+    ).toBe('Prefer concise answers · memory_add');
+    expect(
+      resolveActivityLabel([
+        running('push_artifact', { argsText: JSON.stringify({ name: 'Q3 Report.pdf', path: '/tmp/q3.pdf' }) }),
+      ]),
+    ).toBe('Q3 Report.pdf · push_artifact');
+    expect(
+      resolveActivityLabel([running('pull_artifact', { argsText: JSON.stringify({ artifact_id: 'art-1' }) })]),
+    ).toBe('art-1 · pull_artifact');
+    expect(
+      resolveActivityLabel([
+        running('update_artifact', { argsText: JSON.stringify({ artifact_id: 'art-1', name: 'Q4 Report.pdf' }) }),
+      ]),
+    ).toBe('Q4 Report.pdf · update_artifact');
+    expect(resolveActivityLabel([running('list_artifacts', { argsText: '{}' })])).toBe('Listing artifacts...');
+    expect(resolveActivityLabel([running('list_artifacts', { argsText: '{broken' })])).toBe(
+      'Running list_artifacts...',
+    );
+    expect(resolveActivityLabel([running('get_current_datetime', { argsText: '{}' })])).toBe(
+      'Checking current time...',
+    );
+    expect(resolveActivityLabel([running('get_openui_instructions', { argsText: '{}' })])).toBe(
+      'Loading OpenUI instructions...',
+    );
     expect(resolveActivityLabel([running('exec')])).toBe('Running command...');
     expect(resolveActivityLabel([running('exec', { argsText: '{"command":"ls","intent":"Inspect result."}' })])).toBe(
       'Inspect result · exec',

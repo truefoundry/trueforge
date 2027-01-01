@@ -1,8 +1,16 @@
 import { CONTEXT_COMPACTION_DATA_NAME, isContextCompactionPartData } from '@truefoundry/trueforge-assistant-ui-runtime';
 
 import {
+  ARTIFACT_TOOL_NAMES,
+  GET_CURRENT_DATETIME_TOOL_NAME,
+  GET_OPENUI_INSTRUCTIONS_TOOL_NAME,
   hasPendingToolApproval,
+  hasValidEmptyOrObjectArgs,
+  LIST_ARTIFACTS_TOOL_NAME,
+  MEMORY_TOOL_NAMES,
+  parseArtifactTarget,
   parseMcpToolArgs,
+  parseMemorySummary,
   parseSandboxArgs,
   parseWebSearchSummary,
   SANDBOX_TOOL_NAMES,
@@ -68,6 +76,23 @@ function toolLabel(part: ActivityPart): string {
   if (WEB_SEARCH_TOOL_NAMES.has(toolName)) {
     const summary = trimTrailingEllipsis(parseWebSearchSummary({ toolName, argsText: part.argsText }) ?? '');
     if (summary) return formatToolDetail({ detail: summary, toolName });
+  }
+  if (MEMORY_TOOL_NAMES.has(toolName)) {
+    const summary = trimTrailingEllipsis(parseMemorySummary({ toolName, argsText: part.argsText }) ?? '');
+    if (summary) return formatToolDetail({ detail: summary, toolName });
+  }
+  if (ARTIFACT_TOOL_NAMES.has(toolName)) {
+    if (toolName === LIST_ARTIFACTS_TOOL_NAME && hasValidEmptyOrObjectArgs(part.argsText)) {
+      return 'Listing artifacts...';
+    }
+    const target = trimTrailingEllipsis(parseArtifactTarget({ toolName, argsText: part.argsText }) ?? '');
+    if (target) return formatToolDetail({ detail: target, toolName });
+  }
+  if (toolName === GET_CURRENT_DATETIME_TOOL_NAME && hasValidEmptyOrObjectArgs(part.argsText)) {
+    return 'Checking current time...';
+  }
+  if (toolName === GET_OPENUI_INSTRUCTIONS_TOOL_NAME && hasValidEmptyOrObjectArgs(part.argsText)) {
+    return 'Loading OpenUI instructions...';
   }
   const { innerToolName } = parseMcpToolArgs(part.argsText);
   return `Running ${innerToolName ?? toolName}...`;

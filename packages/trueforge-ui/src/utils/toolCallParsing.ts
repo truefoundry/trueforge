@@ -7,13 +7,40 @@ import type { ToolCallStatus } from '../atoms/ToolCallCard.js';
 export const SUB_AGENT_TOOL_NAME = 'create_sub_agent';
 export const ASK_USER_TOOL_NAME = 'ask_user_question';
 export const PUSH_ARTIFACT_TOOL_NAME = 'push_artifact';
+export const PULL_ARTIFACT_TOOL_NAME = 'pull_artifact';
+export const LIST_ARTIFACTS_TOOL_NAME = 'list_artifacts';
+export const UPDATE_ARTIFACT_TOOL_NAME = 'update_artifact';
 export const WEB_FETCH_TOOL_NAME = 'web_fetch';
+export const MEMORY_SEARCH_TOOL_NAME = 'memory_search';
+export const MEMORY_ADD_TOOL_NAME = 'memory_add';
+export const GET_CURRENT_DATETIME_TOOL_NAME = 'get_current_datetime';
+export const GET_OPENUI_INSTRUCTIONS_TOOL_NAME = 'get_openui_instructions';
 
 /** Tool names that should be rendered as a sandbox execution card. */
 export const SANDBOX_TOOL_NAMES = new Set(['exec', 'sandbox_exec']);
 
 /** Built-in web tools whose `objective` summarizes the call for the user. */
 export const WEB_SEARCH_TOOL_NAMES = new Set(['web_search', WEB_FETCH_TOOL_NAME]);
+
+/** Built-in memory tools whose `query` or `content` summarizes the call for the user. */
+export const MEMORY_TOOL_NAMES = new Set([MEMORY_SEARCH_TOOL_NAME, MEMORY_ADD_TOOL_NAME]);
+
+/** Built-in artifact tools for saving, pulling, listing, and renaming artifacts. */
+export const ARTIFACT_TOOL_NAMES = new Set([
+  PUSH_ARTIFACT_TOOL_NAME,
+  PULL_ARTIFACT_TOOL_NAME,
+  LIST_ARTIFACTS_TOOL_NAME,
+  UPDATE_ARTIFACT_TOOL_NAME,
+]);
+
+/** Built-in tools whose timeline descriptions append a ` - <summary>` suffix. */
+export const SUMMARY_SUFFIX_TOOL_NAMES = new Set([
+  ...WEB_SEARCH_TOOL_NAMES,
+  ...MEMORY_TOOL_NAMES,
+  PUSH_ARTIFACT_TOOL_NAME,
+  PULL_ARTIFACT_TOOL_NAME,
+  UPDATE_ARTIFACT_TOOL_NAME,
+]);
 
 /** MCP meta-tools that wrap actual tool calls (deferred tool loading). */
 export const MCP_META_TOOLS = new Set(['call_tool', 'list_tools', 'get_tool_info', 'get_tool_output_schema']);
@@ -75,8 +102,7 @@ export function getAskUserAnswerResult(result: unknown): string | undefined {
   return undefined;
 }
 
-/** Success payload from `push_artifact`; null when the result is missing, an error, or unparseable. */
-export function parsePushArtifactResult(result: unknown): { artifactId: string; name: string } | null {
+function unwrapToolResultRecord(result: unknown): Record<string, unknown> | null {
   if (result == null) return null;
 
   let value: unknown = result;
@@ -103,8 +129,15 @@ export function parsePushArtifactResult(result: unknown): { artifactId: string; 
 
   if (!isUnknownRecord(value)) return null;
   if (typeof value.error_message === 'string') return null;
-  const artifactId = value.artifact_id;
-  const name = value.name;
+  return value;
+}
+
+/** Success payload from `push_artifact`; null when the result is missing, an error, or unparseable. */
+export function parsePushArtifactResult(result: unknown): { artifactId: string; name: string } | null {
+  const record = unwrapToolResultRecord(result);
+  if (record == null) return null;
+  const artifactId = record.artifact_id;
+  const name = record.name;
   if (typeof artifactId !== 'string' || artifactId.length === 0) return null;
   if (typeof name !== 'string' || name.length === 0) return null;
   return { artifactId, name };
@@ -196,9 +229,51 @@ function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
+function nonEmptyString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const collapsed = collapseWhitespace(value);
+  return collapsed.length > 0 ? collapsed : undefined;
+}
+
+function pathBasename(value: unknown): string | undefined {
+  const raw = nonEmptyString(value);
+  if (raw == null) return undefined;
+  const trimmed = raw.replace(/\/+$/, '');
+  if (trimmed.length === 0) return undefined;
+  const slash = trimmed.lastIndexOf('/');
+  const segment = slash === -1 ? trimmed : trimmed.slice(slash + 1);
+  return segment.length > 0 ? segment : undefined;
+}
+
+function parsePullArtifactEntryPoint(result: unknown): string | undefined {
+  const record = unwrapToolResultRecord(result);
+  return record == null ? undefined : nonEmptyString(record.entry_point);
+}
+
 function nonEmptyStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.map(item => (typeof item === 'string' ? collapseWhitespace(item) : '')).filter(Boolean);
+}
+
+/** Accepts omitted/empty args or a valid/partial JSON object for zero-required-arg built-ins; rejects malformed args. */
+export function hasValidEmptyOrObjectArgs(argsText: string | undefined): boolean {
+  if (argsText == null || argsText.trim().length === 0) return true;
+  const trimmed = argsText.trim();
+  if (!trimmed.startsWith('{')) return false;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return isUnknownRecord(parsed);
+  } catch {
+    // While streaming, only `{` or `{` followed by a quoted key prefix can be a valid partial JSON object.
+    const afterBrace = trimmed.slice(1).trimStart();
+    if (afterBrace.length === 0) return true;
+    if (!afterBrace.startsWith('"')) return false;
+    try {
+      return isUnknownRecord(parsePartialJson(trimmed));
+    } catch {
+      return false;
+    }
+  }
 }
 
 /** Human-readable summary for `web_search` / `web_fetch`: `objective`, else queries or URLs. */
@@ -224,6 +299,152 @@ export function parseWebSearchSummary({
   } catch {
     return undefined;
   }
+}
+
+/** Human-readable summary for `memory_search` (`query`) and `memory_add` (`content`). */
+export function parseMemorySummary({
+  toolName,
+  argsText,
+}: {
+  toolName: string;
+  argsText: string | undefined;
+}): string | undefined {
+  if (typeof argsText !== 'string' || !argsText) return undefined;
+  try {
+    const parsed = parseJsonIncrementally(argsText);
+    if (!parsed.success || !isUnknownRecord(parsed.value)) return undefined;
+    const field = toolName === MEMORY_ADD_TOOL_NAME ? parsed.value.content : parsed.value.query;
+    return nonEmptyString(field);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Target label (artifact name, path basename, entry point, or id) for artifact tools that take an artifact argument. */
+export function parseArtifactTarget({
+  toolName,
+  argsText,
+  result,
+}: {
+  toolName: string;
+  argsText: string | undefined;
+  result?: unknown;
+}): string | undefined {
+  if (typeof argsText !== 'string' || !argsText) return undefined;
+  try {
+    const parsed = parseJsonIncrementally(argsText);
+    if (!parsed.success || !isUnknownRecord(parsed.value)) return undefined;
+
+    if (toolName === PUSH_ARTIFACT_TOOL_NAME) {
+      const fromArgsName = nonEmptyString(parsed.value.name);
+      if (fromArgsName) return fromArgsName;
+      // When updating an existing artifact, `name` is omitted in complete args and arrives in the saved result.
+      const fromResultName = parsed.isPartial ? undefined : nonEmptyString(parsePushArtifactResult(result)?.name);
+      if (fromResultName) return fromResultName;
+      return (
+        pathBasename(parsed.value.path) ?? nonEmptyString(parsed.value.artifact_id) ?? nonEmptyString(parsed.value.path)
+      );
+    }
+    if (toolName === PULL_ARTIFACT_TOOL_NAME) {
+      const artifactId = nonEmptyString(parsed.value.artifact_id);
+      if (artifactId == null) return undefined;
+      return parsePullArtifactEntryPoint(result) ?? artifactId;
+    }
+    if (toolName === UPDATE_ARTIFACT_TOOL_NAME) {
+      return nonEmptyString(parsed.value.name) ?? nonEmptyString(parsed.value.artifact_id);
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export type BuiltInToolPresentation = {
+  summary: string;
+  icon: string;
+  awaitingText: string;
+};
+
+/** Resolves the label, reused feature icon, and running status for pretty-printed built-in tools; undefined falls back to the generic card. */
+export function resolveBuiltInToolPresentation({
+  toolName,
+  argsText,
+  result,
+}: {
+  toolName: string;
+  argsText: string | undefined;
+  result?: unknown;
+}): BuiltInToolPresentation | undefined {
+  if (WEB_SEARCH_TOOL_NAMES.has(toolName)) {
+    const summary = parseWebSearchSummary({ toolName, argsText });
+    if (summary == null) return undefined;
+    return {
+      summary,
+      icon: 'searchGlobe',
+      awaitingText: toolName === WEB_FETCH_TOOL_NAME ? 'Fetching…' : 'Searching…',
+    };
+  }
+  if (MEMORY_TOOL_NAMES.has(toolName)) {
+    const summary = parseMemorySummary({ toolName, argsText });
+    if (summary == null) return undefined;
+    return {
+      summary,
+      icon: 'brain',
+      awaitingText: toolName === MEMORY_ADD_TOOL_NAME ? 'Saving memory…' : 'Searching memory…',
+    };
+  }
+  if (toolName === PUSH_ARTIFACT_TOOL_NAME) {
+    const target = parseArtifactTarget({ toolName, argsText, result });
+    if (target == null) return undefined;
+    return {
+      summary: `Save artifact · ${target}`,
+      icon: 'gallery-horizontal-end',
+      awaitingText: 'Saving…',
+    };
+  }
+  if (toolName === PULL_ARTIFACT_TOOL_NAME) {
+    const target = parseArtifactTarget({ toolName, argsText, result });
+    if (target == null) return undefined;
+    return {
+      summary: `Pull artifact · ${target}`,
+      icon: 'gallery-horizontal-end',
+      awaitingText: 'Pulling…',
+    };
+  }
+  if (toolName === LIST_ARTIFACTS_TOOL_NAME) {
+    if (!hasValidEmptyOrObjectArgs(argsText)) return undefined;
+    return {
+      summary: 'Listing artifacts',
+      icon: 'gallery-horizontal-end',
+      awaitingText: 'Loading…',
+    };
+  }
+  if (toolName === UPDATE_ARTIFACT_TOOL_NAME) {
+    const target = parseArtifactTarget({ toolName, argsText });
+    if (target == null) return undefined;
+    return {
+      summary: `Rename artifact · ${target}`,
+      icon: 'gallery-horizontal-end',
+      awaitingText: 'Renaming…',
+    };
+  }
+  if (toolName === GET_CURRENT_DATETIME_TOOL_NAME) {
+    if (!hasValidEmptyOrObjectArgs(argsText)) return undefined;
+    return {
+      summary: 'Checking current time',
+      icon: 'clock',
+      awaitingText: 'Running…',
+    };
+  }
+  if (toolName === GET_OPENUI_INSTRUCTIONS_TOOL_NAME) {
+    if (!hasValidEmptyOrObjectArgs(argsText)) return undefined;
+    return {
+      summary: 'Loading OpenUI instructions',
+      icon: 'book-open',
+      awaitingText: 'Running…',
+    };
+  }
+  return undefined;
 }
 
 export function parseSandboxResult(result: string | undefined): {

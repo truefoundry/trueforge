@@ -52,6 +52,51 @@ describe('toolCallDescription', () => {
     expect(toolCallDescription({ function: { name: 'web_search', arguments: '{}' } })).toBe('web_search');
   });
 
+  it('shows memory and artifact summaries when present', () => {
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'memory_search',
+          arguments: JSON.stringify({ query: 'dietary preferences' }),
+        },
+      }),
+    ).toBe('memory_search - dietary preferences');
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'memory_add',
+          arguments: JSON.stringify({ content: 'Prefer concise answers' }),
+        },
+      }),
+    ).toBe('memory_add - Prefer concise answers');
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'push_artifact',
+          arguments: JSON.stringify({ name: 'Q3 Report.pdf', path: '/tmp/q3.pdf' }),
+        },
+      }),
+    ).toBe('push_artifact - Q3 Report.pdf');
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'pull_artifact',
+          arguments: JSON.stringify({ artifact_id: 'art-1' }),
+        },
+      }),
+    ).toBe('pull_artifact - art-1');
+    expect(
+      toolCallDescription({
+        function: {
+          name: 'update_artifact',
+          arguments: JSON.stringify({ artifact_id: 'art-1', name: 'Q4 Report.pdf' }),
+        },
+      }),
+    ).toBe('update_artifact - Q4 Report.pdf');
+    expect(toolCallDescription({ function: { name: 'list_artifacts', arguments: '{}' } })).toBe('list_artifacts');
+    expect(toolCallDescription({ function: { name: 'memory_search', arguments: '{}' } })).toBe('memory_search');
+  });
+
   it('unwraps deferred MCP meta-tool args so the real tool name is visible', () => {
     expect(
       toolCallDescription({
