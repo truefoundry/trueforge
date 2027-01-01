@@ -132,3 +132,9 @@ mcp_servers:
       type: header
       headers:
         X-Api-Key: YOUR_SERPLY_API_KEY
+  - type: remote
+    name: searchapi
+    url: https://www.searchapi.io/mcp
+    description: Search Google (web, Maps, Shopping, News, Scholar, Jobs, Flights, Hotels), Bing, YouTube, Amazon, and other engines using SearchApi. Sign in with your SearchApi account (OAuth).
+    auth:
+      type: dcr
