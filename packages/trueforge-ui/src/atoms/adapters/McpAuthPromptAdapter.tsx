@@ -1,3 +1,4 @@
+import { deduplicateMcpAuthServers } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { Icon } from '../../icons/Icon.js';
 import { cn } from '../lib/cn.js';
 import { Button } from '../primitives/Button.js';
@@ -32,7 +33,8 @@ export function McpAuthPrompt({
   dataTestPrefix,
   className,
 }: McpAuthPromptProps) {
-  if (servers.length === 0) return null;
+  const uniqueServers = deduplicateMcpAuthServers(servers);
+  if (uniqueServers.length === 0) return null;
 
   return (
     <div
@@ -47,7 +49,7 @@ export function McpAuthPrompt({
         <div className="font-sans text-sm font-medium text-primary-button-bg">{title}</div>
       </div>
       <div className="flex flex-col gap-3 bg-primary-bg px-4 py-3 border border-border border-t-0">
-        {servers.map(server => (
+        {uniqueServers.map(server => (
           <div key={server.id} className="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-1.5 text-sm">
               <Icon name="mcp-server" size="0.875rem" className="shrink-0 text-text-secondary" />

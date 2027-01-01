@@ -48,7 +48,7 @@ import {
   type ThreadBucket,
 } from './foldPeerThreads.js';
 import { drainListPages } from './listPages.js';
-import { buildMcpAuthTextParts, mcpAuthAssistantStatus, mcpAuthMessageCustom } from './mcpAuth.js';
+import { buildMcpAuthTextParts, mcpAuthAssistantStatus, mcpAuthMessageCustom, mergePendingMcpAuth } from './mcpAuth.js';
 import {
   CANCELLATION_REASON_CUSTOM_KEY,
   MESSAGE_CUSTOM_KEY,
@@ -495,7 +495,10 @@ function ingestSessionEventsIntoSnapshot(
     } else {
       if (currentTurnId != null) {
         if (event.type === EVENT_TYPE.MCP_AUTH_REQUIRED) {
-          snapshot.pendingMcpAuth = event;
+          snapshot.pendingMcpAuth = mergePendingMcpAuth({
+            current: snapshot.pendingMcpAuth,
+            incoming: event,
+          });
         } else if (event.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE) {
           snapshot.pendingMcpAuth = undefined;
         }
@@ -2305,9 +2308,9 @@ export async function* streamTurnEvents(
       // Running alone does not answer MCP auth: another sub-agent can resume
       // while this thread still needs Connect. Only continue / done end it.
       const endsMcpAuthPrompt = event.type === EVENT_TYPE.USER_MCP_AUTH_CONTINUE || event.type === EVENT_TYPE.TURN_DONE;
-      // Resume replays from mcp.auth_required until the prompt is answered. A later
-      // paused update must not move the cursor past it: a fresh fold would lose the prompt.
-      if (pendingMcpAuth == null || event.type === EVENT_TYPE.MCP_AUTH_REQUIRED || endsMcpAuthPrompt) {
+      // Resume replays from the first unresolved mcp.auth_required until the prompt is answered.
+      // Later mcp.auth_required or paused updates must not advance past it or reconnect drops earlier servers.
+      if (pendingMcpAuth == null || endsMcpAuthPrompt) {
         onSubscribeCursor?.(subscribeCursorForEvent(event, earliestOpenModelMessageId(foldState, activeTurnId)));
       }
     }
@@ -2323,7 +2326,10 @@ export async function* streamTurnEvents(
     }
 
     if (event.type === EVENT_TYPE.MCP_AUTH_REQUIRED) {
-      pendingMcpAuth = event;
+      pendingMcpAuth = mergePendingMcpAuth({
+        current: pendingMcpAuth,
+        incoming: event,
+      });
       continue;
     }
 

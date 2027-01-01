@@ -120,6 +120,23 @@ describe('current pause collection', () => {
     expect(derivePendingMcpAuth([pausedMcp, userMessage('u2')])).toBeNull();
   });
 
+  it('deduplicates repeated MCP servers in pending metadata', () => {
+    const pausedMcp = assistantMessage('mcp-dup', {
+      status: { type: 'requires-action', reason: 'interrupt' },
+      custom: {
+        pendingMcpAuth: true,
+        mcpServers: [
+          { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/1' },
+          { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/2' },
+          { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/3' },
+        ],
+      },
+    });
+    expect(derivePendingMcpAuth([pausedMcp])?.mcpServers).toEqual([
+      { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/3' },
+    ]);
+  });
+
   it('collects nested approvals from the current paused message', () => {
     const pausedApproval = assistantMessage('paused-approval', {
       status: { type: 'requires-action', reason: 'tool-calls' },

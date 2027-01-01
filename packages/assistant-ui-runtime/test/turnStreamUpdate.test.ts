@@ -66,6 +66,28 @@ describe('cursorFromTurnEvents', () => {
       ]),
     ).toEqual({ afterEventId: 'running' });
   });
+
+  it('returns the earliest unresolved mcp.auth_required when multiple sub-agents pause for auth', () => {
+    expect(
+      cursorFromTurnEvents([
+        { type: 'turn.update', id: 'pause', state: { status: 'paused' } },
+        { type: 'mcp.auth_required', id: 'auth-2' },
+        { type: 'mcp.auth_required', id: 'auth-1' },
+      ]),
+    ).toEqual({ fromEventId: 'auth-1' });
+  });
+
+  it('stops before a previous user.mcp_auth_continue when a newer pause needs auth', () => {
+    expect(
+      cursorFromTurnEvents([
+        { type: 'turn.update', id: 'pause-2', state: { status: 'paused' } },
+        { type: 'mcp.auth_required', id: 'auth-3' },
+        { type: 'mcp.auth_required', id: 'auth-2' },
+        { type: 'user.mcp_auth_continue', id: 'continue-1' },
+        { type: 'mcp.auth_required', id: 'auth-1' },
+      ]),
+    ).toEqual({ fromEventId: 'auth-2' });
+  });
 });
 
 describe('createSubscribeReplayProgress', () => {

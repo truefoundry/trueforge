@@ -1105,4 +1105,71 @@ describe('AgentSessionTimelineContainer', () => {
     expect(screen.getByText('MCP authorization completed')).toBeInTheDocument();
     expect(screen.getByText('Hello! How can I help you today?')).toBeInTheDocument();
   });
+
+  it('merges and deduplicates repeated MCP servers in an open paused turn replay', async () => {
+    const openPausedEvents: SessionEventItem[] = [
+      {
+        turnId: 'turn-1',
+        event: {
+          type: 'turn.created',
+          id: 'c1',
+          turnId: 'turn-1',
+          previousTurnId: null,
+          input: [{ type: 'user.message', content: 'check logs and tickets' }],
+          state: { status: 'running' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+          threadId: null,
+        },
+      },
+      {
+        turnId: 'turn-1',
+        event: {
+          type: 'mcp.auth_required',
+          id: 'mcp-req-1',
+          threadId: null,
+          createdAt: '2026-01-01T00:00:01.000Z',
+          mcpServers: [
+            { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-1' },
+            { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-2' },
+          ],
+        },
+      },
+      {
+        turnId: 'turn-1',
+        event: {
+          type: 'mcp.auth_required',
+          id: 'mcp-req-2',
+          threadId: null,
+          createdAt: '2026-01-01T00:00:01.500Z',
+          mcpServers: [
+            { id: 'oodle-mcp', name: 'oodle-mcp', authUrl: 'https://example.com/oodle-3' },
+            { id: 'linear', name: 'linear', authUrl: 'https://example.com/linear' },
+          ],
+        },
+      },
+      {
+        turnId: 'turn-1',
+        event: {
+          type: 'turn.update',
+          id: 'u1',
+          state: { status: 'paused' },
+          createdAt: '2026-01-01T00:00:02.000Z',
+          threadId: null,
+        },
+      },
+    ];
+
+    render(
+      <SlotsProvider overrides={{ AgentSessionEventTimeline: () => null }}>
+        <ServerProvider server={createMockAgentUIServer()}>
+          <AgentSessionTimelineContainer sessionId="sess-1" events={openPausedEvents} />
+        </ServerProvider>
+      </SlotsProvider>,
+    );
+
+    expect(await screen.findByText('MCP Authentication Required')).toBeInTheDocument();
+    expect(screen.getAllByText('oodle-mcp')).toHaveLength(1);
+    expect(screen.getAllByText('linear')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Connect/ })).toHaveLength(2);
+  });
 });
