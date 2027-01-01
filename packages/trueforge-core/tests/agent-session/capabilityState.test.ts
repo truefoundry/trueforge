@@ -305,6 +305,7 @@ describe('capability_state (tfy.plan fixture)', () => {
       threadId: MAIN_THREAD_ID,
       title: 'main',
       capabilities: [badCapability],
+      execApprovalGate: undefined,
       tracing: NOOP_AGENT_TRACING,
       logger: makeSilentLogger(),
     });

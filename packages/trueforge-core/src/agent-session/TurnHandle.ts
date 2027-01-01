@@ -873,6 +873,7 @@ export class TurnHandle<TTransaction = never, TTurnCustom extends object = Recor
         return;
       }
 
+      case HarnessEventType.TOOL_AUTO_APPROVAL_REVIEW:
       case HarnessEventType.TOOL_APPROVAL_REQUIRED:
       case HarnessEventType.TOOL_RESPONSE_REQUIRED: {
         await this.writeStore('append', () =>

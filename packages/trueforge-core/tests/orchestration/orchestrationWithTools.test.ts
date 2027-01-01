@@ -154,6 +154,7 @@ describe('orchestration: dynamic sub-agent', () => {
       currentContextUsage: undefined,
       preComputedCompletion: undefined,
       sandbox: undefined,
+      execApprovalGate: undefined,
       capabilities: [dynamicSubAgents({ sandboxAvailable: false, tracing: NOOP_AGENT_TRACING })],
       capabilityState: undefined,
       // Default
@@ -205,6 +206,7 @@ describe('orchestration: dynamic sub-agent', () => {
         currentContextUsage: undefined,
         preComputedCompletion: undefined,
         sandbox: undefined,
+        execApprovalGate: undefined,
         capabilities: undefined,
         capabilityState: undefined,
         tracing: NOOP_AGENT_TRACING,

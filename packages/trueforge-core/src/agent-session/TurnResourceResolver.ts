@@ -2,6 +2,7 @@ import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
+import type { DecisionModel } from '../core/decision/IDecisionModel';
 import { AgentHarnessError } from '../core/errors';
 import type { ILLM } from '../core/llm/ILLM';
 import type { ModelParams } from '../core/llm/model';
@@ -18,13 +19,13 @@ import {
 import { ToolSet } from '../core/mcp/ToolSet';
 import {
   createModelRouter,
-  type ModelRouterDeps,
+  type ModelRouterConfig,
   type RouteInput,
   type RoutingResult,
 } from '../core/modelRouting/router';
 import type { AgentModel } from '../core/runtime/AgentModel';
 import type { AgentInfo, ModelResolution, ModelSnapshot } from '../core/runtime/AgentThread.types';
-import type { HarnessSandbox, SandboxInfo } from '../core/sandbox/Sandbox';
+import { SANDBOX_MCP_SERVER_ID, type HarnessSandbox, type SandboxInfo } from '../core/sandbox/Sandbox';
 import type { AgentTracing } from '../core/tracing/AgentTracing';
 import { NOOP_AGENT_TRACING } from '../core/tracing/NoopAgentTracing';
 import { onSignalAbort } from '../core/util/abort';
@@ -138,6 +139,10 @@ export class TurnResourceResolver<
       webSearchProvider?: IWebSearchProvider | undefined;
       /** Host artifacts provider for this turn; omit when artifacts are off. */
       artifactsProvider?: IArtifactsProvider | undefined;
+      /** The tenant's decision model, used for model routing and exec approval; undefined leaves `exec` ungated. */
+      decisionModel: DecisionModel | undefined;
+      /** How sure the decision model must be to run a shell command without asking. Defaults to 0.6. */
+      execApprovalMinConfidence?: number | undefined;
       /** Set for a turn started from a channel message. */
       channelAdapter?: IChannelAdapter | undefined;
       /**
@@ -146,8 +151,8 @@ export class TurnResourceResolver<
        * `resolveAgentDefinition` without calling `super` does not mount them.
        */
       rootCapabilities?: (() => readonly AgentCapability[]) | undefined;
-      /** Inputs for routing a thread to a model; undefined to not route. */
-      modelRouting: ModelRouterDeps | undefined;
+      /** Inputs for routing a thread to a model; undefined to not route. Needs `decisionModel`. */
+      modelRouting: ModelRouterConfig | undefined;
       /** Forwarded to RemoteMCP / AgentThread (required by their constructors). */
       logger: Logger;
     },
@@ -155,7 +160,17 @@ export class TurnResourceResolver<
     if (deps.maxParallelSubAgents !== undefined) {
       this.maxParallelSubAgents = deps.maxParallelSubAgents;
     }
-    this.#routeModel = deps.modelRouting === undefined ? undefined : createModelRouter(deps.modelRouting, deps.logger);
+    const { decisionModel, modelRouting } = deps;
+    if (modelRouting === undefined) {
+      this.#routeModel = undefined;
+    } else if (decisionModel === undefined) {
+      throw new Error('modelRouting needs a decisionModel');
+    } else {
+      this.#routeModel = createModelRouter(
+        { ...modelRouting, classifier: () => Promise.resolve(decisionModel) },
+        deps.logger,
+      );
+    }
     this.autoModelRouterAvailable = this.#routeModel !== undefined;
   }
 
@@ -169,6 +184,14 @@ export class TurnResourceResolver<
 
   get artifactsProvider(): IArtifactsProvider | undefined {
     return this.deps.artifactsProvider;
+  }
+
+  get decisionModel(): DecisionModel | undefined {
+    return this.deps.decisionModel;
+  }
+
+  get execApprovalMinConfidence(): number | undefined {
+    return this.deps.execApprovalMinConfidence;
   }
 
   get channelAdapter(): IChannelAdapter | undefined {
@@ -221,6 +244,9 @@ export class TurnResourceResolver<
     });
     this.#sandbox = sandbox;
     this.#signal = input.signal;
+    this.#sandbox.seedApprovalPolicies(
+      input.previousTurn?.snapshot.mcp_servers?.[SANDBOX_MCP_SERVER_ID]?.approval_policies,
+    );
     // A cancel must stop the sandbox straight away: close() only runs once the run has drained,
     // and that drain is waiting on the exec the cancel is meant to kill.
     onSignalAbort(input.signal, () => {

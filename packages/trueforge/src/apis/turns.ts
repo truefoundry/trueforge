@@ -33,13 +33,14 @@ import {
 } from '@truefoundry/trueforge-core/agent-session';
 import type {
   AgentCapability,
+  DecisionModel,
   IArtifactsProvider,
   IChannelAdapter,
   ILLM,
   IWebSearchProvider,
   LLMRequestOptions,
   McpConnection,
-  ModelRouterDeps,
+  ModelRouterConfig,
   ResolveHeadersResult,
 } from '@truefoundry/trueforge-core/core';
 import {
@@ -117,7 +118,7 @@ import {
   type EventSubscriptionPollOptions,
   type EventSubscriptionRegistry,
 } from '../runtime/event-subscription';
-import type { ResolveModelRouting } from '../runtime/modelRouting';
+import type { ResolveModelRouting, TenantModelRouting } from '../runtime/modelRouting';
 import { X_TFG_MCP_HEADERS } from '../runtime/perServerMcpHeaders';
 import { validateSandboxFilePath } from '../runtime/sandboxFilePath';
 import {
@@ -401,25 +402,18 @@ interface BeginTurnExecutionParams<TTransaction> {
 }
 
 /** This turn's model routing inputs, or undefined when routing is unavailable for the tenant or its Auto mode switch is off. */
-async function turnModelRouting(input: {
-  resolveModelRouting: ResolveModelRouting;
+function turnModelRouting(input: {
+  routing: TenantModelRouting | undefined;
   autoModelRouting: AutoModelRoutingConfiguration;
   tenant_id: string;
   modelProviderStore: IModelProviderStore;
-  turnMetadata: TurnMetadata;
-}): Promise<ModelRouterDeps | undefined> {
-  const { tenant_id, modelProviderStore, turnMetadata } = input;
+}): ModelRouterConfig | undefined {
+  const { routing, tenant_id, modelProviderStore } = input;
   const { enabled, candidate_models } = input.autoModelRouting;
-  if (!enabled || candidate_models.length === 0) {
+  if (routing === undefined || !enabled || candidate_models.length === 0) {
     return undefined;
   }
-  const resolution = await input.resolveModelRouting(tenant_id);
-  if (resolution.status === 'unavailable') {
-    return undefined;
-  }
-  const { routing } = resolution;
   return {
-    classifier: () => Promise.resolve(routing.decisionModelForTurn(turnMetadata)),
     question: routing.question,
     moveDownConfidence: routing.moveDownConfidence,
     listModels: () =>
@@ -439,7 +433,7 @@ function createTurnResolver(deps: {
   sandboxEnvironmentStore: ISandboxEnvironmentStore;
   agentStore: IAgentStore;
   modelProviderStore: IModelProviderStore;
-  modelRouting: ModelRouterDeps | undefined;
+  modelRouting: ModelRouterConfig | undefined;
   webSearchProvider: IWebSearchProvider | undefined;
   /** Root-thread memory for this turn; undefined when memory doesn't apply to the session. */
   memoryCapability: AgentCapability | undefined;
@@ -453,6 +447,8 @@ function createTurnResolver(deps: {
   /** `push_artifact` provider; undefined when artifacts are off for the tenant. */
   artifactsProvider: IArtifactsProvider | undefined;
   channelAdapter: IChannelAdapter | undefined;
+  /** Used for model routing and exec approval; undefined leaves `exec` ungated. */
+  decisionModel: DecisionModel | undefined;
 }): TurnResourceResolver {
   const {
     mcpServerStore,
@@ -473,6 +469,7 @@ function createTurnResolver(deps: {
     trueforgeMcp,
     artifactsProvider,
     channelAdapter,
+    decisionModel,
   } = deps;
   const tenant_id = session.tenant_id;
   const sessionId = session.session_id;
@@ -582,6 +579,8 @@ function createTurnResolver(deps: {
     webSearchProvider,
     artifactsProvider,
     channelAdapter,
+    decisionModel,
+    execApprovalMinConfidence: configuration.EXEC_APPROVAL_MIN_CONFIDENCE,
     logger,
     // Client-side tools and memory belong only to the root thread.
     rootCapabilities: () => [
@@ -867,6 +866,8 @@ async function prepareTurnExecution<TTransaction>(input: {
           resolveObjectStore: input.deps.resolveObjectStore,
           artifactsEnabled: artifactsEnabledForTenant(input.session.tenant_id),
         });
+  const routingResolution = await input.deps.resolveModelRouting(input.session.tenant_id);
+  const routing = routingResolution.status === 'available' ? routingResolution.routing : undefined;
   const resolver = createTurnResolver({
     mcpServerStore: input.deps.mcpServerStore,
     skillStore: input.deps.skillStore,
@@ -874,13 +875,13 @@ async function prepareTurnExecution<TTransaction>(input: {
     sandboxEnvironmentStore: input.deps.sandboxEnvironmentStore,
     agentStore: input.deps.agentStore,
     modelProviderStore: input.deps.modelProviderStore,
-    modelRouting: await turnModelRouting({
-      resolveModelRouting: input.deps.resolveModelRouting,
+    modelRouting: turnModelRouting({
+      routing,
       autoModelRouting,
       tenant_id: input.session.tenant_id,
       modelProviderStore: input.deps.modelProviderStore,
-      turnMetadata,
     }),
+    decisionModel: routing?.decisionModelForTurn(turnMetadata),
     webSearchProvider,
     memoryCapability,
     logger: input.deps.logger,

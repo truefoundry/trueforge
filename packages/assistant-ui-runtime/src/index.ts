@@ -32,6 +32,7 @@ export type { AgentSpecUpdate, DraftSession, ModelUpdate } from './draft/agentSp
 export { createDraftSessionBridge } from './draft/draftSessionBridge.js';
 export type { DraftSessionBridge } from './draft/draftSessionBridge.js';
 export { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
+export { isSandboxExecPolicyTarget } from './foldPeerThreads.js';
 export type { SubAgentArtifact, SubAgentCustomMetadata } from './foldPeerThreads.js';
 export { followRunningTurn } from './followRunningTurn.js';
 export type { SessionFollowResult } from './followRunningTurn.js';
@@ -143,6 +144,7 @@ export type {
   ArtifactFile,
   ArtifactServer,
   AuthenticateConnectorRequest,
+  AutoApprovalReview,
   AutoModel,
   AutoRoutingCategory,
   CatalogServer,
@@ -275,6 +277,7 @@ export type {
   ToolApprovalPolicyAllowSession,
   ToolApprovalPolicyItem,
   ToolApprovalRequiredEvent,
+  ToolAutoApprovalReviewEvent,
   ToolBase,
   ToolCall,
   ToolResponseRequiredEvent,

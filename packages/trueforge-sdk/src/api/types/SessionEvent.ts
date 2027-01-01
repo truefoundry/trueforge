@@ -13,6 +13,7 @@ export type SessionEvent =
     | TrueForge.ThreadDoneEvent
     | TrueForge.ThreadSwitchModelEvent
     | TrueForge.ToolApprovalRequiredEvent
+    | TrueForge.ToolAutoApprovalReviewEvent
     | TrueForge.ToolResponseEvent
     | TrueForge.ToolResponseRequiredEvent
     | TrueForge.TurnCreatedEvent

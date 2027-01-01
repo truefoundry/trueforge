@@ -22,6 +22,7 @@ function resolverWith(
     mcp: () => Promise.resolve(undefined),
     mcpRequestTimeoutMs: 1_000,
     mcpConnectTimeoutMs: 1_000,
+    decisionModel: undefined,
     logger: makeSilentLogger(),
     ...input,
   });
@@ -93,6 +94,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
         ),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const tracing = resolver.createTracing();
@@ -135,6 +137,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
         ),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const previousTurn = {
@@ -186,6 +189,7 @@ describe('TurnResourceResolver rootCapabilities', () => {
         ),
       mcpRequestTimeoutMs: 1_000,
       mcpConnectTimeoutMs: 1_000,
+      decisionModel: undefined,
       logger: makeSilentLogger(),
     });
     const spec: AgentSpec = {

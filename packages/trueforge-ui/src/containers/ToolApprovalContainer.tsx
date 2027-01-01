@@ -21,6 +21,7 @@ export type ToolApprovalOption = {
   label: string;
   isAllow: boolean;
   grants?: readonly string[];
+  warning?: string;
   confirm?: {
     title?: string;
     description?: string;
@@ -33,6 +34,8 @@ type ToolApprovalContainerProps = {
   argsText?: string;
   /** Offer "for 10 minutes" / "in this session"; true when the runtime resolved a policy target. */
   supportsSessionPolicy?: boolean;
+  /** Exec session allows cover every later shell command, so those options carry a warning. */
+  isExecApproval?: boolean;
   /** Deadline the answer stops being accepted; only Code Mode approvals carry one. */
   expiresAt?: string;
   onRespond: (response: RespondToToolApprovalOptions) => Promise<void>;
@@ -43,6 +46,7 @@ export function ToolApprovalContainer({
   toolName = '',
   argsText,
   supportsSessionPolicy = false,
+  isExecApproval = false,
   expiresAt,
   onRespond,
 }: ToolApprovalContainerProps) {
@@ -55,11 +59,11 @@ export function ToolApprovalContainer({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const options = useMemo<ToolApprovalOption[]>(
     () =>
-      approvalChoicesForTool({ supportsSessionPolicy }).map(option => ({
+      approvalChoicesForTool({ supportsSessionPolicy, isExecApproval }).map(option => ({
         ...option,
         ...(option.id === TOOL_APPROVAL_OPTION_ID.DENY ? { confirm: {} } : {}),
       })),
-    [supportsSessionPolicy],
+    [isExecApproval, supportsSessionPolicy],
   );
   const approveOptions = useMemo<ApprovalOption[]>(
     () =>

@@ -14,6 +14,7 @@ export type ApprovalOption = {
   variant?: 'primary' | 'secondary' | 'destructive';
   requiresReason?: boolean;
   grants?: readonly string[];
+  warning?: string;
   confirm?: {
     title?: string;
     description?: string;
@@ -208,10 +209,20 @@ export function ToolApprovalBar({
                     key={option.id}
                     disabled={interactionsLocked}
                     onClick={() => onSelect(option.id)}
-                    className="whitespace-nowrap"
+                    className={option.warning == null ? 'whitespace-nowrap' : 'items-start text-left whitespace-normal'}
                   >
-                    <span className="w-3 shrink-0">{index === 0 ? <Icon name="check" size="0.75rem" /> : null}</span>
-                    {option.label}
+                    <span className="mt-0.5 w-3 shrink-0">
+                      {index === 0 ? <Icon name="check" size="0.75rem" /> : null}
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5 text-left">
+                      <span>{option.label}</span>
+                      {option.warning == null ? null : (
+                        <span className="inline-flex items-start gap-1 text-left text-xs font-normal text-warning-bg">
+                          <Icon name="triangle-exclamation" size="0.75rem" className="mt-0.5 shrink-0" aria-hidden />
+                          <span>{option.warning}</span>
+                        </span>
+                      )}
+                    </span>
                   </DropdownMenuItem>
                 ))}
                 {approveOptions.length > 0 && denyOptions.length > 0 ? <DropdownMenuSeparator /> : null}

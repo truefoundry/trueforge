@@ -2,6 +2,7 @@ import type { Logger } from 'winston';
 import type { IArtifactsProvider } from '../core/artifacts/ArtifactsProvider';
 import type { AgentCapability } from '../core/capabilities/AgentCapability';
 import type { IChannelAdapter } from '../core/channels/ChannelAdapter';
+import type { DecisionModel } from '../core/decision/IDecisionModel';
 import type { ApprovalDecisionDeny } from '../core/events/schema';
 import type { RouteInput } from '../core/modelRouting/router';
 import type { AgentDefinition } from '../core/runtime/AgentDefinition';
@@ -41,6 +42,10 @@ export interface ITurnResourceResolver<TTurnCustom extends object = Record<strin
   readonly webSearchProvider?: IWebSearchProvider | undefined;
   /** Host artifacts provider for this turn. When set, a root thread with a sandbox gets `push_artifact`. */
   readonly artifactsProvider?: IArtifactsProvider | undefined;
+  /** The tenant's decision model. When set, it classifies shell commands before they run; undefined leaves `exec` ungated. */
+  readonly decisionModel: DecisionModel | undefined;
+  /** How sure the decision model must be that a shell command is safe for it to run without asking. Defaults to 0.6. */
+  readonly execApprovalMinConfidence?: number | undefined;
   /** Set for a turn started from a channel message; the root thread then gets channel tools. */
   readonly channelAdapter: IChannelAdapter | undefined;
   /** Forwarded to AgentThread / orchestrator / RemoteMCP. */

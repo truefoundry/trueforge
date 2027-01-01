@@ -15,6 +15,7 @@ import type { TurnHandle } from '../../src/agent-session/TurnHandle';
 import { createInitialTurnMetricsCheckpoint } from '../../src/agent-session/turnMetrics';
 import { TRUEFORGE_MCP_ID, TurnResourceResolver } from '../../src/agent-session/TurnResourceResolver';
 import type { AgentCapability } from '../../src/core/capabilities/AgentCapability';
+import type { DecisionModel } from '../../src/core/decision/IDecisionModel';
 import { newEventId, type TurnUserEvent } from '../../src/core/events/schema';
 import type { ILLM } from '../../src/core/llm/ILLM';
 import type {
@@ -24,7 +25,7 @@ import type {
 } from '../../src/core/llm/LLMTypes';
 import { getEmptyUsage } from '../../src/core/llm/LLMTypes';
 import type { ModelDefinition, ModelParams } from '../../src/core/llm/model';
-import type { ModelRouterDeps } from '../../src/core/modelRouting/router';
+import type { ModelRouterConfig } from '../../src/core/modelRouting/router';
 import type { ModelSnapshot } from '../../src/core/runtime/AgentThread.types';
 import { getEmptyCurrentContextUsage } from '../../src/core/runtime/contextUsage';
 import type { Sandbox } from '../../src/core/sandbox/Sandbox';
@@ -124,7 +125,9 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
   /** When set, resolveSandbox rejects with this error — simulates a createTurn resolution failure. */
   failResolveWith?: Error;
   defaultModelParams?: ModelParams;
-  modelRouting?: ModelRouterDeps;
+  modelRouting?: ModelRouterConfig;
+  decisionModel?: DecisionModel;
+  execApprovalMinConfidence?: number;
   onModel?: (name: string) => void;
   /** Gives a model its own client and context window instead of the shared mock `llm`. */
   modelFor?: (name: string) => { client: ILLM; contextLength: number } | undefined;
@@ -152,6 +155,8 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     },
     mcpRequestTimeoutMs: 60_000,
     mcpConnectTimeoutMs: 5_000,
+    decisionModel: options?.decisionModel,
+    execApprovalMinConfidence: options?.execApprovalMinConfidence,
     logger: makeSilentLogger(),
     ...(options?.agent !== undefined ? { agent: options.agent } : {}),
     ...(options?.sandbox
@@ -177,6 +182,8 @@ export function makeTestResolver<TTurnCustom extends object = Record<string, nev
     createTracing: () => base.createTracing(),
     autoModelRouterAvailable: base.autoModelRouterAvailable,
     routingCandidateModels: base.routingCandidateModels,
+    decisionModel: base.decisionModel,
+    execApprovalMinConfidence: base.execApprovalMinConfidence,
     channelAdapter: base.channelAdapter,
     resolveAgentSpec: input => base.resolveAgentSpec(input),
     resolveSandbox: input => {

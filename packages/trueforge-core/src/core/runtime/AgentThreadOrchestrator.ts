@@ -19,6 +19,7 @@ import type { LLMToolMessage } from '../llm/LLMTypes';
 import { ToolSet } from '../mcp/ToolSet';
 import { getOperationMetrics } from '../observability/operationMetrics';
 import type { CodeModeApprovalBroker } from '../sandbox/codeMode/CodeModeApprovalBroker';
+import { SANDBOX_MCP_SERVER_ID } from '../sandbox/Sandbox';
 import type { AgentExecutionTrace, AgentTracing } from '../tracing/AgentTracing';
 import { onSignalAbort } from '../util/abort';
 import { mergeAsyncGenerators, signalable, type Signalable } from '../util/promiseUtils';
@@ -365,6 +366,19 @@ export class AgentThreadOrchestrator {
       const approval_policies =
         inbound === undefined ? record.approval_policies : { ...(record.approval_policies ?? {}), ...inbound };
       mcp_servers_patches.push({ ...record, approval_policies });
+    }
+    // Sandbox never emits MCP_INITIALIZE, so the first exec allow has no snapshot
+    // record to patch. Persist it under the same `mcp_servers` key the next turn restores.
+    const sandboxInbound = policiesByServer.get(SANDBOX_MCP_SERVER_ID);
+    if (
+      sandboxInbound !== undefined &&
+      !mcp_servers_patches.some(server => server.id === SANDBOX_MCP_SERVER_ID || server.name === SANDBOX_MCP_SERVER_ID)
+    ) {
+      mcp_servers_patches.push({
+        id: SANDBOX_MCP_SERVER_ID,
+        name: SANDBOX_MCP_SERVER_ID,
+        approval_policies: sandboxInbound,
+      });
     }
 
     yield {

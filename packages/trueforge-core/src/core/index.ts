@@ -144,15 +144,20 @@ export {
 export {
   createModelRouter,
   selectModel,
+  type ModelRouterConfig,
   type ModelRouterDeps,
   type RoutableModel,
   type RouteInput,
   type RoutingResult,
 } from './modelRouting/router';
 
+// Sandbox exec decision gate
+export { DEFAULT_EXEC_APPROVAL_MIN_CONFIDENCE } from './execApproval/ExecApprovalGate';
+
 // Event contracts
 export {
   ActionRequiredEventSchema,
+  AutoApprovalReviewSchema,
   CompactionTriggerSchema,
   EventIdSchema,
   EventType,
@@ -167,6 +172,7 @@ export {
   ThreadDoneEventSchema,
   ThreadSwitchModelEventSchema,
   ToolApprovalRequiredEventSchema,
+  ToolAutoApprovalReviewEventSchema,
   ToolResponseEventSchema,
   ToolResponseRequiredEventSchema,
   UserMCPAuthContinueEventSchema,
@@ -177,6 +183,7 @@ export {
 } from './events/schema';
 export type {
   AgentOutputEvent,
+  AutoApprovalReview,
   CompactionTrigger,
   MCPAuthRequiredEvent,
   MCPServerAuthInfo,
@@ -186,6 +193,7 @@ export type {
   ThreadDoneEvent,
   ThreadOverwriteContextEvent,
   ToolApprovalPolicy,
+  ToolAutoApprovalReviewEvent,
 } from './events/schema';
 export { CompletionUsageSchema } from './llm/LLMTypes';
 export type { CompletionUsage } from './llm/LLMTypes';

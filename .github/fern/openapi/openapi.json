@@ -651,6 +651,33 @@
         ],
         "type": "object"
       },
+      "AutoApprovalReview": {
+        "description": "Outcome of an automatic review of one tool call.",
+        "properties": {
+          "confidence": {
+            "description": "How likely the reviewer thinks the call is safe. Null when the reviewer gave no usable score.",
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "decision": {
+            "description": "`allow` lets the call run. `ask_for_approval` sends it for human approval.",
+            "enum": [
+              "allow",
+              "ask_for_approval"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "confidence"
+        ],
+        "type": "object"
+      },
       "AutoCapability": {
         "properties": {
           "reason": {
@@ -6208,6 +6235,7 @@
             "thread.done": "#/components/schemas/ThreadDoneEvent",
             "thread.switch_model": "#/components/schemas/ThreadSwitchModelEvent",
             "tool.approval_required": "#/components/schemas/ToolApprovalRequiredEvent",
+            "tool.auto_approval_review": "#/components/schemas/ToolAutoApprovalReviewEvent",
             "tool.response": "#/components/schemas/ToolResponseEvent",
             "tool.response_required": "#/components/schemas/ToolResponseRequiredEvent",
             "turn.created": "#/components/schemas/TurnCreatedEvent",
@@ -6262,6 +6290,9 @@
           },
           {
             "$ref": "#/components/schemas/ToolApprovalRequiredEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolAutoApprovalReviewEvent"
           },
           {
             "$ref": "#/components/schemas/ToolResponseRequiredEvent"
@@ -7397,6 +7428,50 @@
         ],
         "type": "object"
       },
+      "ToolAutoApprovalReviewEvent": {
+        "properties": {
+          "created_at": {
+            "description": "ISO 8601 event timestamp.",
+            "type": "string"
+          },
+          "id": {
+            "description": "Unique identifier for the event (monotonic ULID).",
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/AutoApprovalReview"
+          },
+          "source_event_id": {
+            "description": "Event id of the model.message that requested the tool call.",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "Thread that owns the reviewed tool call.",
+            "type": "string"
+          },
+          "tool_call_id": {
+            "description": "Tool call that was reviewed.",
+            "type": "string"
+          },
+          "type": {
+            "description": "A tool call was reviewed automatically before it ran.",
+            "enum": [
+              "tool.auto_approval_review"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "created_at",
+          "thread_id",
+          "tool_call_id",
+          "source_event_id",
+          "review"
+        ],
+        "type": "object"
+      },
       "ToolCall": {
         "allOf": [
           {
@@ -8119,6 +8194,7 @@
             "thread.done": "#/components/schemas/ThreadDoneEvent",
             "thread.switch_model": "#/components/schemas/ThreadSwitchModelEvent",
             "tool.approval_required": "#/components/schemas/ToolApprovalRequiredEvent",
+            "tool.auto_approval_review": "#/components/schemas/ToolAutoApprovalReviewEvent",
             "tool.response": "#/components/schemas/ToolResponseEvent",
             "tool.response_required": "#/components/schemas/ToolResponseRequiredEvent",
             "turn.created": "#/components/schemas/TurnCreatedEvent",
@@ -8167,6 +8243,9 @@
           },
           {
             "$ref": "#/components/schemas/ToolApprovalRequiredEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolAutoApprovalReviewEvent"
           },
           {
             "$ref": "#/components/schemas/ToolResponseRequiredEvent"

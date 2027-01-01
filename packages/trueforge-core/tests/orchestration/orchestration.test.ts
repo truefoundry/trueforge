@@ -68,6 +68,7 @@ describe('orchestration: mocked LLM and no tools', () => {
       currentContextUsage: undefined,
       preComputedCompletion: undefined,
       sandbox: undefined,
+      execApprovalGate: undefined,
       capabilities: undefined,
       capabilityState: undefined,
       tracing: NOOP_AGENT_TRACING,

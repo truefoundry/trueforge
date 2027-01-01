@@ -66,6 +66,7 @@ async function runUntilDone({
         decision: null,
       }),
     context: [{ role: 'user', content: 'hi' }],
+    execApprovalGate: undefined,
   });
   for await (const event of thread.execute({ signal: new AbortController().signal })) {
     if (event.type === InternalEventType.AGENT_DONE) {

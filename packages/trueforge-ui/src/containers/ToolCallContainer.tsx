@@ -9,7 +9,11 @@ import {
   type ToolCallMessagePartComponent,
   type ToolCallMessagePartProps,
 } from '@assistant-ui/react';
-import { useTrueForgeApprovals, useTrueForgeRespondToToolApproval } from '@truefoundry/trueforge-assistant-ui-runtime';
+import {
+  isSandboxExecPolicyTarget,
+  useTrueForgeApprovals,
+  useTrueForgeRespondToToolApproval,
+} from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useState } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
@@ -131,6 +135,7 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
   if (approval == null) return null;
   const pendingApproval = pendingApprovals.find(pending => pending.approvalId === approval.id);
   const supportsSessionPolicy = pendingApproval?.policyTarget != null;
+  const isExecApproval = isSandboxExecPolicyTarget(pendingApproval?.policyTarget);
 
   const onRespond = async (response: Parameters<typeof respondToApproval>[0]) => {
     track(AnalyticsEvents.Tool.APPROVAL_RESOLVED, {
@@ -152,6 +157,7 @@ function ToolApprovalSlot({ part }: { part: ToolCallMessagePartProps }) {
       toolName={part.toolName}
       argsText={part.argsText}
       supportsSessionPolicy={supportsSessionPolicy}
+      isExecApproval={isExecApproval}
       expiresAt={pendingApproval?.expiresAt}
       onRespond={onRespond}
     />

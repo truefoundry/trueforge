@@ -13,6 +13,7 @@ import {
   earliestOpenModelMessageId,
   ingestStreamEvent,
   ingestTurnEvent,
+  isSandboxExecPolicyTarget,
   PeerThreadFoldState,
   recordToolApprovalInFold,
   recordToolResponseInFold,
@@ -811,6 +812,58 @@ describe('foldPeerThreads', () => {
       serverName: 'github',
       name: 'create_issue',
     });
+  });
+
+  it('resolves a sandbox exec policy target from system tool info', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({
+        id: 'exec-model',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [
+          {
+            id: 'exec-1',
+            type: 'function',
+            function: { name: 'exec', arguments: '{}' },
+            toolInfo: { type: 'truefoundry-system', name: 'exec', serverName: 'sandbox' },
+          },
+        ],
+      }),
+    );
+
+    expect(resolveToolApprovalPolicyTarget({ state, threadId: ROOT_THREAD_ID, toolCallId: 'exec-1' })).toEqual({
+      serverName: 'sandbox',
+      name: 'exec',
+    });
+  });
+
+  it('recognizes only the sandbox exec policy target', () => {
+    expect(isSandboxExecPolicyTarget({ serverName: 'sandbox', name: 'exec' })).toBe(true);
+    expect(isSandboxExecPolicyTarget({ serverName: 'github', name: 'exec' })).toBe(false);
+    expect(isSandboxExecPolicyTarget({ serverName: 'sandbox', name: 'read' })).toBe(false);
+    expect(isSandboxExecPolicyTarget(undefined)).toBe(false);
+  });
+
+  it('does not treat other system tools as policy targets', () => {
+    const state = new PeerThreadFoldState();
+    ingestTurnEvent(
+      state,
+      modelMessage({
+        id: 'ask-model',
+        threadId: ROOT_THREAD_ID,
+        toolCalls: [
+          {
+            id: 'ask-1',
+            type: 'function',
+            function: { name: 'ask_user_question', arguments: '{}' },
+            toolInfo: { type: 'truefoundry-system', name: 'ask_user_question' },
+          },
+        ],
+      }),
+    );
+
+    expect(resolveToolApprovalPolicyTarget({ state, threadId: ROOT_THREAD_ID, toolCallId: 'ask-1' })).toBeUndefined();
   });
 
   it('resolves deferred call_tool policy targets from call arguments', () => {

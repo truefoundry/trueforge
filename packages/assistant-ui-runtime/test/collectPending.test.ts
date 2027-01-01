@@ -173,6 +173,41 @@ describe('current pause collection', () => {
     expect(collectPendingApprovals([paused])[0]?.policyTarget).toBeUndefined();
   });
 
+  it('resolves the policy target for a sandbox exec approval from the fold', () => {
+    const fold = new PeerThreadFoldState();
+    ingestTurnEvent(fold, {
+      type: 'model.message',
+      id: 'model-exec',
+      createdAt: new Date().toISOString(),
+      threadId: ROOT_THREAD_ID,
+      toolCalls: [
+        {
+          id: 'exec-1',
+          type: 'function',
+          function: { name: 'exec', arguments: '{}' },
+          toolInfo: { type: 'truefoundry-system', name: 'exec', serverName: 'sandbox' },
+        },
+      ],
+    });
+    const paused = assistantMessage('paused-exec', {
+      status: { type: 'requires-action', reason: 'tool-calls' },
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'exec-1',
+          toolName: 'exec',
+          args: {},
+          argsText: '{}',
+          approval: { id: 'exec-1' },
+        },
+      ],
+    });
+
+    expect(collectPendingApprovals([paused], fold)).toMatchObject([
+      { approvalId: 'exec-1', policyTarget: { serverName: 'sandbox', name: 'exec' } },
+    ]);
+  });
+
   it('surfaces the approval deadline a Code Mode call was raised with', () => {
     const expiresAt = '2026-01-01T00:01:30.000Z';
     const fold = new PeerThreadFoldState();

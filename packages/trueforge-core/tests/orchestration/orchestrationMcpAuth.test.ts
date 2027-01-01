@@ -61,6 +61,7 @@ function makeAuthBlockedThread(threadId: string): AgentThread {
     currentContextUsage: undefined,
     preComputedCompletion: undefined,
     sandbox: undefined,
+    execApprovalGate: undefined,
     capabilities: [{ systemToolSets: [authToolSet] }],
     capabilityState: undefined,
     tracing: NOOP_AGENT_TRACING,

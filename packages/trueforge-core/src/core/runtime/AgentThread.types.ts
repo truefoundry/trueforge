@@ -23,6 +23,7 @@ import {
   type ThreadStateError,
   type ThreadSwitchModelEvent,
   type ToolApprovalRequiredEvent,
+  type ToolAutoApprovalReviewEvent,
   type ToolResponseEvent,
   type ToolResponseRequiredEvent,
   type UserMCPAuthContinueEvent,
@@ -31,6 +32,7 @@ import {
   type UserToolApprovalPolicyEvent,
   type UserToolResponseEvent,
 } from '../events/schema';
+import type { ExecApprovalGate } from '../execApproval/ExecApprovalGate';
 import type { InternalEnrichedAssistantMessage, LLMToolMessage, LLMUserMessage } from '../llm/LLMTypes';
 import type { DecisionModelChoice } from '../llm/openaiSchemas';
 import type { HarnessSandbox } from '../sandbox/Sandbox';
@@ -185,6 +187,7 @@ export type AgentThreadEvent =
   | MCPInitializeEvent
   | SandboxCreatedEvent
   | ToolApprovalRequiredEvent
+  | ToolAutoApprovalReviewEvent
   | ToolResponseRequiredEvent
   | InternalApprovalPolicyApplyEvent
   | InternalPassthroughEvent;
@@ -248,6 +251,8 @@ export interface AgentThreadConstructorInput {
   /** Restores a wait on `user.mcp_auth_continue` when the thread is rebuilt from a snapshot. */
   pendingMCPAuth?: boolean | undefined;
   sandbox?: HarnessSandbox | undefined;
+  /** Classifies this thread's shell commands before they run. Undefined when exec approvals are off. */
+  execApprovalGate: ExecApprovalGate | undefined;
   capabilities?: readonly AgentCapability[] | undefined;
   /**
    * Previous turn's capability_state for hydration. Optional — omit on first

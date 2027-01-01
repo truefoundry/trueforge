@@ -109,6 +109,7 @@ describe('AgentThread unknown tool logging', () => {
           decision: null,
         }),
       context: [{ role: 'user', content: 'hi' }],
+      execApprovalGate: undefined,
     });
 
     const deltas: { tool_calls?: { tool_info?: unknown }[] | undefined }[] = [];

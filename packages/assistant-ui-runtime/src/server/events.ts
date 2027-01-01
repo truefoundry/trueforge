@@ -26,6 +26,7 @@ export const EVENT_TYPE = {
   THREAD_DONE: 'thread.done',
   THREAD_SWITCH_MODEL: 'thread.switch_model',
   TOOL_APPROVAL_REQUIRED: 'tool.approval_required',
+  TOOL_AUTO_APPROVAL_REVIEW: 'tool.auto_approval_review',
   TOOL_RESPONSE: 'tool.response',
   TOOL_RESPONSE_REQUIRED: 'tool.response_required',
   TURN_CREATED: 'turn.created',
@@ -171,6 +172,21 @@ export interface ToolResponseRequiredEvent {
   createdAt: string;
   threadId: string;
   toolCalls: ToolCallRef[];
+}
+
+export interface AutoApprovalReview {
+  decision: 'allow' | 'ask_for_approval';
+  confidence: number | null;
+}
+
+export interface ToolAutoApprovalReviewEvent {
+  type: typeof EVENT_TYPE.TOOL_AUTO_APPROVAL_REVIEW;
+  id: string;
+  createdAt: string;
+  threadId: string;
+  toolCallId: string;
+  sourceEventId: string;
+  review: AutoApprovalReview;
 }
 
 export interface AgentInfo {
@@ -345,6 +361,7 @@ export type TurnEvent =
   | McpAuthRequiredEvent
   | McpInitializeEvent
   | SandboxCreatedEvent
+  | ToolAutoApprovalReviewEvent
   | ToolApprovalRequiredEvent
   | ToolResponseRequiredEvent
   | TurnInboundEvent;
