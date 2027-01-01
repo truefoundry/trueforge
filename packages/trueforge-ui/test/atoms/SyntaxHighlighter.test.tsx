@@ -73,10 +73,10 @@ describe('SyntaxHighlighter', () => {
     }
   });
 
-  it('passes code, language, and line-number behavior to the highlighting engine', () => {
+  it('passes code, language, and line-number behavior to the highlighting engine', async () => {
     render(<SyntaxHighlighter code={'const x = 1;\nconsole.log(x);'} language="typescript" showLineNumbers />);
 
-    const highlighter = screen.getByTestId('syntax-engine');
+    const highlighter = await screen.findByTestId('syntax-engine');
     expect(highlighter).toHaveAttribute('data-language', 'typescript');
     expect(highlighter).toHaveAttribute('data-line-numbers', 'true');
     expect(highlighter).toHaveAttribute('data-wrap-long-lines', 'true');
@@ -92,14 +92,14 @@ describe('SyntaxHighlighter', () => {
     expect(highlighter.querySelector('code')).toHaveClass('engine-code', 'whitespace-pre-wrap', 'break-words');
   });
 
-  it('switches the highlighting theme and preserves consumer classes', () => {
+  it('switches the highlighting theme and preserves consumer classes', async () => {
     const { container, rerender } = render(<SyntaxHighlighter code="value" className="consumer-class" />);
 
-    expect(screen.getByTestId('syntax-engine')).toHaveAttribute('data-theme', 'light');
+    expect(await screen.findByTestId('syntax-engine')).toHaveAttribute('data-theme', 'light');
     expect(container.querySelector('.aui-syntax-highlighter')).toHaveClass('consumer-class');
 
     rerender(<SyntaxHighlighter code="value" darkTheme className="consumer-class" />);
-    expect(screen.getByTestId('syntax-engine')).toHaveAttribute('data-theme', 'dark');
+    expect(await screen.findByTestId('syntax-engine')).toHaveAttribute('data-theme', 'dark');
   });
 
   it('copies the code and reports the copied state', async () => {
@@ -124,11 +124,12 @@ describe('SyntaxHighlighter', () => {
     vi.useRealTimers();
   });
 
-  it('strips a trailing newline so line numbers do not show an empty last row', () => {
+  it('strips a trailing newline so line numbers do not show an empty last row', async () => {
     render(<SyntaxHighlighter code={'const x = 1;\n'} showLineNumbers />);
 
-    expect(screen.getByTestId('syntax-engine')).toHaveTextContent('const x = 1;');
-    expect(screen.getByTestId('syntax-engine').textContent).not.toMatch(/\n$/);
+    const highlighter = await screen.findByTestId('syntax-engine');
+    expect(highlighter).toHaveTextContent('const x = 1;');
+    expect(highlighter.textContent).not.toMatch(/\n$/);
   });
 
   it('copies the exact source including a trailing newline', async () => {
