@@ -132,3 +132,11 @@ mcp_servers:
       type: header
       headers:
         X-Api-Key: YOUR_SERPLY_API_KEY
+  - type: remote
+    name: martllm
+    url: https://api.martllm.com/mcp
+    description: Make images, video, music, speech and 3D with MartLLM, one key for many AI models. Needs a MartLLM API key; model search, prices and quotes are free, and a request that makes something is paid from your prepaid MartLLM balance.
+    auth:
+      type: header
+      headers:
+        Authorization: Bearer YOUR_MARTLLM_API_KEY
