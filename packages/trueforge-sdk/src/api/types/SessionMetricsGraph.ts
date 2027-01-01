@@ -3,7 +3,7 @@
 import type * as TrueForge from "../index.js";
 
 export interface SessionMetricsGraph {
-    chartType: "line";
+    chartType: TrueForge.SessionMetricsChartType;
     description: string;
     displayName: string;
     graphLines: TrueForge.SessionMetricsGraphLine[];

@@ -3,6 +3,7 @@ import type { SessionMetricsChartDataResponse, SessionMetricsMeterResponse } fro
 import {
   buildSessionMetricsChartData,
   buildSessionMetricsMeters,
+  buildSessionsByUserChartData,
   foldSessionMetricsAggregate,
   sessionMetricsStepSeconds,
   type GetSessionMetricsChartDataInput,
@@ -10,6 +11,7 @@ import {
   type GetSessionMetricsMetersInput,
   type SessionMetricsAggregate,
   type SessionMetricsBucket,
+  type SessionMetricsUserCount,
 } from '../../sessionMetricsStore';
 import type { Database } from '../types';
 
@@ -88,10 +90,47 @@ export async function getSessionMetricsMeters(
   return buildSessionMetricsMeters({ total, created_by_me });
 }
 
+async function fetchSessionsByUser(
+  db: Kysely<Database>,
+  input: GetSessionMetricsInput,
+): Promise<SessionMetricsUserCount[]> {
+  const start_timestamp = input.start_timestamp.toISOString();
+  const end_timestamp = input.end_timestamp.toISOString();
+  let query = db
+    .selectFrom('session')
+    .select([
+      sql<string>`COALESCE(json_extract(created_by_subject, '$.subject_id'), 'unknown')`.as('subject_id'),
+      sql<string>`COALESCE(MAX(json_extract(created_by_subject, '$.subject_display_name')), json_extract(created_by_subject, '$.subject_id'), 'unknown')`.as(
+        'subject_display_name',
+      ),
+      sql<number>`COUNT(*)`.as('sessions'),
+    ])
+    .where('tenant_id', '=', input.tenant_id)
+    .where('agent_id', '=', input.agent_id);
+  if (input.created_by_subject_id !== undefined) {
+    query = query.where(sql`json_extract(created_by_subject, '$.subject_id')`, '=', input.created_by_subject_id);
+  }
+  const rows = await query
+    .where('created_at', '>=', start_timestamp)
+    .where('created_at', '<=', end_timestamp)
+    .groupBy(sql`json_extract(created_by_subject, '$.subject_id')`)
+    .execute();
+
+  return rows.map(row => ({
+    subject_id: row.subject_id,
+    subject_display_name: row.subject_display_name,
+    sessions: row.sessions,
+  }));
+}
+
 export async function getSessionMetricsChartData(
   db: Kysely<Database>,
   input: GetSessionMetricsChartDataInput,
 ): Promise<SessionMetricsChartDataResponse> {
+  if (input.chart_name === 'sessions_by_user') {
+    const rows = await fetchSessionsByUser(db, input);
+    return buildSessionsByUserChartData(rows);
+  }
   const step_seconds = sessionMetricsStepSeconds(input);
   const buckets = await fetchSessionMetricsBuckets(db, input, step_seconds);
   return buildSessionMetricsChartData({ query: input, buckets, step_seconds });

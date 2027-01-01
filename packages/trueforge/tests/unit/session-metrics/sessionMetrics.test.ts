@@ -2,6 +2,7 @@ import {
   buildSessionMetricsChartData,
   buildSessionMetricsCharts,
   buildSessionMetricsMeters,
+  buildSessionsByUserChartData,
   foldSessionMetricsAggregate,
   sessionMetricsStepSeconds,
 } from '../../../src/db/sessionMetricsStore';
@@ -46,11 +47,27 @@ describe('session metrics builders', () => {
 
   it('builds the static chart catalog', () => {
     const charts = buildSessionMetricsCharts();
-    expect(charts.charts).toHaveLength(3);
+    expect(charts.charts).toHaveLength(4);
     expect(charts.charts.map(chart => chart.name)).toEqual([
       'sessions_over_time',
       'sessions_cost_over_time',
       'turns_over_time',
+      'sessions_by_user',
+    ]);
+  });
+
+  it('builds sessions by user bar chart sorted by count and disambiguates duplicate names', () => {
+    const chartData = buildSessionsByUserChartData([
+      { subject_id: 'u-2', subject_display_name: 'Alice', sessions: 2 },
+      { subject_id: 'u-1', subject_display_name: 'Bob', sessions: 5 },
+      { subject_id: 'u-3', subject_display_name: 'Alice', sessions: 3 },
+    ]);
+
+    expect(chartData.graphs[0]?.chart_type).toBe('bar');
+    expect(chartData.graphs[0]?.graph_lines[0]?.values).toEqual([
+      { timestamp: 'Bob', value: 5 },
+      { timestamp: 'Alice (u-3)', value: 3 },
+      { timestamp: 'Alice (u-2)', value: 2 },
     ]);
   });
 

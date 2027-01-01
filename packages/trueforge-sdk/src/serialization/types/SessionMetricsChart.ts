@@ -4,12 +4,13 @@ import type * as TrueForge from "../../api/index.js";
 import * as core from "../../core/index.js";
 import type * as serializers from "../index.js";
 import { SessionMetricsChartName } from "./SessionMetricsChartName.js";
+import { SessionMetricsChartType } from "./SessionMetricsChartType.js";
 
 export const SessionMetricsChart: core.serialization.ObjectSchema<
     serializers.SessionMetricsChart.Raw,
     TrueForge.SessionMetricsChart
 > = core.serialization.object({
-    chartType: core.serialization.property("chart_type", core.serialization.stringLiteral("line")),
+    chartType: core.serialization.property("chart_type", SessionMetricsChartType),
     description: core.serialization.string(),
     displayName: core.serialization.property("display_name", core.serialization.string()),
     name: SessionMetricsChartName,
@@ -17,7 +18,7 @@ export const SessionMetricsChart: core.serialization.ObjectSchema<
 
 export declare namespace SessionMetricsChart {
     export interface Raw {
-        chart_type: "line";
+        chart_type: SessionMetricsChartType.Raw;
         description: string;
         display_name: string;
         name: SessionMetricsChartName.Raw;

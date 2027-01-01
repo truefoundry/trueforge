@@ -298,6 +298,7 @@ export * from "./SessionMetricsChart.js";
 export * from "./SessionMetricsChartDataResponse.js";
 export * from "./SessionMetricsChartName.js";
 export * from "./SessionMetricsChartResponse.js";
+export * from "./SessionMetricsChartType.js";
 export * from "./SessionMetricsGraph.js";
 export * from "./SessionMetricsGraphLine.js";
 export * from "./SessionMetricsMeter.js";

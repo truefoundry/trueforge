@@ -542,11 +542,12 @@ describe('sessions HTTP agent binding', () => {
 
     expect(response.status).toBe(200);
     const payload = GetSessionMetricsChartResponseSchema.parse(await response.json());
-    expect(payload.data.charts).toHaveLength(3);
+    expect(payload.data.charts).toHaveLength(4);
     expect(payload.data.charts.map(chart => chart.name)).toEqual([
       'sessions_over_time',
       'sessions_cost_over_time',
       'turns_over_time',
+      'sessions_by_user',
     ]);
   });
 

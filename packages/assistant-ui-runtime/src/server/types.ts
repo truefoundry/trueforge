@@ -1724,7 +1724,7 @@ export interface ArtifactAccessServer {
 // AgentMetrics — optional aggregate metrics + time-series charts
 // ---------------------------------------------------------------------------
 
-export type AgentMetricChartType = 'line';
+export type AgentMetricChartType = 'line' | 'bar';
 
 export interface AgentMetricChartDefinition {
   name: string;

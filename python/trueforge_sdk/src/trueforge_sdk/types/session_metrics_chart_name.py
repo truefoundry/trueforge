@@ -15,6 +15,7 @@ class SessionMetricsChartName(enum.StrEnum):
     SESSIONS_OVER_TIME = "sessions_over_time"
     SESSIONS_COST_OVER_TIME = "sessions_cost_over_time"
     TURNS_OVER_TIME = "turns_over_time"
+    SESSIONS_BY_USER = "sessions_by_user"
     _UNKNOWN = "__SESSIONMETRICSCHARTNAME_UNKNOWN__"
     """
     This member is used for forward compatibility. If the value is not recognized by the enum, it will be stored here, and the raw value is accessible through `.value`.
@@ -31,6 +32,7 @@ class SessionMetricsChartName(enum.StrEnum):
         sessions_over_time: typing.Callable[[], T_Result],
         sessions_cost_over_time: typing.Callable[[], T_Result],
         turns_over_time: typing.Callable[[], T_Result],
+        sessions_by_user: typing.Callable[[], T_Result],
         _unknown_member: typing.Callable[[str], T_Result],
     ) -> T_Result:
         if self is SessionMetricsChartName.SESSIONS_OVER_TIME:
@@ -39,4 +41,6 @@ class SessionMetricsChartName(enum.StrEnum):
             return sessions_cost_over_time()
         if self is SessionMetricsChartName.TURNS_OVER_TIME:
             return turns_over_time()
+        if self is SessionMetricsChartName.SESSIONS_BY_USER:
+            return sessions_by_user()
         return _unknown_member(self._value_)

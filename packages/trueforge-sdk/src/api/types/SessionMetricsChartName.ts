@@ -5,5 +5,6 @@ export const SessionMetricsChartName = {
     SessionsOverTime: "sessions_over_time",
     SessionsCostOverTime: "sessions_cost_over_time",
     TurnsOverTime: "turns_over_time",
+    SessionsByUser: "sessions_by_user",
 } as const;
 export type SessionMetricsChartName = (typeof SessionMetricsChartName)[keyof typeof SessionMetricsChartName];

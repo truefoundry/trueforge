@@ -6436,10 +6436,7 @@
         "additionalProperties": false,
         "properties": {
           "chart_type": {
-            "enum": [
-              "line"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/SessionMetricsChartType"
           },
           "description": {
             "type": "string"
@@ -6483,7 +6480,8 @@
         "enum": [
           "sessions_over_time",
           "sessions_cost_over_time",
-          "turns_over_time"
+          "turns_over_time",
+          "sessions_by_user"
         ],
         "type": "string"
       },
@@ -6502,14 +6500,19 @@
         ],
         "type": "object"
       },
+      "SessionMetricsChartType": {
+        "description": "Chart visualization type.",
+        "enum": [
+          "line",
+          "bar"
+        ],
+        "type": "string"
+      },
       "SessionMetricsGraph": {
         "additionalProperties": false,
         "properties": {
           "chart_type": {
-            "enum": [
-              "line"
-            ],
-            "type": "string"
+            "$ref": "#/components/schemas/SessionMetricsChartType"
           },
           "description": {
             "type": "string"
