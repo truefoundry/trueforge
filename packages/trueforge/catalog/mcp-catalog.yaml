@@ -125,6 +125,14 @@ mcp_servers:
     auth:
       type: dcr
   - type: remote
+    name: anubis-router
+    url: https://api.anubisrouter.com/mcp
+    description: Hand work to other models (Claude, GPT, Gemini, DeepSeek, GLM and more) through Anubis Router, such as delegating tasks to sub-agents, reviewing a diff, or comparing answers. Needs an Anubis Router API key; model calls are billed to its prepaid balance.
+    auth:
+      type: header
+      headers:
+        Authorization: Bearer YOUR_ANUBIS_ROUTER_API_KEY
+  - type: remote
     name: serply
     url: https://api.serply.io/mcp
     description: Search Google web, News, and Scholar, and scrape pages, using Serply.
