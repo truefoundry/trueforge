@@ -3,6 +3,7 @@ import type { IChannelAdapter } from '@truefoundry/trueforge-core/core';
 import type { Logger } from 'winston';
 import type { IAgentStore } from '../db/agentStore';
 import type { IChannelStore } from '../db/channelStore';
+import type { ISecretStore } from '../db/secretStore';
 import { SlackChannelAdapter } from './slack/slackChannelAdapter';
 
 /** Acts in the session agent's active channel for this session; undefined when the agent has none. */
@@ -10,11 +11,13 @@ export async function sessionChannelAdapter<TTransaction>({
   session,
   agentStore,
   channelStore,
+  secretStore,
   logger,
 }: {
   session: SessionHandle<TTransaction>;
   agentStore: IAgentStore;
   channelStore: IChannelStore<TTransaction>;
+  secretStore: Pick<ISecretStore, 'getSecretValue'>;
   logger: Logger;
 }): Promise<IChannelAdapter | undefined> {
   const agent = session.record.agent;
@@ -37,5 +40,5 @@ export async function sessionChannelAdapter<TTransaction>({
   if (channel === undefined) {
     return undefined;
   }
-  return new SlackChannelAdapter({ channel, sessionId: session.session_id, channelStore, logger });
+  return new SlackChannelAdapter({ channel, sessionId: session.session_id, channelStore, secretStore, logger });
 }

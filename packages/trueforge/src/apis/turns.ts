@@ -87,6 +87,7 @@ import type { IMcpServerWithAuthStore } from '../db/mcpServerStore';
 import type { IModelProviderStore } from '../db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from '../db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from '../db/sandboxProviderStore';
+import type { ISecretStore } from '../db/secretStore';
 import type { ISkillStore } from '../db/skillStore';
 import type { ITeamStore } from '../db/teamStore';
 import { withTurnTags, type TurnMetadata } from '../db/turnMetadata';
@@ -247,6 +248,8 @@ export interface TurnsRouterDeps<TTransaction = never> {
   sessions: Sessions<TTransaction>;
   sessionStore: ISessionStore<TTransaction>;
   channelStore: IChannelStore<TTransaction>;
+  /** Channel credentials. */
+  secretStore: Pick<ISecretStore, 'getSecretValue'>;
   /** `push_artifact` records; omitted where turns never push artifacts. */
   artifactStore?:
     | Pick<IArtifactStore, 'getArtifact' | 'listArtifacts' | 'createVersion' | 'updateArtifact' | 'getOwnedIds'>
@@ -272,6 +275,7 @@ export type BeginTurnExecutionDeps<TTransaction> = Pick<
   | 'logger'
   | 'resolveObjectStore'
   | 'sandboxEnvironmentStore'
+  | 'secretStore'
   | 'teamStore'
 > &
   Partial<Pick<TurnsRouterDeps<TTransaction>, 'accessControlStore' | 'authorizer'>> & {
@@ -385,6 +389,7 @@ async function executionDepsForCaller<TTransaction>(input: {
     // Carried so the per-turn resolver can mint the built-in TrueForge MCP headers.
     requestContext: input.requestContext,
     channelStore: input.deps.channelStore,
+    secretStore: input.deps.secretStore,
     ...stores,
   };
 }
@@ -834,6 +839,7 @@ async function prepareTurnExecution<TTransaction>(input: {
           session: input.session,
           agentStore: input.deps.agentStore,
           channelStore: input.deps.channelStore,
+          secretStore: input.deps.secretStore,
           logger: input.deps.logger,
         })
       : Promise.resolve(undefined),

@@ -1213,7 +1213,7 @@ client.channels.create(
 <dl>
 <dd>
 
-A single channel. Secrets are redacted.
+A single channel. Secret values are redacted.
 </dd>
 </dl>
 </dd>
@@ -3041,6 +3041,93 @@ client.schedules.list_runs(
 <dd>
 
 **limit:** `typing.Optional[int]` — Page size. Defaults to 25
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**page_token:** `typing.Optional[str]` — Opaque token from a previous response `next_page_token`.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request_options:** `typing.Optional[RequestOptions]` — Request-specific configuration.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+## Secrets
+<details><summary><code>client.secrets.<a href="src/trueforge_sdk/secrets/client.py#L28-L73">list</a>(...) -> ListSecretsResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+List the secrets visible to the caller, for use in secret fields. Values are never returned. Deployments without a secret store answer 501.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```python
+from trueforge_sdk import TrueForge
+
+client = TrueForge(
+    token="<token>",
+    base_url="https://yourhost.com/path/to/api",
+)
+
+client.secrets.list()
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**query:** `typing.Optional[str]` — Case-insensitive substring match on the name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**limit:** `typing.Optional[int]` — Page size. Defaults to 25, max 100.
     
 </dd>
 </dl>

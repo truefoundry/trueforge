@@ -15,6 +15,7 @@ import { decideInbound } from '../channels/slack/gate';
 import { isSignedSlackRequest, slackInboundEvent, slackTurnContent, type SlackSender } from '../channels/slack/inbound';
 import configuration from '../config';
 import type { ChannelRecord } from '../db/channelStore';
+import type { ISecretStore } from '../db/secretStore';
 import { updateLogContext } from '../logger';
 import { serverTurnExecutionDeps, type ServerTurnExecutionDeps } from './serverTurns';
 import { startTurnInProcess } from './turns';
@@ -36,17 +37,23 @@ export interface SlackWebhookRouterDeps<TTransaction> extends ServerTurnExecutio
 async function speakerName({
   sender,
   channel,
+  secretStore,
   logger,
 }: {
   sender: SlackSender;
   channel: ChannelRecord;
+  secretStore: Pick<ISecretStore, 'getSecretValue'>;
   logger: Logger;
 }): Promise<string> {
   if (sender.type === 'integration') {
     return sender.name;
   }
   try {
-    return await slackUserName({ botToken: channel.manifest.bot_token, userId: sender.user_id });
+    const botToken = await secretStore.getSecretValue({
+      tenant_id: channel.tenant_id,
+      field: channel.manifest.bot_token,
+    });
+    return await slackUserName({ botToken, userId: sender.user_id });
   } catch (error) {
     logger.warn('Slack webhook: could not look up the speaker', {
       channel_id: channel.id,
@@ -58,10 +65,10 @@ async function speakerName({
 
 /**
  * Anything Slack cannot act on gets 200: a 4xx/5xx makes Slack retry and eventually disable the app's
- * event subscription. A bad signature gets 401.
+ * event subscription. A bad signature gets 401, and 503 asks for a retry when the signing secret cannot be read.
  */
 export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterDeps<TTransaction>) {
-  const { channelStore, logger } = deps;
+  const { channelStore, secretStore, logger } = deps;
   const router = new Hono();
   router.post('/', async c => {
     if (!configuration.CHANNELS_ENABLED) {
@@ -90,11 +97,24 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
     }
     updateLogContext({ tenant_id: channel.tenant_id });
     const eventLog = { channel_id: channel.id, agent_id: channel.agent_id };
+    let signingSecret: string;
+    try {
+      signingSecret = await secretStore.getSecretValue({
+        tenant_id: channel.tenant_id,
+        field: channel.manifest.signing_secret,
+      });
+    } catch (error) {
+      logger.error('Slack webhook: could not read the signing secret', {
+        ...eventLog,
+        ...extractErrorLogFields(error),
+      });
+      return c.body(null, 503);
+    }
     if (
       !(await isSignedSlackRequest({
         body,
         headers: c.req.raw.headers,
-        signingSecret: channel.manifest.signing_secret,
+        signingSecret,
       }))
     ) {
       return c.body(null, 401);
@@ -146,7 +166,7 @@ export function createSlackWebhookRouter<TTransaction>(deps: SlackWebhookRouterD
     const execution = serverTurnExecutionDeps({ c, agent, deps });
     const startTurn = async () => {
       try {
-        const speaker = await speakerName({ sender: inbound.sender, channel, logger });
+        const speaker = await speakerName({ sender: inbound.sender, channel, secretStore, logger });
         const turn = await prepareChannelTurn({
           channel,
           agent,

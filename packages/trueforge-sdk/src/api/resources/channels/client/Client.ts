@@ -291,7 +291,7 @@ export class ChannelsClient {
     }
 
     /**
-     * A single channel. Secrets are redacted.
+     * A single channel. Secret values are redacted.
      *
      * @param {string} channel_id - Immutable channel identifier.
      * @param {ChannelsClient.RequestOptions} requestOptions - Request-specific configuration.

@@ -1489,7 +1489,8 @@
                 "type": "string"
               },
               "bot_token": {
-                "description": "Slack bot token (xoxb-…). Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "description": "Slack bot token (xoxb-…). A `tfy-secret://` reference in TrueFoundry mode, otherwise the value itself. Values are redacted in responses; on PUT, a redacted value keeps the stored secret.",
+                "format": "password",
                 "minLength": 1,
                 "type": "string"
               },
@@ -1504,7 +1505,8 @@
                 "type": "boolean"
               },
               "signing_secret": {
-                "description": "Slack signing secret. Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.",
+                "description": "Slack signing secret. A `tfy-secret://` reference in TrueFoundry mode, otherwise the value itself. Values are redacted in responses; on PUT, a redacted value keeps the stored secret.",
+                "format": "password",
                 "minLength": 1,
                 "type": "string"
               },
@@ -3685,6 +3687,24 @@
           "data": {
             "items": {
               "$ref": "#/components/schemas/Schedule"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/TokenPagination"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ],
+        "type": "object"
+      },
+      "ListSecretsResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Secret"
             },
             "type": "array"
           },
@@ -6047,6 +6067,45 @@
         "enum": [
           "active",
           "paused"
+        ],
+        "type": "string"
+      },
+      "Secret": {
+        "properties": {
+          "name": {
+            "description": "Group and key of the secret.",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/SecretProvider"
+          },
+          "ref": {
+            "description": "Reference to send in secret fields.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "name",
+          "provider"
+        ],
+        "type": "object"
+      },
+      "SecretProvider": {
+        "description": "Provider that holds the secret.",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/SecretProviderType"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "SecretProviderType": {
+        "enum": [
+          "truefoundry"
         ],
         "type": "string"
       },
@@ -10873,7 +10932,7 @@
                 }
               }
             },
-            "description": "Paginated matching channels. Secrets are redacted."
+            "description": "Paginated matching channels. Secret values are redacted."
           },
           "400": {
             "content": {
@@ -10941,7 +11000,7 @@
                 }
               }
             },
-            "description": "Invalid body, a redacted secret on create, or credentials the app rejects."
+            "description": "Invalid body, a redacted secret on create, a secret you cannot use, or credentials the app rejects."
           },
           "401": {
             "content": {
@@ -11053,7 +11112,7 @@
         "x-fern-sdk-method-name": "delete"
       },
       "get": {
-        "description": "A single channel. Secrets are redacted.",
+        "description": "A single channel. Secret values are redacted.",
         "parameters": [
           {
             "description": "Immutable channel identifier.",
@@ -11154,7 +11213,7 @@
                 }
               }
             },
-            "description": "Invalid body, a redacted secret with no stored value to keep, or credentials the app rejects."
+            "description": "Invalid body, a redacted secret with no stored value to keep, a secret you cannot use, or credentials the app rejects."
           },
           "401": {
             "content": {
@@ -13027,6 +13086,103 @@
           "description": "Check a schedule's execution history to see whether its runs are succeeding or why they failed. Each run includes its status, scheduled and triggered times, and any failure reason. Returns one paginated page.",
           "name": "list_schedule_runs"
         }
+      }
+    },
+    "/api/v1/secrets": {
+      "get": {
+        "description": "List the secrets visible to the caller, for use in secret fields. Values are never returned. Deployments without a secret store answer 501.",
+        "parameters": [
+          {
+            "description": "Case-insensitive substring match on the name.",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "description": "Case-insensitive substring match on the name.",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size. Defaults to 25, max 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Page size. Defaults to 25, max 100.",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque token from a previous response `next_page_token`.",
+            "in": "query",
+            "name": "page_token",
+            "required": false,
+            "schema": {
+              "description": "Opaque token from a previous response `next_page_token`.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListSecretsResponse"
+                }
+              }
+            },
+            "description": "Paginated secrets, without values."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid query parameters or page token."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthenticated."
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestErrorResponse"
+                }
+              }
+            },
+            "description": "This deployment has no secret store; send secret values directly."
+          }
+        },
+        "summary": "List secrets",
+        "tags": [
+          "Secrets"
+        ],
+        "x-fern-pagination": {
+          "cursor": "$request.page_token",
+          "next_cursor": "$response.pagination.next_page_token",
+          "results": "$response.data"
+        },
+        "x-fern-sdk-group-name": [
+          "secrets"
+        ],
+        "x-fern-sdk-method-name": "list"
       }
     },
     "/api/v1/sessions": {
@@ -16403,6 +16559,9 @@
     },
     {
       "name": "Channels"
+    },
+    {
+      "name": "Secrets"
     },
     {
       "name": "Agent Sessions"

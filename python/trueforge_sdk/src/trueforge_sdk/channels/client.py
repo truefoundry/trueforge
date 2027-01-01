@@ -61,7 +61,7 @@ class ChannelsClient:
         Returns
         -------
         SyncPager[Channel, ListChannelsResponse]
-            Paginated matching channels. Secrets are redacted.
+            Paginated matching channels. Secret values are redacted.
 
         Examples
         --------
@@ -136,7 +136,7 @@ class ChannelsClient:
 
     def get(self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None) -> GetChannelResponse:
         """
-        A single channel. Secrets are redacted.
+        A single channel. Secret values are redacted.
 
         Parameters
         ----------
@@ -296,7 +296,7 @@ class AsyncChannelsClient:
         Returns
         -------
         AsyncPager[Channel, ListChannelsResponse]
-            Paginated matching channels. Secrets are redacted.
+            Paginated matching channels. Secret values are redacted.
 
         Examples
         --------
@@ -390,7 +390,7 @@ class AsyncChannelsClient:
         self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> GetChannelResponse:
         """
-        A single channel. Secrets are redacted.
+        A single channel. Secret values are redacted.
 
         Parameters
         ----------

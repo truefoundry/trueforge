@@ -10,6 +10,7 @@ import { STANDALONE_REQUEST_CONTEXT } from '../../../src/auth/identity';
 import { EmptyCapabilitiesStore } from '../../../src/db/capabilitiesStore';
 import { McpServerWithAuthStore } from '../../../src/db/McpServerWithAuthStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { PlainSecretStore } from '../../../src/db/secretStore';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteArtifactStore } from '../../../src/db/sqlite/artifact-store/SqliteArtifactStore';
@@ -109,6 +110,7 @@ describe('public CRUD after session deletion', () => {
         sessions,
         sessionStore,
         channelStore: new SqliteChannelStore(db),
+        secretStore: new PlainSecretStore(),
         accessControlStore: new SqliteAccessControlStore(db),
       }),
     );

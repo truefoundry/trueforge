@@ -24,6 +24,7 @@ import { SkillCatalog } from '../src/catalog/SkillCatalog';
 import { WebSearchCatalog } from '../src/catalog/WebSearchCatalog';
 import configuration from '../src/config';
 import { McpServerWithAuthStore } from '../src/db/McpServerWithAuthStore';
+import { PlainSecretStore } from '../src/db/secretStore';
 import { SqliteAccessControlStore } from '../src/db/sqlite/access-control-store/SqliteAccessControlStore';
 import { SqliteAgentStore } from '../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteArtifactStore } from '../src/db/sqlite/artifact-store/SqliteArtifactStore';
@@ -126,6 +127,7 @@ const app = createServerApp({
   sessionMetricsStore: new SqliteSessionMetricsStore(db),
   teamStore: new EmptyTeamStore(),
   userStore: new EmptyUserStore(),
+  secretStore: new PlainSecretStore(),
   virtualAccountStore: new EmptyVirtualAccountStore(),
   sessions: new Sessions({ sessionStore }),
   activeTurns: new ActiveTurnRegistry({ logger: winston.createLogger({ silent: true }) }),

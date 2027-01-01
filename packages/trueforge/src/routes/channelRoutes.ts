@@ -73,7 +73,7 @@ export const listChannelsRoute = createRoute({
   responses: {
     200: {
       content: { 'application/json': { schema: ListChannelsResponseSchema } },
-      description: 'Paginated matching channels. Secrets are redacted.',
+      description: 'Paginated matching channels. Secret values are redacted.',
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
@@ -88,7 +88,7 @@ export const getChannelRoute = createRoute({
   path: '/{channel_id}',
   tags: [OpenApiTag.CHANNELS],
   summary: 'Get a channel',
-  description: 'A single channel. Secrets are redacted.',
+  description: 'A single channel. Secret values are redacted.',
   'x-fern-sdk-group-name': ['channels'],
   'x-fern-sdk-method-name': 'get',
   request: { params: ChannelIdParamsSchema },
@@ -122,7 +122,8 @@ export const createChannelRoute = createRoute({
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid body, a redacted secret on create, or credentials the app rejects.',
+      description:
+        'Invalid body, a redacted secret on create, a secret you cannot use, or credentials the app rejects.',
     },
     401: unauthorized,
     404: agentNotFound,
@@ -155,7 +156,8 @@ export const updateChannelRoute = createRoute({
     },
     400: {
       content: { 'application/json': { schema: RequestErrorResponseSchema } },
-      description: 'Invalid body, a redacted secret with no stored value to keep, or credentials the app rejects.',
+      description:
+        'Invalid body, a redacted secret with no stored value to keep, a secret you cannot use, or credentials the app rejects.',
     },
     401: unauthorized,
     404: channelNotFound,

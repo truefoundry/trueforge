@@ -1,6 +1,7 @@
 import { z } from '@hono/zod-openapi';
 import { SubjectSchema, TokenPaginationSchema } from '@truefoundry/trueforge-core/agent-session';
 import { NameSchema } from './common';
+import { secretFieldSchema } from './secret';
 
 export const ChannelTypeSchema = z.enum(['slack']);
 
@@ -9,16 +10,13 @@ export const ChannelStatusSchema = z
   .describe('`paused` switches the channel off: inbound events are acknowledged and ignored.')
   .openapi('ChannelStatus');
 
-const SecretFieldDescription =
-  'Responses are redacted; on PUT, a real value sets/rotates and a redacted value keeps the stored secret.';
-
 const SlackChannelManifestSchema = z
   .object({
     type: z.literal('slack').describe('Channel type.'),
     app_id: z.string().trim().min(1).describe('Slack app id (`api_app_id`). A Slack app can back one channel.'),
     team_id: z.string().trim().min(1).describe('Slack workspace id (`T…`) the app is installed in.'),
-    signing_secret: z.string().min(1).describe(`Slack signing secret. ${SecretFieldDescription}`),
-    bot_token: z.string().min(1).describe(`Slack bot token (xoxb-…). ${SecretFieldDescription}`),
+    signing_secret: secretFieldSchema({ description: 'Slack signing secret.' }),
+    bot_token: secretFieldSchema({ description: 'Slack bot token (xoxb-…).' }),
     continues_conversation: z
       .boolean()
       .default(true)
@@ -29,7 +27,7 @@ const SlackChannelManifestSchema = z
   })
   .strict();
 
-/** Channel document sent by clients, stored as is, and returned with secrets redacted; one member per channel type. */
+/** Channel document sent by clients, stored as is, and returned with secret values redacted; one member per channel type. */
 export const ChannelManifestSchema = z
   .discriminatedUnion('type', [SlackChannelManifestSchema])
   .openapi('ChannelManifest');

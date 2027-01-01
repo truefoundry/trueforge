@@ -6,6 +6,7 @@ import { TrueForgeAuthorizer, type Authorizer } from '../../../src/auth/authoriz
 import type { RequestContext } from '../../../src/auth/identity';
 import { prepareScheduleRun } from '../../../src/controller/scheduleDispatch';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { PlainSecretStore } from '../../../src/db/secretStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
@@ -80,6 +81,7 @@ function stubTurnExecutionDeps(
     webSearchProviderStore: {} as never,
     configurationStore: {} as never,
     channelStore,
+    secretStore: new PlainSecretStore(),
   };
 }
 

@@ -26,6 +26,7 @@ import { createRoleAssignmentsRouter } from './apis/roleAssignments';
 import { createSandboxEnvironmentBuildRouter } from './apis/sandboxEnvironmentBuild';
 import { createSandboxEnvironmentsRouter } from './apis/sandboxEnvironments';
 import { createScheduleExecutionRouter, createSchedulesRouter } from './apis/schedules';
+import { createSecretsRouter } from './apis/secrets';
 import { createInternalMetricsRouter } from './apis/sessionMetrics';
 import { createInternalSessionsRouter, createSessionsRouter } from './apis/sessions';
 import { createSettingsRouter } from './apis/settings';
@@ -62,6 +63,7 @@ import type { IModelProviderStore } from './db/modelProviderStore';
 import type { ISandboxEnvironmentStore } from './db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from './db/sandboxProviderStore';
 import type { IScheduleStore } from './db/scheduleStore';
+import type { ISecretStore } from './db/secretStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
 import type { ITeamStore } from './db/teamStore';
@@ -355,6 +357,8 @@ export interface ServerDeps<TTransaction> {
   sandboxProviderStore: ISandboxProviderStore<TTransaction>;
   scheduleStore: IScheduleStore<TTransaction>;
   channelStore: IChannelStore<TTransaction>;
+  /** Resolves secret fields: plain values, or references to ServiceFoundry secrets in TrueFoundry mode. */
+  secretStore: ISecretStore;
   artifactStore: IArtifactStore;
   sessionMetricsStore: ISessionMetricsStore;
   sessions: Sessions<TTransaction>;
@@ -425,6 +429,10 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
   app.route(
     '/api/v1/users',
     withAuth(createUsersRouter({ userStore: deps.userStore, resolveRequestContext }), authMiddleware),
+  );
+  app.route(
+    '/api/v1/secrets',
+    withAuth(createSecretsRouter({ secretStore: deps.secretStore, resolveRequestContext }), authMiddleware),
   );
   app.route(
     '/api/v1/capabilities',
@@ -557,6 +565,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     webSearchProviderStore: deps.webSearchProviderStore,
     configurationStore: deps.configurationStore,
     channelStore: deps.channelStore,
+    secretStore: deps.secretStore,
     redis: deps.redis,
   };
   app.route(
@@ -592,6 +601,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
     withAuth(
       createChannelsRouter({
         channelStore: deps.channelStore,
+        secretStore: deps.secretStore,
         resolveAgentStore: resolveHttpAgentStore,
         withTransaction: deps.withTransaction,
         resolveRequestContext,
@@ -760,6 +770,7 @@ export function createServerApp<TTransaction>(deps: ServerDeps<TTransaction>) {
       sessions: deps.sessions,
       sessionStore: deps.sessionStore,
       channelStore: deps.channelStore,
+      secretStore: deps.secretStore,
       teamStore: deps.teamStore,
     }),
   );

@@ -63,7 +63,7 @@ class RawChannelsClient:
         Returns
         -------
         SyncPager[Channel, ListChannelsResponse]
-            Paginated matching channels. Secrets are redacted.
+            Paginated matching channels. Secret values are redacted.
         """
         _response = self._client_wrapper.httpx_client.request(
             "api/v1/channels",
@@ -249,7 +249,7 @@ class RawChannelsClient:
         self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> HttpResponse[GetChannelResponse]:
         """
-        A single channel. Secrets are redacted.
+        A single channel. Secret values are redacted.
 
         Parameters
         ----------
@@ -525,7 +525,7 @@ class AsyncRawChannelsClient:
         Returns
         -------
         AsyncPager[Channel, ListChannelsResponse]
-            Paginated matching channels. Secrets are redacted.
+            Paginated matching channels. Secret values are redacted.
         """
         _response = await self._client_wrapper.httpx_client.request(
             "api/v1/channels",
@@ -714,7 +714,7 @@ class AsyncRawChannelsClient:
         self, *, channel_id: str, request_options: typing.Optional[RequestOptions] = None
     ) -> AsyncHttpResponse[GetChannelResponse]:
         """
-        A single channel. Secrets are redacted.
+        A single channel. Secret values are redacted.
 
         Parameters
         ----------

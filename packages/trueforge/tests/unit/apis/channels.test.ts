@@ -8,9 +8,11 @@ import {
   verifySlackManifest,
 } from '../../../src/channels/slack/api';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
+import { PlainSecretStore, type ISecretStore } from '../../../src/db/secretStore';
 import { SqliteAgentStore } from '../../../src/db/sqlite/agent-store/SqliteAgentStore';
 import { SqliteChannelStore } from '../../../src/db/sqlite/channel-store/SqliteChannelStore';
 import { createSqliteDb } from '../../../src/db/sqlite/client';
+import { TrueFoundrySecretStore } from '../../../src/truefoundry/TrueFoundrySecretStore';
 import { toRedactedSecretValue } from '../../../src/utils/secretRedaction';
 import { mountWithErrorHandler } from '../mountWithErrorHandler';
 
@@ -89,7 +91,7 @@ type WireChannel = {
   manifest: Record<string, unknown> & { signing_secret: string; bot_token: string };
 };
 
-async function setup() {
+async function setup({ secretStore = new PlainSecretStore() }: { secretStore?: ISecretStore } = {}) {
   const db = createSqliteDb(':memory:');
   await migrateSqliteToLatest(db);
   const agentStore = new SqliteAgentStore(db);
@@ -98,6 +100,7 @@ async function setup() {
   const router = mountWithErrorHandler(
     createChannelsRouter({
       channelStore,
+      secretStore,
       resolveAgentStore: () => agentStore,
       withTransaction: callback => db.transaction().execute(callback),
       resolveRequestContext: () => caller,
@@ -330,5 +333,56 @@ describe('channels router', () => {
     expect(put.status).toBe(404);
     expect((await router.request(`/${data.id}`, { method: 'DELETE' })).status).toBe(404);
     expect(await channelStore.getChannel({ tenant_id: TENANT, id: data.id })).toBeDefined();
+  });
+
+  it('refuses secret references where there is no secret store', async () => {
+    const { seedAgent, createChannel } = await setup();
+    await seedAgent({ name: 'support' });
+
+    const response = await createChannel({
+      agent_name: 'support',
+      manifest: slackManifest({ bot_token: 'tfy-secret://default:slack:bot-token' }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(mockedVerifySlackManifest).not.toHaveBeenCalled();
+  });
+
+  it('with a secret store, saves references only and checks the caller can read them on every save', async () => {
+    const tokenRef = 'tfy-secret://default:slack:bot-token';
+    const signingRef = 'tfy-secret://default:slack:signing-secret';
+    const values: Record<string, string> = { [tokenRef]: BOT_TOKEN, [signingRef]: SIGNING_SECRET };
+    const canReadSecrets = jest.fn(() => Promise.resolve(true));
+    const secretStore = new TrueFoundrySecretStore({
+      listSecretFqns: () => Promise.resolve([]),
+      canReadSecrets,
+      getSecretValues: ({ refs }) => Promise.resolve(refs.map(ref => values[ref] ?? '')),
+    });
+    const { router, channelStore, seedAgent, createChannel, actAs } = await setup({ secretStore });
+    actAs({ ...ALICE, user_credential: 'alice-token' });
+    await seedAgent({ name: 'support' });
+
+    const raw = await createChannel({ agent_name: 'support', manifest: slackManifest() });
+    expect(raw.status).toBe(400);
+
+    const manifest = slackManifest({ bot_token: tokenRef, signing_secret: signingRef });
+    const created = await createChannel({ agent_name: 'support', manifest });
+    expect(created.status).toBe(201);
+    expect(mockedVerifySlackManifest).toHaveBeenCalledWith(expect.objectContaining({ bot_token: BOT_TOKEN }));
+    const { data } = (await created.json()) as { data: WireChannel };
+    expect(data.manifest).toMatchObject({ bot_token: tokenRef, signing_secret: signingRef });
+    const stored = await channelStore.getChannel({ tenant_id: TENANT, id: data.id });
+    expect(stored?.manifest).toMatchObject({ bot_token: tokenRef, signing_secret: signingRef });
+
+    canReadSecrets.mockResolvedValue(false);
+    const paused = await router.request(
+      `/${data.id}`,
+      jsonInit({ method: 'PUT', body: { status: 'paused', manifest: data.manifest } }),
+    );
+    expect(paused.status).toBe(400);
+    for (const fqn of ['default:slack:bot-token', 'default:slack:signing-secret']) {
+      expect(canReadSecrets).toHaveBeenCalledWith({ accessToken: 'alice-token', fqns: [fqn] });
+    }
+    expect(await channelStore.getChannel({ tenant_id: TENANT, id: data.id })).toMatchObject({ status: 'active' });
   });
 });

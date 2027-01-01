@@ -126,6 +126,7 @@ import type { Database as PostgresDatabase } from './db/postgres/types';
 import type { ISandboxEnvironmentStore } from './db/sandboxEnvironmentStore';
 import type { ISandboxProviderStore } from './db/sandboxProviderStore';
 import type { IScheduleStore } from './db/scheduleStore';
+import { PlainSecretStore, type ISecretStore } from './db/secretStore';
 import type { ISessionMetricsStore } from './db/sessionMetricsStore';
 import type { ISkillStore } from './db/skillStore';
 import type { Database as SqliteDatabase } from './db/sqlite/types';
@@ -168,6 +169,7 @@ import { TrueFoundryAuthorizer } from './truefoundry/TrueFoundryAuthorizer';
 import { TrueFoundryMemoryProviderStore } from './truefoundry/TrueFoundryMemoryProviderStore';
 import { TrueFoundrySandboxEnvironmentStore } from './truefoundry/TrueFoundrySandboxEnvironmentStore';
 import { TrueFoundrySandboxProviderStore } from './truefoundry/TrueFoundrySandboxProviderStore';
+import { TrueFoundrySecretStore } from './truefoundry/TrueFoundrySecretStore';
 import { TrueFoundryServiceFoundryServerClient } from './truefoundry/TrueFoundryServiceFoundryServerClient';
 import { TrueFoundryTeamStore } from './truefoundry/TrueFoundryTeamStore';
 import { TrueFoundryUserStore } from './truefoundry/TrueFoundryUserStore';
@@ -670,6 +672,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
   let authorizer: Authorizer;
   let teamStore: ITeamStore;
   let userStore: IUserStore;
+  let secretStore: ISecretStore;
   let virtualAccountStore: IVirtualAccountStore;
   const mode = getTrueForgeAuthMode(configuration);
   if (mode === TrueForgeAuthMode.TrueFoundry) {
@@ -684,18 +687,21 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     authorizer = new TrueFoundryAuthorizer(serviceFoundryClient);
     teamStore = new TrueFoundryTeamStore(serviceFoundryClient);
     userStore = new TrueFoundryUserStore(serviceFoundryClient);
+    secretStore = new TrueFoundrySecretStore(serviceFoundryClient);
     virtualAccountStore = new TrueFoundryVirtualAccountStore(serviceFoundryClient);
   } else if (mode === TrueForgeAuthMode.Oidc) {
     authenticator = createAuthenticator({ mode: TrueForgeAuthMode.Oidc });
     authorizer = new TrueForgeAuthorizer();
     teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
+    secretStore = new PlainSecretStore();
     virtualAccountStore = new EmptyVirtualAccountStore();
   } else {
     authenticator = createAuthenticator({ mode: TrueForgeAuthMode.Standalone });
     authorizer = new TrueForgeAuthorizer();
     teamStore = new EmptyTeamStore();
     userStore = new EmptyUserStore();
+    secretStore = new PlainSecretStore();
     virtualAccountStore = new EmptyVirtualAccountStore();
   }
 
@@ -764,6 +770,7 @@ async function createServerRuntime<TTransaction>(persistence: ServerPersistence<
     sandboxProviderStore,
     scheduleStore,
     channelStore,
+    secretStore,
     sessionMetricsStore,
     sessions,
     sessionStore,

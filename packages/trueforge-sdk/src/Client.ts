@@ -11,6 +11,7 @@ import { ModelsClient } from "./api/resources/models/client/Client.js";
 import { RoleAssignmentsClient } from "./api/resources/roleAssignments/client/Client.js";
 import { SandboxEnvironmentsClient } from "./api/resources/sandboxEnvironments/client/Client.js";
 import { SchedulesClient } from "./api/resources/schedules/client/Client.js";
+import { SecretsClient } from "./api/resources/secrets/client/Client.js";
 import { ServerClient } from "./api/resources/server/client/Client.js";
 import { SessionsClient } from "./api/resources/sessions/client/Client.js";
 import { SettingsClient } from "./api/resources/settings/client/Client.js";
@@ -39,6 +40,7 @@ export class TrueForge {
     protected _roleAssignments: RoleAssignmentsClient | undefined;
     protected _sandboxEnvironments: SandboxEnvironmentsClient | undefined;
     protected _schedules: SchedulesClient | undefined;
+    protected _secrets: SecretsClient | undefined;
     protected _sessions: SessionsClient | undefined;
     protected _skills: SkillsClient | undefined;
     protected _users: UsersClient | undefined;
@@ -91,6 +93,10 @@ export class TrueForge {
 
     public get schedules(): SchedulesClient {
         return (this._schedules ??= new SchedulesClient(this._options));
+    }
+
+    public get secrets(): SecretsClient {
+        return (this._secrets ??= new SecretsClient(this._options));
     }
 
     public get sessions(): SessionsClient {
