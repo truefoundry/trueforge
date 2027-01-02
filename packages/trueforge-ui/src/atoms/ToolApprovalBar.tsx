@@ -22,6 +22,8 @@ export type ApprovalOption = {
 
 export type ToolApprovalBarProps = {
   toolName: string;
+  /** The arguments the call will run with, as text to show the reviewer (already formatted and cut to size). */
+  args?: string;
   /** Deadline the answer stops being accepted; shows a countdown. Absent when the wait is unbounded. */
   expiresAt?: string;
   approveOptions?: ApprovalOption[];
@@ -110,6 +112,7 @@ function ApprovalExpiry({ expiresAt }: { expiresAt: string }) {
 
 export function ToolApprovalBar({
   toolName,
+  args,
   expiresAt,
   approveOptions = DEFAULT_APPROVE_OPTIONS,
   denyOptions = DEFAULT_DENY_OPTIONS,
@@ -237,6 +240,21 @@ export function ToolApprovalBar({
           )}
         </div>
       </div>
+
+      {args != null && args !== '' && (
+        <div className="pl-8 pt-2">
+          <pre
+            aria-label="Tool call arguments"
+            data-testid={dataTestPrefix ? `${dataTestPrefix}-approval-args` : undefined}
+            className={cn(
+              'max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-secondary-bg px-2 py-1.5',
+              'font-mono text-xs leading-4 text-text-secondary',
+            )}
+          >
+            {args}
+          </pre>
+        </div>
+      )}
 
       {!isDecided && !readOnly && selectedDenyOption && (
         <div className="flex flex-col gap-1 pl-8 pt-3">

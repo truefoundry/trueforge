@@ -16,6 +16,22 @@ const reasonOption: ApprovalOption = {
 };
 
 describe('ToolApprovalBar', () => {
+  it('shows the reviewer the arguments the call will run with', () => {
+    render(
+      <ToolApprovalBar
+        toolName="file_claim"
+        args={'{\n  "bank": "HDFC",\n  "amount": "300.00"\n}'}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Tool call arguments')).toHaveTextContent('"amount": "300.00"');
+  });
+
+  it('shows no argument block when there are none', () => {
+    render(<ToolApprovalBar toolName="shell" onSelect={vi.fn()} />);
+    expect(screen.queryByLabelText('Tool call arguments')).not.toBeInTheDocument();
+  });
+
   it('submits immediate approve and deny options', () => {
     const onSelect = vi.fn();
     render(
