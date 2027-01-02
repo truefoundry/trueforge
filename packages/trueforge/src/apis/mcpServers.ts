@@ -422,7 +422,6 @@ export function createSettingsMcpServersRouter<TTransaction>(deps: SettingsMcpSe
   return router;
 }
 
-/** Chat list, tools, and authorize. */
 /**
  * HTTP status for a tools/list failure on a server that connected: 502 for an upstream error from either MCP
  * transport (the client falls back from streamable HTTP to SSE), 422 when the upstream answered 401, and undefined
@@ -435,6 +434,7 @@ export function toolsListFailureStatus(error: unknown): 422 | 502 | undefined {
   return error instanceof McpError ? 502 : undefined;
 }
 
+/** Chat list, tools, and authorize. */
 export function createMcpServersRouter<TTransaction>(deps: McpServersRouterDeps<TTransaction>) {
   const authorizeHandler: RouteHandler<typeof authorizeMcpServerRoute> = async c => {
     const { name } = c.req.valid('param');
