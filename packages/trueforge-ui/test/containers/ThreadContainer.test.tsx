@@ -2,10 +2,11 @@
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { isNewChatView, ThreadContainer } from '@/containers/ThreadContainer.js';
 import { ShellModeProvider, useShellMode } from '@/server/ShellModeContext.js';
+import { stubElementLayout } from '../stubElementLayout.js';
 import { RuntimeHarness } from './RuntimeHarness.js';
 
 function EditAgentBootstrap({ children }: { children: ReactNode }) {
@@ -146,5 +147,56 @@ describe('ThreadContainer', () => {
   it('omits the composer while a session-less thread is loading', () => {
     renderThread([], { isLoading: true, composer: <div data-testid="composer-slot" /> });
     expect(screen.queryByTestId('composer-slot')).not.toBeInTheDocument();
+  });
+
+  describe('long conversations', () => {
+    function buildMessages(count: number): ThreadMessageLike[] {
+      return Array.from({ length: count }, (_, index) => ({
+        id: `msg-${index}`,
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        content: `message body ${index}`,
+      }));
+    }
+
+    let restoreLayout: () => void;
+
+    beforeEach(() => {
+      restoreLayout = stubElementLayout({ viewportHeight: 600, rowHeight: 120 });
+    });
+
+    afterEach(() => {
+      restoreLayout();
+    });
+
+    it('windows long multi-message threads by row', async () => {
+      renderThread(buildMessages(300));
+
+      expect(await screen.findByText('message body 0')).toBeInTheDocument();
+      expect(screen.queryByText('message body 150')).not.toBeInTheDocument();
+      expect(document.querySelectorAll('[data-slot="virtual-list"] [data-index]').length).toBeLessThan(30);
+    });
+
+    it('windows tool calls inside a single running assistant message by row', async () => {
+      const toolCalls = Array.from({ length: 80 }, (_, index) => ({
+        type: 'tool-call' as const,
+        toolCallId: `tc-${index}`,
+        toolName: `tool_${index}`,
+        args: {},
+        argsText: '{}',
+      }));
+      renderThread([
+        { id: 'user-1', role: 'user', content: 'implement feature and open PR' },
+        {
+          id: 'asst-1',
+          role: 'assistant',
+          status: { type: 'running' },
+          content: toolCalls,
+        },
+      ]);
+
+      expect(await screen.findByText('implement feature and open PR')).toBeInTheDocument();
+      expect(screen.getByText('Agent steps')).toBeInTheDocument();
+      expect(document.querySelectorAll('[data-slot="virtual-list"] [data-index]').length).toBeLessThan(30);
+    });
   });
 });

@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 
-import { findSubAgentAncestorsForApproval } from '../utils/findApprovalAncestors.js';
+import { findApprovalLocation, type ApprovalLocation } from '../utils/findApprovalAncestors.js';
 
 const FLASH_MS = 2000;
 const MOUNT_RETRY_MS = 50;
@@ -22,6 +22,8 @@ const MOUNT_RETRY_MAX = 12;
 type ApprovalFocusApi = {
   registerTarget: (approvalId: string, getElement: () => HTMLElement | null) => () => void;
   registerExpand: (toolCallId: string, expand: () => void) => () => void;
+  /** A windowed row list registers this so off-screen or collapsed approval rows can be mounted before focusing. */
+  registerScrollToApproval: (scrollToApproval: (location: ApprovalLocation) => void) => () => void;
   focus: (approvalId: string) => void;
   flashingApprovalId: string | null;
 };
@@ -31,9 +33,11 @@ const ApprovalFocusContext = createContext<ApprovalFocusApi | null>(null);
 export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
   const targetsRef = useRef(new Map<string, () => HTMLElement | null>());
   const expandsRef = useRef(new Map<string, () => void>());
+  const scrollToApprovalRef = useRef<((location: ApprovalLocation) => void) | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [flashingApprovalId, setFlashingApprovalId] = useState<string | null>(null);
+
   const messages = useAuiState(s => s.thread.messages);
 
   const registerTarget = useCallback((approvalId: string, getElement: () => HTMLElement | null) => {
@@ -54,12 +58,20 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const registerScrollToApproval = useCallback((scrollToApproval: (location: ApprovalLocation) => void) => {
+    scrollToApprovalRef.current = scrollToApproval;
+    return () => {
+      if (scrollToApprovalRef.current === scrollToApproval) {
+        scrollToApprovalRef.current = null;
+      }
+    };
+  }, []);
+
   const startFlash = useCallback((approvalId: string) => {
     if (flashTimerRef.current != null) clearTimeout(flashTimerRef.current);
     setFlashingApprovalId(approvalId);
     flashTimerRef.current = setTimeout(() => {
-      setFlashingApprovalId(null);
-      flashTimerRef.current = null;
+      setFlashingApprovalId(prev => (prev === approvalId ? null : prev));
     }, FLASH_MS);
   }, []);
 
@@ -73,31 +85,41 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
 
   const focus = useCallback(
     (approvalId: string) => {
-      const ancestors = findSubAgentAncestorsForApproval(messages, approvalId);
+      const location = findApprovalLocation(messages, approvalId);
+      const ancestors = location?.subAgentAncestors ?? [];
+      let requestedScroll = false;
 
       if (retryTimerRef.current != null) {
         clearInterval(retryTimerRef.current);
         retryTimerRef.current = null;
       }
 
-      const tryFocus = (): boolean => {
-        for (const toolCallId of ancestors) {
-          expandsRef.current.get(toolCallId)?.();
+      const tryScroll = (): boolean => {
+        for (const ancestorId of ancestors) {
+          expandsRef.current.get(ancestorId)?.();
         }
 
         const el = targetsRef.current.get(approvalId)?.() ?? null;
-        if (el == null) return false;
+        if (el == null) {
+          // When the owning row is collapsed or outside the virtual window it is not in the DOM,
+          // so reveal/scroll it into view once and let the retry loop find the target after it mounts.
+          if (!requestedScroll && location != null) {
+            requestedScroll = true;
+            scrollToApprovalRef.current?.(location);
+          }
+          return false;
+        }
         el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
         startFlash(approvalId);
         return true;
       };
 
-      if (tryFocus()) return;
+      if (tryScroll()) return;
 
       let attempts = 0;
       retryTimerRef.current = setInterval(() => {
         attempts += 1;
-        if (tryFocus() || attempts >= MOUNT_RETRY_MAX) {
+        if (tryScroll() || attempts >= MOUNT_RETRY_MAX) {
           if (retryTimerRef.current != null) {
             clearInterval(retryTimerRef.current);
             retryTimerRef.current = null;
@@ -112,10 +134,11 @@ export function ApprovalFocusProvider({ children }: { children: ReactNode }) {
     () => ({
       registerTarget,
       registerExpand,
+      registerScrollToApproval,
       focus,
       flashingApprovalId,
     }),
-    [registerTarget, registerExpand, focus, flashingApprovalId],
+    [registerTarget, registerExpand, registerScrollToApproval, focus, flashingApprovalId],
   );
 
   return <ApprovalFocusContext.Provider value={api}>{children}</ApprovalFocusContext.Provider>;

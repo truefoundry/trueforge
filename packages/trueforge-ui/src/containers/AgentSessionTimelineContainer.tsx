@@ -1,44 +1,25 @@
 'use client';
 
-import { ThreadPrimitive, useAuiState, type ThreadMessageLike } from '@assistant-ui/react';
+import { type ThreadMessageLike } from '@assistant-ui/react';
 import { CANCELLATION_REASON_CUSTOM_KEY, isMcpServerAuthInfoList } from '@truefoundry/trueforge-assistant-ui-runtime';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
 import { withSessionProps } from '../analytics/sessionProps.js';
-import { AssistantMessageBubble, type AssistantMessageBubbleProps } from '../atoms/AssistantMessageBubble.js';
-import { Markdown, type MarkdownProps } from '../atoms/Markdown.js';
-import { MessageActionBar } from '../atoms/MessageActionBar.js';
-import { ToolApprovalBar, type ToolApprovalBarProps } from '../atoms/ToolApprovalBar.js';
-import { ToolCallCard, type ToolCallCardProps } from '../atoms/ToolCallCard.js';
-import type { UserMessageActionBarProps } from '../atoms/UserMessageActionBar.js';
+import type { VirtualListHandle } from '../atoms/primitives/VirtualList.js';
 import { StandaloneFilePreviewProvider } from '../filePreview/FilePreviewContext.js';
 import { useSessionLiveStream, type SessionLiveStream } from '../hooks/useSessionLiveStream.js';
 import { useStickyBottomScroll } from '../hooks/useStickyBottomScroll.js';
 import { useServer } from '../server/ServerContext.js';
 import type { SessionEventItem } from '../server/types.js';
-import type { SlotOverrides } from '../theme/SlotsProvider.js';
 import { useSlot } from '../theme/SlotsProvider.js';
 import { buildSessionMetrics } from '../utils/buildSessionMetrics.js';
 import { buildSessionTimelineSegments, sessionHasOpenPause } from '../utils/buildSessionTimelineSegments.js';
 import { getTurnInputSummary } from '../utils/sessionTimelineEvents.js';
 import { aggregateSessionTurnBand, buildSessionTurnViews, type SessionTurnView } from '../utils/sessionTurnViews.js';
-import { AssistantMessageContainer } from './AssistantMessageContainer.js';
 import { FilePreviewHost } from './FilePreviewHost.js';
-import { ReadOnlySessionTurnRuntime } from './ReadOnlySessionTurnRuntime.js';
-import { UserMessageContainer } from './UserMessageContainer.js';
-
-function ReadOnlyMarkdown(props: MarkdownProps) {
-  return (
-    <Markdown
-      {...props}
-      readOnly
-      onDownloadArtifact={undefined}
-      sandboxDownloadReadOnlyTooltip="Download File is not available in read-only mode"
-    />
-  );
-}
+import { isSessionTurnListItemVisible, SessionTurnList } from './SessionTurnList.js';
 
 /** Side preview for session detail; Thread's host is unmounted while this page is open. */
 function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
@@ -50,46 +31,6 @@ function SessionDetailPreviewLayout({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-/** Copy + timestamp only — edit/retry are not meaningful in session details. */
-function ReadOnlyUserMessageActionBar({ isCopied, onCopy, createdAt, className }: UserMessageActionBarProps) {
-  return <MessageActionBar isCopied={isCopied} onCopy={onCopy} createdAt={createdAt} className={className} />;
-}
-
-/** HITL Allow/Deny is only for live chat — session detail is a historical replay. */
-function ReadOnlyToolApprovalBar(props: ToolApprovalBarProps) {
-  return <ToolApprovalBar {...props} readOnly />;
-}
-
-/** Nothing will answer a paused approval in a replay, so drop the "Awaiting Response" spinner. */
-function ReadOnlyToolCallCard(props: ToolCallCardProps) {
-  return <ToolCallCard {...props} awaiting={props.approvalSlot ? false : props.awaiting} />;
-}
-
-/** In session detail replay, render any pending MCP authorization prompt in readOnly mode. */
-function ReadOnlyAssistantMessageBubble(props: AssistantMessageBubbleProps) {
-  const McpAuthPrompt = useSlot('McpAuthPrompt');
-  const custom = useAuiState(s => s.message.metadata.custom);
-  const rawServers = custom?.pendingMcpAuth === true ? custom?.mcpServers : undefined;
-  const mcpServers = isMcpServerAuthInfoList(rawServers) ? rawServers : undefined;
-
-  return (
-    <AssistantMessageBubble {...props}>
-      {props.children}
-      {mcpServers != null && mcpServers.length > 0 ? (
-        <McpAuthPrompt servers={mcpServers} readOnly={true} onConnect={() => {}} />
-      ) : null}
-    </AssistantMessageBubble>
-  );
-}
-
-const READ_ONLY_SLOT_OVERRIDES: SlotOverrides = {
-  AssistantMessageBubble: ReadOnlyAssistantMessageBubble,
-  UserMessageActionBar: ReadOnlyUserMessageActionBar,
-  Markdown: ReadOnlyMarkdown,
-  ToolApprovalBar: ReadOnlyToolApprovalBar,
-  ToolCallCard: ReadOnlyToolCallCard,
-};
 
 type TurnCreatedEvent = Extract<SessionEventItem['event'], { type: 'turn.created' }>;
 type UserMessageInput = Extract<NonNullable<TurnCreatedEvent['input']>[number], { type: 'user.message' }>;
@@ -270,7 +211,6 @@ export function AgentSessionTimelineContainer({
   sessionMetrics: sessionMetricsHint,
 }: AgentSessionTimelineContainerProps) {
   const server = useServer();
-  const AgentSessionTurnHeader = useSlot('AgentSessionTurnHeader');
   const AgentSessionEventTimeline = useSlot('AgentSessionEventTimeline');
   const AgentSessionMetricsStrip = useSlot('AgentSessionMetricsStrip');
   const AgentSessionScrollToTopButton = useSlot('AgentSessionScrollToTopButton');
@@ -280,6 +220,7 @@ export function AgentSessionTimelineContainer({
   const track = useTrackAnalytics();
 
   const sectionRefs = useRef(new Map<number, HTMLElement>());
+  const turnListRef = useRef<VirtualListHandle>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showScrollToTop, setShowScrollToTop] = useState(false);
 
@@ -323,8 +264,40 @@ export function AgentSessionTimelineContainer({
     [sessionMetricsHint, timelineSegments, allTurnViews],
   );
 
+  const turnListItems = useMemo(() => {
+    if (messages === undefined) return [];
+    return renderableTurnViews
+      .map(turn => {
+        const live = liveBand === turn.turnNumber ? liveTurn : undefined;
+        return {
+          turn: aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn,
+          messages: messagesForTurn({ messages, turn, liveTurnId: live?.turnId }),
+          live,
+        };
+      })
+      .filter(isSessionTurnListItemVisible);
+  }, [allTurnViews, liveBand, liveTurn, messages, renderableTurnViews]);
+
+  const handleSectionMount = useCallback((turnNumber: number, node: HTMLElement | null) => {
+    if (node == null) sectionRefs.current.delete(turnNumber - 1);
+    else sectionRefs.current.set(turnNumber - 1, node);
+  }, []);
+
+  // Keep handleSelectTurn stable so message updates do not re-trigger the chart timeline component.
+  const turnSelectionRef = useRef({ turnListItems, unpin });
+  turnSelectionRef.current = { turnListItems, unpin };
+
   const handleSelectTurn = useCallback((index: number) => {
-    sectionRefs.current.get(index)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const { turnListItems: items, unpin: unpinScroll } = turnSelectionRef.current;
+    unpinScroll();
+    const mounted = sectionRefs.current.get(index);
+    if (mounted != null) {
+      mounted.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    // Target turn is outside the virtual window, so scroll by list position so it mounts.
+    const itemIndex = items.findIndex(item => item.turn.turnNumber - 1 === index);
+    if (itemIndex >= 0) turnListRef.current?.scrollToIndex(itemIndex, { align: 'start', behavior: 'smooth' });
   }, []);
 
   const updateScrollToTopVisibility = useCallback(() => {
@@ -405,24 +378,7 @@ export function AgentSessionTimelineContainer({
             className="pb-4"
             {...(contentMaxWidth == null ? {} : { contentMaxWidth })}
           >
-            <div className="flex flex-col gap-4">
-              {renderableTurnViews.map(turn => {
-                const live = liveBand === turn.turnNumber ? liveTurn : undefined;
-                return (
-                  <SessionTurnSection
-                    key={turn.turnId}
-                    turn={aggregateSessionTurnBand(allTurnViews, turn.turnNumber) ?? turn}
-                    messages={messagesForTurn({ messages, turn, liveTurnId: live?.turnId })}
-                    live={live}
-                    AgentSessionTurnHeader={AgentSessionTurnHeader}
-                    onMount={node => {
-                      if (node == null) sectionRefs.current.delete(turn.turnNumber - 1);
-                      else sectionRefs.current.set(turn.turnNumber - 1, node);
-                    }}
-                  />
-                );
-              })}
-            </div>
+            <SessionTurnList items={turnListItems} handleRef={turnListRef} onSectionMount={handleSectionMount} />
           </ThreadViewportShell>
         </div>
         {showScrollToBottom ? (
@@ -433,80 +389,6 @@ export function AgentSessionTimelineContainer({
         {showScrollToTop ? <AgentSessionScrollToTopButton onClick={handleScrollToTop} /> : null}
       </SessionDetailPreviewLayout>
     </StandaloneFilePreviewProvider>
-  );
-}
-
-function SessionTurnSection({
-  turn,
-  messages,
-  live,
-  AgentSessionTurnHeader,
-  onMount,
-}: {
-  turn: SessionTurnView;
-  messages: ThreadMessageLike[];
-  live: { streaming: boolean } | undefined;
-  AgentSessionTurnHeader: ComponentType<{
-    turnNumber: number;
-    totalTokens?: number;
-    inputTokens?: number;
-    outputTokens?: number;
-    cachedTokens?: number;
-    cacheReadTokens?: number;
-    cacheWriteTokens?: number;
-    inputTokensBreakdown?: SessionTurnView['inputTokensBreakdown'];
-    durationMs?: number;
-    totalCostInUsd?: number;
-    modelName?: string;
-  }>;
-  onMount: (node: HTMLElement | null) => void;
-}) {
-  const isRunning = turn.done == null;
-  if (!turn.showHeader && messages.length === 0 && !isRunning) {
-    return null;
-  }
-
-  return (
-    <section ref={onMount} id={`session-turn-${turn.turnNumber}`} className="flex flex-col gap-2">
-      {turn.showHeader ? (
-        <AgentSessionTurnHeader
-          turnNumber={turn.turnNumber}
-          totalTokens={turn.totalTokens}
-          inputTokens={turn.inputTokens}
-          outputTokens={turn.outputTokens}
-          cachedTokens={turn.cachedTokens}
-          cacheReadTokens={turn.cacheReadTokens}
-          cacheWriteTokens={turn.cacheWriteTokens}
-          inputTokensBreakdown={turn.inputTokensBreakdown}
-          durationMs={turn.durationMs}
-          totalCostInUsd={turn.totalCostInUsd}
-          modelName={turn.modelName}
-        />
-      ) : null}
-      {messages.length > 0 ? (
-        <ReadOnlySessionTurnRuntime
-          slotOverrides={READ_ONLY_SLOT_OVERRIDES}
-          messages={messages}
-          isRunning={live?.streaming === true}
-        >
-          <ThreadPrimitive.Root asChild>
-            <div className="aui-root aui-thread-root flex w-full flex-col">
-              <ThreadPrimitive.Messages>
-                {({ message }) => (message.role === 'user' ? <UserMessageContainer /> : <AssistantMessageContainer />)}
-              </ThreadPrimitive.Messages>
-            </div>
-          </ThreadPrimitive.Root>
-        </ReadOnlySessionTurnRuntime>
-      ) : null}
-      {isRunning && live == null ? (
-        <div
-          role="status"
-          className="border-warning-bg bg-warning-bg/10 text-warning-bg inline-flex w-fit max-w-full items-center gap-3 rounded-xl border px-3 py-1.5 text-sm font-medium leading-[1.4]"
-        >
-          Turn is still in running, all events might not be visible
-        </div>
-      ) : null}
-    </section>
   );
 }
 

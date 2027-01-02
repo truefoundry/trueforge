@@ -55,14 +55,8 @@ export function AgentStepsContainer({
   );
 }
 
-/** Reads this message's step timestamps and shows the group's wall time on the Agent steps header. */
-export function AgentStepsGroup({
-  children,
-  toolCount,
-  thinkingCount,
-  hasFinal,
-  partIndices,
-}: PropsWithChildren<AgentStepsContainerProps & { partIndices: readonly number[] }>) {
+/** Tracks formatted wall time for a group of Agent steps in the current message scope. */
+export function useAgentStepsDurationText(partIndices: readonly number[]): string | undefined {
   const parts = useAuiState(s => s.message.parts);
   const custom = useAuiState(s => s.message.metadata.custom);
   const messageStatus = useAuiState(s => s.message.status);
@@ -92,12 +86,25 @@ export function AgentStepsGroup({
     ...(interrupted && Number.isFinite(createdAtMs) ? { fallbackEndedAtMs: createdAtMs } : {}),
   });
 
+  return durationMs === undefined ? undefined : formatDuration(durationMs);
+}
+
+/** Reads this message's step timestamps and shows the group's wall time on the Agent steps header. */
+export function AgentStepsGroup({
+  children,
+  toolCount,
+  thinkingCount,
+  hasFinal,
+  partIndices,
+}: PropsWithChildren<AgentStepsContainerProps & { partIndices: readonly number[] }>) {
+  const durationText = useAgentStepsDurationText(partIndices);
+
   return (
     <AgentStepsContainer
       toolCount={toolCount}
       thinkingCount={thinkingCount}
       hasFinal={hasFinal}
-      durationText={durationMs === undefined ? undefined : formatDuration(durationMs)}
+      durationText={durationText}
     >
       {children}
     </AgentStepsContainer>

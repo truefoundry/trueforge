@@ -17,6 +17,8 @@ export type AgentStepsCardProps = {
   background?: string;
   dataTestPrefix?: string;
   className?: string;
+  /** Render only the top header cap so virtualized step rows can mount below it as separate list items. */
+  detachedBody?: boolean;
 };
 
 export function AgentStepsCard({
@@ -31,16 +33,19 @@ export function AgentStepsCard({
   background,
   dataTestPrefix,
   className,
+  detachedBody = false,
 }: AgentStepsCardProps) {
   const toolLabel = `${toolCount} tool ${toolCount === 1 ? 'call' : 'calls'}`;
   const thinkingLabel = thinkingCount > 0 ? ` · ${thinkingCount} thought${thinkingCount === 1 ? '' : 's'}` : '';
+  const renderDetachedHeader = detachedBody && expanded;
 
   return (
     <Accordion
       expanded={expanded}
       onChange={() => onToggle()}
       className={cn(
-        'aui-agent-steps-card mb-3 rounded-lg border border-border bg-card-bg text-text-primary',
+        'aui-agent-steps-card border border-border bg-card-bg text-text-primary',
+        renderDetachedHeader ? 'mb-0 rounded-t-lg rounded-b-none border-b-0' : 'mb-3 rounded-lg',
         className,
       )}
       style={{
@@ -76,14 +81,16 @@ export function AgentStepsCard({
           )}
         </div>
       </AccordionSummary>
-      <AccordionDetails>
-        <div
-          className="space-y-3 border-t border-border p-3"
-          data-testid={dataTestPrefix ? `${dataTestPrefix}-content` : undefined}
-        >
-          {children}
-        </div>
-      </AccordionDetails>
+      {!renderDetachedHeader && (
+        <AccordionDetails>
+          <div
+            className="space-y-3 border-t border-border p-3"
+            data-testid={dataTestPrefix ? `${dataTestPrefix}-content` : undefined}
+          >
+            {children}
+          </div>
+        </AccordionDetails>
+      )}
     </Accordion>
   );
 }

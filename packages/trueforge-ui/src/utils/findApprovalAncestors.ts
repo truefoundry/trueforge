@@ -18,6 +18,7 @@ type ToolCallPart = {
 };
 
 type ThreadMessageLike = {
+  id?: string;
   role: string;
   content: readonly ToolCallPart[];
 };
@@ -26,12 +27,24 @@ function isPendingApproval(approval: ApprovalRef | undefined, approvalId: string
   return approval?.id === approvalId && approval.approved === undefined && approval.resolution === undefined;
 }
 
-/**
- * Returns `create_sub_agent` toolCallIds that must be expanded for `approvalId`
- * to mount in the DOM. Empty when the approval is on the root thread.
- */
-export function findSubAgentAncestorsForApproval(messages: readonly ThreadMessageLike[], approvalId: string): string[] {
+export type ApprovalLocation = {
+  /** Index of the root-thread message that contains the approval. */
+  messageIndex: number;
+  /** Stable id of the root-thread message, when present on the message. */
+  messageId?: string;
+  /** Root-level tool call id owning the approval (the outermost sub-agent id when nested). */
+  toolCallId?: string;
+  /** `create_sub_agent` toolCallIds that must be expanded for the approval to mount. */
+  subAgentAncestors: string[];
+};
+
+/** Locates the pending approval `approvalId` in the thread, or `undefined` when no message holds it. */
+export function findApprovalLocation(
+  messages: readonly ThreadMessageLike[],
+  approvalId: string,
+): ApprovalLocation | undefined {
   const path: string[] = [];
+  let rootToolCallId: string | undefined;
 
   function walk(content: readonly ToolCallPart[], ancestors: readonly string[]): boolean {
     for (const part of content) {
@@ -39,6 +52,8 @@ export function findSubAgentAncestorsForApproval(messages: readonly ThreadMessag
 
       if (isPendingApproval(part.approval, approvalId)) {
         path.push(...ancestors);
+        rootToolCallId =
+          ancestors[0] ?? (part.toolCallId != null && part.toolCallId !== '' ? part.toolCallId : undefined);
         return true;
       }
 
@@ -56,9 +71,24 @@ export function findSubAgentAncestorsForApproval(messages: readonly ThreadMessag
     return false;
   }
 
-  for (const message of messages) {
+  for (const [messageIndex, message] of messages.entries()) {
     if (message.role !== 'assistant') continue;
-    if (walk(message.content, [])) return path;
+    if (walk(message.content, [])) {
+      return {
+        messageIndex,
+        ...(message.id != null && message.id !== '' ? { messageId: message.id } : {}),
+        ...(rootToolCallId !== undefined ? { toolCallId: rootToolCallId } : {}),
+        subAgentAncestors: path,
+      };
+    }
   }
-  return path;
+  return undefined;
+}
+
+/**
+ * Returns `create_sub_agent` toolCallIds that must be expanded for `approvalId`
+ * to mount in the DOM. Empty when the approval is on the root thread.
+ */
+export function findSubAgentAncestorsForApproval(messages: readonly ThreadMessageLike[], approvalId: string): string[] {
+  return findApprovalLocation(messages, approvalId)?.subAgentAncestors ?? [];
 }

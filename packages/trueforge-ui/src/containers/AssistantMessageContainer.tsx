@@ -7,6 +7,7 @@ import {
   TURN_CANCELLATION_REASON,
   useTrueForgeResumeUnavailable,
 } from '@truefoundry/trueforge-assistant-ui-runtime';
+import { useCallback } from 'react';
 
 import { useTrackAnalytics } from '../analytics/AnalyticsProvider.js';
 import { AnalyticsEvents } from '../analytics/events.js';
@@ -51,12 +52,24 @@ function cancellationLabel(reason: string | undefined): string {
   }
 }
 
-export function AssistantMessageContainer() {
-  const AssistantMessageBubble = useSlot('AssistantMessageBubble');
-  const MessageActionBar = useSlot('MessageActionBar');
-  const MessageErrorBanner = useSlot('MessageErrorBanner');
-  const MessageCancelledBanner = useSlot('MessageCancelledBanner');
-  const MessageIndicator = useSlot('MessageIndicator');
+export type AssistantMessageChrome = {
+  parts: readonly PartState[];
+  error: unknown;
+  createdAt: Date | undefined;
+  isThreadRunning: boolean;
+  isMessageRunning: boolean;
+  isSessionReplay: boolean;
+  hideCancelled: boolean;
+  cancelledBanner: string | undefined;
+  showIndicator: boolean;
+  loaderLabel: string;
+  isCopied: boolean;
+  onCopy: () => void;
+  hasSavedPushes: boolean;
+};
+
+/** Shared state for assistant message bubble chrome (banners, indicator, copy action, push coverage). */
+export function useAssistantMessageChrome(): AssistantMessageChrome {
   const isThreadRunning = useThreadIsRunning();
   const resumeUnavailable = useTrueForgeResumeUnavailable();
   const error = useMessageError();
@@ -71,32 +84,26 @@ export function AssistantMessageContainer() {
   const isSessionReplay = useSessionReplay();
   const track = useTrackAnalytics();
   const shell = useOptionalShellMode();
-  const shellAgent =
-    shell?.mode.status === 'active' ? { agentId: shell.mode.agentId, agentName: shell.mode.agentName } : {};
+  const shellAgentId = shell?.mode.status === 'active' ? shell.mode.agentId : undefined;
+  const shellAgentName = shell?.mode.status === 'active' ? shell.mode.agentName : undefined;
   const { copy, isCopied } = useActionBarCopy({
     copyToClipboard: text => navigator.clipboard.writeText(text),
   });
-  const onCopy = () => {
+  const onCopy = useCallback(() => {
+    const shellAgent =
+      shellAgentId !== undefined || shellAgentName !== undefined
+        ? { agentId: shellAgentId, agentName: shellAgentName }
+        : {};
     track(AnalyticsEvents.Message.COPIED, withSessionProps({ role: 'assistant' }, { sessionId, ...shellAgent }));
     copy();
-  };
+  }, [copy, sessionId, shellAgentId, shellAgentName, track]);
 
   const parts = useAuiState(s => s.message.parts);
-  const parallelToolGroups = useAuiState(s => readParallelToolGroups(s.message.metadata.custom));
-  const codeModeParents = useAuiState(s => readCodeModeParents(s.message.metadata.custom));
   const isCancelled = messageStatus?.type === 'incomplete' && messageStatus.reason === 'cancelled';
   // The newer user message already explains why; session replay keeps it for debugging.
   const hideCancelled =
     isCancelled && !isSessionReplay && cancellationReason === TURN_CANCELLATION_REASON.CANCELLED_FOR_NEXT_TURN;
   const cancelledBanner = isCancelled && !hideCancelled ? cancellationLabel(cancellationReason) : undefined;
-
-  const stepParts = parts.map(p => ({
-    type: p.type,
-    text: p.type === 'text' ? p.text : undefined,
-    name: p.type === 'data' ? p.name : undefined,
-    hidden: isAskUserTool(p),
-  }));
-  const { cutIndex, hasFinal } = computeAgentStepsSplit(stepParts, isMessageRunning);
 
   // Built-in indicator modes hide the loader while reasoning streams; we want it there too.
   // Hide when resume is unavailable (message stays "running" but no events arrive) or the
@@ -108,6 +115,54 @@ export function AssistantMessageContainer() {
     activityKey: showIndicator ? loaderActivityKey(parts) : null,
     progressKey: showIndicator ? loaderActivityProgress(parts) : null,
   });
+
+  return {
+    parts,
+    error,
+    createdAt,
+    isThreadRunning,
+    isMessageRunning,
+    isSessionReplay,
+    hideCancelled,
+    cancelledBanner,
+    showIndicator,
+    loaderLabel,
+    isCopied,
+    onCopy,
+    hasSavedPushes: savedPushArtifacts(parts).length > 0,
+  };
+}
+
+export function AssistantMessageContainer() {
+  const AssistantMessageBubble = useSlot('AssistantMessageBubble');
+  const MessageActionBar = useSlot('MessageActionBar');
+  const MessageErrorBanner = useSlot('MessageErrorBanner');
+  const MessageCancelledBanner = useSlot('MessageCancelledBanner');
+  const MessageIndicator = useSlot('MessageIndicator');
+  const {
+    parts,
+    error,
+    createdAt,
+    isThreadRunning,
+    isMessageRunning,
+    hideCancelled,
+    cancelledBanner,
+    showIndicator,
+    loaderLabel,
+    isCopied,
+    onCopy,
+    hasSavedPushes,
+  } = useAssistantMessageChrome();
+  const parallelToolGroups = useAuiState(s => readParallelToolGroups(s.message.metadata.custom));
+  const codeModeParents = useAuiState(s => readCodeModeParents(s.message.metadata.custom));
+
+  const stepParts = parts.map(p => ({
+    type: p.type,
+    text: p.type === 'text' ? p.text : undefined,
+    name: p.type === 'data' ? p.name : undefined,
+    hidden: isAskUserTool(p),
+  }));
+  const { cutIndex, hasFinal } = computeAgentStepsSplit(stepParts, isMessageRunning);
 
   const groupBy = (part: PartState, _context: GroupByContext): readonly `group-${string}`[] | null => {
     const index = parts.findIndex(p => p === part);
@@ -136,8 +191,6 @@ export function AssistantMessageContainer() {
   if (hideCancelled && parts.length === 0 && error === undefined) {
     return null;
   }
-
-  const hasSavedPushes = savedPushArtifacts(parts).length > 0;
 
   return (
     <MessagePrimitive.Root data-role="assistant">
