@@ -7,7 +7,8 @@ export const SESSION_RESOURCE_TYPE = 'session';
 /** `subject_id` of a `user` row that grants everyone in the tenant. */
 const ALL_USERS_SUBJECT_ID = '*';
 
-export const ACCESS_CONTROL_SUBJECT_TYPES = ['user', 'team', 'virtual_account'] as const;
+/** `agent` is the subject type the request context reports for an agent identity. */
+export const ACCESS_CONTROL_SUBJECT_TYPES = ['user', 'team', 'virtual_account', 'agent'] as const;
 export type AccessControlSubjectType = (typeof ACCESS_CONTROL_SUBJECT_TYPES)[number];
 
 export interface StoredGrantSubject {

@@ -7,7 +7,6 @@ import {
   type RoleGrant,
   type RoleGrantDeps,
 } from '../../../src/auth/roleGrants';
-import type { RoleGrantSubject } from '../../../src/db/accessControlStore';
 import { migrateSqliteToLatest } from '../../../src/db/migrateSqlite';
 import type { IResourceOwnershipStore } from '../../../src/db/resourceOwnershipStore';
 import { SqliteAccessControlStore } from '../../../src/db/sqlite/access-control-store/SqliteAccessControlStore';
@@ -18,6 +17,7 @@ import { EmptyTeamStore, type ITeamStore } from '../../../src/db/teamStore';
 import type { IUserStore } from '../../../src/db/userStore';
 import { EmptyVirtualAccountStore, type IVirtualAccountStore } from '../../../src/db/virtualAccountStore';
 import type {
+  RoleAssignmentSubject,
   UpdateRoleAssignmentsRequestGrant,
   UpdateRoleAssignmentsRequestRevocation,
 } from '../../../src/schemas/roleAssignment';
@@ -57,11 +57,11 @@ function contextFor(caller: string): RequestContext {
   };
 }
 
-function artifactGrant(input: { subject: RoleGrantSubject; role: Role }): UpdateRoleAssignmentsRequestGrant {
+function artifactGrant(input: { subject: RoleAssignmentSubject; role: Role }): UpdateRoleAssignmentsRequestGrant {
   return { ...input, resource: { resource_type: 'artifact', resource_id: ARTIFACT_ID } };
 }
 
-function user(subject_id: string): RoleGrantSubject {
+function user(subject_id: string): RoleAssignmentSubject {
   return { subject_type: 'user', subject_id };
 }
 
@@ -302,8 +302,11 @@ describe('updateRoleGrants', () => {
   it('rejects unknown teams and virtual accounts, looking each type up once', async () => {
     const getTeamsByIds = jest.spyOn(teamStore, 'getTeamsByIds');
     const getVirtualAccountsByIds = jest.spyOn(virtualAccountStore, 'getVirtualAccountsByIds');
-    const team = (subject_id: string): RoleGrantSubject => ({ subject_type: 'team', subject_id });
-    const virtualAccount = (subject_id: string): RoleGrantSubject => ({ subject_type: 'virtual_account', subject_id });
+    const team = (subject_id: string): RoleAssignmentSubject => ({ subject_type: 'team', subject_id });
+    const virtualAccount = (subject_id: string): RoleAssignmentSubject => ({
+      subject_type: 'virtual_account',
+      subject_id,
+    });
 
     await expect(
       update({
@@ -414,7 +417,7 @@ describe('updateRoleGrants', () => {
         ),
     };
 
-    function sessionGrant(input: { subject: RoleGrantSubject; resource_id?: string }): RoleGrant {
+    function sessionGrant(input: { subject: RoleAssignmentSubject; resource_id?: string }): RoleGrant {
       return {
         subject: input.subject,
         role: 'session-viewer',

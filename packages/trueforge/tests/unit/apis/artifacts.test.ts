@@ -374,6 +374,7 @@ describe('artifacts router', () => {
       const viewer = callerAs('viewer');
       const editor = callerAs('editor');
       const bot = callerAs('bot', 'serviceaccount');
+      const agent = callerAs('agent-1', 'agent');
       const teamMember = callerAs('team-member');
       const user = (subject_id: string): RoleGrantSubject => ({ subject_type: 'user', subject_id });
 
@@ -385,6 +386,7 @@ describe('artifacts router', () => {
               [user('viewer'), 'artifact-viewer'],
               [user('editor'), 'artifact-editor'],
               [{ subject_type: 'virtual_account', subject_id: 'bot' }, 'artifact-viewer'],
+              [{ subject_type: 'agent', subject_id: 'agent-1' }, 'artifact-viewer'],
               [{ subject_type: 'team', subject_id: 'eng' }, 'artifact-viewer'],
             ] satisfies [RoleGrantSubject, Role][]
           ).map(([subject, role]) => ({ subject, role, resource_type: 'artifact', resource_id: roadmapId })),
@@ -392,7 +394,7 @@ describe('artifacts router', () => {
       });
 
       it('lets READ holders get an artifact and its files but not update it', async () => {
-        for (const caller of [viewer, bot, teamMember]) {
+        for (const caller of [viewer, bot, agent, teamMember]) {
           expect((await appAs(caller).request(`/${roadmapId}`)).status).toBe(200);
           expect((await appAs(caller).request(`/${reportId}`)).status).toBe(403);
           expect((await update({ target: appAs(caller), id: roadmapId, body: { name: 'Nope' } })).status).toBe(403);
@@ -403,15 +405,16 @@ describe('artifacts router', () => {
         expect(await files(reportId)).toEqual({ error: { message: 'You need READ access to this artifact.' } });
       });
 
-      it("lists artifacts granted to the caller, their teams or virtual account with the caller's own", async () => {
+      it("lists artifacts granted to the caller, their teams, virtual account or agent with the caller's own", async () => {
         const names = async (caller: RequestContext) =>
           ListArtifactsResponseSchema.parse(await (await appAs(caller).request('/')).json())
             .data.map(a => a.name)
             .sort();
-        for (const caller of [viewer, editor, bot, teamMember]) {
+        for (const caller of [viewer, editor, bot, agent, teamMember]) {
           expect(await names(caller)).toEqual(['Roadmap']);
         }
         expect(await names(callerAs('bot'))).toEqual([]);
+        expect(await names(callerAs('agent-1'))).toEqual([]);
         expect(await names(otherUser)).toEqual(['not mine']);
         expect(await names(STANDALONE_REQUEST_CONTEXT)).toEqual(expect.arrayContaining(['Q3 Report', 'Roadmap']));
       });

@@ -238,6 +238,27 @@ export function runAccessControlStoreContractSuite<TTransaction>(
       ]);
     });
 
+    it('creates, matches, and deletes agent grants without matching other subject types', async () => {
+      const { store } = getEnv();
+      const resource = { resource_type: 'artifact', resource_id: 'a1' };
+      const agent = { subject_type: 'agent' as const, subject_id: 'agent-1' };
+      const listAgentGrants = (subjects: Parameters<typeof store.listSubjectRoleGrants>[0]['subjects']) =>
+        store.listSubjectRoleGrants({ tenant_id: TENANT, resource_type: 'artifact', resource_ids: ['a1'], subjects });
+      await store.createRoleGrants({
+        tenant_id: TENANT,
+        grants: [{ ...resource, subject: agent, role: 'artifact-editor' }],
+      });
+
+      const grants = await listAgentGrants([agent, user('agent-1')]);
+      expect(grants.map(record => [record.subject_type, record.subject_id, record.role])).toEqual([
+        ['agent', 'agent-1', 'artifact-editor'],
+      ]);
+      expect(await listAgentGrants([user('agent-1')])).toEqual([]);
+
+      await store.deleteRoleGrants({ tenant_id: TENANT, revocations: [{ resource_id: 'a1', subject_id: 'agent-1' }] });
+      expect(await listAgentGrants([agent])).toEqual([]);
+    });
+
     it('lists the same grants for update inside a transaction, locking a resource more than once', async () => {
       const { store, withTransaction } = getEnv();
       const input = {
