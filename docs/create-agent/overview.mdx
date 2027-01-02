@@ -433,7 +433,9 @@ Runtime behavior. Every field has a default, so `config` can be omitted entirely
 #### `config.context_management`
 
 Compaction is enabled by default. When its `trigger` is omitted, it runs at 80% of the configured model's context
-length, or at 50,000 input tokens when that context length is unavailable.
+length, or at the context length minus `model.params.max_tokens` (or `max_completion_tokens`) when that is lower. For
+example, a 128,000-token model with `max_tokens: 64000` compacts at 64,000 tokens. It runs at 50,000 input tokens when
+the context length is unavailable.
 
 | Field                               | Default                     | Set via | Description                                         |
 | ----------------------------------- | --------------------------- | ------- | --------------------------------------------------- |

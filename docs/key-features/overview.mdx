@@ -147,7 +147,7 @@ This avoids two failure modes at once:
 
 ### Context compaction
 
-When the conversation grows longer than offloading alone can manage, the harness triggers **compaction**. Compaction is enabled by default and runs at 80% of the model's context length. If that length is unavailable, the harness falls back to 50,000 input tokens. An agent can also set an explicit input-token threshold.
+When the conversation grows longer than offloading alone can manage, the harness triggers **compaction**. Compaction is enabled by default and runs at 80% of the model's context length, or earlier when the agent's `max_tokens` (or `max_completion_tokens`) leaves less room than that: the threshold is then the context length minus that output limit. If the context length is unavailable, the harness falls back to 50,000 input tokens. An agent can also set an explicit input-token threshold.
 
 An LLM generates a structured summary of the conversation so far — the original intent, key decisions, files and artifacts, errors and fixes, and next steps — and that summary replaces the older message history in the agent's working context, freeing tokens for continued reasoning.
 
