@@ -77,6 +77,7 @@ const MCPServerRequestSchema = z
       .default(false)
       .describe('When true, load all tool schemas upfront. Default: false (deferred discovery).'),
   })
+  .strict()
   .openapi('MCPServer');
 
 // --- Runtime config ---
@@ -98,36 +99,38 @@ const CompactionSettingsSchema = z
   .describe('Uses 80% of the model context length when the explicit trigger is omitted, or 50000 tokens if unknown.')
   .openapi('CompactionConfig');
 
-const LargeToolResponseSettingsSchema = z.object({
-  enabled: z.boolean().default(true).describe('Offload oversized tool responses to a sandbox file. Default: true.'),
-  individual_tool_response_token_threshold: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .default(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)
-    .describe(
-      `Token threshold for a single tool response before offloading. Default: ${String(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)}.`,
-    ),
-  total_tool_response_token_threshold: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .default(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)
-    .describe(
-      `Combined tool-response token threshold before offloading. Default: ${String(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)}.`,
-    ),
-  preview_number_of_characters: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .default(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)
-    .describe(
-      `Characters of preview kept in context after offloading. Default: ${String(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)}.`,
-    ),
-});
+const LargeToolResponseSettingsSchema = z
+  .object({
+    enabled: z.boolean().default(true).describe('Offload oversized tool responses to a sandbox file. Default: true.'),
+    individual_tool_response_token_threshold: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)
+      .describe(
+        `Token threshold for a single tool response before offloading. Default: ${String(DEFAULT_INDIVIDUAL_TOOL_TOKEN_THRESHOLD)}.`,
+      ),
+    total_tool_response_token_threshold: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)
+      .describe(
+        `Combined tool-response token threshold before offloading. Default: ${String(DEFAULT_TOTAL_TOOL_TOKEN_THRESHOLD)}.`,
+      ),
+    preview_number_of_characters: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .default(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)
+      .describe(
+        `Characters of preview kept in context after offloading. Default: ${String(DEFAULT_PREVIEW_NUMBER_OF_CHARACTERS)}.`,
+      ),
+  })
+  .strict();
 
 const SandboxConfigSchema = z
   .object({
@@ -144,35 +147,42 @@ const SandboxConfigSchema = z
         'Name of a configured sandbox environment to use. Required when sandbox is enabled and the provider supports environments.',
       ),
   })
+  .strict()
   .openapi('SandboxConfig');
 
 const DynamicSubAgentsConfigSchema = z
   .object({
     enabled: z.boolean().default(true).describe('Allow the agent to spawn dynamic subagents. Default: true.'),
   })
+  .strict()
   .openapi('DynamicSubAgentsConfig');
 
 const LargeToolResponseConfigSchema = LargeToolResponseSettingsSchema.pick({
   enabled: true,
-}).openapi('LargeToolResponseConfig');
+})
+  .strict()
+  .openapi('LargeToolResponseConfig');
 
 const ContextManagementConfigSchema = z
   .object({
     compaction: CompactionSettingsSchema.default(() => ({ enabled: true })),
     large_tool_response: LargeToolResponseConfigSchema.default(() => ({ enabled: true })),
   })
+  .strict()
   .openapi('ContextManagementConfig');
 
 const GenerativeUIConfigSchema = z
   .object({
     enabled: z.boolean().default(true).describe('Enable Generative UI (OpenUI blocks). Default: true.'),
   })
+  .strict()
   .openapi('GenerativeUIConfig');
 
 const AskUserQuestionsConfigSchema = z
   .object({
     enabled: z.boolean().default(true).describe('Enable the `ask_user_question` tool. Default: true.'),
   })
+  .strict()
   .openapi('AskUserQuestionsConfig');
 
 const WebSearchConfigSchema = z
@@ -182,12 +192,14 @@ const WebSearchConfigSchema = z
       .default(false)
       .describe('Enable built-in web search and fetch tools. Default: false (host must configure a provider).'),
   })
+  .strict()
   .openapi('WebSearchConfig');
 
 const MemoryConfigSchema = z
   .object({
     enabled: z.boolean().default(false).describe('Enable long-term memory for this agent. Default: false.'),
   })
+  .strict()
   .openapi('MemoryConfig');
 
 const ArtifactsConfigSchema = z
@@ -197,6 +209,7 @@ const ArtifactsConfigSchema = z
       .default(false)
       .describe('Allow the agent to push, pull and list artifacts. Requires the sandbox. Default: false.'),
   })
+  .strict()
   .openapi('ArtifactsConfig');
 
 export const RuntimeConfigSchema = z
@@ -222,6 +235,7 @@ export const RuntimeConfigSchema = z
     memory: MemoryConfigSchema.default(() => ({ enabled: false })),
     artifacts: ArtifactsConfigSchema.default(() => ({ enabled: false })),
   })
+  .strict()
   .openapi('RuntimeConfig');
 
 // --- Skills ---
@@ -258,6 +272,7 @@ const InitialUserMessageSchema = z
       .refine(content => content.trim().length > 0, 'User message content must not be empty')
       .describe('Initial user message content injected at the start of every session.'),
   })
+  .strict()
   .openapi('InitialUserMessage');
 
 // --- Agent spec ---
@@ -282,9 +297,96 @@ export const AgentSpecSchema = z
     // Factory must parse so nested RuntimeConfig field defaults materialize.
     config: RuntimeConfigSchema.default(() => RuntimeConfigSchema.parse({})),
   })
+  .strict()
   .describe('Complete agent definition used inline on a session or saved as a named agent.')
   .openapi('AgentSpec');
 
 export type AgentSpec = z.infer<typeof AgentSpecSchema>;
 export type Skill = z.infer<typeof SkillSchema>;
 export type InitialUserMessage = z.infer<typeof InitialUserMessageSchema>;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stripUnknownStrictKeys(value: unknown, schema: unknown): unknown {
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable || schema instanceof z.ZodDefault) {
+    if (value === undefined || value === null) {
+      return value;
+    }
+    return stripUnknownStrictKeys(value, schema.unwrap());
+  }
+
+  if (schema instanceof z.ZodPipe) {
+    return stripUnknownStrictKeys(value, schema.in);
+  }
+
+  if (schema instanceof z.ZodArray) {
+    if (!Array.isArray(value)) {
+      return value;
+    }
+    const element = schema.element;
+    return value.map(item => stripUnknownStrictKeys(item, element));
+  }
+
+  if (schema instanceof z.ZodUnion) {
+    for (const option of schema.options) {
+      if (option instanceof z.ZodType && option.safeParse(value).success) {
+        return value;
+      }
+    }
+    const literalKeys = new Set<string>();
+    for (const option of schema.options) {
+      if (option instanceof z.ZodObject) {
+        for (const [key, field] of Object.entries(option.shape)) {
+          if (field instanceof z.ZodLiteral) {
+            literalKeys.add(key);
+          }
+        }
+      }
+    }
+    for (const option of schema.options) {
+      if (!(option instanceof z.ZodType)) {
+        continue;
+      }
+      if (
+        option instanceof z.ZodObject &&
+        isPlainObject(value) &&
+        [...literalKeys].some(key => value[key] !== undefined && !Object.hasOwn(option.shape, key))
+      ) {
+        continue;
+      }
+      const candidate = stripUnknownStrictKeys(value, option);
+      if (option.safeParse(candidate).success) {
+        return candidate;
+      }
+    }
+    return value;
+  }
+
+  if (schema instanceof z.ZodObject) {
+    if (!isPlainObject(value)) {
+      return value;
+    }
+    const isStrict = schema.def.catchall instanceof z.ZodNever;
+    const result: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (Object.hasOwn(schema.shape, key)) {
+        result[key] = stripUnknownStrictKeys(val, schema.shape[key]);
+      } else if (!isStrict) {
+        result[key] = val;
+      }
+    }
+    return result;
+  }
+
+  return value;
+}
+
+/**
+ * Parse a persisted AgentSpec from storage: strips leftover unknown keys that
+ * predate strict validation while still enforcing known-field types and defaults.
+ */
+export function parseStoredAgentSpec(manifest: unknown): AgentSpec {
+  return AgentSpecSchema.parse(stripUnknownStrictKeys(manifest, AgentSpecSchema));
+}
