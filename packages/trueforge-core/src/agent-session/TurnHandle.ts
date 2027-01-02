@@ -68,11 +68,17 @@ export function isTurnOffloadReason(reason: unknown): boolean {
 
 function abortOnReturn<T>(generator: AsyncGenerator<T>, abortController: AbortController): AsyncGenerator<T> {
   const returnGenerator = generator.return.bind(generator);
-  generator.return = value => {
+  // The terminal event is yielded from `finally`, so a bare return() would stop there with done: false
+  // and leave wrappers using `yield*` suspended before their own `finally`. Drain to completion instead.
+  generator.return = async value => {
     if (!abortController.signal.aborted) {
       abortController.abort(CancellationReason.ClientCancelled);
     }
-    return returnGenerator(value);
+    let result = await returnGenerator(value);
+    while (result.done !== true) {
+      result = await generator.next();
+    }
+    return result;
   };
   return generator;
 }
