@@ -82,7 +82,7 @@ description: "Common failure modes and their causes."
   </Accordion>
 
   <Accordion title="Dark mode fights with the host application">
-    The provider toggles the `dark` class on `document.documentElement`. Pass a controlled `theme.mode` derived from your own state so the two stay aligned.
+    The provider sets `data-theme` and the `dark` class on the SDK wrapper (`.aui-theme-root`). Pass your app’s resolved mode to `theme.mode` and select [one palette at a time](/ui-sdk/setup-custom-ui/custom-theme#the-token-object) if the two modes need different overrides.
   </Accordion>
 
   <Accordion title="Import of AskUserPrompt fails">

@@ -8,16 +8,18 @@ description: 'Run a single script in the sandbox to aggregate tool output or cha
 
 When an agent uses tools the standard way, every tool call is a separate round-trip with the model: the agent calls one MCP tool, the full JSON response enters the conversation, the model reasons over that JSON, then it calls the next tool — copying IDs and computing counts in prose along the way. For tasks that involve aggregating tool output, or chaining several calls together, this approach is slow, fills the context window with intermediate JSON the user doesn't care about, and is prone to small errors like miscounts and typoed IDs.
 
-Take a common task: _"How many open PRs does each contributor have on this repo?"_ The user only cares about a small summary table, but the underlying GitHub tool returns a full record per PR — title, labels, reviewers, timestamps, and more. Without Code Mode, every one of those records lands in context and the model has to count from prose. With Code Mode, the agent calls the same tool inside a script, counts the author logins in code, and prints only the table.
+Suppose you want to group a page of open pull requests by author. Each record can include a title, labels, reviewers and timestamps. A Code Mode script counts the author logins and prints a short table so the model only sees the summary.
 
 ## What is Code Mode?
 
-Code Mode collapses tool round-trips into a single script. Using the [sandbox](/sandbox), the agent writes Python that calls MCP tools through an in-sandbox MCP client (`mcp_client`), processes the responses in code, and prints only what the user actually needs:
+Code Mode collapses tool round-trips into a single script. Using the [sandbox](/sandbox), the agent writes Python that calls MCP tools through an in-sandbox MCP client (`mcp_client`), processes the responses in code, and prints only what the user needs.
+
+This example counts one page. It expects an array of PRs or an object with a `pull_requests` array. Check your tool's [output schema](/key-features/deferred-tool-loading#how-it-works) for the field names and pagination rules. For a repository-wide count, include all pages before printing the totals.
 
 ```python
 import asyncio
 from collections import Counter
-from mcp_client import call_tool
+from mcp_client import ToolCallDenied, call_tool
 
 async def main():
     result = await call_tool(
@@ -25,10 +27,23 @@ async def main():
         "list_pull_requests",
         body={"owner": "your-org", "repo": "your-repo", "state": "open"},
     )
-    prs = result.get("pull_requests", [])
-    counts = Counter(pr["user"]["login"] for pr in prs)
+    if isinstance(result, ToolCallDenied):
+        print(f"Could not list PRs: {result.reason}")
+        return
 
-    print(f"Open PRs: {len(prs)}\n")
+    prs = result.get("pull_requests") if isinstance(result, dict) else result
+    if not isinstance(prs, list):
+        raise ValueError("Expected a list of pull requests")
+
+    counts = Counter()
+    for pr in prs:
+        if not isinstance(pr, dict) or "user" not in pr:
+            raise ValueError("Expected a pull request with a user field")
+        author = pr["user"]
+        login = author.get("login") if isinstance(author, dict) else None
+        counts[login if isinstance(login, str) and login else "(unknown)"] += 1
+
+    print(f"Open PRs on this page: {len(prs)}\n")
     for login, count in counts.most_common():
         print(f"{login:<24} {count:>4}")
 

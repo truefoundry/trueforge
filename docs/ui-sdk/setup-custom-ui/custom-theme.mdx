@@ -5,17 +5,7 @@ description: "Build your own custom theme"
 
 ## The theme object
 
-Pass design tokens on the theme object to override component styles. You can also override app-level CSS classes for broader layout and styling changes.
-
-```jsx App.jsx
-type ThemeConfig = {
-  ...
-  tokens?: Partial<SemanticTokens>;
-  ...
-};
-```
-
-Pass the theme object on `TrueForgeUI`:
+Pass a flat object of overrides to `theme.tokens`. The SDK merges those values over the current preset. For example, you can change button and message colors while keeping the preset sidebar colors.
 
 ```tsx App.tsx
 <TrueForgeUI
@@ -23,8 +13,10 @@ Pass the theme object on `TrueForgeUI`:
   layout="sidebar"
   theme={{
     tokens: {
-      primaryButtonBg: "#6366F1",
-      userMessageBg: "#6366F1",
+      primaryButtonBg: "#4338CA",
+      primaryButtonText: "#FFFFFF",
+      userMessageBg: "#4338CA",
+      userMessageText: "#FFFFFF",
       // ...other tokens
     },
   }}
@@ -33,32 +25,37 @@ Pass the theme object on `TrueForgeUI`:
 
 ## The token object
 
-Override individual design tokens to change colors and other visual properties: sidebar, page background, popups, buttons, inputs, and the rest of the surfaces listed below.
+If the same overrides work in both modes, omit `theme.mode` as above and let the SDK handle the user's preference.
 
-Set tokens separately for light and dark mode so both schemes stay consistent without per-component CSS.
+For different light and dark colors, select a palette in your app and pass only that palette to `tokens`. The keys `light` and `dark` belong to your lookup table. The SDK expects individual token names such as `primaryButtonBg`.
 
-<Note>
-The fastest way to try tokens is the [UI Config App](https://ui.trueforge.dev/). Change colors in the preview, then copy the generated config into your app.
-</Note>
+```ts theme.ts
+import type { ThemeConfig } from "@truefoundry/trueforge-ui";
 
+const palettes = {
+  light: { primaryButtonBg: "#4338CA", primaryButtonText: "#FFFFFF" },
+  dark: { primaryButtonBg: "#A5B4FC", primaryButtonHover: "#818CF8", primaryButtonText: "#111827" },
+};
 
-```json Token Object
-{
-  "light": {
-    "sidebarBg": "#FAFAFA",
-    "primaryBg": "#FFFFFF",
-    "textPrimary": "#18181B",
-    "primaryButtonBg": "#6366F1",
-    "userMessageBg": "#6366F1"
-    // ...others (see the full list below)
-  },
-  "dark": {
-    // ...same tokens as light mode
-  }
+export function themeFor(mode: "light" | "dark"): ThemeConfig {
+  return { mode, tokens: palettes[mode] };
 }
 ```
 
-Values above are an example brand override, not the built-in preset defaults.
+Use your app's resolved mode when rendering. Passing `mode` gives the host control, so update it whenever your app switches modes.
+
+```tsx App.tsx
+import { TrueForgeUI, type AgentUIServer } from "@truefoundry/trueforge-ui";
+import { themeFor } from "./theme";
+
+export function Chat({ server, mode }: { server: AgentUIServer; mode: "light" | "dark" }) {
+  return <TrueForgeUI server={server} layout="sidebar" theme={themeFor(mode)} />;
+}
+```
+
+<Note>
+Try tokens in the [UI Config App](https://ui.trueforge.dev/) before copying them into your app.
+</Note>
 
 ### All tokens
 
@@ -118,7 +115,7 @@ const theme = {
     primaryButtonHover: "#5147E5",
     primaryButtonText: "#FFFFFF",
     fontFamily: "Inter, sans-serif",
-    composerRadius: "12px",
+    composerRadius: "0.75rem",
   },
 };
 ```

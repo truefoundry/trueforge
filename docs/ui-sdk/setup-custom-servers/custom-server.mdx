@@ -14,12 +14,13 @@ Because `server` accepts an `AgentUIServer` directly, you can front any backend 
 
 ## Minimal implementation
 
-The shape below is the smallest thing that mounts. Optional methods are omitted; required ones must exist even if they only throw in paths your UI never reaches.
+This example stubs session storage and uses your backend for turns. Supply a `parseEventStream(response: Response)` helper in `./parseEventStream` that yields [`TurnStreamingEvent` objects](/ui-sdk/reference/events) from your transport. The server wraps each one in `{ event }`.
 
 List methods return a `ListResult<T>` — a plain object of `{ data, nextPageToken? }`. There are no methods on it, so you can return a parsed JSON body directly as long as it carries those two fields.
 
 ```ts title="server.ts"
 import type { AgentUIServer, Session } from "@truefoundry/trueforge-ui";
+import { parseEventStream } from "./parseEventStream";
 
 const now = new Date().toISOString();
 const session: Session = {
@@ -75,7 +76,14 @@ export const server: AgentUIServer = {
 
   // builder
   async getCapabilities() {
-    return { data: { sandbox: { enabled: false }, skill: { enabled: false } } };
+    return {
+      data: {
+        sandbox: { enabled: false },
+        skill: { enabled: false },
+        autoModelRouting: { status: "not_supported" },
+        sessionSharing: { granularity: "tenant" },
+      },
+    };
   },
   async getModels() {
     return [
@@ -97,7 +105,7 @@ export const server: AgentUIServer = {
 };
 ```
 
-Declaring `sandbox` and `skill` as disabled is the honest starting point — the UI then hides those affordances instead of offering controls your backend cannot serve. Flip them on as you implement each.
+The four fields in `getCapabilities` are required even for a minimal host. Here the server disables sandbox and skills and hides Auto. `sessionSharing.granularity` describes the supported audience. Supply the optional `sessionAccess` port to manage sharing.
 
 ```tsx title="App.tsx"
 <TrueForgeUI server={server} layout="sidebar" agentConfig={{ mode: "AgentLibrary" }} />
