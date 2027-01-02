@@ -31,6 +31,23 @@ You can also use **Add MCP Server** to register any remote URL that is not in th
 
 The catalog entries under **Settings → Connectors** (Linear, Notion, GitHub, and others) come from the shipped MCP catalog — see [Initial Setup](/harness/initial-setup#what-is-supported-out-of-the-box) for how catalogs work and how to change what the UI offers.
 
+### Connecting a server on your own machine
+
+By default, TrueForge blocks outbound requests to loopback and private addresses. This applies to MCP server URLs and to model provider base URLs. To connect an MCP server that runs on your own machine, such as `http://127.0.0.1:8791/mcp`, allow its host when you start TrueForge. The value is a JSON array of host names, without ports:
+
+<CodeGroup>
+```bash macOS / Linux
+OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]' npx @truefoundry/trueforge@latest
+```
+
+```powershell Windows PowerShell
+$env:OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'
+npx @truefoundry/trueforge@latest
+```
+</CodeGroup>
+
+Only allow hosts you trust. The same setting lets a `custom` model provider reach a model server on your own machine.
+
 ## Authentication options
 
 - **No auth** — public or network-trusted servers.
