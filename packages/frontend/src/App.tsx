@@ -1,21 +1,13 @@
 import * as Sentry from '@sentry/react';
 import {
-  getErrorMessage,
-  resolveReasoningEffort,
   ThemeProvider,
   TrueForgeUI,
   useTheme,
-  type AgentBuilderCapabilitiesResponse,
   type AnalyticsConfig,
   type SlotOverrides,
   type ThemeConfig,
 } from '@truefoundry/trueforge-ui';
-import {
-  createTrueForgeClient,
-  getCapabilities,
-  listModels,
-  type HarnessAgentSpec,
-} from '@truefoundry/trueforge-ui/plugins/trueforge-agent-server-adapter';
+import type { HarnessAgentSpec } from '@truefoundry/trueforge-ui/plugins/trueforge-agent-server-adapter';
 import posthog from 'posthog-js';
 import { useEffect, useMemo, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
@@ -87,11 +79,13 @@ function initAnalytics(): void {
 
 initAnalytics();
 
-/** Shared cookie/OIDC fetch for boot helpers and `<TrueForgeUI server />`. */
+/** Shared cookie/OIDC fetch for `<TrueForgeUI server />`. */
 const authAwareFetch = SENTRY_DSN ? withSentryRootSpan(createAuthAwareFetch()) : createAuthAwareFetch();
-// UI + API share the public prefix from `window.__TRUEFORGE_BASE_PATH__`.
-const bootClient = createTrueForgeClient({ baseUrl: API_BASE_URL, fetch: authAwareFetch });
 const routerBasename = uiRouterBasename();
+/** Empty name lets the shell paint before `/v1/models`; the catalog fills the model afterwards. */
+const defaultAgentSpec: HarnessAgentSpec = {
+  model: { type: 'fixed', name: '' },
+};
 
 /** Host brand: solid indigo-500 in light; gradient fill in dark (see `index.css`). */
 const appTheme: ThemeConfig = {
@@ -119,19 +113,9 @@ function Loader() {
   );
 }
 
-type BootState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | {
-      status: 'ready';
-      defaultAgentSpec: HarnessAgentSpec;
-      capabilities: AgentBuilderCapabilitiesResponse['data'];
-    };
-
 export function App() {
   const authError = parseAuthErrorReason(window.location.search);
   const [session, setSession] = useState<SessionState | { status: 'checking' }>({ status: 'checking' });
-  const [boot, setBoot] = useState<BootState>({ status: 'loading' });
 
   // Gate boot on a non-redirecting `/me` probe: unauthenticated users see the
   // welcome screen instead of being bounced to login by the auth-aware fetch.
@@ -165,58 +149,6 @@ export function App() {
         hash: window.location.hash,
       }),
     );
-  }, [session]);
-
-  useEffect(() => {
-    if (session.status !== 'authenticated') {
-      return;
-    }
-    const state = { cancelled: false };
-    void (async () => {
-      try {
-        const [models, capabilities] = await Promise.all([listModels(bootClient), getCapabilities(bootClient)]);
-        if (state.cancelled) {
-          return;
-        }
-        const first = models[0];
-        const sandboxConfig = { sandbox: { enabled: capabilities.sandbox.enabled } };
-        if (first === undefined) {
-          // The shell's onboarding flow connects the first model; the draft picks it up afterwards.
-          setBoot({
-            status: 'ready',
-            capabilities,
-            defaultAgentSpec: {
-              model: { type: 'fixed', name: '' },
-              config: sandboxConfig,
-            },
-          });
-          return;
-        }
-        const defaultReasoningEffort = resolveReasoningEffort(first.properties.reasoningEfforts, undefined);
-        setBoot({
-          status: 'ready',
-          capabilities,
-          defaultAgentSpec: {
-            model: {
-              type: 'fixed',
-              name: first.name,
-              ...(defaultReasoningEffort ? { params: { reasoningEffort: defaultReasoningEffort } } : {}),
-            },
-            config: sandboxConfig,
-          },
-        });
-      } catch (err) {
-        if (!state.cancelled) {
-          setBoot({
-            status: 'error',
-            message: getErrorMessage(err, 'Failed to boot'),
-          });
-        }
-      }
-    })();
-    return () => {
-      state.cancelled = true;
-    };
   }, [session]);
 
   const overrides: SlotOverrides = useMemo(
@@ -268,24 +200,6 @@ export function App() {
     );
   }
 
-  if (boot.status === 'error') {
-    return (
-      <ThemeProvider theme={appTheme}>
-        <div className="boot-screen" data-error="true">
-          Failed to load application configuration: {boot.message}
-        </div>
-      </ThemeProvider>
-    );
-  }
-
-  if (boot.status === 'loading') {
-    return (
-      <ThemeProvider theme={appTheme}>
-        <Loader />
-      </ThemeProvider>
-    );
-  }
-
   return (
     <div className="app-root">
       <TrueForgeUI
@@ -293,14 +207,13 @@ export function App() {
           type: 'trueforge',
           baseUrl: API_BASE_URL,
           fetch: authAwareFetch,
-          capabilities: boot.capabilities,
         }}
         layout="sidebar"
         withRouter
         {...(routerBasename ? { routes: { basename: routerBasename } } : {})}
         agentConfig={{
           mode: 'AgentLibraryWithComposer',
-          defaultAgentSpec: boot.defaultAgentSpec,
+          defaultAgentSpec,
         }}
         currentUser={{ subjectId: session.subjectId, displayName: session.displayName }}
         overrides={overrides}

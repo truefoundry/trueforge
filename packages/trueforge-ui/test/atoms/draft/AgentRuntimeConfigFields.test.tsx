@@ -148,7 +148,7 @@ describe('AgentRuntimeConfigFields', () => {
     const warning = "Disabling sandbox will degrade trueforge's performance.";
 
     const { unmount: unmountOff } = renderRuntimeFields({ value: { sandbox: { enabled: false } } });
-    expect(screen.getByRole('status')).toHaveTextContent(warning);
+    expect(screen.getByText(warning)).toBeInTheDocument();
     unmountOff();
 
     const { unmount: unmountOn } = renderRuntimeFields();
@@ -195,11 +195,43 @@ describe('AgentRuntimeConfigFields', () => {
     expect(document.querySelector('[role="tooltip"]')).toHaveTextContent('Web search is turned off for this tenant.');
   });
 
+  it('shows a spinner instead of the web search switch until capabilities load', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const server = createMockAgentUIServer({
+      getCapabilities: async () => {
+        await gate;
+        return {
+          data: {
+            sandbox: { enabled: true, environments: { enabled: true } },
+            skill: { enabled: true },
+            autoModelRouting: { status: 'not_supported' },
+            sessionSharing: tenantSessionSharing,
+            webSearch: { enabled: true },
+          },
+        };
+      },
+    });
+    render(
+      <ServerProvider server={server}>
+        <AgentRuntimeConfigFields value={{}} sandboxAvailable hasSkills={false} layout="detailed" onChange={vi.fn()} />
+      </ServerProvider>,
+    );
+
+    expect(screen.getByRole('status', { name: 'Loading Web search' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Web search' })).not.toBeInTheDocument();
+
+    release();
+    expect(await screen.findByRole('switch', { name: 'Web search' })).toBeEnabled();
+  });
+
   it('lets a spec that already searches the web turn it off while the host says no', async () => {
     const onChange = vi.fn();
     renderRuntimeFields({ value: { webSearch: { enabled: true } }, webSearch: { enabled: false }, onChange });
 
-    const webSearchSwitch = screen.getByRole('switch', { name: 'Web search' });
+    const webSearchSwitch = await screen.findByRole('switch', { name: 'Web search' });
     expect(webSearchSwitch).toBeEnabled();
     expect(webSearchSwitch).toBeChecked();
 

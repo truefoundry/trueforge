@@ -359,6 +359,29 @@ describe('TrueForgeUI', () => {
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('renders the chat composer before models or capabilities resolve', async () => {
+    const pending = new Promise<never>(() => undefined);
+    render(
+      <TrueForgeUI
+        server={createMockAgentUIServer({
+          getModels: () => pending,
+          getCapabilities: () => pending,
+        })}
+        agentConfig={{
+          mode: 'AgentLibraryWithComposer',
+          defaultAgentSpec: { model: { type: 'fixed', name: '' } },
+        }}
+        layout="sidebar"
+        className="h-96"
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Start new chat' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message input' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message input' }), { target: { value: 'hi' } });
+    expect(screen.getByRole('button', { name: 'Loading capabilities…' })).toBeDisabled();
+  });
 });
 
 describe('StackChatPanel', () => {

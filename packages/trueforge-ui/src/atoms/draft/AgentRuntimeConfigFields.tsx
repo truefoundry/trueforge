@@ -5,7 +5,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 
 import { Icon } from '../../icons/Icon.js';
 import { readSandboxEnvironmentName, sandboxWithEnvironmentName } from '../../server/draftSpecPreferences.js';
-import { useServerCapabilities } from '../../server/ServerContext.js';
+import { useServerCapabilities, useServerCapabilitiesSettled } from '../../server/ServerContext.js';
 import { useOptionalShellMode } from '../../server/ShellModeContext.js';
 import type { AgentCompactionConfig, AgentRuntimeConfig } from '../../server/types.js';
 import { ENVIRONMENT_LOCKED_HINT, environmentUnavailableReason } from '../environments/environmentDisplay.js';
@@ -14,6 +14,7 @@ import { cn } from '../lib/cn.js';
 import { auiInputClass } from '../lib/inputClasses.js';
 import { Alert } from '../primitives/Alert.js';
 import { PopoverSelect } from '../primitives/PopoverSelect.js';
+import { Spinner } from '../primitives/Spinner.js';
 import { Switch } from '../primitives/Switch.js';
 import { Tooltip } from '../primitives/Tooltip.js';
 import {
@@ -49,6 +50,7 @@ function parsePositiveInteger(raw: string): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+const CAPABILITIES_LOADING_HINT = 'Loading capabilities…';
 const NO_SANDBOX_PROVIDER_HINT = 'No sandbox provider yet, add one in Settings → Sandbox';
 const DEFAULT_COMPACTION_THRESHOLD_TOKENS = 50_000;
 
@@ -65,6 +67,8 @@ type RuntimeSwitchField = {
   checked: boolean;
   disabled?: boolean;
   disabledTooltip?: string;
+  /** When availability is still resolving, a spinner replaces the switch so it is not mistaken for off. */
+  loading?: boolean;
   update: (enabled: boolean) => AgentRuntimeConfig;
 };
 
@@ -88,6 +92,7 @@ export function AgentRuntimeConfigFields({
 }: AgentRuntimeConfigFieldsProps) {
   const shell = useOptionalShellMode();
   const capabilities = useServerCapabilities();
+  const capabilitiesPending = !useServerCapabilitiesSettled();
   const environmentsCapabilityEnabled = capabilities?.sandbox?.environments?.enabled === true;
   const {
     environments,
@@ -205,8 +210,14 @@ export function AgentRuntimeConfigFields({
     label: 'Web search',
     description: 'Allow the agent to search the web and fetch pages.',
     checked: webSearchChecked,
-    disabled: webSearchLocked,
-    ...(webSearchLocked ? { disabledTooltip: capabilities?.webSearch?.reason ?? WEB_SEARCH_UNAVAILABLE_HINT } : {}),
+    // When the user toggles before capabilities land, a tenant without a provider rejects the first send (422).
+    disabled: webSearchLocked || capabilitiesPending,
+    loading: capabilitiesPending,
+    ...(capabilitiesPending
+      ? { disabledTooltip: CAPABILITIES_LOADING_HINT }
+      : webSearchLocked
+        ? { disabledTooltip: capabilities?.webSearch?.reason ?? WEB_SEARCH_UNAVAILABLE_HINT }
+        : {}),
     update: enabled => ({ ...value, webSearch: { enabled } }),
   };
   const memoryChecked = value.memory?.enabled ?? false;
@@ -317,7 +328,9 @@ export function AgentRuntimeConfigFields({
     className?: string;
     wrapperClassName?: string;
   }) => {
-    const control = (
+    const control = field.loading ? (
+      <Spinner size={16} className="text-text-secondary" aria-label={`Loading ${field.label}`} />
+    ) : (
       <Switch
         checked={field.checked}
         disabled={disabled || field.disabled}

@@ -3,10 +3,16 @@ import { render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DraftCatalogProvider } from '@/atoms/draft/DraftCatalogProvider.js';
-import { DraftSpecPreferenceBridge, reconcileDraftMemory } from '@/atoms/draft/DraftSpecPreferenceBridge.js';
+import {
+  DraftSpecPreferenceBridge,
+  newDraftCapabilityDefaultsPending,
+  reconcileDraftMemory,
+} from '@/atoms/draft/DraftSpecPreferenceBridge.js';
 import {
   chatAutoModelDefaultPending,
+  clearDraftSpecPreferences,
   markChatAutoModelDefaulted,
+  resetDraftSpecPreferenceWritesForTests,
   writeDraftSpecPreferences,
 } from '@/server/draftSpecPreferences.js';
 import { ServerProvider } from '@/server/ServerContext.js';
@@ -85,7 +91,163 @@ function renderBridge({
 beforeEach(() => {
   updateAgentSpec.mockClear();
   localStorage.clear();
+  resetDraftSpecPreferenceWritesForTests();
   mode = { status: 'active', isMutable: true, isCreateAgent: false };
+});
+
+describe('newDraftCapabilityDefaultsPending', () => {
+  const capabilities = {
+    sandbox: { enabled: true },
+    skill: { enabled: true },
+    autoModelRouting: { status: 'disabled' as const },
+    sessionSharing: tenantSessionSharing,
+    webSearch: { enabled: true },
+  };
+
+  it('stays pending until capabilities settle', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: { model: { type: 'fixed', name: 'model' } },
+        capabilities: null,
+        capabilitiesSettled: false,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(true);
+  });
+
+  it('stays pending until New Chat defaults are on the spec', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: { model: { type: 'fixed', name: 'model' } },
+        capabilities,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(true);
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'model' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+        },
+        capabilities,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(false);
+  });
+
+  it('does not block send after capabilities fail to load', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: { model: { type: 'fixed', name: 'model' } },
+        capabilities: null,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+      }),
+    ).toBe(false);
+  });
+
+  it('keeps an unstored web-search off when capabilities were already known', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'model' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: false } },
+        },
+        capabilities,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+        previousWebSearchEnabled: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('still recovers web search when capability first becomes known', () => {
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'model' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: false } },
+        },
+        capabilities,
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+        previousWebSearchEnabled: null,
+      }),
+    ).toBe(true);
+  });
+
+  it('stays pending while memory returns from unavailable with a leftover off', () => {
+    const agentSpec = {
+      model: { type: 'fixed' as const, name: 'model' },
+      config: { sandbox: { enabled: true }, webSearch: { enabled: true }, memory: { enabled: false } },
+    };
+    const args = {
+      agentSpec,
+      capabilities: { ...capabilities, memory: { enabled: true } },
+      capabilitiesSettled: true,
+      preferenceKind: 'agent' as const,
+    };
+    expect(newDraftCapabilityDefaultsPending({ ...args, previousMemoryEnabled: false })).toBe(true);
+    expect(newDraftCapabilityDefaultsPending({ ...args, previousMemoryEnabled: true })).toBe(false);
+  });
+
+  it('stays pending until New Chat gets the memory default', () => {
+    const base = {
+      capabilities: { ...capabilities, memory: { enabled: true } },
+      capabilitiesSettled: true,
+      preferenceKind: 'chat' as const,
+    };
+    const spec = {
+      model: { type: 'fixed' as const, name: 'model' },
+      config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+    };
+    expect(newDraftCapabilityDefaultsPending({ ...base, agentSpec: spec })).toBe(true);
+    expect(
+      newDraftCapabilityDefaultsPending({
+        ...base,
+        agentSpec: { ...spec, config: { ...spec.config, memory: { enabled: true } } },
+      }),
+    ).toBe(false);
+  });
+
+  it('does not block New Chat after a logout clear while the model is fixed', () => {
+    clearDraftSpecPreferences();
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'picked' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+        },
+        capabilities: { ...capabilities, autoModelRouting: { status: 'enabled' } },
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+        previousWebSearchEnabled: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('does not reblock send after Auto was applied and storage could not keep the marker', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+    markChatAutoModelDefaulted({ model: { type: 'fixed', name: 'model' } });
+    setItemSpy.mockRestore();
+
+    expect(
+      newDraftCapabilityDefaultsPending({
+        agentSpec: {
+          model: { type: 'fixed', name: 'picked' },
+          config: { sandbox: { enabled: true }, webSearch: { enabled: true } },
+        },
+        capabilities: { ...capabilities, autoModelRouting: { status: 'enabled' } },
+        capabilitiesSettled: true,
+        preferenceKind: 'chat',
+        previousWebSearchEnabled: true,
+      }),
+    ).toBe(false);
+  });
 });
 
 describe('DraftSpecPreferenceBridge web search', () => {

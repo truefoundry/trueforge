@@ -204,6 +204,66 @@ export function reconcileDraftWebSearch({
 }
 
 /**
+ * When the shell mounts before capabilities resolve, a new draft still holds the pre-capability seed.
+ * Send stays blocked while the bridge has web search, artifacts, memory, or Auto left to apply, so the
+ * first createSession does not freeze that seed. It calls the bridge's reconcilers with the same inputs.
+ */
+export function newDraftCapabilityDefaultsPending({
+  agentSpec,
+  capabilities,
+  capabilitiesSettled,
+  preferenceKind,
+  previousWebSearchEnabled,
+  previousMemoryEnabled,
+}: {
+  agentSpec: AgentSpec | null | undefined;
+  capabilities: AgentBuilderCapabilitiesResponse['data'] | null;
+  capabilitiesSettled: boolean;
+  preferenceKind: DraftPreferenceKind;
+  /** When web search returns from unavailable, the draft may hold a leftover off the bridge will recover. */
+  previousWebSearchEnabled?: boolean | null | undefined;
+  /** When memory returns from unavailable, the draft may hold a leftover off the bridge will recover. */
+  previousMemoryEnabled?: boolean | null | undefined;
+}): boolean {
+  if (!capabilitiesSettled) return true;
+  if (capabilities == null || agentSpec == null) return false;
+
+  const sandboxUpdate = reconcileDraftSandbox({
+    agentSpec,
+    sandboxEnabled: capabilities.sandbox.enabled,
+    artifactsStatus: capabilities.artifacts?.status,
+    artifactsExplicitOff: persistedArtifactsEnabled() === false,
+    kind: preferenceKind,
+  });
+  if (Object.keys(sandboxUpdate).length > 0) return true;
+
+  const webSearchUpdate = reconcileDraftWebSearch({
+    agentSpec,
+    webSearchEnabled: capabilities.webSearch?.enabled,
+    previousWebSearchEnabled,
+    explicitOff: persistedWebSearchEnabled(preferenceKind) === false,
+    kind: preferenceKind,
+  });
+  if (Object.keys(webSearchUpdate).length > 0) return true;
+
+  // Same inputs as the bridge's memory effect: only New Agent has a stored memory choice to honor.
+  const memoryUpdate = reconcileDraftMemory({
+    agentSpec,
+    memoryEnabled: capabilities.memory?.enabled ?? false,
+    previousMemoryEnabled,
+    explicitOff: preferenceKind === 'agent' && persistedMemoryEnabled() === false,
+  });
+  if (Object.keys(memoryUpdate).length > 0) return true;
+
+  return (
+    preferenceKind === 'chat' &&
+    capabilities.autoModelRouting.status === 'enabled' &&
+    chatAutoModelDefaultPending() &&
+    agentSpec.model.type !== 'auto'
+  );
+}
+
+/**
  * Available → default on when absent; an explicit toggle is kept, and an off left over from an
  * outage is recovered (see `recoverMemoryAfterCapabilityAvailable`). Unavailable memory that is on
  * is cleared so save can't 422 while the Memory row is hidden.

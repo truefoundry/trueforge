@@ -475,6 +475,8 @@ function readStoredSpec(key: string): AgentSpec | null {
 
 /** False after logout clear so a still-mounted bridge / sibling tab cannot rewrite the prior user's seed. */
 let draftSpecPreferenceWritesEnabled = true;
+/** When storage rejects the Auto marker, this remembers Auto was applied so a later fixed-model pick does not re-arm the default. */
+let chatAutoModelDefaultedInMemory = false;
 
 const DRAFT_SPEC_STORAGE_KEYS = [
   DRAFT_SPEC_PREFERENCES_STORAGE_KEY,
@@ -509,9 +511,14 @@ function removeDraftSpecPreferenceKeys(): void {
   }
 }
 
+function clearChatAutoModelDefaultedInMemory(): void {
+  chatAutoModelDefaultedInMemory = false;
+}
+
 /** Test-only: re-enable writes after `clearDraftSpecPreferences` in the same vitest worker. */
 export function resetDraftSpecPreferenceWritesForTests(): void {
   draftSpecPreferenceWritesEnabled = true;
+  clearChatAutoModelDefaultedInMemory();
 }
 
 function writeStoredSpec(key: string, spec: AgentSpec): boolean {
@@ -533,6 +540,8 @@ function writeStoredSpec(key: string, spec: AgentSpec): boolean {
 
 /** True until New Chat has been switched to Auto the first time the capability is enabled. */
 export function chatAutoModelDefaultPending(): boolean {
+  // After a logout clear (this tab or a sibling) the marker can never be written, so waiting would block send until reload.
+  if (chatAutoModelDefaultedInMemory || !draftSpecPreferenceWritesEnabled) return false;
   migrateLegacyDraftPreferences();
   const entry = readStoredEntry(CHAT_DRAFT_SPEC_PREFERENCES_STORAGE_KEY);
   return entry == null || entry.autoModelDefaulted !== true;
@@ -541,6 +550,9 @@ export function chatAutoModelDefaultPending(): boolean {
 /** Persist Auto as the New Chat model and mark the one-time default as applied. */
 export function markChatAutoModelDefaulted(spec: AgentSpec): void {
   if (typeof window === 'undefined' || !draftSpecPreferenceWritesEnabled) return;
+  // When storage rejects the marker below, we remember the apply in memory so a later fixed-model
+  // pick is not mistaken for an unapplied default, which would block send.
+  chatAutoModelDefaultedInMemory = true;
   try {
     const stored: StoredDraftSpecPreferences = {
       version: 1,
@@ -592,6 +604,7 @@ export function clearDraftSpecPreferences(): void {
   if (typeof window === 'undefined') return;
   // Disable first: DraftSpecPreferenceBridge may still remember the prior draft until navigation unloads.
   disableDraftSpecPreferenceWrites();
+  clearChatAutoModelDefaultedInMemory();
   removeDraftSpecPreferenceKeys();
 }
 
@@ -604,6 +617,7 @@ if (typeof window !== 'undefined') {
     // `key === null` means the other tab called `clear()` on the whole store.
     if (event.key !== null && !isLogoutDraftSpecStorageKey(event.key)) return;
     disableDraftSpecPreferenceWrites();
+    clearChatAutoModelDefaultedInMemory();
     // Drop a race rewrite that landed before this event was handled.
     removeDraftSpecPreferenceKeys();
   });

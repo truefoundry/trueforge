@@ -72,10 +72,6 @@ body {
   }
 }
 
-.boot-screen[data-error='true'] {
-  color: var(--failure-bg, #ef4444);
-}
-
 .harness-logout {
   display: inline-flex;
   height: 2rem;
