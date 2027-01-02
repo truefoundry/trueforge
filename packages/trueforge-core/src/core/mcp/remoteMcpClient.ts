@@ -8,6 +8,7 @@ import type { CallToolRequest, CallToolResult } from '@modelcontextprotocol/sdk/
 import { context, propagation } from '@opentelemetry/api';
 import { McpConnectionError } from '../errors';
 import { getOperationMetrics } from '../observability/operationMetrics';
+import { causeChain } from '../util/errorLogFields';
 import { mcpSsrfFetch } from '../util/outboundFetch';
 import { withTimeout } from '../util/promiseUtils';
 import type { ToolSchema } from './IMCPServer';
@@ -105,19 +106,6 @@ function createTransport(
   }
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- dual-transport probe; see TRANSPORT_PROBE_ORDER
   return new SSEClientTransport(url, { requestInit, fetch: fetchFn });
-}
-
-const MAX_CAUSE_DEPTH = 5;
-
-/** The error followed down its `cause` chain (bounded, cycle-safe), so wrapper errors keep the original signal. */
-function causeChain(error: unknown): Error[] {
-  const chain: Error[] = [];
-  let current: unknown = error;
-  while (current instanceof Error && chain.length < MAX_CAUSE_DEPTH && !chain.includes(current)) {
-    chain.push(current);
-    current = current.cause;
-  }
-  return chain;
 }
 
 /**

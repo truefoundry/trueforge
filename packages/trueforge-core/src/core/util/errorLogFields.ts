@@ -141,6 +141,19 @@ export function isReportableError(error: unknown): boolean {
   return status === undefined || status > 499;
 }
 
+const MAX_CAUSE_DEPTH = 5;
+
+/** The error followed down its `cause` chain (bounded, cycle-safe), so wrapper errors keep the original signal. */
+export function causeChain(error: unknown): Error[] {
+  const chain: Error[] = [];
+  let current: unknown = error;
+  while (current instanceof Error && chain.length < MAX_CAUSE_DEPTH && !chain.includes(current)) {
+    chain.push(current);
+    current = current.cause;
+  }
+  return chain;
+}
+
 export function extractErrorLogFields(error: unknown): ErrorLogFields {
   if (error instanceof Error) {
     const chain = describeErrorChain(error, new Set());
