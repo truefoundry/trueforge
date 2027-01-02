@@ -1,6 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { cn } from '../lib/cn.js';
@@ -23,10 +32,50 @@ export type DropdownSubmenuProps = {
   className?: string;
   /** Preferred side for the panel; flips when there is not enough room. */
   side?: 'right' | 'left';
+  /** External trigger area whose clicks should not dismiss the submenu before click handlers run. */
+  outsideInteractionRef?: RefObject<HTMLElement | null>;
 };
 
 function clamp({ value, min, max }: { value: number; min: number; max: number }): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function unscaledSubmenuAnchor({ triggerEl, menuEl }: { triggerEl: HTMLElement; menuEl: HTMLElement | null }): {
+  top: number;
+  left: number;
+  right: number;
+} {
+  const triggerRect = triggerEl.getBoundingClientRect();
+  if (menuEl == null) {
+    return { top: triggerRect.top, left: triggerRect.left, right: triggerRect.right };
+  }
+  const menuRect = menuEl.getBoundingClientRect();
+  const width = menuEl.offsetWidth;
+  const height = menuEl.offsetHeight;
+  const scaleY = height > 0 && menuRect.height > 0 ? menuRect.height / height : 1;
+
+  // Fixed menus placed with `translateX/Y(-100%)` shift their visual center while `scale` animates
+  // (CSS applies `scale` before `transform`), so recover the resting box from `style.top`/`left`.
+  const styleLeft = Number.parseFloat(menuEl.style.left);
+  const styleTop = Number.parseFloat(menuEl.style.top);
+  if (!Number.isNaN(styleLeft) && !Number.isNaN(styleTop) && width > 0 && height > 0) {
+    const transform = menuEl.style.transform;
+    const left = styleLeft - (transform.includes('translateX(-100%)') ? width : 0);
+    const top = styleTop - (transform.includes('translateY(-100%)') ? height : 0);
+    return {
+      top: top + (triggerRect.top - menuRect.top) / scaleY,
+      left,
+      right: left + width,
+    };
+  }
+
+  const halfDeltaX = width > 0 ? (width - menuRect.width) / 2 : 0;
+  const menuCenterY = menuRect.top + menuRect.height / 2;
+  return {
+    top: scaleY === 1 ? triggerRect.top : menuCenterY + (triggerRect.top - menuCenterY) / scaleY,
+    left: menuRect.left - halfDeltaX,
+    right: menuRect.right + halfDeltaX,
+  };
 }
 
 function resolvePanelPosition({
@@ -79,6 +128,7 @@ export function DropdownSubmenu({
   onOpenChange,
   className,
   side = 'right',
+  outsideInteractionRef,
 }: DropdownSubmenuProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -118,14 +168,13 @@ export function DropdownSubmenu({
   const updatePosition = useCallback(() => {
     const el = rootRef.current;
     if (!el) return;
-    const triggerRect = el.getBoundingClientRect();
-    const menuRect = el.closest('[role="menu"]')?.getBoundingClientRect() ?? triggerRect;
+    const parentMenu = el.closest<HTMLElement>('[role="menu"]');
     const panel = panelRef.current;
     const panelWidth = panel?.offsetWidth || ESTIMATED_PANEL_WIDTH_PX;
     const panelHeight = panel?.offsetHeight || ESTIMATED_PANEL_HEIGHT_PX;
     setPos(
       resolvePanelPosition({
-        anchor: { top: triggerRect.top, left: menuRect.left, right: menuRect.right },
+        anchor: unscaledSubmenuAnchor({ triggerEl: el, menuEl: parentMenu }),
         panelWidth,
         panelHeight,
         preferredSide: side,
@@ -140,9 +189,12 @@ export function DropdownSubmenu({
     }
 
     updatePosition();
+    const parentMenu = rootRef.current?.closest<HTMLElement>('[role="menu"]');
+    parentMenu?.addEventListener('animationend', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
     window.addEventListener('resize', updatePosition);
     return () => {
+      parentMenu?.removeEventListener('animationend', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
       window.removeEventListener('resize', updatePosition);
     };
@@ -175,12 +227,13 @@ export function DropdownSubmenu({
       if (!(target instanceof Node)) return;
       if (rootRef.current?.contains(target)) return;
       if (panelRef.current?.contains(target)) return;
+      if (outsideInteractionRef?.current?.contains(target)) return;
       setOpen(false);
     };
     // Capture so a parent menu that stops bubble still closes the submenu.
     document.addEventListener('mousedown', handler, true);
     return () => document.removeEventListener('mousedown', handler, true);
-  }, [open, setOpen]);
+  }, [open, outsideInteractionRef, setOpen]);
 
   const panel =
     open && pos != null

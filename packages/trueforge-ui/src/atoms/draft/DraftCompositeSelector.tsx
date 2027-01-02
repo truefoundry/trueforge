@@ -15,7 +15,7 @@ import type { DraftComposerAction } from './DraftComposerActionsMenu.js';
 import { DraftConnectorsPanel } from './DraftConnectorsPanel.js';
 import { DraftEnvironmentPanel } from './DraftEnvironmentPanel.js';
 import { draftMountsFromSpec, mergeDraftMcpMounts, type DraftMount } from './draftMounts.js';
-import { DraftSelectionChips } from './DraftSelectionChips.js';
+import { DraftSelectionChips, type DraftSelectionChipPanel } from './DraftSelectionChips.js';
 import { DraftSkillsPanel } from './DraftSkillsPanel.js';
 import { skillFamilyId } from './SkillVersionSelector.js';
 
@@ -38,8 +38,10 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const { agentSpec } = useTrueForgeAgentSpec();
   const updateAgentSpec = useTrueForgeUpdateAgentSpec();
   const [open, setOpen] = useState(false);
+  const [activeSubmenuId, setActiveSubmenuId] = useState<string | null>(null);
   const [localMcp, setLocalMcp] = useState<DraftMount[]>([]);
   const [localSkills, setLocalSkills] = useState<DraftMount[]>([]);
+  const chipsRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   const flushTimerRef = useRef<number | null>(null);
   const localMcpRef = useRef(localMcp);
@@ -88,6 +90,7 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
   const closeMenu = useCallback(() => {
     flushSpec();
     setOpen(false);
+    setActiveSubmenuId(null);
   }, [flushSpec]);
 
   const handleOpenChange = (next: boolean) => {
@@ -99,13 +102,33 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
     setLocalSkills(specSkills);
     dirtyRef.current = false;
     clearFlushTimer();
+    setActiveSubmenuId(null);
     setOpen(true);
     track(AnalyticsEvents.Composer.ADD_MENU_OPENED);
   };
 
+  const handleChipClick = (panel: DraftSelectionChipPanel) => {
+    if (disabled || !hasValidModel) return;
+    if (open && activeSubmenuId === panel) {
+      closeMenu();
+      return;
+    }
+    if (!open) {
+      setLocalMcp(specMcp);
+      setLocalSkills(specSkills);
+      dirtyRef.current = false;
+      clearFlushTimer();
+      setOpen(true);
+    } else {
+      flushSpec();
+    }
+    setActiveSubmenuId(panel);
+    track(AnalyticsEvents.Composer.SELECTION_CHIP_CLICKED, { panel });
+  };
+
   useEffect(() => {
-    if (open && !hasValidModel) closeMenu();
-  }, [hasValidModel, open, closeMenu]);
+    if (open && (!hasValidModel || disabled)) closeMenu();
+  }, [disabled, hasValidModel, open, closeMenu]);
 
   // When the composer unmounts mid-debounce, flush instead of dropping the last toggles.
   const flushSpecRef = useRef(flushSpec);
@@ -248,10 +271,30 @@ export function DraftCompositeSelector({ disabled, onAttach }: DraftCompositeSel
       : []),
   ];
 
+  const activeChipPanel: DraftSelectionChipPanel | null =
+    open && (activeSubmenuId === 'connectors' || activeSubmenuId === 'skills') ? activeSubmenuId : null;
+
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <DraftComposerActionsMenu actions={menuActions} disabled={disabled} open={open} onOpenChange={handleOpenChange} />
-      <DraftSelectionChips builtIns={builtIns} connectors={selectedMcp} skills={selectedSkills} />
+      <DraftComposerActionsMenu
+        actions={menuActions}
+        disabled={disabled}
+        open={open}
+        onOpenChange={handleOpenChange}
+        activeSubmenuId={activeSubmenuId}
+        onActiveSubmenuIdChange={setActiveSubmenuId}
+        outsideInteractionRef={chipsRef}
+      />
+      <div ref={chipsRef} className="contents">
+        <DraftSelectionChips
+          builtIns={builtIns}
+          connectors={selectedMcp}
+          skills={selectedSkills}
+          disabled={disabled || !hasValidModel}
+          activePanel={activeChipPanel}
+          onChipClick={handleChipClick}
+        />
+      </div>
     </div>
   );
 }
