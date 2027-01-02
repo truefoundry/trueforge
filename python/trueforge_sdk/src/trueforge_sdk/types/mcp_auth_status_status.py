@@ -9,7 +9,7 @@ T_Result = typing.TypeVar("T_Result")
 
 class McpAuthStatusStatus(enum.StrEnum):
     """
-    Current auth state for this MCP server.
+    Current auth state for this MCP server. For `auth.type: "header"` servers, `authenticated` means a header credential is configured; it is not checked against the server (see `verified`).
     """
 
     AUTHENTICATED = "authenticated"
