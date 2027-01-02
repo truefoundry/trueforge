@@ -1,0 +1,55 @@
+---
+title: "Introducing auto mode for agents"
+sidebarTitle: "0.187.0: Auto mode for agents"
+description: "TrueForge 0.187.0 adds a `type` to an agent's model to support Auto model routing. How the agent spec looks for fixed and auto agents."
+---
+
+<Info>
+  **Released in TrueForge 0.187.0 — December 2026.** Existing requests keep working.
+</Info>
+
+To support [Auto model routing](/models#auto-model-routing), the `model` in an agent spec now has a `type`: `fixed` runs every turn on one model, and `auto` lets TrueForge pick a model for each turn from a list of candidates. This applies to saved agents and to inline session specs.
+
+## Before
+
+An agent's `model` had only a name.
+
+```json wrap
+{
+  "model": {
+    "name": "anthropic/claude-sonnet-4-6"
+  }
+}
+```
+
+## Now
+
+### Fixed
+
+```json wrap
+{
+  "model": {
+    "type": "fixed",
+    "name": "anthropic/claude-sonnet-4-6"
+  }
+}
+```
+
+`params` is optional. The old shape is still accepted and read as `fixed`, but it is deprecated.
+
+### Auto
+
+```json wrap
+{
+  "model": {
+    "type": "auto",
+    "candidate_models": [
+      "openai/gpt-5-mini",
+      "anthropic/claude-haiku-5-5",
+      "anthropic/claude-sonnet-5-5"
+    ]
+  }
+}
+```
+
+`candidate_models` takes 3 to 10 models that are enabled for Auto. See [Auto model routing](/models#auto-model-routing) for how to turn it on.
