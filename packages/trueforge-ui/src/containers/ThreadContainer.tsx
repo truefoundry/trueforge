@@ -1,8 +1,7 @@
 'use client';
 
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
-import { useEffect, type ReactNode } from 'react';
-import { preloadMarkdownOpenUI } from '../atoms/Markdown.js';
+import type { ReactNode } from 'react';
 import { FilePreviewBoundary } from '../filePreview/FilePreviewContext.js';
 import { ComposerBusyProvider } from '../hooks/useComposerBusyState.js';
 import { useSyncThreadListLastTurnStatus } from '../hooks/useSyncThreadListLastTurnStatus.js';
@@ -43,9 +42,6 @@ export type ThreadContainerProps = {
 };
 
 export function ThreadContainer({ composer }: ThreadContainerProps) {
-  useEffect(() => {
-    void preloadMarkdownOpenUI();
-  }, []);
   useSyncThreadListLastTurnStatus();
 
   const shell = useOptionalShellMode();

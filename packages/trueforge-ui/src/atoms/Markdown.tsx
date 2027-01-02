@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentType, ReactNode } from 'react';
-import { useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -12,13 +12,13 @@ import { cn } from './lib/cn.js';
 import { sliceNodeSource } from './lib/tableExport.js';
 import type { MarkdownTableProps } from './MarkdownTable.js';
 import type { MermaidDiagramProps } from './MermaidDiagram.js';
-import type { OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
+import { preloadOpenUiFenceBlock, type OpenUiFenceBlockProps } from './OpenUiFenceBlock.js';
 import type { SandboxArtifactDownloadProps } from './SandboxArtifactDownload.js';
 import type { SyntaxHighlighterProps } from './SyntaxHighlighter.js';
 
 /** Preloads OpenUiFenceBlock so it's ready before the user sees openui content. */
 export function preloadMarkdownOpenUI(): Promise<unknown> {
-  return import('./OpenUiFenceBlock.js');
+  return preloadOpenUiFenceBlock();
 }
 
 /**
@@ -135,7 +135,11 @@ function makeComponents(opts: {
       }
 
       if (language === 'openui') {
-        return <OpenUiFenceBlock content={code} isStreaming={isStreaming} darkTheme={darkTheme} />;
+        return (
+          <Suspense fallback={null}>
+            <OpenUiFenceBlock content={code} isStreaming={isStreaming} darkTheme={darkTheme} />
+          </Suspense>
+        );
       }
 
       if (language === 'sandbox_artifacts') {

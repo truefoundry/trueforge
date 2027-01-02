@@ -1,10 +1,6 @@
 'use client';
 
-import { Renderer } from '@openuidev/react-lang';
-import { ThemeProvider, openuiLibrary } from '@openuidev/react-ui';
-
-import { useOptionalContentClassNames } from '../theme/ThemeProvider.js';
-import { cn } from './lib/cn.js';
+import { lazy, Suspense } from 'react';
 
 export type OpenUiFenceBlockProps = {
   content: string;
@@ -12,19 +8,20 @@ export type OpenUiFenceBlockProps = {
   darkTheme?: boolean;
 };
 
-export function OpenUiFenceBlock({ content, isStreaming, darkTheme }: OpenUiFenceBlockProps) {
-  const classNames = useOptionalContentClassNames();
+const loadOpenUiFenceBlockRenderer = () => import('./OpenUiFenceBlockRenderer.js');
 
+/** Preloads the lazy OpenUI renderer chunk before an openui fence renders. */
+export function preloadOpenUiFenceBlock(): Promise<unknown> {
+  return loadOpenUiFenceBlockRenderer();
+}
+
+const LazyOpenUiFenceBlockRenderer = lazy(loadOpenUiFenceBlockRenderer);
+
+export function OpenUiFenceBlock(props: OpenUiFenceBlockProps) {
   return (
-    <div className={cn('aui-openui mb-2 w-full min-w-0 max-w-full', classNames.openui?.root)}>
-      <ThemeProvider mode={darkTheme ? 'dark' : 'light'} cssSelector=".markdown-openui-scope">
-        <div
-          className={cn('markdown-openui-scope min-w-0 w-full max-w-full overflow-x-auto', classNames.openui?.scope)}
-        >
-          <Renderer response={content} library={openuiLibrary} isStreaming={isStreaming} />
-        </div>
-      </ThemeProvider>
-    </div>
+    <Suspense fallback={null}>
+      <LazyOpenUiFenceBlockRenderer {...props} />
+    </Suspense>
   );
 }
 
