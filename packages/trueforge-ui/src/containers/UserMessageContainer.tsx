@@ -58,8 +58,8 @@ export function UserMessageContainer() {
             onRetry={() => {
               if (!canManageSession) return;
               track(AnalyticsEvents.Message.RETRIED, withSessionProps(undefined, sessionProps));
-              aui.message().composer().beginEdit();
-              aui.message().composer().send({ startRun: true });
+              aui.message.composer().beginEdit();
+              aui.message.composer().send({ startRun: true });
             }}
           />
         }

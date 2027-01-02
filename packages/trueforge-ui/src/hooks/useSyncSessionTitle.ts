@@ -100,7 +100,7 @@ export function useSyncSessionTitle(): void {
       }
       trackedSessionIdsRef.current.add(sessionId);
 
-      const item = aui.threads().item({ id: itemId });
+      const item = aui.threads.item({ id: itemId });
 
       // createSession can leave an untitled detail in the query cache; force a fresh read
       // so neither path acts on that snapshot.
@@ -128,7 +128,7 @@ export function useSyncSessionTitle(): void {
           return false;
         }
         await invalidateSessionLists(queryClient);
-        await aui.threads().reload();
+        await aui.threads.reload();
         return true;
       };
 

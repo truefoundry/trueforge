@@ -63,7 +63,7 @@ export function DrawerLayout({ className }: { className?: string }) {
     shell?.setSettingsOpen(false);
     shell?.setSchedulesOpen(false);
     shell?.setArtifactsOpen(false);
-    void Promise.resolve(aui.threads().switchToNewThread()).catch(() => undefined);
+    void Promise.resolve(aui.threads.switchToNewThread()).catch(() => undefined);
   };
 
   const handleNewAgent = () => {

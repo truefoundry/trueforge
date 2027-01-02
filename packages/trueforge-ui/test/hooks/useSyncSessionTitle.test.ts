@@ -15,7 +15,7 @@ const mockQueryClient = {};
 
 vi.mock('@/assistant-ui.js', () => ({
   useAui: () => ({
-    threads: () => ({ item, reload }),
+    threads: { item, reload },
   }),
   useAuiState: (selector: (state: unknown) => unknown) => useAuiState(selector),
 }));

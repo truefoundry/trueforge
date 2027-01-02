@@ -19,7 +19,7 @@ function useClearArtifactAttachments({ enabled, settled }: { enabled: boolean; s
     if (!settled || enabled) return;
     for (const attachment of attachments) {
       if (parseArtifactAttachment(attachment) == null) continue;
-      void aui.composer().attachment({ id: attachment.id }).remove();
+      void aui.composer.attachment({ id: attachment.id }).remove();
     }
   }, [attachments, aui, enabled, settled]);
 }

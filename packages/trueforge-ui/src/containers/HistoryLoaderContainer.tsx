@@ -1,5 +1,6 @@
 'use client';
 
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { useTrueForgeHistoryPagination } from '@truefoundry/trueforge-assistant-ui-runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -20,7 +21,12 @@ const VIEWPORT_SELECTOR = '[data-slot="aui_thread-viewport"]';
  */
 export function HistoryLoaderContainer() {
   const HistoryLoader = useSlot('HistoryLoader');
+  const aui = useAui();
+  const hasBuiltInEarlier = useAuiState(s => s.thread.hasEarlier);
+  const isLoadingBuiltInEarlier = useAuiState(s => s.thread.isLoadingEarlier);
   const { hasOlderHistory, isLoadingOlderHistory, loadOlderHistory } = useTrueForgeHistoryPagination();
+  const hasEarlier = hasBuiltInEarlier || hasOlderHistory;
+  const isLoadingEarlier = isLoadingBuiltInEarlier || isLoadingOlderHistory;
 
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   const inflightRef = useRef(false);
@@ -29,11 +35,17 @@ export function HistoryLoaderContainer() {
     if (inflightRef.current) return;
     inflightRef.current = true;
 
-    const viewport = sentinel?.closest<HTMLElement>(VIEWPORT_SELECTOR) ?? null;
-    const prevScrollHeight = viewport?.scrollHeight ?? 0;
-    const prevScrollTop = viewport?.scrollTop ?? 0;
-
     try {
+      if (hasBuiltInEarlier) {
+        // ThreadPrimitive.Viewport preserves reading position natively when
+        // earlier messages load through the built-in thread.loadEarlier contract.
+        await aui.thread.loadEarlier();
+        return;
+      }
+
+      const viewport = sentinel?.closest<HTMLElement>(VIEWPORT_SELECTOR) ?? null;
+      const prevScrollHeight = viewport?.scrollHeight ?? 0;
+      const prevScrollTop = viewport?.scrollTop ?? 0;
       await loadOlderHistory();
       // Wait for React to commit the prepended messages, then restore the
       // user's anchor so the list doesn't jump to the oldest message.
@@ -49,10 +61,10 @@ export function HistoryLoaderContainer() {
     } finally {
       inflightRef.current = false;
     }
-  }, [sentinel, loadOlderHistory]);
+  }, [aui, hasBuiltInEarlier, sentinel, loadOlderHistory]);
 
   useEffect(() => {
-    if (sentinel == null || !hasOlderHistory) return;
+    if (sentinel == null || !hasEarlier) return;
 
     const viewport = sentinel.closest<HTMLElement>(VIEWPORT_SELECTOR);
     const observer = new IntersectionObserver(
@@ -65,9 +77,9 @@ export function HistoryLoaderContainer() {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [sentinel, hasOlderHistory, maybeLoadOlder]);
+  }, [sentinel, hasEarlier, maybeLoadOlder]);
 
-  if (!hasOlderHistory) return null;
+  if (!hasEarlier) return null;
 
-  return <HistoryLoader ref={setSentinel} isLoading={isLoadingOlderHistory} />;
+  return <HistoryLoader ref={setSentinel} isLoading={isLoadingEarlier} />;
 }

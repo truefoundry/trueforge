@@ -67,7 +67,7 @@ function ComposerBody({
   useLayoutEffect(() => {
     // This happens when Assistant / a saved agent is selected and the runtime remounts with an empty composer.
     const text = takeComposerDraftHandoff();
-    if (text != null) aui.composer().setText(text);
+    if (text != null) aui.composer.setText(text);
   }, [aui]);
   const track = useTrackAnalytics();
   const sessionId = useAuiState(s => s.threadListItem.remoteId);
@@ -84,6 +84,7 @@ function ComposerBody({
   const cancel = useTrueForgeCancel();
   const toaster = useToasterOptional();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const filePickerThreadIdRef = useRef<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const cancellingRef = useRef(false);
   // Running/pause no longer lock the input — only session permissions do.
@@ -114,7 +115,7 @@ function ComposerBody({
         { sessionId, ...shellAgent },
       ),
     );
-    send(() => aui.composer().send());
+    send(() => aui.composer.send());
   };
 
   // assistant-ui blocks Enter while the thread is running without queue support.
@@ -136,12 +137,9 @@ function ComposerBody({
     const file = new File([text], `${PASTED_TEXT_FILENAME_PREFIX}${String(pastedTextCount)}.txt`, {
       type: 'text/plain',
     });
-    void aui
-      .composer()
-      .addAttachment(file)
-      .catch((error: unknown) => {
-        toaster?.showError(error);
-      });
+    void aui.composer.addAttachment(file).catch((error: unknown) => {
+      toaster?.showError(error);
+    });
   };
 
   return (
@@ -153,18 +151,19 @@ function ComposerBody({
         hidden
         onChange={event => {
           const files = event.target.files;
-          if (files) {
+          // Discard picker results when the active thread changed while the OS dialog was open.
+          const openThreadId = filePickerThreadIdRef.current;
+          filePickerThreadIdRef.current = null;
+          const activeThreadId = aui.optional.threadListItem?.getState().id ?? null;
+          if (files && (openThreadId == null || openThreadId === activeThreadId)) {
             track(
               AnalyticsEvents.Attachment.PICKED,
               withSessionProps({ file_count: files.length }, { sessionId, ...shellAgent }),
             );
             for (const file of files) {
-              void aui
-                .composer()
-                .addAttachment(file)
-                .catch((error: unknown) => {
-                  toaster?.showError(error);
-                });
+              void aui.composer.addAttachment(file).catch((error: unknown) => {
+                toaster?.showError(error);
+              });
             }
           }
           event.target.value = '';
@@ -244,7 +243,14 @@ function ComposerBody({
                   }
                 : undefined
             }
-            onAttach={canManageSession ? () => fileInputRef.current?.click() : undefined}
+            onAttach={
+              canManageSession
+                ? () => {
+                    filePickerThreadIdRef.current = aui.optional.threadListItem?.getState().id ?? null;
+                    fileInputRef.current?.click();
+                  }
+                : undefined
+            }
           />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.AttachmentDropzone>

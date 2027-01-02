@@ -96,13 +96,13 @@ function AttachmentProbe() {
       <button
         type="button"
         onClick={() => {
-          void aui.composer().addAttachment(
+          void aui.composer.addAttachment(
             createArtifactAttachment({
               artifactId: 'a1',
               name: 'Q4 brief',
             }),
           );
-          void aui.composer().addAttachment({
+          void aui.composer.addAttachment({
             type: 'file',
             name: 'notes.txt',
             contentType: 'text/plain',

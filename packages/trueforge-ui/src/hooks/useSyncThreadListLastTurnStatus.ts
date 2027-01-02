@@ -61,16 +61,16 @@ export function useSyncThreadListLastTurnStatus(): void {
 
   useEffect(() => {
     if (isRunning || remoteId == null || requiresAction !== false) return;
-    const custom = aui.threadListItem().getState().custom;
+    const custom = aui.threadListItem.getState().custom;
     if (readThreadLastTurnStatus(custom) !== 'paused') return;
-    void aui.threadListItem().updateCustom(threadCustomWithLastTurnStatus(custom, null, new Date().toISOString()));
+    void aui.threadListItem.updateCustom(threadCustomWithLastTurnStatus(custom, null, new Date().toISOString()));
   }, [aui, isRunning, remoteId, requiresAction]);
 
   useEffect(() => {
     if (!isRunning || remoteId == null) return;
-    const custom = aui.threadListItem().getState().custom;
+    const custom = aui.threadListItem.getState().custom;
     if (readThreadLastTurnStatus(custom) === 'running') return;
-    void aui.threadListItem().updateCustom(threadCustomWithLastTurnStatus(custom, 'running', new Date().toISOString()));
+    void aui.threadListItem.updateCustom(threadCustomWithLastTurnStatus(custom, 'running', new Date().toISOString()));
   }, [aui, isRunning, remoteId]);
 
   useEffect(() => {
@@ -86,9 +86,9 @@ export function useSyncThreadListLastTurnStatus(): void {
 
     // Drop the optimistic running stamp immediately so the row cannot stick on
     // shimmering dots if getSession fails; poll may also refresh once !isRunning.
-    const custom = aui.threadListItem().getState().custom;
+    const custom = aui.threadListItem.getState().custom;
     if (readThreadLastTurnStatus(custom) === 'running') {
-      void aui.threadListItem().updateCustom(threadCustomWithLastTurnStatus(custom, null));
+      void aui.threadListItem.updateCustom(threadCustomWithLastTurnStatus(custom, null));
     }
 
     if (server == null) return;
@@ -103,13 +103,13 @@ export function useSyncThreadListLastTurnStatus(): void {
         // The pause getSession can resolve after the user already approved and the
         // stream finished. The transcript is newer than that snapshot.
         if (nextStatus === 'paused' && requiresActionRef.current === false) return;
-        const latestCustom = aui.threadListItem().getState().custom;
+        const latestCustom = aui.threadListItem.getState().custom;
         const statusSame = (readThreadLastTurnStatus(latestCustom) ?? null) === nextStatus;
         const prevActivity = readThreadLastActivityAt(latestCustom) ?? lastMessageAtRef.current;
         if (statusSame && !isNewerActivityAt(session.updatedAt, prevActivity)) return;
-        return aui
-          .threadListItem()
-          .updateCustom(threadCustomWithLastTurnStatus(latestCustom, nextStatus, session.updatedAt));
+        return aui.threadListItem.updateCustom(
+          threadCustomWithLastTurnStatus(latestCustom, nextStatus, session.updatedAt),
+        );
       })
       .catch(() => undefined);
 

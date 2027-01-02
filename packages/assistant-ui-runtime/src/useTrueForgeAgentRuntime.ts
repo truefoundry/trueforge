@@ -1,15 +1,15 @@
 'use client';
 
 import {
+  MessageNotSentError,
   pickExternalStoreSharedOptions,
   type AppendMessage,
   type RemoteThreadListAdapter,
-  type ToolExecutionStatus,
 } from '@assistant-ui/core';
 import { useExternalStoreRuntime, useRemoteThreadListRuntime, useRuntimeAdapters } from '@assistant-ui/core/react';
 import { useAui, useAuiState } from '@assistant-ui/store';
 import type { RefObject } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import {
   collectPendingToolResponses,
@@ -17,17 +17,12 @@ import {
   deriveSandboxId,
   findLatestSessionSpecUpdate,
 } from './collectPending.js';
-import {
-  buildUserMessageContent,
-  extractEditedText,
-  parseTurnIdFromMessageId,
-  userMessageContentToText,
-} from './convertTurnMessages.js';
+import { buildUserMessageContent, extractEditedText, parseTurnIdFromMessageId } from './convertTurnMessages.js';
 import { createDraftSessionBridge, DRAFT_SESSION_LAST_UPDATED_AT_HEADER } from './draft/draftSessionBridge.js';
 import { createTrueForgeDraftThreadListAdapter } from './draft/trueforgeDraftThreadListAdapter.js';
 import { useDraftAgentSpec } from './draft/useDraftAgentSpec.js';
 import { buildSandboxDownloadRequest } from './sandboxDownload.js';
-import { readDraftTrueforgeEnabled, type AgentSpec } from './server/types.js';
+import { readDraftTrueforgeEnabled, type AgentChatServer, type AgentSpec } from './server/types.js';
 import { trueForgeExtras } from './trueforgeExtras.js';
 import { createTrueForgeThreadListAdapter } from './trueforgeThreadListAdapter.js';
 import type { UseTrueForgeAgentRuntimeOptions } from './types.js';
@@ -36,6 +31,19 @@ import { useTrueForgeAgentMessages } from './useTrueForgeAgentMessages.js';
 
 const TRUEFORGE_MCP_REQUEST_HEADER = 'x-tfg-trueforge-mcp';
 const EMPTY_NAMED_DEFAULT_SPEC: AgentSpec = { model: { type: 'fixed', name: '' } };
+const serverStoreIds = new WeakMap<AgentChatServer, number>();
+let nextServerStoreId = 1;
+
+function getServerStoreId(server: AgentChatServer): number {
+  const existing = serverStoreIds.get(server);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const id = nextServerStoreId;
+  nextServerStoreId += 1;
+  serverStoreIds.set(server, id);
+  return id;
+}
 
 /**
  * Wraps the mode-specific adapter behind a stable object so assistant-ui does
@@ -43,15 +51,21 @@ const EMPTY_NAMED_DEFAULT_SPEC: AgentSpec = { model: { type: 'fixed', name: '' }
  * loaded thread-list pages). Each call reads the ref, so behavior always
  * follows the current mode.
  */
-function createDelegatingThreadListAdapter(adapterRef: RefObject<RemoteThreadListAdapter>): RemoteThreadListAdapter {
+function createDelegatingThreadListAdapter({
+  adapterRef,
+  storeKey,
+}: {
+  adapterRef: RefObject<RemoteThreadListAdapter>;
+  storeKey: string;
+}): RemoteThreadListAdapter {
   return {
+    storeKey,
     list: params => adapterRef.current.list(params),
     initialize: threadId => adapterRef.current.initialize(threadId),
     fetch: threadId => adapterRef.current.fetch(threadId),
     rename: (remoteId, newTitle) => adapterRef.current.rename(remoteId, newTitle),
     updateCustom: (remoteId, custom) => adapterRef.current.updateCustom?.(remoteId, custom) ?? Promise.resolve(),
     archive: remoteId => adapterRef.current.archive(remoteId),
-    unarchive: remoteId => adapterRef.current.unarchive(remoteId),
     delete: remoteId => adapterRef.current.delete(remoteId),
     generateTitle: (remoteId, messages) => adapterRef.current.generateTitle(remoteId, messages),
   };
@@ -100,9 +114,12 @@ function useTrueForgeAgentRuntimeImpl(
   });
 
   const takeTurnHeaderTimestampRef = useRef(draftSpec.takeTurnHeaderTimestamp);
-  takeTurnHeaderTimestampRef.current = draftSpec.takeTurnHeaderTimestamp;
   const trueforgeEnabledRef = useRef(true);
-  trueforgeEnabledRef.current = readDraftTrueforgeEnabled(draftSpec.agentSpec?.config) !== false;
+  const draftTrueforgeEnabled = readDraftTrueforgeEnabled(draftSpec.agentSpec?.config) !== false;
+  useLayoutEffect(() => {
+    takeTurnHeaderTimestampRef.current = draftSpec.takeTurnHeaderTimestamp;
+    trueforgeEnabledRef.current = draftTrueforgeEnabled;
+  }, [draftSpec.takeTurnHeaderTimestamp, draftTrueforgeEnabled]);
 
   const getTurnHeaders = useCallback(async () => {
     if (agent.mode !== 'draft') {
@@ -116,9 +133,8 @@ function useTrueForgeAgentRuntimeImpl(
   }, [agent.mode]);
 
   const aui = useAui();
-  const initializeSession = useCallback(() => aui.threadListItem().initialize(), [aui]);
+  const initializeSession = useCallback(() => aui.threadListItem.initialize(), [aui]);
   const runtimeAdapters = useRuntimeAdapters();
-  const [, setToolStatuses] = useState<Record<string, ToolExecutionStatus>>({});
 
   const {
     messages,
@@ -150,9 +166,11 @@ function useTrueForgeAgentRuntimeImpl(
     ...(agent.mode === 'draft' ? { getTurnHeaders } : {}),
   });
 
-  if (agent.mode === 'draft' && draftSpec.agentSpec != null) {
-    pendingAgentSpecRef.current = draftSpec.agentSpec;
-  }
+  useLayoutEffect(() => {
+    if (agent.mode === 'draft' && draftSpec.agentSpec != null) {
+      pendingAgentSpecRef.current = draftSpec.agentSpec;
+    }
+  }, [agent.mode, draftSpec.agentSpec, pendingAgentSpecRef]);
 
   const pendingToolResponses = useMemo(() => collectPendingToolResponses(messages), [messages]);
   const pendingMcpAuth = useMemo(() => derivePendingMcpAuth(messages), [messages]);
@@ -166,17 +184,17 @@ function useTrueForgeAgentRuntimeImpl(
   // would drop that update permanently.
   const sawRunningInSessionRef = useRef(false);
   const trackedSessionIdRef = useRef(sessionId);
-  if (trackedSessionIdRef.current !== sessionId) {
-    trackedSessionIdRef.current = sessionId;
-    sawRunningInSessionRef.current = false;
-    handledSessionSpecUpdateIdRef.current = undefined;
-  }
   const reloadAgentSpec = draftSpec.reloadAgentSpec;
   useEffect(() => {
+    if (trackedSessionIdRef.current !== sessionId) {
+      trackedSessionIdRef.current = sessionId;
+      sawRunningInSessionRef.current = false;
+      handledSessionSpecUpdateIdRef.current = undefined;
+    }
     if (isRunning) {
       sawRunningInSessionRef.current = true;
     }
-  }, [isRunning]);
+  }, [isRunning, sessionId]);
   useEffect(() => {
     if (sessionSpecUpdateId === undefined || sessionSpecUpdateId === handledSessionSpecUpdateIdRef.current) {
       return;
@@ -232,33 +250,68 @@ function useTrueForgeAgentRuntimeImpl(
     };
   }, [agent.mode, draftSpec]);
 
+  // resetFromTurn/branchFromTurn/sendTurn already report via onError.
+  const resetFromTurnSafe = useCallback(
+    (turnId: string) => resetFromTurn(turnId).catch(() => undefined),
+    [resetFromTurn],
+  );
+
+  const refetchThread = useCallback(() => {
+    retryLoad();
+    return Promise.resolve();
+  }, [retryLoad]);
+
+  const extras = useMemo(
+    () =>
+      trueForgeExtras.provide({
+        pendingApprovals,
+        pendingToolResponses,
+        pendingMcpAuth,
+        resumeUnavailable,
+        sandboxId,
+        lastUsedModel,
+        respondToToolApproval,
+        respondToToolResponse,
+        continueMcpAuth,
+        downloadSandboxFile,
+        cancel,
+        resetFromTurn: resetFromTurnSafe,
+        reload: retryLoad,
+        hasOlderHistory,
+        isLoadingOlderHistory,
+        loadOlderHistory,
+        draft: draftExtras,
+      }),
+    [
+      cancel,
+      continueMcpAuth,
+      downloadSandboxFile,
+      draftExtras,
+      hasOlderHistory,
+      isLoadingOlderHistory,
+      lastUsedModel,
+      loadOlderHistory,
+      pendingApprovals,
+      pendingMcpAuth,
+      pendingToolResponses,
+      resetFromTurnSafe,
+      respondToToolApproval,
+      respondToToolResponse,
+      resumeUnavailable,
+      retryLoad,
+      sandboxId,
+    ],
+  );
+
   return useExternalStoreRuntime({
     ...pickExternalStoreSharedOptions(sharedOptions),
     messages,
     isRunning,
     isLoading,
-    extras: trueForgeExtras.provide({
-      pendingApprovals,
-      pendingToolResponses,
-      pendingMcpAuth,
-      resumeUnavailable,
-      sandboxId,
-      lastUsedModel,
-      respondToToolApproval,
-      respondToToolResponse,
-      continueMcpAuth,
-      downloadSandboxFile,
-      cancel,
-      // resetFromTurn/branchFromTurn/sendTurn already report via onError.
-      resetFromTurn: (turnId: string) => resetFromTurn(turnId).catch(() => undefined),
-      reload: retryLoad,
-      hasOlderHistory,
-      isLoadingOlderHistory,
-      loadOlderHistory,
-      draft: draftExtras,
-    }),
-    unstable_enableToolInvocations: true,
-    setToolStatuses,
+    hasEarlier: hasOlderHistory,
+    onLoadEarlier: loadOlderHistory,
+    onRefetchThread: refetchThread,
+    extras,
     adapters: {
       attachments: adapters?.attachments ?? runtimeAdapters?.attachments,
       speech: adapters?.speech,
@@ -272,18 +325,24 @@ function useTrueForgeAgentRuntimeImpl(
       }
 
       const userMessage = buildUserMessageContent(message);
-      await sendTurn({
-        userMessage,
-        // The composer clears before onNew runs. Restore its text only when
-        // the turn failed before turn.created registered it in the backend.
-        onPreTurnFailure: () => {
-          const text = userMessageContentToText(userMessage);
-          const composer = aui.thread().composer();
-          if (text && !composer.getState().text.trim()) {
-            composer.setText(text);
-          }
-        },
-      });
+      const preTurnFailed = { current: false };
+      try {
+        await sendTurn({
+          userMessage,
+          onPreTurnFailure: () => {
+            preTurnFailed.current = true;
+          },
+        });
+      } catch (error) {
+        // When the turn fails before turn.created, MessageNotSentError tells
+        // assistant-ui to restore text, quote, and attachments to the composer.
+        if (preTurnFailed.current) {
+          const notSent = new MessageNotSentError(error instanceof Error ? error.message : String(error));
+          Object.assign(notSent, { cause: error });
+          throw notSent;
+        }
+        throw error;
+      }
     },
     onCancel: async () => {
       await cancel();
@@ -335,13 +394,17 @@ export function useTrueForgeAgentRuntime(options: UseTrueForgeAgentRuntimeOption
     });
   }, [agent, listSessionsAgentId, listSessionsCreatedByMe, server]);
   const modeThreadListAdapterRef = useRef(modeThreadListAdapter);
-  useEffect(() => {
+  useLayoutEffect(() => {
     modeThreadListAdapterRef.current = modeThreadListAdapter;
   }, [modeThreadListAdapter]);
   // Identity stays stable across mode switches; a new server or session
   // filter is a genuinely different list, so those do reset it.
   const threadListAdapter = useMemo(
-    () => createDelegatingThreadListAdapter(modeThreadListAdapterRef),
+    () =>
+      createDelegatingThreadListAdapter({
+        adapterRef: modeThreadListAdapterRef,
+        storeKey: `trueforge:${String(getServerStoreId(server))}:${listSessionsAgentId ?? ''}:${String(Boolean(listSessionsCreatedByMe))}`,
+      }),
     [listSessionsAgentId, listSessionsCreatedByMe, server],
   );
 

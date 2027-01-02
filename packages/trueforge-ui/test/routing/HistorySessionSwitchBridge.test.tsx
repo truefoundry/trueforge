@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const switchToThread = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock('@/assistant-ui.js', () => ({
-  useAui: () => ({ threads: () => ({ switchToThread }) }),
+  useAui: () => ({ threads: { switchToThread } }),
 }));
 
 import { HistorySessionSwitchBridge } from '@/routing/HistorySessionSwitchBridge.js';

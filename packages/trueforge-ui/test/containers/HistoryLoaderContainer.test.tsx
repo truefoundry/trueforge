@@ -106,4 +106,32 @@ describe('HistoryLoaderContainer', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(loadOlderHistory).not.toHaveBeenCalled();
   });
+
+  it('uses built-in thread hasEarlier and onLoadEarlier when provided by the runtime', async () => {
+    const onLoadEarlier = vi.fn().mockResolvedValue(undefined);
+
+    function BuiltInHarness() {
+      const messages: ThreadMessageLike[] = [];
+      const runtime = useExternalStoreRuntime({
+        messages,
+        isRunning: false,
+        hasEarlier: true,
+        onLoadEarlier,
+        convertMessage: (m: ThreadMessageLike) => m,
+        onNew: async () => {},
+      });
+
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <HistoryLoaderContainer />
+        </AssistantRuntimeProvider>
+      );
+    }
+
+    render(<BuiltInHarness />);
+    expect(screen.getByRole('status', { name: 'Scroll up to load older messages' })).toBeInTheDocument();
+
+    observerCallbacks.forEach(cb => cb([{ isIntersecting: true }]));
+    await waitFor(() => expect(onLoadEarlier).toHaveBeenCalledTimes(1));
+  });
 });
