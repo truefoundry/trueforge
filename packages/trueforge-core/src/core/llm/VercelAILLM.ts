@@ -1007,6 +1007,21 @@ function cacheWriteTokensFromRawUsage(raw: JSONObject | undefined): number | und
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
+/**
+ * The cost a provider reported for this call, in USD. TrueFoundry's gateway sends `costInUSD`;
+ * OpenRouter and other OpenAI-compatible gateways send `cost` on the usage object. A provider that
+ * reports no cost (a direct OpenAI or Anthropic key) leaves it undefined: cost is never estimated.
+ */
+function reportedCostInUsd(raw: JSONObject | undefined): number | undefined {
+  for (const key of ['costInUSD', 'cost']) {
+    const value: unknown = raw?.[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 /** Maps Vercel AI SDK LanguageModelUsage → harness CompletionUsage. */
 export function normalizeUsage(usage: {
   inputTokens: number | undefined;
@@ -1025,7 +1040,6 @@ export function normalizeUsage(usage: {
 }): CompletionUsage {
   const input = usage.inputTokens ?? 0;
   const output = usage.outputTokens ?? 0;
-  const costInUsd = usage.raw?.['costInUSD'];
   return {
     input_tokens: input,
     output_tokens: output,
@@ -1033,7 +1047,7 @@ export function normalizeUsage(usage: {
     cache_read_tokens: usage.inputTokenDetails.cacheReadTokens ?? undefined,
     cache_write_tokens: usage.inputTokenDetails.cacheWriteTokens ?? cacheWriteTokensFromRawUsage(usage.raw),
     reasoning_tokens: usage.outputTokenDetails.reasoningTokens ?? undefined,
-    cost_in_usd: typeof costInUsd === 'number' && costInUsd >= 0 ? costInUsd : undefined,
+    cost_in_usd: reportedCostInUsd(usage.raw),
   };
 }
 
