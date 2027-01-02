@@ -52,9 +52,29 @@ export class ToolSelectorPolicy {
     return literalToolNames(this.enableTools).filter(name => !availableNames.has(name));
   }
 
+  /**
+   * Literal require_approval_for_tools names that are not present on the server (caller throws if
+   * non-empty). A misspelt name would otherwise match nothing and leave the real tool with no approval.
+   */
+  missingApprovalLiterals(tools: AgentToolSchema[]): string[] {
+    const availableNames = new Set(tools.map(t => t.name));
+    return literalToolNames(this.requireApprovalForTools).filter(name => !availableNames.has(name));
+  }
+
+  /** Names that pass enable/disable filtering: the only tools an error message may name to the agent. */
+  allowedToolNames(tools: AgentToolSchema[]): string[] {
+    return this.allowedTools(tools).map(t => t.name);
+  }
+
   /** Filter by enable/disable, record the resolved allow-list, and annotate per-tool preload. */
   filterAndAnnotate(tools: AgentToolSchema[]): AgentToolSchema[] {
-    const filtered = tools.filter(tool =>
+    const filtered = this.allowedTools(tools);
+    this.resolvedAllowedToolNames = filtered.map(t => t.name);
+    return filtered.map(tool => ({ ...tool, preload: this.isToolPreloaded(tool.name, tool.annotations) }));
+  }
+
+  private allowedTools(tools: AgentToolSchema[]): AgentToolSchema[] {
+    return tools.filter(tool =>
       isToolAllowed({
         toolName: tool.name,
         annotations: tool.annotations,
@@ -62,8 +82,6 @@ export class ToolSelectorPolicy {
         disableSelectors: this.disableTools,
       }),
     );
-    this.resolvedAllowedToolNames = filtered.map(t => t.name);
-    return filtered.map(tool => ({ ...tool, preload: this.isToolPreloaded(tool.name, tool.annotations) }));
   }
 
   private isToolPreloaded(toolName: string, annotations: ToolAnnotations | undefined): boolean {
