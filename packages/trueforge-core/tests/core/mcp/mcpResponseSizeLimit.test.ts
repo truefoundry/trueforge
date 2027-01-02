@@ -153,6 +153,25 @@ describe('withMaxResponseBytes', () => {
     await expect(resumed.arrayBuffer()).rejects.toThrow(/exceeded max 50 bytes/);
   });
 
+  it('keeps capping a resume whose event id was seen on both a request stream and the standalone stream', async () => {
+    const sse = (text: string): Response =>
+      new Response(streamOf(new TextEncoder().encode(text)), { headers: { 'content-type': 'text/event-stream' } });
+    let next = sse('id: shared\ndata: \n\n');
+    const fetchFn = withMaxResponseBytes(async () => next, 50);
+    await (
+      await fetchFn('https://mcp.example.com', {
+        method: 'POST',
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call' }),
+      })
+    ).text();
+    next = sse('id: shared\ndata: \n\n');
+    await (await fetchFn('https://mcp.example.com', { method: 'GET' })).text();
+
+    next = sse('x'.repeat(80));
+    const resumed = await fetchFn('https://mcp.example.com', { method: 'GET', headers: { 'last-event-id': 'shared' } });
+    await expect(resumed.text()).rejects.toThrow(/exceeded max 50 bytes/);
+  });
+
   it('ends an ambiguous resume with a stream error instead of answering the wrong request', async () => {
     const sse = (text: string): Response =>
       new Response(streamOf(new TextEncoder().encode(text)), { headers: { 'content-type': 'text/event-stream' } });

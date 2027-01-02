@@ -94,7 +94,11 @@ export function withMaxResponseBytes(fetchFn: FetchLike, maxBytes: number): Fetc
     const isGet = (init?.method ?? 'GET').toUpperCase() === 'GET';
     const isSse = (response.headers.get('content-type') ?? '').toLowerCase().includes('text/event-stream');
     const lastEventId = isGet ? new Headers(init?.headers).get('last-event-id') : null;
-    const standalone = isGet && isSse && (lastEventId === null || standaloneEventIds.has(lastEventId));
+    // An id also seen on a request stream is ambiguous, so its resume stays capped.
+    const standalone =
+      isGet &&
+      isSse &&
+      (lastEventId === null || (standaloneEventIds.has(lastEventId) && !requestIdByEventId.has(lastEventId)));
     if (!response.body) {
       return response;
     }
@@ -102,7 +106,9 @@ export function withMaxResponseBytes(fetchFn: FetchLike, maxBytes: number): Fetc
       ? undefined
       : lastEventId === null
         ? jsonRpcRequestId(init?.body)
-        : (requestIdByEventId.get(lastEventId) ?? undefined);
+        : standaloneEventIds.has(lastEventId)
+          ? undefined
+          : (requestIdByEventId.get(lastEventId) ?? undefined);
     const limitMessage = `MCP response exceeded max ${String(maxBytes)} bytes`;
     const decoder = new TextDecoder();
     let partialLine = '';
@@ -287,13 +293,14 @@ export async function connectRemoteMcp(params: {
   const customFetch = params.fetch;
   const transportFetch: RemoteMcpFetch =
     customFetch === undefined ? mcpSsrfFetch : (input, init) => customFetch(input, { ...init, redirect: 'manual' });
-  const fetchFn = withMaxResponseBytes(transportFetch, params.maxResponseBytes ?? DEFAULT_MAX_MCP_RESPONSE_BYTES);
   const candidates = params.knownTransportType
     ? [params.knownTransportType, ...TRANSPORT_PROBE_ORDER.filter(t => t !== params.knownTransportType)]
     : TRANSPORT_PROBE_ORDER;
   const failures: { transport: RemoteMcpTransportType; error: string }[] = [];
 
   for (const transportType of candidates) {
+    // A fresh wrapper per probe, so event ids read by a failed probe cannot mark a later transport's resume standalone.
+    const fetchFn = withMaxResponseBytes(transportFetch, params.maxResponseBytes ?? DEFAULT_MAX_MCP_RESPONSE_BYTES);
     const transport = createTransport(transportType, url, params.headers, fetchFn, params.sessionId);
     const client = new McpClientWithTimeout(params.requestTimeoutMs);
     // withTimeout races client.connect() and does not abort it, so timed-out connects can leak
