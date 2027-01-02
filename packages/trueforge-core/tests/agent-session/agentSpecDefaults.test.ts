@@ -59,6 +59,14 @@ describe('AgentSpec RuntimeConfig defaults', () => {
     });
     expect(spec.config.generative_ui.enabled).toBe(false);
   });
+
+  it('keeps an explicit trueforge MCP opt-out on parse', () => {
+    const spec = AgentSpecSchema.parse({
+      model: { type: 'fixed', name: 'provider/model' },
+      config: { trueforge: { enabled: false } },
+    });
+    expect(spec.config.trueforge).toEqual({ enabled: false });
+  });
 });
 
 describe('AgentSpec MCP tool selectors', () => {
