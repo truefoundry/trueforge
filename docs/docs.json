@@ -63,6 +63,7 @@
               "create-agent/overview",
               "agent-library",
               "sessions",
+              "artifacts",
               "schedules",
               {
                 "group": "Harness Capabilities",
