@@ -150,7 +150,9 @@ function isPrivateIp(address: string): boolean {
 }
 
 function blockedError(host: string, cause?: unknown): OutboundUrlBlockedError {
-  const message = `${OUTBOUND_URL_BLOCKED} for host "${host}"`;
+  // Hosts the operator blocked on purpose get no allow hint.
+  const hint = blockedHosts.includes(host) ? '' : '; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS';
+  const message = `${OUTBOUND_URL_BLOCKED} for host "${host}"${hint}`;
   return cause === undefined ? new OutboundUrlBlockedError(message) : new OutboundUrlBlockedError(message, { cause });
 }
 
@@ -250,7 +252,10 @@ export async function assertSafeOutboundUrl(input: string | URL | Request): Prom
   try {
     addresses = (await dnsLookupAsync(host, { all: true })).map(record => record.address);
   } catch (error) {
-    deny(host, error);
+    // Allow-listing would not fix an unresolvable host (and would skip the private-address check), so no hint.
+    throw new OutboundUrlBlockedError(`${OUTBOUND_URL_BLOCKED} for host "${host}": DNS lookup failed`, {
+      cause: error,
+    });
   }
   if (addresses.some(isPrivateIp)) {
     deny(host);

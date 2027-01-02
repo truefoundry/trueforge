@@ -29,6 +29,10 @@ You can also use **Add MCP Server** to register any remote URL that is not in th
   />
 </div>
 
+<Note>
+  TrueForge blocks outbound requests to private and internal addresses, so a server on `localhost` or your LAN is rejected with `Outbound URL blocked`. To allow one, set `OUTBOUND_URL_ALLOWED_HOSTS` to a JSON array of hosts, for example `OUTBOUND_URL_ALLOWED_HOSTS='["localhost","127.0.0.1"]'`, and restart TrueForge.
+</Note>
+
 The catalog entries under **Settings → Connectors** (Linear, Notion, GitHub, and others) come from the shipped MCP catalog — see [Initial Setup](/harness/initial-setup#what-is-supported-out-of-the-box) for how catalogs work and how to change what the UI offers.
 
 ## Authentication options

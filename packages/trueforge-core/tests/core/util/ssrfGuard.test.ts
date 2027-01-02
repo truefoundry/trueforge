@@ -92,7 +92,31 @@ describe('assertSafeOutboundUrl', () => {
     });
     await expect(assertSafeOutboundUrl('http://localhost:11434/v1')).resolves.toBeUndefined();
     await expect(assertSafeOutboundUrl('http://foo.svc.cluster.local/mcp')).resolves.toBeUndefined();
-    await expect(assertSafeOutboundUrl('https://93.184.216.34/')).rejects.toThrow(/blocked/);
+    await expect(assertSafeOutboundUrl('https://93.184.216.34/')).rejects.toThrow(
+      'Outbound URL blocked for host "93.184.216.34"',
+    );
+    await expect(assertSafeOutboundUrl('https://93.184.216.34/')).rejects.not.toThrow(/OUTBOUND_URL_ALLOWED_HOSTS/);
+    await expect(assertSafeOutboundUrl('http://127.0.0.1/')).rejects.toThrow(
+      'Outbound URL blocked for host "127.0.0.1"; to allow it, add the host to OUTBOUND_URL_ALLOWED_HOSTS',
+    );
+  });
+
+  it('does not suggest the allow list when DNS lookup fails', async () => {
+    configureOutboundUrlGuard({ allowedHosts: [], blockedHosts: [] });
+    const dns = jest.requireActual<typeof import('node:dns/promises')>('node:dns/promises');
+    const lookup = jest
+      .spyOn(dns, 'lookup')
+      .mockRejectedValue(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }));
+    try {
+      await expect(assertSafeOutboundUrl('https://models.example-provider.com/v1')).rejects.toThrow(
+        'Outbound URL blocked for host "models.example-provider.com": DNS lookup failed',
+      );
+      await expect(assertSafeOutboundUrl('https://models.example-provider.com/v1')).rejects.not.toThrow(
+        /OUTBOUND_URL_ALLOWED_HOSTS/,
+      );
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   it('skips the guard when disabled', async () => {
