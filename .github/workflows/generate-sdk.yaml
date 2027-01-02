@@ -1,10 +1,16 @@
 name: Generate SDK
 
-# Push to main only. Pull requests are checked by ci.yml (sdk-check) and do not push.
+# Generated output is a function of the whole tree, so a release branch cannot take main's
+# regen commit as a cherry-pick: that diff was computed against a tree it does not have.
+# Cherry-pick branches regenerate their own before the PR merges instead.
+# Other pull requests are checked by ci.yml (sdk-check) and do not push.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+      # Two path segments: `*` does not match `/`, so this needs both wildcards.
+      - 'cherry-pick/*/release-v*'
     # Only sources the document is built from; tests and metadata cannot change it.
     paths:
       - 'packages/trueforge/src/**'

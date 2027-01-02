@@ -73,10 +73,12 @@ does not publish.
    become `X.Y.0` or `X.Y.0-rc.0`. An RC bootstrap also writes a patch
    changeset naming every package that moved, so `changeset version` advances
    them together to `X.Y.0-rc.1` even when a package has no feature changesets.
-   `packages/frontend` stays `0.0.0`. When `@truefoundry/trueforge-sdk` moves,
-   `scripts/version.mjs` mirrors that version into `python/trueforge_sdk` and
-   regenerates both SDKs. There is no Version Packages PR: one dispatch, one
-   run, one conclusion.
+   `packages/frontend` stays `0.0.0`. When `@truefoundry/trueforge-sdk` or
+   `@truefoundry/trueforge` moves, `scripts/version.mjs` mirrors the SDK version
+   into `python/trueforge_sdk` and regenerates, so Fern rebakes the SDK version
+   literals and `info.version` in both `openapi.json` copies matches the server
+   version. There is no Version Packages PR: one dispatch, one run, one
+   conclusion.
 5. The same run then does everything else, checking out the commit from step 4:
    - **pack** (build/test) and **Windows npx smoke** gate **npm** and **PyPI**.
      They run only when `changesets/action/select-mode` reports `publish`; a line
@@ -147,8 +149,9 @@ pnpm clean && pnpm build && pnpm standalone:start
 - **403** - version already on npm, or trusted-publisher config mismatch (filename must be `release.yml`).
 - **OIDC fail** - pnpm >= 11.0.7; remove registry `_authToken`.
 - **Missing `dist/_frontend/index.html`** - root `pnpm build` must build `frontend` first.
-- **SDK not regenerated** - only when `@truefoundry/trueforge-sdk` version moved
-  (`scripts/version.mjs`; needs Docker). That path also mirrors the version into `python/trueforge_sdk`.
+- **SDK not regenerated** - only when the `@truefoundry/trueforge-sdk` or
+  `@truefoundry/trueforge` version moved (`scripts/version.mjs`; needs Docker). That path also
+  mirrors the SDK version into `python/trueforge_sdk`.
 - **PyPI 403 / invalid-publisher** - register a trusted publisher for `trueforge-sdk` bound to
   `release.yml` (and create the project if it does not exist yet).
 - **Prod image / chart missing after package publish** - re-run **Version or publish packages**
