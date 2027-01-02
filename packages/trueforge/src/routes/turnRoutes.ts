@@ -35,7 +35,7 @@ export const listTurnsRoute = createRoute({
   tags: [OpenApiTag.AGENT_SESSIONS],
   summary: 'List turns in a session',
   description:
-    'List turns for a session (newest first by default), token-paginated. Allowed for the creator, a manager of the bound named agent, or any tenant member when the session is shared.',
+    'List turns for a session (oldest first), token-paginated. Allowed for the creator, a manager of the bound named agent, or any tenant member when the session is shared.',
   parameters: [ASSUME_USER_HEADER_PARAM],
   'x-fern-sdk-group-name': ['sessions'],
   'x-fern-sdk-method-name': 'list_turns',
